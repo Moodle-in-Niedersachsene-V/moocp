@@ -10,7 +10,6 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
 
-import 'package:archive/archive.dart' show getCrc32;
 import 'package:crypto/crypto.dart';
 import 'package:path/path.dart' as p;
 import 'package:xml/xml.dart';
@@ -19,31 +18,14 @@ import '../codewarnung.dart';
 import 'artbeschreibung/arten.dart' show Aendern, anlegbareArten, artbeschreibung, artenMit;
 import 'elemente.dart' show Feldart, codeImText, codeInDatei, elementFehler, hatKopf, istElementdatei;
 import 'instanzadresse.dart';
-import 'kurs.dart' show istModulname;
-import 'moodle_zugang.dart' show MoodleFehler;
+import 'mbz_archiv.dart';
+import 'moodle_antwort.dart' show MoodleFehler, istModulname;
 import 'sicherung_regeln.dart' show nutzerdatenOptionen;
 import 'stack_skripte.dart' show stackMaximaFields, stackSkriptFehler;
 import 'wiederherstellung_fragen.dart' show QuizFrage, quizFragenAusXml;
 
-/// Obergrenze für eine Sicherung. Fest 200 MB; der Wert aus dem Upload-Formular
-/// (maxbytes) wird nicht gelesen. Sie gilt für alles, was aus dem Sicherungsordner
-/// kommt, und schon für das Herunterladen (`MoodleZugang.herunterladen` setzt sie
-/// während des Ladens durch, nicht erst danach).
-const int archivGrenzeStandard = 200 * 1024 * 1024;
-
-/// Die Prüfung liest das Archiv ganz in den Speicher, der Upload (`readAsBytes`)
-/// ebenso; ob das auf schwachen Rechnern trägt, ist ungemessen (ein Strom wäre
-/// die Alternative). Unterstützt wird nur .tar.gz (.mbz), ZIP lehnt die Prüfung ab.
-/// Die drei folgenden Grenzen sind Schätzwerte, nicht gemessen.
-///
-/// Obergrenze für den entpackten Inhalt (Schutz vor Gzip-Bomben).
-const int entpacktGrenzeStandard = 1024 * 1024 * 1024;
-
-/// Obergrenze für die Zahl der Einträge im Archiv.
-const int eintragGrenzeStandard = 20000;
-
-/// Das Verhältnis entpackt zu gepackt, ab dem das Archiv als verdächtig gilt.
-const int verhaeltnisGrenze = 200;
+export 'mbz_archiv.dart'
+    show archivGrenzeStandard, eintragGrenzeStandard, entpacktGrenzeStandard, pfadFehler, verhaeltnisGrenze;
 
 /// Was mit der Sichtbarkeit der wiederhergestellten Inhalte geschieht. Eine
 /// Vorgabe gibt es nicht ([aus] fragt zurück): Bei moocp ist sonst alles Neue
@@ -248,94 +230,31 @@ Future<ArchivBefund> archivPruefen(
   bool codeAblehnen = true,
 }) async {
   ArchivBefund nein(String g, {bool nutzerdaten = false}) => ArchivBefund(grund: g, nutzerdaten: nutzerdaten);
-  if (bytes.length > maxBytes) return nein('Die Datei ist größer als die erlaubten ${maxBytes ~/ (1024 * 1024)} MB.');
-  if (bytes.length < 18 || bytes[0] != 0x1f || bytes[1] != 0x8b) {
-    return nein('Keine gepackte Sicherung (.mbz mit gzip-Tar). Andere Formate werden nicht angenommen.');
-  }
-
-  // Entpacken mit Obergrenze: beim Überschreiten bricht der Strom ab, bevor
-  // der Speicher voll ist.
-  final out = BytesBuilder(copy: false);
-  var n = 0;
+  final MbzArchiv archiv;
   try {
-    await for (final stueck in gzip.decoder.bind(Stream.value(bytes))) {
-      n += stueck.length;
-      if (n > maxEntpackt) return nein('Der entpackte Inhalt ist zu groß.');
-      if (n > 10 * 1024 * 1024 && n > verhaeltnisGrenze * bytes.length) {
-        return nein('Das Verhältnis von gepackter zu entpackter Größe ist verdächtig.');
-      }
-      out.add(stueck);
-    }
-  } on FormatException {
-    return nein('Die Sicherung ist beschädigt (gzip).');
+    archiv = MbzArchiv.oeffnen(
+      bytes,
+      maxBytes: maxBytes,
+      maxEntpackt: maxEntpackt,
+      maxEintraege: maxEintraege,
+    );
+  } on MbzArchivFehler catch (e) {
+    return nein(e.meldung);
   }
-  final tar = out.takeBytes();
-
-  // The last eight bytes of a gzip file name the CRC-32 and the length of its
-  // content (RFC 1952). The decoder above does not report a file that ends
-  // early; without this check a download cut short behind a proper end of the
-  // HTTP response could pass as a whole backup (#595).
-  final trailer = ByteData.sublistView(bytes, bytes.length - 8);
-  if (trailer.getUint32(4, Endian.little) != (tar.length & 0xffffffff) ||
-      trailer.getUint32(0, Endian.little) != getCrc32(tar)) {
-    return nein('Die Sicherung ist abgeschnitten oder beschädigt (Prüfsumme am Ende der Datei).');
-  }
-
-  // Tar Feld für Feld.
-  final dateien = <String, Uint8List>{};
-  var pos = 0;
-  var eintraege = 0;
-  while (pos + 512 <= tar.length) {
-    final kopf = Uint8List.sublistView(tar, pos, pos + 512);
-    if (kopf.every((b) => b == 0)) break;
-    if (!_kopfOk(kopf)) return nein('Die Sicherung ist beschädigt (Tar-Kopf).');
-    eintraege++;
-    if (eintraege > maxEintraege) return nein('Das Archiv hat zu viele Einträge.');
-
-    final typ = kopf[156];
-    final ustar = _text(kopf, 257, 263) == 'ustar';
-    final name = _text(kopf, 0, 100);
-    final pfad = ustar && _text(kopf, 345, 500).isNotEmpty ? '${_text(kopf, 345, 500)}/$name' : name;
-    final groesse = _oktal(kopf, 124, 136);
-    if (groesse == null) return nein('Die Sicherung ist beschädigt (Größe im Tar-Kopf).');
-
-    // Nur einfache Dateien und Ordner. Links, Geräte und Erweiterungsköpfe
-    // (verlängerte Namen) lehnt die Prüfung ab, weil sie aus dem Zielordner
-    // hinausführen oder Inhalte verbergen können.
-    final istDatei = typ == 0x30 || typ == 0x00 || typ == 0x37;
-    final istOrdner = typ == 0x35;
-    if (!istDatei && !istOrdner) {
-      if (typ == 0x78 || typ == 0x67 || typ == 0x4c || typ == 0x4b) {
-        return nein('Das Archiv nutzt verlängerte Namen; nicht angenommen.');
-      }
-      return nein('Das Archiv enthält Links oder Sonderdateien; nicht angenommen.');
+  final dateien = archiv.dateien;
+  for (final pfad in dateien.keys) {
+    // Nutzerdaten erkennt der Name, bevor der Inhalt zählt.
+    if (nutzerdatenPfad(pfad)) {
+      return nein('Das Archiv enthält Nutzerdaten (Pfad); nicht angenommen.', nutzerdaten: true);
     }
-    final fehler = pfadFehler(pfad);
-    if (fehler != null) return nein('Unsicherer Pfad im Archiv ($fehler).');
-
-    final anfang = pos + 512;
-    final ende = anfang + groesse;
-    if (ende > tar.length) return nein('Die Sicherung ist abgeschnitten.');
-    // Ansichten auf das entpackte Archiv, keine Kopien: Die Inhaltsprüfungen
-    // unten lesen nur die Dateien, die sie brauchen.
-    if (istDatei) dateien[pfad] = Uint8List.sublistView(tar, anfang, ende);
-    if (istDatei) {
-      // Nutzerdaten erkennt der Name, bevor der Inhalt zählt.
-      if (nutzerdatenPfad(pfad)) {
-        return nein('Das Archiv enthält Nutzerdaten (Pfad); nicht angenommen.', nutzerdaten: true);
-      }
-    }
-    pos = anfang + ((groesse + 511) ~/ 512) * 512;
   }
-  if (!dateien.containsKey('moodle_backup.xml')) {
+  if (!archiv.hatMoodleBackup) {
     return nein('Im Archiv fehlt moodle_backup.xml: keine Moodle-Sicherung.');
   }
 
   // Die Beschreibung des Archivs.
-  final XmlDocument doc;
-  try {
-    doc = XmlDocument.parse(utf8.decode(dateien['moodle_backup.xml']!, allowMalformed: true));
-  } on XmlException {
+  final doc = archiv.moodleBackup;
+  if (doc == null) {
     return nein('moodle_backup.xml ist nicht lesbar.');
   }
   final format = _text1(doc, 'format');
@@ -359,19 +278,16 @@ Future<ArchivBefund> archivPruefen(
   if (personen != null) return nein(personen, nutzerdaten: true);
 
   final aktivitaeten = <ArchivAktivitaet>[
-    for (final a in archivAktivitaetsElemente(doc))
-      (modul: a.getElement('modulename')?.innerText.trim() ?? '', titel: a.getElement('title')?.innerText.trim() ?? ''),
+    for (final a in archiv.aktivitaeten) (modul: a.modul, titel: a.titel),
   ];
 
   final quizTitel = <String, String>{
-    for (final a in archivAktivitaetsElemente(doc))
-      if (a.getElement('modulename')?.innerText.trim() == 'quiz' &&
-          (a.getElement('directory')?.innerText.trim() ?? '').isNotEmpty)
-        a.getElement('directory')!.innerText.trim().split('/').last: a.getElement('title')?.innerText.trim() ?? '',
+    for (final a in archiv.aktivitaeten)
+      if (a.modul == 'quiz' && a.verzeichnis.isNotEmpty) a.verzeichnis.split('/').last: a.titel,
   };
 
   // Fragen der Quizze. Lesbar nur, wenn beide Dateien es sind.
-  final fragenXml = dateien['questions.xml'] == null ? null : utf8.decode(dateien['questions.xml']!, allowMalformed: true);
+  final fragenXml = archiv.questionsXml;
   final quizFragen = <String, List<QuizFrage>>{};
   final quizUnlesbar = <String>{};
   for (final e in dateien.entries) {
@@ -385,7 +301,7 @@ Future<ArchivBefund> archivPruefen(
   }
   // Code am abgeschotteten Rahmen vorbei (E22): dieselben Regeln wie beim
   // Schreiben, auf alles, was die Wiederherstellung anlegen würde.
-  final code = _codeImArchiv(dateien);
+  final code = _codeImArchiv(archiv);
   final ungeprueft = archivUngepruefteArten(aktivitaeten.map((a) => a.modul));
   if (code.isNotEmpty && codeAblehnen) {
     return ArchivBefund(
@@ -545,7 +461,8 @@ final RegExp _skriptDatei = RegExp(r'\.m?js$', caseSensitive: false);
 /// sowie in questions.xml (Felder wie intro, content, summary, questiontext). Den
 /// Dateinamen zu einer Datei in files/ nennt nur files.xml: In files/ heißen die
 /// Dateien nach ihrem Inhalts-Hash, ohne Endung.
-List<CodeBefund> _codeImArchiv(Map<String, Uint8List> dateien) {
+List<CodeBefund> _codeImArchiv(MbzArchiv archiv) {
+  final dateien = archiv.dateien;
   final aus = <CodeBefund>[];
   final elementNamen = <String>{};
   // Vorfilter am rohen Text; nur was ihn besteht, wird als XML gelesen. A text
@@ -596,25 +513,20 @@ List<CodeBefund> _codeImArchiv(Map<String, Uint8List> dateien) {
     }
   }
 
-  final filesXml = dateien['files.xml'];
-  if (filesXml == null) return aus;
-  final XmlDocument fdoc;
-  try {
-    fdoc = XmlDocument.parse(utf8.decode(filesXml, allowMalformed: true));
-  } on XmlException {
+  if (!archiv.hatFilesXml) return aus;
+  final eintraege = archiv.filesEintraege;
+  if (eintraege == null) {
     aus.add(const CodeBefund(CodeRegel.ungeprueft, 'files.xml: nicht lesbar, Dateien nicht auf Code geprüft'));
     return aus;
   }
   final namenJeHash = <String, Set<String>>{};
-  for (final f in fdoc.findAllElements('file')) {
-    final hash = f.getElement('contenthash')?.innerText.trim() ?? '';
-    final name = f.getElement('filename')?.innerText.trim() ?? '';
-    if (hash.length < 3 || name.isEmpty || name == '.') continue;
-    (namenJeHash[hash] ??= {}).add(name);
+  for (final f in eintraege) {
+    if (f.contenthash.length < 3 || f.filename.isEmpty || f.filename == '.') continue;
+    (namenJeHash[f.contenthash] ??= {}).add(f.filename);
   }
   for (final h in namenJeHash.entries) {
     final pfad = 'files/${h.key.substring(0, 2)}/${h.key}';
-    final inhalt = dateien[pfad];
+    final inhalt = archiv.inhaltsDatei(h.key);
     if (inhalt == null) continue;
     for (final name in h.value) {
       if (_skriptDatei.hasMatch(name)) {
@@ -646,20 +558,6 @@ Feldart _fieldKindInQuestions(XmlNode text) {
       : Feldart.ofQuestion(question.getElement('qtype')?.innerText.trim());
 }
 
-/// Ein Pfad ist unsicher, wenn er absolut ist, Trennzeichen fremder Systeme
-/// enthält oder „..“ als Abschnitt hat. Gibt den Grund zurück, sonst null.
-/// Den Pfad selbst nennt der Grund nicht.
-String? pfadFehler(String pfad) {
-  if (pfad.isEmpty) return 'leer';
-  if (pfad.startsWith('/') || pfad.contains('\\') || pfad.contains(':') || pfad.contains('\u0000')) {
-    return 'absolut oder mit fremdem Trennzeichen';
-  }
-  for (final s in pfad.split('/')) {
-    if (s == '..') return 'Pfad mit „..“';
-  }
-  return null;
-}
-
 /// Die Sicherungsdatei [name] (relativ zu [ordner], nur .mbz, ohne „..") als Datei mit
 /// aufgelösten Verknüpfungen -- oder null, wenn es sie nicht gibt oder ihr Ziel
 /// außerhalb von [ordner] liegt. Verknüpfungen werden aufgelöst, bevor verglichen
@@ -688,34 +586,6 @@ bool nutzerdatenPfad(String pfad) =>
 
 /// Der Ordnername eines Quiz (quiz_21) aus activities/quiz_21/quiz.xml, sonst null.
 String? _quizOrdner(String pfad) => RegExp(r'^activities/(quiz_[^/]+)/quiz\.xml$').firstMatch(pfad)?.group(1);
-
-bool _kopfOk(Uint8List kopf) {
-  final soll = _oktal(kopf, 148, 156);
-  if (soll == null) return false;
-  var summe = 0;
-  for (var i = 0; i < 512; i++) {
-    summe += (i >= 148 && i < 156) ? 0x20 : kopf[i];
-  }
-  return summe == soll;
-}
-
-String _text(Uint8List b, int von, int bis) {
-  var ende = von;
-  while (ende < bis && b[ende] != 0) {
-    ende++;
-  }
-  return latin1.decode(b.sublist(von, ende));
-}
-
-/// Eine Oktalzahl aus dem Feld, mit Leerzeichen und NUL am Rand. Null, wenn
-/// das Feld keine Oktalzahl ist (auch nicht die Binärform).
-int? _oktal(Uint8List b, int von, int bis) {
-  if ((b[von] & 0x80) != 0) return null;
-  final s = _text(b, von, bis).trim();
-  if (s.isEmpty) return 0;
-  if (!RegExp(r'^[0-7]+$').hasMatch(s)) return null;
-  return int.parse(s, radix: 8);
-}
 
 String? _text1(XmlDocument doc, String name) {
   final e = doc.findAllElements(name).firstOrNull;
@@ -924,12 +794,6 @@ String verwaltungsNachfrage({
       'entstehen. Was ist mit dem Hintergrundauftrag (Ad-hoc-Aufgabe, Cron) los: läuft er noch, ist er '
       'abgebrochen oder hängt er?';
 }
-
-/// Die Aktivitäten, die `moodle_backup.xml` auflistet. Dasselbe Element `activity` steht auch
-/// in den Einstellungen als bloße Kennung (`<activity>quiz_1941</activity>`); diese haben weder
-/// Typ noch Titel und sind keine Aktivitäten des Archivs.
-Iterable<XmlElement> archivAktivitaetsElemente(XmlDocument doc) =>
-    doc.findAllElements('activity').where((a) => a.getElement('modulename') != null);
 
 /// Ob die Art nur Inhalte der Lehrkraft trägt. Verdächtig ist, was nicht
 /// ausdrücklich so beschrieben ist: Schon der Name der Art sagt nicht

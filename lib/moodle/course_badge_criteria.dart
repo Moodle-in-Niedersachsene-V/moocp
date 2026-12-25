@@ -13,8 +13,8 @@ import 'package:html/parser.dart' as html_parser;
 
 import 'course_badge_pages.dart';
 import 'formular.dart';
-import 'formular_schreiben.dart';
 import 'kurs.dart';
+import 'course_badge_client.dart';
 import 'moodle_zugang.dart';
 
 const activityType = 1, manualType = 2, courseType = 4, otherBadgesType = 7;
@@ -497,7 +497,7 @@ dom.Element criterionForm(String html, int type) =>
 /// The stored criterion of [type] of [badge] and the fields of its form.
 Future<({CriterionSpec criterion, Felder fields, Map<int, String> roles})> readStoredCriterion(
     MoodleZugang moodle, CourseBadge badge, int type) async {
-  final page = await moodle.courseBadgeCriterionForm(badge, type, stored: true);
+  final page = await CourseBadgeClient(moodle).criterionForm(badge, type, stored: true);
   final form = criterionForm(page.text, type);
   final fields = formularFelder(form);
   return (
@@ -511,7 +511,7 @@ Future<({CriterionSpec criterion, Felder fields, Map<int, String> roles})> readS
 Future<List<String>> criteriaDeviations(
     MoodleZugang moodle, CourseBadge badge, List<CriterionSpec> wanted, bool? overallAll) async {
   if (wanted.isEmpty && overallAll == null) return const [];
-  final page = await moodle.courseBadgeCriteria(badge);
+  final page = await CourseBadgeClient(moodle).criteria(badge);
   final types = storedCriterionTypes(page.text);
   return [
     for (final c in wanted)
@@ -534,7 +534,7 @@ Future<void> Function() sendCriterion(
   required Never Function(Antwort) refused,
 }) =>
     () async {
-      final response = await moodle.saveCourseBadgeCriterion(badge, type, fields, stored: stored, others: others);
+      final response = await CourseBadgeClient(moodle).saveCriterion(badge, type, fields, stored: stored, others: others);
       final target = moodle.umleitungsziel(response);
       if (target != null && target.path.endsWith('/badges/criteria.php')) return;
       refused(response);
@@ -543,14 +543,14 @@ Future<void> Function() sendCriterion(
 /// Reads the criteria page of [badge] and returns the setting of the overall
 /// method.
 Future<Future<void> Function()> prepareOverall(MoodleZugang moodle, CourseBadge badge, bool all) async {
-  final page = await moodle.courseBadgeCriteria(badge);
+  final page = await CourseBadgeClient(moodle).criteria(badge);
   if (overallAggregation(page.text) == null) {
     throw MoodleFehler('Moodle bietet die Gesamt-Verknüpfung nicht an: Dafür braucht der Badge mindestens zwei '
         'Kriterien.');
   }
   final sesskey = await moodle.sesskey();
   return () async {
-    final response = await moodle.setCourseBadgeAggregation(badge, sesskey, all: all);
+    final response = await CourseBadgeClient(moodle).setAggregation(badge, sesskey, all: all);
     if (response.status == 200) return;
     if (response.status == 403) {
       throw FormularAbgelehnt('Moodle hat das Ändern der Gesamt-Verknüpfung nicht erlaubt (HTTP 403).');

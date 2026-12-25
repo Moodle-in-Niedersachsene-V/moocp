@@ -6,7 +6,7 @@ import 'package:mcp_dart/mcp_dart.dart';
 
 import '../../moodle/lernlandkarte.dart';
 import '../../moodle/lernlandkarte_zielkontext.dart';
-import '../../moodle/moodle_zugang.dart';
+import '../../moodle/moodle_antwort.dart';
 import '../werkzeug_bereich.dart';
 
 /// Die gelesenen Zielkontexte einer Karte, die `lernlandkarte_verknuepfungen_setzen`

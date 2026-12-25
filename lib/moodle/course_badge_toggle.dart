@@ -10,11 +10,12 @@
 import '../freigabe.dart';
 import 'course_badge_pages.dart';
 import 'course_badges.dart';
-import 'formular_lesen.dart';
-import 'formular_schreiben.dart';
 import 'kurs.dart';
+import 'course_badge_client.dart';
 import 'moodle_zugang.dart';
 import 'schreiben.dart';
+import 'schreibdatensatz.dart';
+import 'formular_transport.dart';
 
 /// The badge as the overview shows it now, and its criteria page as text.
 typedef _State = ({CourseBadge badge, String criteria});
@@ -50,7 +51,7 @@ Future<String> switchCourseBadge(
 
   Future<_State> read() async {
     final current = await _courseBadge(moodle, course, badge);
-    final criteria = parseBadgeCriteria((await moodle.courseBadgeCriteria(current)).text);
+    final criteria = parseBadgeCriteria((await CourseBadgeClient(moodle).criteria(current)).text);
     if (active && criteria.isEmpty) {
       throw MoodleFehler('Badge „${current.name}“ hat kein Kriterium und wird nicht eingeschaltet. '
           'Zuerst ein Kriterium eintragen.');
@@ -91,7 +92,7 @@ Future<String> switchCourseBadge(
           // Before sending: a failure here has not reached Moodle's service.
           await moodle.sesskey();
           return () async {
-            final warnings = await moodle.switchCourseBadge(s.badge, enable: active);
+            final warnings = await CourseBadgeClient(moodle).switchBadge(s.badge, enable: active);
             if (warnings.isNotEmpty) {
               throw FormularAbgelehnt('Moodle hat den Badge nicht geschaltet (${warnings.join(', ')}).');
             }
@@ -99,7 +100,7 @@ Future<String> switchCourseBadge(
         }),
       ],
       pruefen: (_) async {
-        final after = (await moodle.readCourseBadges(course)).where((b) => b.id == badge).firstOrNull;
+        final after = (await CourseBadgeClient(moodle).readBadges(course)).where((b) => b.id == badge).firstOrNull;
         if (after == null) return const Rueckprobe(abweichungen: ['Badge steht nicht mehr in der Liste']);
         awardedAfter = after.awarded;
         return Rueckprobe(

@@ -20,11 +20,12 @@ import '../freigabe.dart';
 import 'course_badge_create.dart';
 import 'course_badge_pages.dart';
 import 'formular.dart';
-import 'formular_lesen.dart';
-import 'formular_schreiben.dart';
 import 'kurs.dart';
+import 'course_badge_client.dart';
 import 'moodle_zugang.dart';
 import 'schreiben.dart';
+import 'schreibdatensatz.dart';
+import 'formular_transport.dart';
 
 typedef _Alignment = ({int id, BadgeAlignment value});
 
@@ -46,15 +47,16 @@ T _parsed<T>(T Function() parse, int badge) {
 
 /// Reads the three extras of [b] (one request each, plus one per alignment).
 Future<BadgeExtras> readBadgeExtras(MoodleZugang moodle, CourseBadge b) async {
-  final endorsementPage = await moodle.courseBadgeEndorsement(b);
+  final client = CourseBadgeClient(moodle);
+  final endorsementPage = await client.endorsement(b);
   final endorsement = _parsed(() => parseBadgeEndorsement(endorsementPage.text), b.id);
-  final list = await moodle.courseBadgeAlignments(b);
+  final list = await client.alignments(b);
   final alignments = <_Alignment>[];
   for (final id in parseBadgeAlignmentIds(list.text, badge: b.id)) {
-    final page = await moodle.courseBadgeAlignmentForm(b, alignment: id);
+    final page = await client.alignmentForm(b, alignment: id);
     alignments.add((id: id, value: _parsed(() => parseBadgeAlignment(page.text), b.id)));
   }
-  final related = await moodle.courseBadgeRelated(b);
+  final related = await client.related(b);
   return (
     endorsement: endorsement.endorsement,
     editable: endorsement.editable,
@@ -393,7 +395,7 @@ void _redirected(MoodleZugang moodle, Antwort response, String script, String ma
 
 Schreibaktion _endorsementAction(MoodleZugang moodle, CourseBadge badge, BadgeEndorsement? stored, BadgeEndorsement e) =>
     Schreibaktion('Empfehlung speichern', () async {
-      final page = await moodle.courseBadgeEndorsement(badge);
+      final page = await CourseBadgeClient(moodle).endorsement(badge);
       final (:form, :marker) = _form(page, _endorsementMarkers, 'die Empfehlung');
       final fields = formularFelder(form);
       setze(fields, 'issuername', e.name);
@@ -414,7 +416,7 @@ Schreibaktion _endorsementAction(MoodleZugang moodle, CourseBadge badge, BadgeEn
       setze(fields, 'submitbutton', 'Speichern');
       return () async {
         // Moodle shows the form again after saving.
-        final response = await moodle.saveCourseBadgeEndorsement(badge, fields);
+        final response = await CourseBadgeClient(moodle).saveEndorsement(badge, fields);
         final shown = response.status == HttpStatus.ok ? badgeFormWith(response.text, marker) : null;
         if (shown != null && shown.querySelector('.has-danger') == null) return;
         badgeFormRefused(response, marker, 'die Empfehlung',
@@ -424,7 +426,7 @@ Schreibaktion _endorsementAction(MoodleZugang moodle, CourseBadge badge, BadgeEn
 
 Schreibaktion _saveAlignmentAction(MoodleZugang moodle, CourseBadge badge, BadgeAlignment a, {int? id}) =>
     Schreibaktion('Ausrichtung „${a.name}“ ${id == null ? 'hinzufügen' : 'ändern'}', () async {
-      final page = await moodle.courseBadgeAlignmentForm(badge, alignment: id);
+      final page = await CourseBadgeClient(moodle).alignmentForm(badge, alignment: id);
       final (:form, :marker) = _form(page, _alignmentMarkers, 'die Ausrichtung');
       final fields = formularFelder(form);
       setze(fields, 'targetname', a.name);
@@ -435,7 +437,7 @@ Schreibaktion _saveAlignmentAction(MoodleZugang moodle, CourseBadge badge, Badge
       setze(fields, 'submitbutton', 'Speichern');
       return () async => _redirected(
           moodle,
-          await moodle.saveCourseBadgeAlignment(badge, fields, alignment: id),
+          await CourseBadgeClient(moodle).saveAlignment(badge, fields, alignment: id),
           '/badges/alignment.php',
           marker,
           'die Ausrichtung',
@@ -458,7 +460,7 @@ Schreibaktion _removeAction(MoodleZugang moodle, String description, String scri
 
 Schreibaktion _addRelatedAction(MoodleZugang moodle, CourseBadge badge, List<CourseBadge> others) =>
     Schreibaktion('Verwandte Badges eintragen', () async {
-      final page = await moodle.courseBadgeRelatedForm(badge);
+      final page = await CourseBadgeClient(moodle).relatedForm(badge);
       final (:form, :marker) = _form(page, _relatedMarkers, 'verwandte Badges');
       final offered = {
         for (final o in form.querySelectorAll('select[name="relatedbadgeids[]"] option')) o.attributes['value'],
@@ -468,7 +470,7 @@ Schreibaktion _addRelatedAction(MoodleZugang moodle, CourseBadge badge, List<Cou
       final fields = formularFelder(form)..removeWhere((f) => f.key == 'relatedbadgeids[]');
       fields.addAll([for (final o in others) MapEntry('relatedbadgeids[]', '${o.id}')]);
       setze(fields, 'submitbutton', 'Speichern');
-      return () async => _redirected(moodle, await moodle.addRelatedCourseBadges(badge, others, fields),
+      return () async => _redirected(moodle, await CourseBadgeClient(moodle).addRelated(badge, others, fields),
           '/badges/related.php', marker, 'die verwandten Badges', const {'relatedbadgeids'});
     });
 
@@ -480,7 +482,7 @@ List<Schreibaktion> _actions(MoodleZugang moodle, _State s, _Changes c) {
     for (final a in c.alignments)
       if (a.kind == _Kind.remove)
         _removeAction(moodle, 'Ausrichtung „${a.currentName}“ entfernen', '/badges/alignment.php',
-            () => moodle.removeCourseBadgeAlignment(badge, a.id!)),
+            () => CourseBadgeClient(moodle).removeAlignment(badge, a.id!)),
     for (final a in c.alignments)
       if (a.kind == _Kind.change)
         _saveAlignmentAction(moodle, badge, _changed(_named(x, a, badge.id).value, a), id: a.id),
@@ -488,7 +490,7 @@ List<Schreibaktion> _actions(MoodleZugang moodle, _State s, _Changes c) {
       if (a.kind == _Kind.add) _saveAlignmentAction(moodle, badge, _changed(null, a)),
     for (final r in c.remove)
       _removeAction(moodle, 'Verwandten Badge „${s.course[r.badge]!.name}“ lösen', '/badges/related.php',
-          () => moodle.removeRelatedCourseBadge(badge, s.course[r.badge]!)),
+          () => CourseBadgeClient(moodle).removeRelated(badge, s.course[r.badge]!)),
     if (c.add.isNotEmpty) _addRelatedAction(moodle, badge, [for (final id in c.add) s.course[id]!]),
   ];
 }
@@ -525,7 +527,7 @@ Future<String> changeCourseBadgeExtras(
   final what = 'Badge $badge';
 
   Future<_State> read() async {
-    final all = {for (final b in await moodle.readCourseBadges(course)) b.id: b};
+    final all = {for (final b in await CourseBadgeClient(moodle).readBadges(course)) b.id: b};
     final current = all[badge];
     if (current == null) {
       throw MoodleFehler('Badge $badge ist kein Badge von Kurs $course. Die Liste zeigt ihn nicht; '
@@ -573,7 +575,7 @@ Future<String> changeCourseBadgeExtras(
       ),
       aktionen: (s) => _actions(moodle, s, changes),
       pruefen: (s) async {
-        final current = (await moodle.readCourseBadges(course)).where((b) => b.id == badge).firstOrNull;
+        final current = (await CourseBadgeClient(moodle).readBadges(course)).where((b) => b.id == badge).firstOrNull;
         if (current == null) return const Rueckprobe(abweichungen: ['Badge steht nicht mehr in der Liste']);
         final actual = _comparableOf(await readBadgeExtras(moodle, current));
         final expected = _expected(s, changes);

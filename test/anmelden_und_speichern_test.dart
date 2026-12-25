@@ -13,7 +13,8 @@ import 'dart:io';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:moocp/anmeldedaten.dart';
-import 'package:moocp/anmeldung.dart' show Instanz, anmeldenUndSpeichern, weitereProfileAnmelden;
+import 'package:moocp/moodle/instanzadresse.dart';
+import 'package:moocp/profil_sitzungen.dart' show Instanz, ProfilSitzungen;
 import 'package:moocp/einstellungen.dart';
 import 'package:moocp/freigabe.dart';
 import 'package:moocp/mcp/mcp_dienst.dart';
@@ -130,25 +131,44 @@ void main() {
     };
   }
 
-  /// Wie main.dart: anmelden über den Zugang, die Instanzadresse
-  /// als Text zurück, mit Haken speichern.
+  /// Wie main.dart: anmelden über ProfilSitzungen und den Zugang gegen das
+  /// Test-Doppel, mit Haken speichern.
   Future<void> versuch(_Moodle m, String adresse, String passwort, {String? erwartet, bool erreichbar = true}) async {
     final basis = Uri.parse('${m.rechner}${m.basispfad}');
     if (!erreichbar) await m.server.close(force: true);
-    final nachher = await anmeldenUndSpeichern(
-      anmelden: () async {
-        final z = await MoodleZugang.fuerTest(Protokoll(), basis,
-            benutzer: 'e.mustermann', passwort: passwort, anmeldeseiteVorPruefen: true, erwarteteInstanzadresse: erwartet);
-        return z.instanz!.anzeige;
+    final profil = Profil(kennung: Profil.standardKennung, name: 'Moodle', adresse: adresse, port: 47811, mcpName: 'moodle');
+    final einstellungen = _EinstellungenOhneDatei(profile: [profil]);
+    final protokoll = Protokoll();
+    Object? geworfen;
+    final moodle = _DoppelZugang(
+      protokoll,
+      (a, b, pw, instanzadresse) async {
+        try {
+          final z = await MoodleZugang.fuerTest(
+            Protokoll(),
+            basis,
+            benutzer: b,
+            passwort: pw,
+            anmeldeseiteVorPruefen: true,
+            erwarteteInstanzadresse: erwartet,
+          );
+          return z.instanz;
+        } catch (e) {
+          geworfen = e;
+          rethrow;
+        }
       },
-      merken: true,
-      gespeichert: false,
-      benutzer: 'e.mustermann',
-      passwort: passwort,
-      kennung: Profil.standardKennung,
-      adresse: adresse,
     );
-    await nachher?.call();
+    final freigaben = Freigaben(protokoll);
+    final instanz = Instanz(moodle, freigaben, McpDienst(einstellungen, moodle, protokoll, freigaben, 'test-arbeitsordner', profil: profil));
+    final s = ProfilSitzungen(einstellungen: einstellungen, protokoll: protokoll, instanzen: [instanz]);
+    addTearDown(s.dispose);
+    await s.merkenAendern(true);
+    s.adresseGeaendert(adresse);
+    s.benutzerGeaendert('e.mustermann');
+    s.passwortGeaendert(passwort);
+    await s.anmelden();
+    if (geworfen != null) throw geworfen!;
   }
 
   for (final (name, basispfad, adresse) in [
@@ -253,29 +273,37 @@ void main() {
           await Anmeldedaten.speichern('e.mustermann', 'richtig', kennung: 'p', adresse: adresse, instanzadresse: adresse);
           expect((await Anmeldedaten.laden(kennung: 'p', adresse: adresse)).passwort, 'richtig');
           m.nachTestsession = ziel;
-          Instanz instanz(String kennung) {
+          final gesendet = <String>[];
+          Instanz instanz(String kennung, {bool doppel = false}) {
             final protokoll = Protokoll();
             final freigaben = Freigaben(protokoll);
-            final moodle = MoodleZugang(protokoll);
+            final moodle = doppel
+                ? _DoppelZugang(
+                    protokoll,
+                    (a, benutzer, passwort, instanzadresse) async {
+                      gesendet.add('$passwort|$instanzadresse');
+                      final z = await MoodleZugang.fuerTest(
+                        Protokoll(),
+                        Uri.parse('${m.rechner}$basispfad'),
+                        benutzer: benutzer,
+                        passwort: passwort,
+                        anmeldeseiteVorPruefen: true,
+                      );
+                      return z.instanz;
+                    },
+                  )
+                : MoodleZugang(protokoll);
             final profil = Profil(kennung: kennung, name: kennung, adresse: adresse, port: 47811, mcpName: kennung);
-            return Instanz(moodle, freigaben, McpDienst(Einstellungen(), moodle, protokoll, freigaben, 'test-arbeitsordner', profil: profil));
+            return Instanz(moodle, freigaben, McpDienst(_EinstellungenOhneDatei(), moodle, protokoll, freigaben, 'test-arbeitsordner', profil: profil));
           }
 
-          final sichtbar = instanz('sichtbar');
-          final gesendet = <String>[];
-          // Wie der Start (weitereProfileAnmelden), nur der Zugang selbst über
-          // die Naht des Tests: Das Doppel spricht http, die gespeicherte
-          // Instanzadresse ist https. Sie kommt an; geprüft wird sie in
-          // anmeldeseite_instanzadresse_test.dart.
-          await weitereProfileAnmelden(
-            [sichtbar, instanz('p')],
-            sichtbar: sichtbar,
-            anmelden: (i, a, benutzer, passwort, instanzadresse) async {
-              gesendet.add('$passwort|$instanzadresse');
-              await MoodleZugang.fuerTest(Protokoll(), Uri.parse('${m.rechner}$basispfad'),
-                  benutzer: benutzer, passwort: passwort, anmeldeseiteVorPruefen: true);
-            },
+          final s = ProfilSitzungen(
+            einstellungen: _EinstellungenOhneDatei(),
+            protokoll: Protokoll(),
+            instanzen: [instanz('sichtbar'), instanz('p', doppel: true)],
           );
+          await s.startAnmeldung();
+          s.dispose();
           expect(gesendet, ['richtig|$adresse'], reason: ziel);
           final danach = await Anmeldedaten.laden(kennung: 'p', adresse: adresse);
           expect(danach.passwort, isNull, reason: 'verworfen: $ziel');
@@ -285,4 +313,24 @@ void main() {
     }
   });
 
+}
+
+class _EinstellungenOhneDatei extends Einstellungen {
+  _EinstellungenOhneDatei({super.profile});
+  @override
+  Future<void> speichern() async {}
+}
+
+class _DoppelZugang extends MoodleZugang {
+  _DoppelZugang(super.protokoll, this._anmelden);
+  final Future<Instanzadresse?> Function(String adresse, String benutzer, String passwort, String? instanzadresse) _anmelden;
+  Instanzadresse? _instanz;
+
+  @override
+  Instanzadresse? get instanz => _instanz;
+
+  @override
+  Future<void> anmelden(String adresse, String benutzer, String passwort, {String? erwarteteInstanzadresse}) async {
+    _instanz = await _anmelden(adresse, benutzer, passwort, erwarteteInstanzadresse);
+  }
 }

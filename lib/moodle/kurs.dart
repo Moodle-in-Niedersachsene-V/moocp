@@ -26,7 +26,10 @@ import 'dart:convert';
 import 'package:html/parser.dart' as html_parser;
 
 import '../freigabe.dart';
+import 'formular_transport.dart' show dienstSchreiben;
 import 'moodle_zugang.dart';
+
+export 'moodle_antwort.dart' show istModulname;
 
 // Die Fragensammlungen eines Kurses. Sie stehen NICHT in der Kursstruktur
 // (core_courseformat_get_state führt sie nicht), deshalb die eigene Quelle:
@@ -211,11 +214,6 @@ class KursStruktur {
     return t.toString();
   }
 }
-
-/// Ob [modul] ein schlichter Modulname ist und damit in eine Adresse darf. Der
-/// Dienst liefert ihn als beliebigen Text, und [kursAuswerten] setzt „?", wenn
-/// er fehlt.
-bool istModulname(String modul) => RegExp(r'^[a-z0-9_]{1,40}$').hasMatch(modul);
 
 String _klartext(Object? s) => html_parser.parseFragment('${s ?? ''}').text ?? '';
 int? _ganz(Object? x) => x is int ? x : int.tryParse('${x ?? ''}');
@@ -402,4 +400,38 @@ Future<String?> kursname(MoodleZugang moodle, int kurs) async {
 Future<String> kursBezeichnung(MoodleZugang moodle, int kurs) async {
   final n = await kursname(moodle, kurs);
   return n == null ? 'Kurs $kurs' : 'Kurs $kurs „$n"';
+}
+
+/// Führt eine Kursstruktur-Aktion (`core_courseformat_update_course`) aus.
+Future<Object?> kursAktion(MoodleZugang moodle, int kurs, String aktion, List<int> ids,
+    {int? zielAbschnitt, int? zielCmid}) async {
+  // Vor dem Senden: auch bei unklarem Ausgang kann es sichtbar sein. Ein
+  // Abschnitt zeigt, was in ihm liegt.
+  if (const {'cm_show', 'cm_stealth'}.contains(aktion)) moodle.gezeigt.addAll(ids);
+  if (aktion == 'section_show') moodle.gezeigt.addAll(moodle.selbstAngelegt);
+  try {
+    return await dienstSchreiben(moodle, 'core_courseformat_update_course', {
+      'action': aktion,
+      'courseid': kurs,
+      'ids': ids,
+      'targetsectionid': ?zielAbschnitt,
+      'targetcmid': ?zielCmid,
+    });
+  } on MoodleFehler catch (x) {
+    if (x.meldung.contains('Invalid course state action')) {
+      throw FormularAbgelehnt('Das Kursformat dieses Kurses kennt die Aktion $aktion nicht. Kursformate '
+          'sind Plugins und können unterschiedlich viel. Der Weg bleibt die Moodle-Oberfläche.');
+    }
+    rethrow;
+  }
+}
+
+/// Höchste unterstützte Einrückungsstufe für Aktivitäten (0–1).
+const int einrueckungMax = 1;
+
+/// Bricht vor jeder Freigabe ab, wenn die verlangte Einrückung außerhalb von 0–1 liegt.
+void einrueckungPruefen(int einrueckung) {
+  if (einrueckung < 0 || einrueckung > einrueckungMax) {
+    throw MoodleFehler('einrueckung muss zwischen 0 und $einrueckungMax liegen (verlangt: $einrueckung). Nichts geändert.');
+  }
 }

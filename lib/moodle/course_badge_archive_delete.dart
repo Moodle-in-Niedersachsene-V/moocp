@@ -10,11 +10,12 @@
 import '../freigabe.dart';
 import 'course_badge_pages.dart';
 import 'course_badges.dart';
-import 'formular_lesen.dart';
-import 'formular_schreiben.dart';
 import 'kurs.dart';
+import 'course_badge_client.dart';
 import 'moodle_zugang.dart';
 import 'schreiben.dart';
+import 'schreibdatensatz.dart';
+import 'formular_transport.dart';
 
 /// The checks both tools share before anything else: a course, a badge of it
 /// and the name Moodle shows.
@@ -47,7 +48,7 @@ Future<void> _sendRemoval(Future<Antwort> Function() send) async {
 
 /// The badge in the fresh overview, or null if it is gone.
 Future<CourseBadge?> _after(MoodleZugang moodle, int course, int badge) async =>
-    (await moodle.readCourseBadges(course)).where((b) => b.id == badge).firstOrNull;
+    (await CourseBadgeClient(moodle).readBadges(course)).where((b) => b.id == badge).firstOrNull;
 
 /// Archives the badge [badge] of the course [course], named [name] in Moodle,
 /// after an approval from the level "mittel".
@@ -91,7 +92,7 @@ Future<String> archiveCourseBadge(
         Schreibaktion('Badge „${b.name}“ archivieren', () async {
           // Before sending: a failure here has not reached the overview.
           await moodle.sesskey();
-          return () => _sendRemoval(() => moodle.archiveCourseBadge(b));
+          return () => _sendRemoval(() => CourseBadgeClient(moodle).archiveBadge(b));
         }),
       ],
       pruefen: (_) async {
@@ -165,7 +166,7 @@ Future<String> deleteCourseBadge(
       aktionen: (b) => [
         Schreibaktion('Badge „${b.name}“ löschen', () async {
           await moodle.sesskey();
-          return () => _sendRemoval(() => moodle.deleteCourseBadge(b));
+          return () => _sendRemoval(() => CourseBadgeClient(moodle).deleteBadge(b));
         }),
       ],
       pruefen: (_) async {

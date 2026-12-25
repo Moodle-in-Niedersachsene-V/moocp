@@ -34,22 +34,19 @@ import '../protokoll.dart';
 import 'artbeschreibung/arten.dart' show Aendern, artenMit;
 import 'codeausnahme.dart';
 import 'formular.dart';
-import 'formular_lesen.dart';
 import 'wiederherstellung_fragen.dart';
-import 'formular_schreiben.dart';
 import 'fragen.dart';
 import 'fragen_xml.dart';
 import 'instanzadresse.dart';
 import 'kurs.dart';
-import 'kurs_aendern.dart';
 import 'moodle_zugang.dart';
-import 'senden.dart';
 import 'sicherung.dart';
 import 'sicherung_regeln.dart';
 import 'test.dart';
 import 'wiederherstellung_anhaenge.dart';
 import 'wiederherstellung_regeln.dart';
 import 'wiederherstellung_texte.dart';
+import 'formular_transport.dart';
 
 /// Vorgänge, die gerade laufen (Freigabe, Upload oder Abfrage) in dieser Sitzung.
 final Set<String> _laufendeWiederherstellungen = {};
@@ -1192,18 +1189,17 @@ Future<String> _gegenlesen(
       ? const <int>[]
       : [for (final cmid in bestaetigt) if (artenMit(Aendern.alleEinstellungen).contains(jetzt.nachCmid[cmid]!.modul)) cmid];
   vorgaenge.pruefeBindung(vg);
+  final quelle = lesbar.isEmpty ? null : await sicherungsArchivOeffnen(vorgaenge, vg);
+  final zuPruefen = [
+    for (final cmid in lesbar)
+      (cmid: cmid, modul: jetzt.nachCmid[cmid]!.modul, titel: jetzt.nachCmid[cmid]!.name),
+  ];
   final anhang = lesbar.isEmpty
       ? null
-      : await anhaengePruefen(moodle, vorgaenge, vg, [
-          for (final cmid in lesbar)
-            (cmid: cmid, modul: jetzt.nachCmid[cmid]!.modul, titel: jetzt.nachCmid[cmid]!.name),
-        ]);
+      : await anhaengePruefen(moodle, vorgaenge, vg, zuPruefen, quelle: quelle);
   final texte = lesbar.isEmpty
       ? null
-      : await textePruefen(moodle, vorgaenge, vg, [
-          for (final cmid in lesbar)
-            (cmid: cmid, modul: jetzt.nachCmid[cmid]!.modul, titel: jetzt.nachCmid[cmid]!.name),
-        ]);
+      : await textePruefen(moodle, vorgaenge, vg, zuPruefen, quelle: quelle);
   final basis = zugeordnet == null
       ? 'Importierte Aktivitäten konnten nicht eindeutig von anderen neuen Aktivitäten unterschieden werden. Keine Aktivität wurde verborgen; bitte prüfen.'
       : !zuordnungUnveraendert

@@ -23,7 +23,7 @@ import 'auswertung.dart';
 import 'elemente.dart';
 import 'formeln.dart';
 import 'lokale_datei.dart';
-import 'moodle_zugang.dart';
+import 'moodle_antwort.dart';
 import 'stack_skripte.dart';
 
 // kernAnlegbar, zusatzAnlegbar und nurLesen gibt die Übersicht „Unterstützte

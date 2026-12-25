@@ -9,7 +9,6 @@ import 'package:html/parser.dart' as html_parser;
 import 'package:moocp/codewarnung.dart';
 import 'package:moocp/moodle/auswertung.dart';
 import 'package:moocp/moodle/elemente.dart';
-import 'package:moocp/moodle/formular_schreiben.dart';
 import 'package:moocp/moodle/fragen_xml.dart';
 import 'package:moocp/moodle/instanzadresse.dart';
 import 'package:moocp/moodle/moodle_zugang.dart';
@@ -17,6 +16,7 @@ import 'package:moocp/moodle/wiki.dart' show wikiRahmenMeldung;
 import 'package:path/path.dart' as p;
 
 import 'hilfen/basispfad.dart';
+import 'package:moocp/moodle/formular_transport.dart';
 
 final _instanz = Instanzadresse.ausEingabe('https://moodle.schule.example')!;
 final _kopf = elementKopf(_instanz, stylesheet: '/theme/styles.php/boost/17_1/all');

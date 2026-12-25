@@ -12,7 +12,7 @@ import 'auswertung.dart' show kurz;
 import 'codeausnahme.dart' show plainLine;
 import 'elemente.dart' show ElementMuster, elementRahmen, ohneKopf;
 import 'formular.dart';
-import 'moodle_zugang.dart' show MoodleFehler;
+import 'moodle_antwort.dart' show MoodleFehler;
 import 'positivliste/erlaubt.dart' show Felder, wertIn;
 import 'submission_block_script.dart';
 

@@ -10,7 +10,7 @@ import '../../moodle/fragen_verschieben.dart';
 import '../../moodle/fragen_version.dart';
 import '../../moodle/fragetyp_notizen.dart';
 import '../../moodle/kurs.dart';
-import '../../moodle/moodle_zugang.dart';
+import '../../moodle/moodle_antwort.dart';
 import '../../moodle/rundlaufprobe.dart';
 import '../../moodle/sicherung.dart';
 import '../../moodle/stack.dart';

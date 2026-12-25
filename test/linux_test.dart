@@ -95,30 +95,40 @@ void main() {
 
     test('claude unter ~/.local/bin, auch wenn PATH leer ist (Sitzung über xrdp)', () {
       programm(p.join(heim, '.local', 'bin', 'claude'));
-      expect(claudeFinden({'HOME': heim, 'PATH': ''}), p.join(heim, '.local', 'bin', 'claude'));
+      expect(
+        claudeFinden(EinrichtungsUmgebung(variablen: {'HOME': heim, 'PATH': ''})),
+        p.join(heim, '.local', 'bin', 'claude'),
+      );
     });
 
     test('codex im PATH ohne Endung', () {
       programm(p.join(tmp.path, 'bin', 'codex'));
-      final codex = CodexCli({'HOME': heim, 'PATH': p.join(tmp.path, 'bin')});
+      final codex = CodexCli(EinrichtungsUmgebung(variablen: {'HOME': heim, 'PATH': p.join(tmp.path, 'bin')}));
       expect(codex.exe, p.join(tmp.path, 'bin', 'codex'));
       expect(codex.heim.path, p.join(heim, '.codex'));
     });
 
     test('Claude Code liest die Konfiguration unter HOME', () {
-      expect(ClaudeCode({'HOME': heim}).konfiguration.path, p.join(heim, '.claude.json'));
+      expect(ClaudeCode(EinrichtungsUmgebung(variablen: {'HOME': heim})).konfiguration.path,
+          p.join(heim, '.claude.json'));
     });
 
     test('LM Studio wird unter Linux nicht angeboten', () {
       Directory(p.join(heim, '.lmstudio', 'apps', 'bionic')).createSync(recursive: true);
-      expect(LmStudio({'HOME': heim}, bruecke: p.join(tmp.path, 'x')).gefunden, isFalse);
+      expect(
+        LmStudio(EinrichtungsUmgebung(variablen: {'HOME': heim}), bruecke: p.join(tmp.path, 'x')).gefunden,
+        isFalse,
+      );
     });
 
     test('Antigravity findet agy unter ~/.local/bin und antigravity im PATH', () {
       programm(p.join(heim, '.local', 'bin', 'agy'));
-      expect(Antigravity({'HOME': heim, 'PATH': ''}).exe, p.join(heim, '.local', 'bin', 'agy'));
+      expect(
+        Antigravity(EinrichtungsUmgebung(variablen: {'HOME': heim, 'PATH': ''})).exe,
+        p.join(heim, '.local', 'bin', 'agy'),
+      );
       programm(p.join(tmp.path, 'bin', 'antigravity'));
-      final ag = Antigravity({'HOME': heim, 'PATH': p.join(tmp.path, 'bin')});
+      final ag = Antigravity(EinrichtungsUmgebung(variablen: {'HOME': heim, 'PATH': p.join(tmp.path, 'bin')}));
       expect(ag.desktopApp, p.join(tmp.path, 'bin', 'antigravity'));
       expect(ag.heim.path, p.join(heim, '.gemini', 'config'));
     });

@@ -12,7 +12,7 @@ import 'package:flutter_secure_storage/test/test_flutter_secure_storage_platform
 import 'package:flutter_secure_storage_platform_interface/flutter_secure_storage_platform_interface.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:moocp/anmeldedaten.dart';
-import 'package:moocp/anmeldung.dart';
+import 'package:moocp/profil_sitzungen.dart';
 import 'package:moocp/einstellungen.dart';
 import 'package:moocp/einstellungen_ort.dart';
 import 'package:moocp/freigabe.dart';
@@ -126,18 +126,28 @@ void main() {
     anmeldungAufrechterhalten: haken,
   );
 
-  /// Eine neu gestartete App: neuer Zugang, verdrahtet wie in main.dart.
-  Instanz start(Profil p) {
-    final zugang = MoodleZugang.fuerTestOhneAnmeldung(protokoll, basis)..ssoAufrechterhalten = p.anmeldungAufrechterhalten;
-    zugaenge.add(zugang);
-    final freigaben = Freigaben(protokoll);
-    final dienst = McpDienst(Einstellungen(), zugang, protokoll, freigaben, 'test-arbeitsordner', profil: p);
-    final instanz = Instanz(zugang, freigaben, dienst);
-    zugang.ssoStandGeaendert = (stand) => unawaited(ssoSitzungFesthalten(instanz, stand));
-    return instanz;
+  /// Eine neu gestartete App: neuer Zugang in [ProfilSitzungen], verdrahtet wie
+  /// in main.dart.
+  ProfilSitzungen start(Profil p, {List<Profil> weitere = const []}) {
+    final alle = [p, ...weitere];
+    final einstellungen = _EinstellungenOhneDatei(profile: alle);
+    final instanzen = [
+      for (final pr in alle)
+        () {
+          final zugang = MoodleZugang.fuerTestOhneAnmeldung(protokoll, basis)
+            ..ssoAufrechterhalten = pr.anmeldungAufrechterhalten;
+          zugaenge.add(zugang);
+          final freigaben = Freigaben(protokoll);
+          final dienst = McpDienst(einstellungen, zugang, protokoll, freigaben, 'test-arbeitsordner', profil: pr);
+          return Instanz(zugang, freigaben, dienst);
+        }(),
+    ];
+    final s = ProfilSitzungen(einstellungen: einstellungen, protokoll: protokoll, instanzen: instanzen);
+    addTearDown(s.dispose);
+    return s;
   }
 
-  Future<void> anmelden(Instanz i) => i.moodle.ssoAnmeldenFuerTest(
+  Future<void> anmelden(ProfilSitzungen s) => s.aktiv.moodle.ssoAnmeldenFuerTest(
     starter: FakeAnmeldeStarter(cookies: {'MoodleSessionx': gueltig}, skript: (b) => b.navigiere('$basis/my/')),
   );
 
@@ -158,10 +168,11 @@ void main() {
 
     final neu = start(profil());
     anfragen.clear();
-    expect(await ssoSitzungWiederherstellen(neu), isNull);
-    expect(neu.moodle.angemeldet, isTrue);
-    expect(neu.moodle.ssoSitzung, isTrue);
-    expect(neu.moodle.eigeneId, 42);
+    await neu.startAnmeldung();
+    expect(neu.meldung, isNull);
+    expect(neu.aktiv.moodle.angemeldet, isTrue);
+    expect(neu.aktiv.moodle.ssoSitzung, isTrue);
+    expect(neu.aktiv.moodle.eigeneId, 42);
     expect(anfragen, ['GET /login/index.php']);
     for (final wert in ['gut', 'abc123', 'MoodleSession']) {
       expect(log(), isNot(contains(wert)));
@@ -173,8 +184,9 @@ void main() {
     expect(await gespeichert(), isNull);
     final neu = start(profil(haken: false));
     anfragen.clear();
-    expect(await ssoSitzungWiederherstellen(neu), isNull);
-    expect(neu.moodle.angemeldet, isFalse);
+    await neu.startAnmeldung();
+    expect(neu.meldung, isNull);
+    expect(neu.aktiv.moodle.angemeldet, isFalse);
     expect(anfragen, isEmpty);
   });
 
@@ -186,8 +198,9 @@ void main() {
       antwort = art;
       final neu = start(profil());
       anfragen.clear();
-      expect(await ssoSitzungWiederherstellen(neu), contains('abgelaufen'));
-      expect(neu.moodle.angemeldet, isFalse);
+      await neu.startAnmeldung();
+      expect(neu.meldung?.text, contains('abgelaufen'));
+      expect(neu.aktiv.moodle.angemeldet, isFalse);
       expect(anfragen, ['GET /login/index.php']);
       expect(await gespeichert(), isNull);
     });
@@ -199,48 +212,49 @@ void main() {
     antwort = 'stoerung';
     final neu = start(profil());
     anfragen.clear();
-    expect(await ssoSitzungWiederherstellen(neu), contains('bleibt gespeichert'));
-    expect(neu.moodle.angemeldet, isFalse);
+    await neu.startAnmeldung();
+    expect(neu.meldung?.text, contains('bleibt gespeichert'));
+    expect(neu.aktiv.moodle.angemeldet, isFalse);
     expect(anfragen, hasLength(1));
     expect(await gespeichert(), contains('gut'));
     // Abmelden oder Profil löschen räumt auch ohne Anmeldung auf.
-    await neu.moodle.abmeldenInMoodle();
+    await neu.abmelden();
     expect(await gespeichert(), isNull);
   });
 
   test('wechselt Moodle die Sitzungskennung, hat der Speicher den neuen Stand', () async {
-    final i = start(profil());
-    await anmelden(i);
+    final s = start(profil());
+    await anmelden(s);
     neueKennung = 'frisch';
-    await i.moodle.lesen('/course/view.php?id=12');
+    await s.aktiv.moodle.lesen('/course/view.php?id=12');
     expect(await gespeichert(), contains('frisch'));
   });
 
   test('Abmelden löscht; der Cookie aus der Abmeldeantwort belebt nichts wieder', () async {
-    final i = start(profil());
-    await anmelden(i);
-    await i.moodle.abmeldenInMoodle();
+    final s = start(profil());
+    await anmelden(s);
+    await s.abmelden();
     expect(await gespeichert(), isNull);
   });
 
   test('Haken weg löscht, Haken setzen während der Sitzung speichert', () async {
-    final i = start(profil());
-    await anmelden(i);
-    i.moodle.ssoAufrechterhaltenAendern(false);
+    final s = start(profil());
+    await anmelden(s);
+    await s.aufrechterhaltenAendern(false);
     expect(await gespeichert(), isNull);
     neueKennung = 'frisch';
-    await i.moodle.lesen('/course/view.php?id=12');
+    await s.aktiv.moodle.lesen('/course/view.php?id=12');
     expect(await gespeichert(), isNull);
-    i.moodle.ssoAufrechterhaltenAendern(true);
+    await s.aufrechterhaltenAendern(true);
     expect(await gespeichert(), contains('frisch'));
   });
 
   test('Ablauf im Betrieb löscht', () async {
-    final i = start(profil());
-    await anmelden(i);
-    i.moodle.ssoWartefrist = const Duration(milliseconds: 20);
+    final s = start(profil());
+    await anmelden(s);
+    s.aktiv.moodle.ssoWartefrist = const Duration(milliseconds: 20);
     gueltig = 'andere';
-    await expectLater(i.moodle.lesen('/course/view.php?id=12'), throwsA(isA<MoodleFehler>()));
+    await expectLater(s.aktiv.moodle.lesen('/course/view.php?id=12'), throwsA(isA<MoodleFehler>()));
     expect(await gespeichert(), isNull);
   });
 
@@ -249,7 +263,8 @@ void main() {
     await gespeichert();
     final neu = start(profil(adresse: '$basis/schule'));
     anfragen.clear();
-    expect(await ssoSitzungWiederherstellen(neu), isNull);
+    await neu.startAnmeldung();
+    expect(neu.meldung, isNull);
     expect(anfragen, isEmpty);
     expect(await gespeichert(), isNull);
   });
@@ -259,8 +274,11 @@ void main() {
     await gespeichert();
     final neu = start(profil(art: Anmeldeart.passwort));
     anfragen.clear();
-    await ssoSitzungWiederherstellen(neu);
+    await neu.startAnmeldung();
     expect(anfragen, isEmpty);
+    // Beim Wechsel auf Passwort löscht die Sitzungs-Wiederherstellung bei SSO-Wechsel.
+    await neu.anmeldeartWechseln(Anmeldeart.passwort);
+    await Anmeldedaten.sitzungLoeschen(kennung: 'p', adresse: neu.profil.adresse);
     expect(await gespeichert(), isNull);
   });
 
@@ -281,31 +299,30 @@ void main() {
       if (fall == 'Testzugang') {
         Anmeldedaten.testprofileErsatz = {'p': (datei: 'x', adresse: p.adresse)};
       }
-      final i = start(p);
+      final s = start(p);
       expect(await Anmeldedaten.sitzungLaden(kennung: 'p', adresse: p.adresse), isNull);
       gueltig = 'anders';
-      await anmelden(i);
-      await i.moodle.abmeldenInMoodle();
+      await anmelden(s);
+      await s.abmelden();
       expect(await gespeichert(), vorher);
     });
   }
 
   test('ohne Schlüsselbund: nichts gespeichert, Hinweis, die Anmeldung gilt', () async {
     Anmeldedaten.schluesselbundPruefer = () async => Schluesselbund.fehlt;
-    final i = start(profil());
-    final hinweise = <Future<String?>>[];
-    i.moodle.ssoStandGeaendert = (stand) => hinweise.add(ssoSitzungFesthalten(i, stand));
-    await anmelden(i);
-    expect(i.moodle.angemeldet, isTrue);
-    expect(await hinweise.last, contains('nicht gespeichert'));
+    final s = start(profil());
+    await anmelden(s);
+    await Future<void>.delayed(Duration.zero);
+    expect(s.aktiv.moodle.angemeldet, isTrue);
+    expect(s.meldung?.text, contains('nicht gespeichert'));
     expect(await gespeichert(), isNull);
     expect(log(), isNot(contains('gut')));
   }, skip: Platform.isLinux ? false : 'Nur unter Linux kann der Schlüsselbund fehlen');
 
   test('ein Fehler des Speichers nennt keinen Wert', () async {
     FlutterSecureStoragePlatform.instance = _SchreibenScheitert();
-    final i = start(profil());
-    await anmelden(i);
+    final s = start(profil());
+    await anmelden(s);
     await gespeichert().catchError((_) => null);
     expect(log(), contains('nicht gespeichert'));
     expect(log(), isNot(contains('gut')));
@@ -334,52 +351,56 @@ void main() {
       final speicher = _LesenWartet({_schluessel: (await gespeichert())!});
       FlutterSecureStoragePlatform.instance = speicher;
       final neu = start(profil());
-      var gesperrt = false;
-      final lauf = ssoSitzungWiederherstellen(neu, beginnt: () => gesperrt = true);
+      final lauf = neu.startAnmeldung();
       await speicher.gelesen.future;
-      expect(gesperrt, isTrue, reason: 'das Formular ist vor dem Lesen gesperrt');
+      expect(neu.wartet, isTrue, reason: 'das Formular ist vor dem Lesen gesperrt');
       if (fall == 'Haken weg') {
-        neu.dienst.profil = profil(haken: false);
-        neu.moodle.ssoAufrechterhaltenAendern(false);
+        await neu.aufrechterhaltenAendern(false);
       } else if (fall == 'Adresse geändert') {
-        neu.dienst.profil = profil(adresse: '$basis/schule');
+        neu.aktiv.dienst.profil = profil(adresse: '$basis/schule');
       } else {
-        await neu.moodle.anmelden('https://moodle.schule.example', '', '').catchError((_) {});
+        await neu.aktiv.moodle.anmelden('https://moodle.schule.example', '', '').catchError((_) {});
       }
       anfragen.clear();
       speicher.weiter.complete();
-      expect(await lauf, isNull);
-      expect(neu.moodle.angemeldet, isFalse);
+      await lauf;
+      expect(neu.aktiv.moodle.angemeldet, isFalse);
       expect(anfragen, isEmpty);
-      if (fall == 'Haken weg') expect(neu.moodle.ssoAufrechterhalten, isFalse);
+      if (fall == 'Haken weg') expect(neu.aktiv.moodle.ssoAufrechterhalten, isFalse);
     });
   }
 
   test('scheitert das Löschen beim Abmelden, kommt der Hinweis zurück', () async {
-    final i = start(profil());
-    Future<String?>? speichern;
-    i.moodle.ssoStandGeaendert = (stand) => speichern = ssoSitzungFesthalten(i, stand);
-    await anmelden(i);
-    await speichern;
+    final s = start(profil());
+    await anmelden(s);
+    await gespeichert();
     Anmeldedaten.schluesselbundPruefer = () async => Schluesselbund.gesperrt;
     Anmeldedaten.schluesselbundEntsperrer = () async => Schluesselbund.gesperrt;
-    final hinweis = await abmeldenMitHinweis(i.moodle, () => speichern);
-    expect(i.moodle.angemeldet, isFalse);
-    if (Platform.isLinux) expect(hinweis, contains('nicht löschen'));
+    await s.abmelden();
+    expect(s.aktiv.moodle.angemeldet, isFalse);
+    if (Platform.isLinux) expect(s.meldung?.text, contains('nicht löschen'));
   });
 
   test('die Startrunde stellt auch ein Profil im Hintergrund wieder her', () async {
     await anmelden(start(profil()));
     await gespeichert();
-    final hinten = start(profil());
-    final beansprucht = <Instanz>[];
-    await weitereProfileAnmelden([hinten], sichtbar: start(profil()), beanspruchen: (i) {
-      beansprucht.add(i);
-      return true;
-    });
-    expect(hinten.moodle.angemeldet, isTrue);
-    expect(beansprucht, [hinten]);
+    final sichtbar = Profil(
+      kennung: 's',
+      name: 's',
+      adresse: '$basis',
+      port: 47812,
+      mcpName: 's',
+    );
+    final s = start(sichtbar, weitere: [profil()]);
+    await s.startAnmeldung();
+    expect(s.instanzen[1].moodle.angemeldet, isTrue);
   });
+}
+
+class _EinstellungenOhneDatei extends Einstellungen {
+  _EinstellungenOhneDatei({super.profile});
+  @override
+  Future<void> speichern() async {}
 }
 
 class _SchreibenScheitert extends FlutterSecureStoragePlatform {

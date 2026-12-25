@@ -10,13 +10,13 @@ import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:html/parser.dart' as html_parser;
-import 'package:moocp/moodle/formular_lesen.dart' show Formularziel;
-import 'package:moocp/moodle/formular_schreiben.dart' show aktionsPfad, uebergabeAdresse;
+import 'package:moocp/moodle/schutzdienst_uebergabe.dart' show uebergabeAdresse;
 import 'package:moocp/moodle/gruppierung.dart' show formularZiel;
 import 'package:moocp/moodle/instanzadresse.dart';
 import 'package:moocp/moodle/moodle_zugang.dart';
 
 import 'hilfen/basispfad.dart';
+import 'package:moocp/moodle/schreibdatensatz.dart';
 
 const _rechner = 'https://moodle.example';
 final _schule = Instanzadresse.ausEingabe('$_rechner/schule')!;

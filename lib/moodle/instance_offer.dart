@@ -7,9 +7,10 @@ import 'package:html/parser.dart' as html_parser;
 
 import 'artbeschreibung/arten.dart' show artbeschreibungen;
 import 'course_badge_pages.dart';
-import 'formular_schreiben.dart' show typName;
 import 'kurs.dart';
+import 'course_badge_client.dart';
 import 'moodle_zugang.dart';
+import 'formular_transport.dart';
 
 /// The exclusion list of one instance profile.
 class InstanceOffer {
@@ -158,7 +159,7 @@ Future<Set<String>?> _chooserModules(MoodleZugang moodle, int course) async {
 /// missing right or any other refusal is not that.
 Future<bool> _badgesOff(MoodleZugang moodle, int course) async {
   try {
-    final page = await moodle.courseBadgeOverviewPage(course);
+    final page = await CourseBadgeClient(moodle).overviewPage(course);
     final doc = html_parser.parse(page.text);
     if (doc.querySelector('[data-rel="fatalerror"], .errorbox, .errormessage') == null) return false;
     final codes = moodleErrorCodes(page.text);

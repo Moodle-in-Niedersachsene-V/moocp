@@ -5,12 +5,12 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:moocp/moodle/formular_schreiben.dart';
 import 'package:moocp/moodle/moodle_zugang.dart';
 import 'package:moocp/protokoll.dart';
 import 'package:path/path.dart' as p;
 
 import 'hilfen/moodle_doppel.dart';
+import 'package:moocp/moodle/formular_transport.dart';
 
 class _Doppel extends MoodleDoppel {
   /// Die Bytes aller Uploads, als Text (nur ASCII-Marker im Test).

@@ -33,6 +33,7 @@ import 'plattform/schriften.dart';
 import 'plattform/zwischenablage.dart';
 import 'plugin/plugins.dart';
 import 'plugin_verwaltung.dart';
+import 'print_preparation/checker.dart';
 import 'print_preparation/state.dart';
 import 'print_preparation_section.dart';
 import 'profil.dart';
@@ -148,6 +149,7 @@ class EinstellungenDialog extends StatefulWidget {
     this.marketplace,
     this.pluginUpdatefaehig = false,
     this.moodle,
+    this.printPreparation,
     this.einrichtungPruefen,
     this.onEinrichtungGeprueft,
     this.beschaeftigt,
@@ -224,6 +226,9 @@ class EinstellungenDialog extends StatefulWidget {
   /// the category is missing.
   final MoodleZugang? moodle;
 
+  /// Print preparation checker of the chosen profile (E44).
+  final PrintPreparationChecker? printPreparation;
+
   /// The same check as at the start, for „KI-Werkzeuge“; without it the
   /// category is missing.
   final Future<Einrichtungsstand> Function()? einrichtungPruefen;
@@ -299,7 +304,7 @@ class _EinstellungenDialogState extends State<EinstellungenDialog> {
   static final _noPrintState = ValueNotifier<PrintPreparationState?>(null);
 
   ValueListenable<PrintPreparationState?> get _printState =>
-      widget.moodle?.printPreparationState ?? _noPrintState;
+      widget.printPreparation?.state ?? _noPrintState;
 
   /// Unter „Plugins“ wird gesucht, geladen oder installiert: wie bei [_sucht].
   bool _pluginsBeschaeftigt = false;
@@ -566,18 +571,19 @@ class _EinstellungenDialogState extends State<EinstellungenDialog> {
 
   Widget _printCategory(BuildContext context) {
     final moodle = widget.moodle;
+    final printPreparation = widget.printPreparation;
     return PrintPreparationSection(
       input: _printInput,
       state: _printState,
-      checking: moodle?.printPreparationChecking ?? _nieBeschaeftigt,
+      checking: printPreparation?.checking ?? _nieBeschaeftigt,
       loadTemplate: widget.loadPrintTemplate,
       loadFonts: widget.loadPrintFonts,
       clipboard: widget.printClipboard,
-      recheck: moodle == null ? null : () => moodle.checkPrintPreparation(rereadLoginPage: true),
+      recheck: printPreparation == null ? null : () => printPreparation.check(rereadLoginPage: true),
       themeStylesheet: moodle?.themeStylesheet,
       instance: moodle?.instanz,
       searchUpdates: widget.updateMoeglich && !_gesperrt ? _suchen : null,
-      fetchMoodleLogo: moodle?.fetchMoodleLogo,
+      fetchMoodleLogo: printPreparation?.fetchMoodleLogo,
     );
   }
 

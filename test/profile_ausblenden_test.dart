@@ -231,7 +231,7 @@ List<Einrichtungsprofil> _geprueft = const [];
 Future<Einrichtungsstand> _eingerichtet() async => Einrichtungsstand(
       werkzeuge: [
         Werkzeugstand(
-          werkzeug: ClaudeCode(const {}),
+          werkzeug: ClaudeCode(EinrichtungsUmgebung(variablen: const {})),
           gewaehlt: true,
           verbindungen: [Profilverbindung(const Einrichtungsprofil('Moodle', 'moodle'), Verbindung.aktuell)],
           skills: const [],
@@ -324,10 +324,11 @@ Finder _inEinzelheiten(Finder was) => find.descendant(of: find.byKey(const Key('
 
 void main() {
   late Directory brueckenOrdner;
+  late String brueckenPfad;
   setUp(() {
     // Die Brücke, die die Einrichtung einträgt: eine Datei im Testordner.
     brueckenOrdner = Directory.systemTemp.createTempSync('moocp_bruecke_');
-    festeBruecke = (File(p.join(brueckenOrdner.path, brueckeExe))..writeAsStringSync('x')).path;
+    brueckenPfad = (File(p.join(brueckenOrdner.path, brueckeExe))..writeAsStringSync('x')).path;
     // ignore: invalid_use_of_visible_for_testing_member
     SharedPreferences.setMockInitialValues({});
     // ignore: invalid_use_of_visible_for_testing_member
@@ -337,7 +338,6 @@ void main() {
         appName: 'moocp', packageName: 'moocp', version: '0.9.4', buildNumber: '1', buildSignature: '');
   });
   tearDown(() async {
-    festeBruecke = null;
     await ordnerLoeschen(brueckenOrdner);
   });
 
@@ -1043,7 +1043,10 @@ void main() {
 
     testWidgets('ein Eintrag mit Adresse und Schlüssel ist veraltet, „Installieren" ersetzt ihn durch die Brücke', (tester) async {
       // USERPROFILE gilt unter Windows, HOME auf dem Mac.
-      final env = {'USERPROFILE': heim.path, 'HOME': heim.path};
+      final env = EinrichtungsUmgebung(
+        variablen: {'USERPROFILE': heim.path, 'HOME': heim.path},
+        bruecke: brueckenPfad,
+      );
       final codex = CodexCli(env);
       // Ein Eintrag aus früheren Versionen, daneben ein fremder Server.
       final konfig = File(p.join(heim.path, '.codex', 'config.toml'))..createSync(recursive: true);
@@ -1091,7 +1094,7 @@ void main() {
   // „Installieren" richtet nur das Gewählte ein und entfernt das Abgewählte.
   group('Der Dialog „KI-Werkzeuge einrichten": wählbare Skills', () {
     late Directory heim;
-    late Map<String, String> env;
+    late EinrichtungsUmgebung env;
     late CodexCli codex;
     late _EinstellungenOhneDatei einstellungen;
     final moodle = SkillPaket('moodle', {'SKILL.md': utf8.encode('Kurs')}, herkunft: SkillHerkunft.app);
@@ -1107,7 +1110,10 @@ void main() {
       addTearDown(tester.view.reset);
       heim = Directory.systemTemp.createTempSync('moocp_wahlskills_');
       addTearDown(() => ordnerLoeschen(heim));
-      env = {'USERPROFILE': heim.path, 'HOME': heim.path};
+      env = EinrichtungsUmgebung(
+        variablen: {'USERPROFILE': heim.path, 'HOME': heim.path},
+        bruecke: brueckenPfad,
+      );
       codex = CodexCli(env);
       expect(await codex.eintragen(), isNull);
       expect(skillInstallieren(moodle, skillOrdner('moodle')), isEmpty);

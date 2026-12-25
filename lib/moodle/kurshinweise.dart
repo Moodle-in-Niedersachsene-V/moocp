@@ -47,11 +47,13 @@ import 'package:path/path.dart' as p;
 
 import '../freigabe.dart';
 import 'formular_lesen.dart';
-import 'formular_schreiben.dart';
+import 'aktivitaet_anlegen.dart';
+import 'ordner_aendern.dart';
 import 'kurs.dart';
-import 'kurs_aendern.dart';
 import 'moodle_zugang.dart';
 import 'schreiben.dart';
+import 'schreibdatensatz.dart';
+import 'formular_transport.dart';
 
 /// Name des Verzeichnisses im Kurs und der Datei darin.
 const String claudeVerzeichnis = 'CLAUDE';

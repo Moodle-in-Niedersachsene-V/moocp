@@ -4,7 +4,7 @@ import 'package:html/parser.dart' as html_parser;
 
 import 'elemente.dart';
 import 'formeln.dart';
-import 'moodle_zugang.dart';
+import 'moodle_antwort.dart';
 
 final draftFileUrl = RegExp(r'''https?://[^"'\s]*?/draftfile\.php/\d+/user/draft/\d+/''');
 

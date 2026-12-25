@@ -10,7 +10,6 @@ import 'package:material_ui/material_ui.dart';
 import 'package:moocp/einrichtung.dart';
 import 'package:moocp/einstellungen.dart';
 import 'package:moocp/einstellungen_dialog.dart';
-import 'package:moocp/moodle/formular_lesen.dart';
 import 'package:moocp/moodle/moodle_zugang.dart';
 import 'package:moocp/moodle/schreibdatensatz.dart';
 import 'package:moocp/nur_maus.dart';
@@ -185,10 +184,10 @@ void main() {
 
   group('KI-Werkzeuge', () {
     late Directory heim;
-    late Map<String, String> env;
+    late EinrichtungsUmgebung env;
     setUp(() {
       heim = Directory.systemTemp.createTempSync('einstellungen-ki-');
-      env = {'USERPROFILE': heim.path, 'HOME': heim.path};
+      env = EinrichtungsUmgebung(variablen: {'USERPROFILE': heim.path, 'HOME': heim.path});
     });
     tearDown(() => heim.deleteSync(recursive: true));
 

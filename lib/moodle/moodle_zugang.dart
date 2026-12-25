@@ -31,17 +31,10 @@ import 'dart:io';
 import 'dart:math';
 import 'dart:typed_data';
 
-import 'package:flutter/foundation.dart';
-import 'package:html/dom.dart' as dom;
 import 'package:html/parser.dart' as html_parser;
+import 'package:meta/meta.dart' show visibleForTesting;
 
 import '../freigabe.dart' show Freigaben;
-import '../print_preparation/format.dart' show themeStylesheetPattern;
-import '../print_preparation/state.dart'
-    show CssCheck, CssMissingPath, CssRead, CssUnreadable, PrintPreparationState, ScriptFinding, cssFindingIn, evaluate, logLine, scriptFindingIn;
-import '../print_preparation/logo.dart'
-    show MoodleLogo, MoodleLogoCheck, MoodleLogoUnavailable, checkMoodleLogoImage, moodleLogoIn, moodleLogoMaxBytes, moodleLogoPattern;
-import '../print_preparation/version.dart' show printPreparationVersion;
 import '../protokoll.dart';
 import '../einstellungen_ort.dart';
 import 'package:path/path.dart' as p;
@@ -52,174 +45,20 @@ import 'anmeldeseite.dart';
 import 'browserliste.dart';
 import 'instanzadresse.dart';
 import 'wiederherstellung_regeln.dart';
-import 'course_badge_pages.dart';
 import 'positivliste/dienste.dart' as moodle_dienste;
-import 'positivliste/erlaubt.dart';
 import 'positivliste/kursbadges.dart';
 import 'positivliste/namenssperre.dart' as namenssperre;
 import 'positivliste/positivliste.dart';
 import 'formular.dart' show wieBrowser;
-import 'formular_lesen.dart' show Seitenangaben;
-import 'gruppenueberschreibung_liste.dart';
+import 'moodle_antwort.dart';
 import 'sperrliste.dart';
 import 'sitzungs_waechter.dart';
 import 'sso_anmeldung.dart';
+import 'theme_stylesheet.dart';
 import 'formular_kontrolle.dart';
 
-export 'positivliste/erlaubt.dart';
-
-class MoodleFehler implements Exception {
-  MoodleFehler(this.meldung, {this.dienstFehlercode});
-  final String meldung;
-
-  /// Code aus einer Moodle-AJAX-Fehlerantwort unter HTTP 500.
-  final String? dienstFehlercode;
-  @override
-  String toString() => meldung;
-}
-
-/// Der Satz, der jeder Meldung „Moodle zeigt das diesem Konto nicht" folgt.
-/// Moodle antwortet auf eine Nummer, die es nicht gibt, und auf eine, die das
-/// Konto nicht sehen darf, gleich (404, oder eine Fehlerseite ohne Formular);
-/// die App kann beides nicht unterscheiden. Der häufigste Grund, wenn die
-/// Lehrkraft die Seite im Browser öffnen kann: Sie arbeitet dort mit einem
-/// anderen Konto als in moocp. Ohne diesen Hinweis hielt die KI die Sitzung
-/// der App für gestört und riet zum Neustart. Den Namen des Kontos nennt die
-/// Meldung nicht (A1); die Lehrkraft sieht ihn in der App.
-const kontoHinweis = 'Lässt es sich im Browser öffnen, ist die Lehrkraft dort vermutlich mit einem anderen '
-    'Konto angemeldet als in moocp – dann das Konto in der App prüfen. Ein Neustart der App hilft dabei nicht.';
-
-/// Moodle zeigt [ziel] dem angemeldeten Konto nicht ([status]: der HTTP-Status
-/// der Antwort). Siehe [kontoHinweis].
-class KeinZugriff extends MoodleFehler {
-  KeinZugriff(String ziel, int status)
-      : super('Moodle zeigt $ziel dem in moocp angemeldeten Konto nicht (HTTP $status): Entweder gibt es '
-            '$ziel auf dieser Instanz nicht, oder diesem Konto fehlt das Recht dazu. $kontoHinweis');
-}
-
-/// Eine Sicherung ist größer als die Grenze ([archivGrenzeStandard]); sie wird nicht
-/// heruntergeladen, und was schon geladen war, verschwindet wieder.
-class DownloadZuGross extends MoodleFehler {
-  DownloadZuGross(int maxBytes)
-      : super('Die Sicherung ist größer als die erlaubten ${maxBytes ~/ (1024 * 1024)} MB; nicht heruntergeladen. '
-            'Eine kleinere Auswahl sichern.');
-}
-
-/// A download reached the app but could not be stored on this computer: the
-/// folder is missing, the disk is full, rights are missing or the file is
-/// locked. Moodle and the connection are fine, so retrying only helps once
-/// the cause on this computer is gone.
-///
-/// The message carries the operating system's text and the exception type,
-/// never [FileSystemException.message] or [FileSystemException.path]: Dart
-/// puts paths into both, and the path of the downloads folder must not reach
-/// the AI, a plugin or the log.
-class DownloadNotSaved extends MoodleFehler {
-  DownloadNotSaved(FileSystemException e)
-    : super(
-        'Die Datei ließ sich nicht speichern (${_reason(e)}). An Moodle oder der Verbindung liegt es nicht; '
-        'ein neuer Versuch hilft erst, wenn der Ordner da ist, genug Platz frei ist, die Rechte reichen und '
-        'die Datei nicht gesperrt ist. Nichts übernommen.',
-      );
-
-  static String _reason(FileSystemException e) {
-    // Windows ends its text with a full stop and a line break.
-    final os = (e.osError?.message ?? '').replaceFirst(RegExp(r'[.\s]+$'), '').trim();
-    return os.isEmpty ? '${e.runtimeType}' : '$os; ${e.runtimeType}';
-  }
-}
-
-/// Eine Anfrage, die vor dem Senden abgewiesen wurde: fremder Rechner,
-/// Sperrliste, Positivliste oder eine Regel des [Aufrufer]. Moodle hat sie nie
-/// gesehen; ein neuer Versuch hilft nicht.
-class AnfrageGesperrt extends MoodleFehler {
-  AnfrageGesperrt(super.meldung);
-}
-
-/// A service answered with HTTP 403, from Moodle or a filter before it: nothing
-/// was done, so a change is refused and not unclear (E37).
-class DienstVerboten extends MoodleFehler {
-  DienstVerboten(String name) : super('$name: Moodle hat die Anfrage abgelehnt (HTTP 403).');
-}
-
-/// Was das Lesen der Anmeldeseite über die Adresse sagt ([AnmeldeseiteFehler]).
-enum AnmeldeseiteProblem {
-  /// Die Anmeldeseite antwortet mit 404 oder ist die Seite eines anderen
-  /// Servers: unter der Adresse liegt kein Moodle.
-  nichtGefunden('Unter dieser Adresse antwortet kein Moodle. Die Adresse der Moodle-Startseite eingeben, so wie der '
-      'Browser sie zeigt (ohne Seite dahinter wie /my).'),
-
-  /// Die Anmeldeseite leitet auf eine andere Seite innerhalb von Moodle um.
-  weiterleitung('Moodle leitet unter dieser Adresse auf eine andere Seite um. Die Adresse so eingeben, wie Moodle sie '
-      'im Browser zeigt.'),
-
-  /// Jede andere Antwort (etwa 429, 500, 503): sagt nichts über die Adresse.
-  andere(null);
-
-  const AnmeldeseiteProblem(this.hinweis);
-
-  /// Der Satz für die Lehrkraft unter dem Adressfeld; null: keiner.
-  final String? hinweis;
-}
-
-/// Ein [MoodleFehler] beim Lesen der Anmeldeseite, mit der Art, an der das
-/// Adressfeld erkennt, ob es der Lehrkraft etwas sagen soll (nie am Text).
-class AnmeldeseiteFehler extends MoodleFehler {
-  AnmeldeseiteFehler(this.problem, super.meldung);
-  final AnmeldeseiteProblem problem;
-}
-
-/// Der Zugang ist nicht angemeldet: Die Lehrkraft muss sich in der App
-/// anmelden. Nichts wurde gesendet.
-class NichtAngemeldet extends MoodleFehler {
-  NichtAngemeldet() : super('Nicht angemeldet. Bitte in der App anmelden.');
-}
-
-/// The session is gone and logging in again did not bring it back: rejected,
-/// failed, or the login page again. Every further request would end the same
-/// way or with [NichtAngemeldet]. Unlike that one it says nothing about what
-/// was sent, so a write stays open ([fehlerfolge]).
-class SessionLost extends MoodleFehler {
-  SessionLost(super.meldung);
-}
-
-/// Eine Antwort ist größer als die Grenze, die der Aufrufer für Text gesetzt
-/// hat ([MoodleZugang.lesenAls]); gelesen wird nur bis zur Grenze, dann bricht
-/// die Anfrage ab.
-class AntwortZuGross extends MoodleFehler {
-  AntwortZuGross(int hoechstens)
-    : super('Die Antwort von Moodle ist größer als ${hoechstens ~/ 1024} KB; als Text nicht geliefert.');
-}
-
-/// Moodle war nicht zu erreichen: keine Verbindung, Abbruch, TLS-Fehler oder
-/// keine Antwort innerhalb der Zeitgrenze.
-class MoodleNichtErreichbar extends MoodleFehler {
-  MoodleNichtErreichbar(super.meldung);
-}
-
-/// Der Client wartet nicht mehr auf das Werkzeug (sein Zeitlimit, ein Abbruch
-/// in der Sitzung): Die lesende Anfrage an Moodle ist geschlossen, nichts
-/// weiter gelesen. Nie bei einer schreibenden Anfrage -- die liefe sonst mit
-/// unklarem Ausgang weiter (E37).
-class MoodleAbgebrochen extends MoodleFehler {
-  MoodleAbgebrochen() : super('Abgebrochen: Der Client wartet nicht mehr auf das Werkzeug; nichts weiter gelesen.');
-}
-
-/// Ob [x] sagt, dass Moodle selbst nicht antwortet oder die Anfrage nicht
-/// ausgeführt wurde -- nicht, dass eine einzelne Datei fehlt. Wer viele
-/// Anfragen nacheinander stellt (die Bilder einer Aktivität), macht dann nicht
-/// mit der nächsten weiter: Jede wartete wieder bis zur Zeitgrenze, und das
-/// Ergebnis wäre ein Teilstand, der wie ein Befund aussieht.
-bool moodleAntwortetNicht(MoodleFehler x) => x is MoodleNichtErreichbar || x is SchutzPruefung || x is MoodleAbgebrochen;
-
-/// Moodle hat die Zugangsdaten ausdrücklich abgelehnt: Das zählte bei Moodle
-/// als Fehlversuch. Nur dann sind gespeicherte Zugangsdaten nachweislich
-/// falsch und werden verworfen (E7); jede andere MoodleFehler-Art sagt nichts
-/// über das Passwort -- auch eine abgebrochene Verbindung nach dem Senden, bei
-/// der niemand weiß, ob es angekommen ist.
-class MoodleAnmeldungAbgelehnt extends MoodleFehler {
-  MoodleAnmeldungAbgelehnt(super.meldung);
-}
+export 'moodle_antwort.dart';
+export 'theme_stylesheet.dart' show themeStylesheetIn;
 
 /// Die Prüfung einer übernommenen Sitzung ([MoodleZugang._ssoPruefen]) hat
 /// eindeutig ergeben, dass sie nicht angemeldet ist: Formular, Gast oder eine
@@ -228,179 +67,10 @@ class _SitzungNichtAngenommen extends MoodleFehler {
   _SitzungNichtAngenommen(super.meldung);
 }
 
-/// Die Sitzung einer SSO-Anmeldung (E41) ist abgelaufen und die Lehrkraft hat
-/// sich nicht neu angemeldet. Ein Passwort gibt es nicht, mit dem die App sich
-/// neu anmelden könnte; die Lehrkraft meldet sich im Browser neu an.
-class SsoSitzungAbgelaufen extends MoodleFehler {
-  SsoSitzungAbgelaufen()
-    : super(
-        'Die Sitzung ist abgelaufen. In moocp im Browser neu anmelden (Knopf „Im Browser anmelden“), '
-        'danach den Auftrag wiederholen.',
-      );
-
-  /// Der Aufruf hat fünf Minuten auf die neue Anmeldung gewartet.
-  SsoSitzungAbgelaufen.nachWarten()
-    : super(
-        'Die Sitzung ist abgelaufen, und in den letzten fünf Minuten hat sich niemand in moocp im Browser '
-        'neu angemeldet. Bitte in moocp im Browser neu anmelden (Knopf „Im Browser anmelden“) und den '
-        'Auftrag danach wiederholen.',
-      );
-}
-
 /// Gründe, die die Oberfläche beim Ablauf einer SSO-Sitzung nennt.
 const _ssoAblaufGrund =
     'Moodle hat die Sitzung beendet, zum Beispiel weil die Sitzungszeit um ist oder der Rechner geschlafen hat.';
 const _ssoAblaufGrundKurz = 'Moodle hat die Sitzung beendet, zum Beispiel weil der Rechner geschlafen hat.';
-
-/// Die Sitzung lief während eines Schreibvorgangs ab, und die App hat mit dem
-/// Passwort neu angemeldet; der Vorgang muss von vorn beginnen (frisches
-/// Formular). Nur bei Passwort-Anmeldung: Eine SSO-Sitzung erneuert nur die
-/// Lehrkraft, dort kommt [SsoSitzungAbgelaufen], und kein Schreibweg wiederholt
-/// (E37, E41).
-class SitzungAbgelaufen extends MoodleFehler {
-  SitzungAbgelaufen() : super('Sitzung während des Schreibens abgelaufen.');
-}
-
-/// Ein Schutzdienst vor der Instanz hat die Anfrage gleich abgewiesen, statt
-/// Moodle antworten zu lassen. Die Sperre trifft den Inhalt (HTML-Code als Text
-/// in einem Code-Beispiel), nicht die Anmeldung: Derselbe Inhalt wird auch im
-/// Browser der Lehrkraft abgewiesen. Nichts gespeichert; die App sagt es klar
-/// und übergibt es an die Lehrkraft.
-///
-/// [sperre]: Statt einer Prüfung hat der Schutzdienst die Anfrage abgewiesen.
-/// Sich als Browser auszugeben, wäre eine Umgehung wie bei der Prüfung (E22).
-class SchutzPruefung extends MoodleFehler {
-  SchutzPruefung({this.sperre = false})
-    : super(
-        sperre
-            ? 'Der Schutzdienst vor Moodle hat das Formular abgewiesen. Nichts gespeichert. Ein neuer Versuch '
-                  'hilft nicht. Ausgelöst wird das vom Inhalt, meist von HTML- oder JavaScript-Code als Text in einem '
-                  'Code-Beispiel, etwa einem Tag mit Attribut; oft weist er dasselbe auch aus dem Browser ab. Dann '
-                  'hilft nur, das Beispiel anders zu schreiben, oder der Betreiber der Instanz lässt es zu.'
-            : 'Der Schutzdienst vor Moodle hat das Formular angehalten: Er verlangt eine Prüfung, die nur '
-                  'ein Mensch im Browser bestehen kann. Nichts gespeichert. Ein neuer Versuch hilft nicht. Meist '
-                  'löst Code im Text das aus, etwa ein Ereignis-Attribut wie onclick= in einem Code-Beispiel.',
-      );
-  final bool sperre;
-}
-
-/// Was ein Schutzdienst vor der Instanz aus einer Antwort gemacht hat.
-enum Schutz { pruefung, sperre }
-
-/// Erkennt die Antwort eines Schutzdienstes. Cloudflare kennzeichnet seine
-/// Prüfseite mit `cf-mitigated: challenge`; eine Sperre durch eine seiner
-/// Regeln dagegen nicht, sie ist ein 403 mit `server: cloudflare` und einer
-/// eigenen Seite. Dieselben Kopfzeilen trägt aber jede Antwort, die
-/// Cloudflare von Moodle durchreicht, auch ein 403 von Moodle selbst (ein
-/// Recht fehlt) -- deshalb gilt ein 403 nur dann als Sperre, wenn die Seite
-/// keine von Moodle ist: Jede Moodle-Seite setzt `M.cfg`.
-Schutz? schutzErkennen(
-  int status, {
-  String? server,
-  String? mitigated,
-  required String text,
-}) {
-  if (mitigated == 'challenge') return Schutz.pruefung;
-  if (status == 403 &&
-      server?.toLowerCase() == 'cloudflare' &&
-      !text.contains('M.cfg')) {
-    return Schutz.sperre;
-  }
-  return null;
-}
-
-/// Eine Antwort von Moodle.
-class Antwort {
-  Antwort(
-    this.status,
-    this.adresse,
-    this.bytes,
-    this.inhaltstyp, {
-    this.ort,
-    this.schutz,
-    String? pfad,
-    this.instanz,
-    this.notCacheable = false,
-  }) : pfad = pfad ?? (adresse.hasQuery ? '${adresse.path}?${adresse.query}' : adresse.path);
-  final int status;
-
-  /// Die ganze Adresse, die gefragt wurde, mit dem Basispfad der Instanz.
-  final Uri adresse;
-
-  /// Der Moodle-Pfad von [adresse] (Pfad und Query ohne Basispfad, roh wie
-  /// gesendet), so wie die Listen und jeder Vergleich mit einem Skript ihn
-  /// sehen. Ohne Angabe (Antworten aus Tests) aus [adresse] gebildet.
-  final String pfad;
-
-  /// Die Instanz, die geantwortet hat; null nur bei Antworten, die ohne sie
-  /// gebaut sind (Tests). Mit ihr bildet [moodlePfadVon] Adressen der Seite ab.
-  final Instanzadresse? instanz;
-
-  /// Der Moodle-Pfad einer Adresse, wie sie in dieser Antwort steht
-  /// (Location-Kopf, Formularziel, Link), roh als Text und gegen [pfad]
-  /// aufgelöst ([moodlePfadAufgeloest]); null, wenn sie nicht zur Instanz
-  /// gehört oder die Antwort keine Instanz kennt. Null heißt gesperrt.
-  String? moodlePfadVon(String roh) {
-    final i = instanz;
-    return i == null ? null : moodlePfadAufgeloest(i, pfad, roh);
-  }
-  final Uint8List bytes;
-  final String? inhaltstyp;
-
-  /// Location-Kopf einer Umleitung, sonst null.
-  final String? ort;
-
-  /// Ein Schutzdienst vor der Instanz hat statt Moodle geantwortet
-  /// ([schutzErkennen]), sonst null.
-  final Schutz? schutz;
-
-  /// The Cache-Control header forbids caching (`no-cache`, `no-store`): for a
-  /// theme stylesheet a sign that Moodle is building it without a cache just
-  /// now (E44).
-  final bool notCacheable;
-
-  String get text => utf8.decode(bytes, allowMalformed: true);
-}
-
-/// Löst [roh], eine Adresse aus einer Antwort mit dem Moodle-Pfad [basis]
-/// (Location-Kopf, Formularziel, Link), zu einem Moodle-Pfad auf, ohne sie je
-/// durch Uri.parse zu schicken (instanzadresse.dart): Eine ganze Adresse und
-/// eine ab dem Rechner (`//…`) oder der Wurzel (`/…`) prüft
-/// [Instanzadresse.relativImInhalt]; eine relative (`edit.php`, `?id=3`, leer)
-/// wird an [basis] angehängt wie im Browser, aber ohne Punktsegmente
-/// aufzulösen, und dann ebenso geprüft – „..“ und „.“ lehnt die Prüfung ab.
-/// Null heißt fremd und damit gesperrt.
-String? moodlePfadAufgeloest(Instanzadresse instanz, String basis, String roh) {
-  final ohneAnker = roh.split('#').first;
-  if (ohneAnker.startsWith('/') || RegExp(r'^[A-Za-z][A-Za-z0-9+.-]*:').hasMatch(ohneAnker)) {
-    return instanz.relativImInhalt(roh);
-  }
-  final basisPfad = basis.split('?').first;
-  final String pfad;
-  if (ohneAnker.isEmpty) {
-    pfad = basis;
-  } else if (ohneAnker.startsWith('?')) {
-    pfad = '$basisPfad$ohneAnker';
-  } else {
-    pfad = '${basisPfad.substring(0, basisPfad.lastIndexOf('/') + 1)}$ohneAnker';
-  }
-  return instanz.relativ(instanz.absolut(pfad));
-}
-
-/// Der Moodle-Pfad des Theme-Stylesheets einer Seite
-/// (`/theme/styles.php/<theme>/<revision>/all`), ohne Rechner und ohne
-/// Basispfad. Die Adresse im `href` geht roh an [Instanzadresse.relativImInhalt]:
-/// Nur ein Stylesheet dieser Instanz zählt. Die Revision ändert sich, wenn die
-/// Administration die Caches leert; die App liest sie bei jeder Anmeldung neu.
-/// Nur ein Pfad, der [themeStylesheetPattern] erfüllt (ohne die Query), zählt.
-String? themeStylesheetIn(dom.Document doc, Instanzadresse instanz) {
-  final muster = RegExp(themeStylesheetPattern);
-  for (final l in doc.querySelectorAll('link[rel="stylesheet"]')) {
-    final pfad = instanz.relativImInhalt(l.attributes['href'] ?? '');
-    if (pfad != null && muster.hasMatch(pfad.split('?').first)) return pfad;
-  }
-  return null;
-}
 
 /// Die Namen der angemeldeten Person aus der Anmeldezeile einer Seite: der
 /// Text jedes Links auf `/user/profile.php` im Element mit der Klasse
@@ -428,71 +98,15 @@ List<String> lehrkraftNamenIn(String html) {
   return namen;
 }
 
-/// Wer eine Anfrage an Moodle stellt. Vom Aufrufer hängen ab, gegen welche
-/// Listen die Adresse geprüft wird und in welcher Form das Protokoll die
-/// Anfrage nennt; alles Übrige -- der Rechner der Instanz, die Sitzung, das
-/// Senden -- ist für jeden Aufrufer dasselbe und bleibt in [MoodleZugang].
-///
-/// Jede Anfrage fragt ihren Aufrufer an denselben Stellen, auch ein Download:
-/// die Prüfung vor dem Senden (`_pruefePositivliste`), die Zeile danach
-/// (`_protokolliere`). Aufrufer sind die eingebauten Werkzeuge der App, für
-/// die Sperrliste und Positivliste wie in E3 gelten, ein Plugin, das über die
-/// Adresse der App liest oder schreibt (plugin/moodle_lesen.dart,
-/// plugin/moodle_schreiben.dart), und die App selbst, wenn sie für die
-/// Datenschutzsperre die Namen der Teilnehmenden eines Kurses liest
-/// ([MoodleZugang.teilnehmendenseiteLesen]). Im Protokoll eines Plugins und
-/// der Datenschutzprüfung steht nie ein Wert (A4). Die Anmeldung stellt immer die
-/// App selbst, nie ein Plugin.
-abstract class Aufrufer {
-  /// Die Regel der Sperrliste, die [uri] sperrt, sonst null. Sie wird vor
-  /// [erlaubt] gefragt: Was sie sperrt, geht nie hinaus.
-  String? gesperrtDurch(Uri uri);
-
-  /// Ob die Positivliste diese Anfrage erlaubt.
-  bool erlaubt(
-    String methode,
-    Uri uri,
-    Felder? formular,
-    String? rumpf,
-    Anhang? anhang,
-  );
-
-  /// Die Protokollzeile einer Anfrage, die [gesperrtDurch] mit [regel] sperrt.
-  String sperrzeile(String methode, Uri uri, String regel);
-
-  /// Die Protokollzeile einer Anfrage, die [erlaubt] nicht durchlässt.
-  String ablehnzeile(String methode, Uri uri, Felder? formular);
-
-  /// Die Protokollzeile einer gestellten Anfrage ohne ihren Status.
-  String anfragezeile(String methode, Uri uri, Anhang? anhang);
-
-  /// Der Pfad in einer Fehlerzeile des Protokolls (nicht erreichbar,
-  /// Zeitgrenze, Abbruch). Ein Aufrufer, in dessen Adressen hinter dem
-  /// Skriptnamen Daten stehen können, kürzt ihn (plugin/moodle_schreiben.dart).
-  String pfadImProtokoll(Uri uri) => uri.path;
-
-  /// Die Meldung, wenn [gesperrtDurch] die Anfrage mit [regel] sperrt; ohne
-  /// Parameterwerte.
-  String sperrmeldung(Uri uri, String regel) =>
-      'Gesperrt (Datenschutz): ${uri.path} zeigt personenbezogene Daten -- Bewertungen, '
-      'Abgaben, Versuche, Profile oder Protokolle. Die App liest sie grundsätzlich nicht. '
-      'Dem Nutzer sagen, dass dieser Teil der Aufgabe offen bleibt, oder -- falls die '
-      'Adresse harmlos ist -- dass die Sperre zu weit ist (Regel $regel).';
-
-  /// Die Meldung, wenn [erlaubt] die Anfrage nicht durchlässt; ohne
-  /// Parameterwerte.
-  String ablehnmeldung(String methode, Uri uri) =>
-      'Gesperrt: $methode ${uri.path} steht nicht auf der Positivliste dieses Servers '
-      '(oder die Werte passen nicht zu dem, was dort erlaubt ist).';
-}
-
 /// Die eingebauten Werkzeuge der App: Sperrliste (sperrliste.dart) und
 /// Positivliste dieses Zugangs; im Protokoll stehen Methode, Pfad und Query
 /// (ohne sesskey), bei gesperrten Anfragen nur die Namen der Parameter.
-class _EingebauteWerkzeuge extends Aufrufer {
-  _EingebauteWerkzeuge(this._zugang);
+/// Basis für rollengebundene Aufrufer der Fach-Clients (Kursbadges,
+/// Gruppenüberschreibungen).
+class EingebauterAufrufer extends Aufrufer {
+  EingebauterAufrufer(this.zugang);
 
-  final MoodleZugang _zugang;
+  final MoodleZugang zugang;
 
   @override
   String? gesperrtDurch(Uri uri) => sperrregel(uri);
@@ -504,7 +118,7 @@ class _EingebauteWerkzeuge extends Aufrufer {
     Felder? formular,
     String? rumpf,
     Anhang? anhang,
-  ) => _zugang.erlaubt(methode, uri, formular, rumpf, anhang);
+  ) => zugang.erlaubt(methode, uri, formular, rumpf, anhang);
 
   // Parameterwerte gehören nicht ins Protokoll: studentid=45 wäre genau das
   // Datum, um das es geht.
@@ -526,146 +140,15 @@ class _EingebauteWerkzeuge extends Aufrufer {
 }
 
 /// `voraussetzungen_setzen`: dieselben Listen und Protokollzeilen wie
-/// [_EingebauteWerkzeuge], dazu die Regel für das Speichern der Voraussetzungen
+/// [EingebauterAufrufer], dazu die Regel für das Speichern der Voraussetzungen
 /// an jeder Aktivität. Privat, damit niemand sonst ihn benutzt.
-class _Voraussetzungen extends _EingebauteWerkzeuge {
+class _Voraussetzungen extends EingebauterAufrufer {
   _Voraussetzungen(super.zugang);
 
   @override
   bool erlaubt(String methode, Uri uri, Felder? formular, String? rumpf, Anhang? anhang) =>
       super.erlaubt(methode, uri, formular, rumpf, anhang) ||
-      rumpf == null && anhang == null && _zugang.erlaubtFuerVoraussetzungen(methode, uri, formular);
-}
-
-/// Eine Gruppenüberschreibung eines Tests, die die App selbst in der
-/// Gruppenliste gefunden hat (#567). Nur dafür lässt der Zugang das Formular
-/// mit `id=` und das Löschen durch: An der Adresse ist nicht zu erkennen, ob
-/// eine Nummer zu einer Gruppe oder zu einer Person gehört, und die Seite zu
-/// einer Person nennt ihren Namen. Der Konstruktor ist privat, damit keine
-/// Nummer von außen (etwa von der KI) eine solche Überschreibung werden kann.
-class Gruppenueberschreibung {
-  Gruppenueberschreibung._(this.cmid, GruppenListenZeile z)
-      : id = z.id,
-        gruppe = z.gruppe,
-        gruppenName = z.name,
-        werte = z.werte;
-
-  final int cmid;
-  final int id;
-  final int gruppe;
-  final String gruppenName;
-
-  /// Die überschriebenen Einstellungen, wie die Liste sie zeigt.
-  final List<(String, String)> werte;
-}
-
-/// Die eingebauten Werkzeuge für genau eine [Gruppenueberschreibung]: die
-/// Überschreibungsregel der Sperrliste lässt ihr Formular und das Löschen
-/// durch, die Positivliste hat dafür eigene Regeln
-/// ([Erlaubt.nurGruppenueberschreibung]).
-class _EineGruppenueberschreibung extends _EingebauteWerkzeuge {
-  _EineGruppenueberschreibung(super.zugang, this.id);
-
-  final int id;
-
-  @override
-  String? gesperrtDurch(Uri uri) => sperrregelFuerGruppenueberschreibung(uri, id);
-
-  @override
-  bool erlaubt(String methode, Uri uri, Felder? formular, String? rumpf, Anhang? anhang) =>
-      rumpf == null && anhang == null && _zugang.erlaubtFuerGruppenueberschreibung(methode, uri, formular, id);
-}
-
-/// A badge of a course that the app found itself in the badge overview of that
-/// course (#584, ADR 0048). The pages of a badge name only its number, and a
-/// number does not say whether the badge belongs to this course or to the site.
-/// The constructor is private, so no number from outside (for instance from the
-/// AI) can become a course badge.
-final class CourseBadge {
-  CourseBadge._(this.course, BadgeRow row)
-      : id = row.id,
-        name = row.name,
-        status = row.status,
-        inactive = row.inactive,
-        criteria = row.criteria,
-        awarded = row.awarded;
-
-  final int course;
-  final int id;
-  final String name;
-
-  /// Moodle's status text, in the language of the account.
-  final String status;
-
-  /// Whether Moodle greys out the row: not available to learners.
-  final bool inactive;
-
-  /// The short criteria summary of the overview; empty without criteria.
-  final String criteria;
-
-  /// Whether the badge has been issued at least once; null if the overview does
-  /// not say. The number itself is not kept.
-  final bool? awarded;
-
-  /// Moodle cannot switch an archived badge any more (its switching service
-  /// would not check that).
-  bool get archived => status.toLowerCase().contains('archiv');
-
-  /// Whether Moodle shows the badge as switched on.
-  bool get active => !archived && !inactive;
-
-  /// Whether Moodle marks the badge as locked (it has been issued).
-  bool get locked => RegExp('gesperrt|locked', caseSensitive: false).hasMatch(status);
-
-  /// Only such a badge may be deleted (#590): Moodle's deletion takes the
-  /// awards of an issued badge away from the learners. An unreadable award state
-  /// counts as issued.
-  bool get deletable => inactive && !archived && !locked && awarded == false;
-}
-
-/// The pages of course badges: the overview, for [badge] the pages of that
-/// badge and the two services that switch it, and, for [newBadgeCourse], the
-/// form for a new badge of that course. Neither the general blocklist exception nor the general allowlist applies.
-class _CourseBadgeCaller extends _EingebauteWerkzeuge {
-  _CourseBadgeCaller(super.zugang,
-      {this.badge,
-      this.course,
-      this.otherBadges = const {},
-      this.newBadgeCourse,
-      this.related = const {},
-      this.removal});
-
-  final int? badge;
-  final int? newBadgeCourse;
-
-  /// The course of [badge] and the badges of that course a criterion may name
-  /// (#587); only for saving a criterion.
-  final int? course;
-  final Set<int> otherBadges;
-
-  /// Other badges of the course of [badge] whose relation this caller may add
-  /// or remove (#588).
-  final Set<int> related;
-
-  /// Archiving or deleting [badge] (#590); only set by the method for it.
-  final BadgeRemoval? removal;
-
-  @override
-  String? gesperrtDurch(Uri uri) => sperrregelFuerKursbadge(uri,
-      badge: badge, newBadgeCourse: newBadgeCourse, related: related, removal: removal);
-
-  @override
-  bool erlaubt(String methode, Uri uri, Felder? formular, String? rumpf, Anhang? anhang) =>
-      anhang == null &&
-      _zugang.erlaubtFuerKursbadge(methode, uri,
-          badge: badge,
-          course: course,
-          otherBadges: otherBadges,
-          newBadgeCourse: newBadgeCourse,
-          related: related,
-          removal: removal,
-          formular: formular,
-          rumpf: rumpf);
+      rumpf == null && anhang == null && zugang.erlaubtFuerVoraussetzungen(methode, uri, formular);
 }
 
 /// Die App selbst, wenn sie für die Datenschutzprüfung die Namen der Teilnehmenden
@@ -889,252 +372,6 @@ class MoodleZugang implements PositivStand {
           formular: formular,
           rumpf: rumpf);
 
-  /// The most pages of the badge overview the app reads (30 badges a page).
-  static const _badgePagesAtMost = 100;
-
-  /// The badges of the course [course], from its badge overview (all pages of
-  /// the report). Only these can be read further.
-  Future<List<CourseBadge>> readCourseBadges(int course) async => (await readCourseBadgeList(course)).badges;
-
-  /// [readCourseBadges], and whether a saved filter may hide badges.
-  Future<({List<CourseBadge> badges, bool filtered})> readCourseBadgeList(int course) async {
-    var filtered = false;
-    final badges = <int, CourseBadge>{};
-    var last = 0;
-    for (var page = 0; page <= last; page++) {
-      final r = await _badgePage(
-          _CourseBadgeCaller(this),
-          '/badges/index.php?type=2&id=$course${page == 0 ? '' : '&page=$page'}',
-          'die Badges von Kurs $course');
-      // A page of another course would name badges the caller must not open.
-      if (Seitenangaben.aus(r.text).kurs != course) {
-        throw MoodleFehler('Die Badge-Seite gehört nicht zu Kurs $course.');
-      }
-      final BadgeOverview overview;
-      try {
-        overview = parseBadgeOverview(r.text, course: course);
-      } on FormatException catch (e) {
-        throw MoodleFehler('Die Badges von Kurs $course sind nicht zu lesen: ${e.message}');
-      }
-      filtered = filtered || overview.filtered;
-      for (final row in overview.rows) {
-        badges[row.id] = CourseBadge._(course, row);
-      }
-      if (overview.lastPage > last) last = overview.lastPage;
-      if (last > _badgePagesAtMost) throw MoodleFehler('Zu viele Seiten mit Badges in Kurs $course.');
-    }
-    return (badges: [...badges.values], filtered: filtered);
-  }
-
-  /// Switches the course badge on or off (#589, Moodle's services of the
-  /// overview, 4.5 and newer). Returns the codes of Moodle's warnings (empty if
-  /// switched), never the number of awards.
-  Future<List<String>> switchCourseBadge(CourseBadge b, {required bool enable}) async => await _dienst(
-        enable ? 'core_badges_enable_badges' : 'core_badges_disable_badges',
-        {'badgeids': [b.id]},
-        aufrufer: _CourseBadgeCaller(this, badge: b.id),
-      ) as List<String>;
-
-  /// Archives the course badge (#590): it is no longer issued, awards stay.
-  /// Follows no redirect.
-  Future<Antwort> archiveCourseBadge(CourseBadge b) => _removeCourseBadge(b, BadgeRemovalAction.archive);
-
-  /// Deletes the course badge (#590), and only one that is switched off, not
-  /// archived and never issued ([CourseBadge.deletable]): Moodle would take the
-  /// awards of an issued badge away. Refuses before anything is sent. Follows no
-  /// redirect.
-  Future<Antwort> deleteCourseBadge(CourseBadge b) async {
-    if (!b.deletable) {
-      throw MoodleFehler('Badge „${b.name}“ (ID ${b.id}) wird nicht gelöscht: Gelöscht wird nur ein ausgeschalteter, '
-          'nicht archivierter und nie verliehener Badge.');
-    }
-    return _removeCourseBadge(b, BadgeRemovalAction.delete);
-  }
-
-  Future<Antwort> _removeCourseBadge(CourseBadge b, BadgeRemovalAction action) async {
-    final key = await sesskey();
-    final r = await _roh(
-      'GET',
-      _adresse('/badges/index.php?type=2&id=${b.course}&${action.name}=${b.id}&confirm=1&sesskey=$key'),
-      aufrufer: _CourseBadgeCaller(this, badge: b.id, removal: (action: action, course: b.course)),
-    );
-    await _pruefeSitzungNachSchreiben(r);
-    return r;
-  }
-
-  /// The badge overview of [course] as Moodle answers it, error page included:
-  /// the instance offer reads in it whether badges are switched off (E47).
-  Future<Antwort> courseBadgeOverviewPage(int course) =>
-      probeRead(Uri.parse('/badges/index.php?type=2&id=$course'), caller: _CourseBadgeCaller(this));
-
-  /// The settings form of a course badge (also as text if Moodle freezes it).
-  Future<Antwort> courseBadgeSettings(CourseBadge b) => _badgePage(_CourseBadgeCaller(this, badge: b.id),
-      '/badges/edit.php?id=${b.id}&action=badge', 'den Badge ${b.id} (Einstellungen)');
-
-  /// The message form of a course badge.
-  Future<Antwort> courseBadgeMessage(CourseBadge b) => _badgePage(_CourseBadgeCaller(this, badge: b.id),
-      '/badges/edit.php?id=${b.id}&action=message', 'den Badge ${b.id} (Benachrichtigung)');
-
-  /// The criteria page of a course badge.
-  Future<Antwort> courseBadgeCriteria(CourseBadge b) => _badgePage(
-      _CourseBadgeCaller(this, badge: b.id), '/badges/criteria.php?id=${b.id}', 'den Badge ${b.id} (Kriterien)');
-
-  /// The form for a new badge of the course [course] (#585).
-  Future<Antwort> courseBadgeNewForm(int course) => _badgePage(_CourseBadgeCaller(this, newBadgeCourse: course),
-      '/badges/edit.php?courseid=$course&action=new', 'das Formular für einen neuen Badge in Kurs $course');
-
-  /// Submits the form for a new badge of [course] to its action [path]; follows
-  /// no redirect.
-  Future<Antwort> createCourseBadge(int course, String path, Felder fields) =>
-      sendenAls(_CourseBadgeCaller(this, newBadgeCourse: course), Uri.parse(path), fields);
-
-  /// The form of the criterion of [type] of a badge; with [stored] the one
-  /// already saved.
-  Future<Antwort> courseBadgeCriterionForm(CourseBadge b, int type, {bool stored = false}) => _badgePage(
-      _CourseBadgeCaller(this, badge: b.id),
-      '/badges/criteria_settings.php?badgeid=${b.id}&type=$type${stored ? '&edit=1' : ''}',
-      'ein Kriterium von Badge ${b.id}');
-
-  /// Saves the criterion of [type]; follows no redirect. [others] are the badges
-  /// the criterion "other badges" may name: only those of the same course.
-  Future<Antwort> saveCourseBadgeCriterion(CourseBadge b, int type, Felder fields,
-          {bool stored = false, List<CourseBadge> others = const []}) =>
-      sendenAls(
-          _CourseBadgeCaller(this, badge: b.id, course: b.course, otherBadges: {
-            for (final o in others)
-              if (o.course == b.course && o.id != b.id) o.id,
-          }),
-          Uri.parse('/badges/criteria_settings.php?badgeid=${b.id}&type=$type${stored ? '&edit=1' : ''}'),
-          fields);
-
-  /// Sets whether all or any of the criteria of a badge have to be met (#587).
-  Future<Antwort> setCourseBadgeAggregation(CourseBadge b, String sesskey, {required bool all}) => aufrufenAls(
-      _CourseBadgeCaller(this, badge: b.id),
-      Uri.parse('/badges/criteria.php?id=${b.id}&sesskey=$sesskey&update=${all ? 1 : 2}'));
-
-  /// Submits the settings or message form of a badge (#586); follows no
-  /// redirect.
-  Future<Antwort> updateCourseBadge(CourseBadge b, String path, Felder fields) =>
-      sendenAls(_CourseBadgeCaller(this, badge: b.id), Uri.parse(path), fields);
-
-  /// Removes the criterion of [type] of a badge; follows no redirect.
-  Future<Antwort> removeCourseBadgeCriterion(CourseBadge b, int type, String sesskey) => aufrufenAls(
-      _CourseBadgeCaller(this, badge: b.id),
-      Uri.parse('/badges/criteria_action.php?badgeid=${b.id}&delete=1&type=$type&confirm=1&sesskey=$sesskey'));
-
-  /// Lets Moodle copy a badge: the copy is switched off and not issued. Follows
-  /// no redirect; it names the copy.
-  Future<Antwort> copyCourseBadge(CourseBadge b, String sesskey) => aufrufenAls(
-      _CourseBadgeCaller(this, badge: b.id), Uri.parse('/badges/action.php?id=${b.id}&copy=1&sesskey=$sesskey'));
-
-  // ---- Extras of a course badge (#588)
-
-  _CourseBadgeCaller _badgeCaller(CourseBadge b, [Iterable<CourseBadge> others = const []]) {
-    // Only badges of the same course: their numbers came from its overview.
-    if (others.any((o) => o.course != b.course || o.id == b.id)) {
-      throw MoodleFehler('Verwandte Badges müssen andere Badges desselben Kurses sein.');
-    }
-    return _CourseBadgeCaller(this, badge: b.id, related: {for (final o in others) o.id});
-  }
-
-  /// The endorsement form of a course badge (also as text if Moodle freezes it).
-  Future<Antwort> courseBadgeEndorsement(CourseBadge b) => _badgePage(
-      _badgeCaller(b), '/badges/endorsement.php?id=${b.id}', 'den Badge ${b.id} (Empfehlung)');
-
-  Future<Antwort> saveCourseBadgeEndorsement(CourseBadge b, Felder fields) =>
-      sendenAls(_badgeCaller(b), Uri.parse('/badges/endorsement.php?id=${b.id}'), fields);
-
-  /// The list of alignments of a course badge.
-  Future<Antwort> courseBadgeAlignments(CourseBadge b) => _badgePage(
-      _badgeCaller(b), '/badges/alignment.php?id=${b.id}', 'den Badge ${b.id} (Ausrichtungen)');
-
-  /// The form of the alignment [alignment] of a course badge, or for a new one.
-  Future<Antwort> courseBadgeAlignmentForm(CourseBadge b, {int? alignment}) => _badgePage(
-      _badgeCaller(b),
-      '/badges/alignment.php?id=${b.id}&action=${alignment == null ? 'add' : 'edit&alignmentid=$alignment'}',
-      'den Badge ${b.id} (Ausrichtung)');
-
-  /// Saves an alignment; follows no redirect.
-  Future<Antwort> saveCourseBadgeAlignment(CourseBadge b, Felder fields, {int? alignment}) => sendenAls(
-      _badgeCaller(b),
-      Uri.parse('/badges/alignment.php?id=${b.id}&action=${alignment == null ? 'add' : 'edit'}'
-          '&alignmentid=${alignment ?? 0}'),
-      fields);
-
-  Future<Antwort> removeCourseBadgeAlignment(CourseBadge b, int alignment) async => _badgeAction(
-      _badgeCaller(b),
-      '/badges/alignment_action.php?id=${b.id}&alignmentid=$alignment&action=remove&sesskey=${await sesskey()}');
-
-  /// The list of related badges of a course badge.
-  Future<Antwort> courseBadgeRelated(CourseBadge b) => _badgePage(
-      _badgeCaller(b), '/badges/related.php?id=${b.id}', 'den Badge ${b.id} (verwandte Badges)');
-
-  /// The form that adds related badges.
-  Future<Antwort> courseBadgeRelatedForm(CourseBadge b) => _badgePage(
-      _badgeCaller(b), '/badges/related.php?id=${b.id}&action=add', 'den Badge ${b.id} (verwandte Badges)');
-
-  /// Adds [others], badges of the same course, as related badges; follows no
-  /// redirect.
-  Future<Antwort> addRelatedCourseBadges(CourseBadge b, List<CourseBadge> others, Felder fields) =>
-      sendenAls(_badgeCaller(b, others), Uri.parse('/badges/related.php?id=${b.id}&action=add'), fields);
-
-  Future<Antwort> removeRelatedCourseBadge(CourseBadge b, CourseBadge other) async => _badgeAction(
-      _badgeCaller(b, [other]),
-      '/badges/related_action.php?badgeid=${b.id}&relatedid=${other.id}&action=remove&sesskey=${await sesskey()}');
-
-  /// A GET that changes something, without following the redirect ([aufrufen]).
-  Future<Antwort> _badgeAction(Aufrufer caller, String path) async {
-    _pruefeAngemeldet();
-    final r = await _roh('GET', _adresse(path), aufrufer: caller);
-    await _pruefeSitzungNachSchreiben(r);
-    return r;
-  }
-
-  Future<Antwort> _badgePage(Aufrufer caller, String path, String what) async {
-    final Antwort r;
-    try {
-      r = await lesenAls(caller, Uri.parse(path));
-    } on AnfrageGesperrt {
-      // Without rights Moodle redirects to the front page or to enrolment,
-      // which this caller never follows.
-      throw MoodleFehler('Moodle zeigt $what dem in moocp angemeldeten Konto nicht: Dafür fehlt das Recht im Kurs, '
-          'oder das Konto ist dort nicht eingeschrieben. $kontoHinweis');
-    }
-    final problem = badgeAccessProblem(r.status, r.text);
-    if (problem != null) throw MoodleFehler('$what: $problem');
-    return r;
-  }
-
-  /// Die Gruppenüberschreibungen des Tests [cmid], aus der Liste im
-  /// Gruppenmodus (#567). Nur diese lassen sich ändern und löschen.
-  Future<List<Gruppenueberschreibung>> gruppenueberschreibungenLesen(int cmid) async {
-    final r = await lesen('/mod/quiz/overrides.php?cmid=$cmid&mode=group');
-    if (r.status != HttpStatus.ok) throw KeinZugriff('die Überschreibungen des Tests cmid $cmid', r.status);
-    try {
-      return [for (final z in gruppenListeAus(r.text)) Gruppenueberschreibung._(cmid, z)];
-    } on FormatException catch (e) {
-      throw MoodleFehler('Überschreibungen von cmid $cmid nicht gelesen: ${e.message}');
-    }
-  }
-
-  /// Das Formular einer Gruppenüberschreibung.
-  Future<Antwort> gruppenueberschreibungFormular(Gruppenueberschreibung u) => lesenAls(
-      _EineGruppenueberschreibung(this, u.id), Uri.parse('/mod/quiz/overrideedit.php?id=${u.id}'));
-
-  /// Speichert das Formular einer Gruppenüberschreibung; folgt wie [senden]
-  /// keiner Umleitung.
-  Future<Antwort> gruppenueberschreibungSpeichern(Gruppenueberschreibung u, Felder formular) => sendenAls(
-      _EineGruppenueberschreibung(this, u.id), Uri.parse('/mod/quiz/overrideedit.php?id=${u.id}'), formular);
-
-  /// Löscht eine Gruppenüberschreibung: die Bestätigung selbst, ohne Moodles
-  /// Rückfrageseite. Folgt keiner Umleitung.
-  Future<Antwort> gruppenueberschreibungLoeschen(Gruppenueberschreibung u, String sesskey) => sendenAls(
-      _EineGruppenueberschreibung(this, u.id), Uri.parse('/mod/quiz/overridedelete.php'), [
-        MapEntry('id', '${u.id}'),
-        const MapEntry('confirm', '1'),
-        MapEntry('sesskey', sesskey),
-      ]);
-
   /// Ob die Regel für die Datenschutzprüfung ([Erlaubt.nurNamenssperre]) ein GET
   /// auf [uri] erlaubt. Nur der Aufrufer der Datenschutzprüfung fragt das.
   bool erlaubtFuerNamenssperre(Uri uri) => istFuerNamenssperreErlaubt(positivliste, uri);
@@ -1279,7 +516,7 @@ class MoodleZugang implements PositivStand {
   bool _testInstanz = false;
 
   /// Der Aufrufer jeder Anfrage dieses Zugangs ([Aufrufer]).
-  late final Aufrufer _werkzeuge = _EingebauteWerkzeuge(this);
+  late final Aufrufer _werkzeuge = EingebauterAufrufer(this);
 
   /// Ein Zugang gegen eine lokale Testinstanz (Test-Doppel auf 127.0.0.1), mit
   /// derselben Anmeldung wie [anmelden], aber ohne die https-Pflicht. Der
@@ -1412,126 +649,23 @@ class MoodleZugang implements PositivStand {
   /// Adressen; vorher null.
   Instanzadresse? get instanz => _anmeldeseiteGeprueft ? _instanz : null;
 
-  /// What the login page shows of the print preparation script (E44); null
-  /// before the login.
-  ScriptFinding? _printScript;
+  /// Quelltext der zuletzt gelesenen Anmeldeseite (für die Prüfung der
+  /// Druckaufbereitung in `print_preparation/checker.dart`, E44); null vor der
+  /// Anmeldung und nach dem Abmelden.
+  String? get anmeldeseiteHtml => _anmeldeseiteHtml;
+  String? _anmeldeseiteHtml;
 
-  /// The logo of the Moodle site in original resolution, from the same page
-  /// as [_printScript]; null if none was seen.
-  MoodleLogo? _moodleLogo;
-
-  /// The state of the print preparation on this instance, checked after the
-  /// explicit login ([checkPrintPreparation]) and by "Erneut prüfen"; null
-  /// while nothing is checked and after logging out.
-  ValueListenable<PrintPreparationState?> get printPreparationState => _printState;
-  final ValueNotifier<PrintPreparationState?> _printState = ValueNotifier(null);
-
-  /// Whether a check of the print preparation is running.
-  ValueListenable<bool> get printPreparationChecking => _printChecking;
-  final ValueNotifier<bool> _printChecking = ValueNotifier(false);
-
-  /// Counts the checks and logouts: the result of an overtaken check no longer
-  /// counts.
-  int _printCheckCounter = 0;
-
-  /// The app reads at most this many bytes of the theme stylesheet.
-  static const printStylesheetMaxBytes = 16 * 1024 * 1024;
-
-  /// Checks what is set up of the print preparation on the instance (E44): the
-  /// script on the login page and the theme stylesheet. With [rereadLoginPage]
-  /// it reads the login page again first (the "Erneut prüfen" button; the
-  /// administration may have changed it meanwhile). Even the login page of an
-  /// expired session counts: it carries the additional HTML like any page.
-  /// Exactly one log line per check, plus the requests themselves. Nothing
-  /// happens without a login. Never throws: what cannot be read shows in the
-  /// state as "stylesheet not checkable", and a failure of the check itself
-  /// goes to the log as its type, without any content.
-  Future<void> checkPrintPreparation({bool rereadLoginPage = false}) async {
-    if (!_angemeldet || _instanz == null) return;
-    final counter = ++_printCheckCounter;
-    _printChecking.value = true;
-    try {
-      if (rereadLoginPage) {
-        final r = await _roh('GET', _adresse('/login/index.php'));
-        if (counter != _printCheckCounter) return;
-        if (r.status != 200) {
-          protokoll.eintrag(
-            Art.info,
-            'Druckaufbereitung nicht geprüft: Moodle antwortet auf die Anmeldeseite mit Status ${r.status}.',
-          );
-          return;
-        }
-        _printScript = scriptFindingIn(r.text);
-        // Like the stylesheet: the login page of a logged-in session may be a
-        // confirmation page without the logo; then the one seen stays.
-        _moodleLogo = moodleLogoIn(r.text, _instanz!) ?? _moodleLogo;
-        _themeStylesheet = themeStylesheetIn(html_parser.parse(r.text), _instanz!) ?? _themeStylesheet;
-      }
-      final script = _printScript ?? const ScriptFinding.absent();
-      final path = _themeStylesheet;
-      final CssCheck css;
-      if (path == null || path.contains('?')) {
-        css = const CssMissingPath();
-      } else {
-        css = await _readStylesheet(path);
-      }
-      if (counter != _printCheckCounter) return;
-      final state = evaluate(script, css, printPreparationVersion, moodleLogo: _moodleLogo);
-      _printState.value = state;
-      protokoll.eintrag(Art.info, logLine(state));
-    } on Object catch (e) {
-      if (counter == _printCheckCounter) {
-        protokoll.eintrag(Art.info, 'Druckaufbereitung nicht geprüft (${e.runtimeType}).');
-      }
-    } finally {
-      if (counter == _printCheckCounter) _printChecking.value = false;
+  /// Liest `/login/index.php` noch einmal roh ab (ohne Umleitung zu folgen),
+  /// für „Erneut prüfen“ der Druckaufbereitung (E44). Aktualisiert bei Status
+  /// 200 [anmeldeseiteHtml] und [themeStylesheet].
+  Future<Antwort> anmeldeseiteAbrufen() async {
+    _pruefeAngemeldet();
+    final r = await _roh('GET', _adresse('/login/index.php'));
+    if (r.status == 200 && _instanz != null) {
+      _anmeldeseiteHtml = r.text;
+      _themeStylesheet = themeStylesheetIn(html_parser.parse(r.text), _instanz!) ?? _themeStylesheet;
     }
-  }
-
-  /// Reads the theme stylesheet [path] (the allowlist lets only this script
-  /// through) and looks for the marks of the print preparation in it. Any
-  /// failure becomes the reason "not checkable"; the reason holds only a type.
-  Future<CssCheck> _readStylesheet(String path) async {
-    try {
-      final r = await _lesen(_adresse(path), _werkzeuge, hoechstens: printStylesheetMaxBytes);
-      if (r.status != 200) return CssUnreadable('Status ${r.status}');
-      final finding = cssFindingIn(r.text);
-      // Without a cache Moodle is building the stylesheet right now (for
-      // instance in the theme's design mode): it may be incomplete.
-      if (!finding.present && r.notCacheable) return const CssUnreadable('vorläufiges Stylesheet');
-      return CssRead(finding);
-    } on AntwortZuGross {
-      return const CssUnreadable('Antwort zu groß');
-    } on Object catch (e) {
-      return CssUnreadable(e.runtimeType.toString());
-    }
-  }
-
-  /// Loads the Moodle logo [logo] in original resolution for the preview in
-  /// the settings, through the allowlist and into the log like every request.
-  /// Only a path of [moodleLogoPattern], at most [moodleLogoMaxBytes]. Never
-  /// throws: what cannot be loaded comes back as [MoodleLogoUnavailable] with
-  /// its reason.
-  Future<MoodleLogoCheck> fetchMoodleLogo(MoodleLogo logo) async {
-    if (!_angemeldet || _instanz == null) {
-      return const MoodleLogoUnavailable('Ohne Anmeldung lädt moocp das Moodle-Logo nicht.');
-    }
-    if (!RegExp(moodleLogoPattern).hasMatch(logo.path)) {
-      return const MoodleLogoUnavailable('Die Adresse ist kein Logo der Moodle-Seite.');
-    }
-    try {
-      final r = await _lesen(_adresse(logo.path), _werkzeuge, hoechstens: moodleLogoMaxBytes);
-      if (r.status != 200) {
-        return MoodleLogoUnavailable('Moodle liefert das Logo nicht (Status ${r.status}).');
-      }
-      return checkMoodleLogoImage(r.bytes);
-    } on AntwortZuGross {
-      return const MoodleLogoUnavailable(
-        'Das Logo ist für die Vorschau zu groß (über ${moodleLogoMaxBytes ~/ (1024 * 1024)} MB); moocp zeigt es deshalb nicht an.',
-      );
-    } on Object catch (e) {
-      return MoodleLogoUnavailable('Das Logo ließ sich nicht laden (${e.runtimeType}).');
-    }
+    return r;
   }
 
   /// Pfad des Theme-Stylesheets (/theme/styles.php/…), gesehen auf der
@@ -1584,9 +718,6 @@ class MoodleZugang implements PositivStand {
       rethrow;
     }
     _anmeldungMelden();
-    // Nur nach der ausdrücklichen Anmeldung, nie in [_anmelden]: Das läuft auch
-    // bei der stillen Neuanmeldung (E44). Bremst die Anmeldung nicht.
-    unawaited(checkPrintPreparation());
   }
 
   /// Liest die Anmeldeseite der Instanz [adresse] und erkennt, wie man sich
@@ -1760,7 +891,6 @@ class MoodleZugang implements PositivStand {
     protokoll.eintrag(Art.anmeldung, 'SSO-Sitzung wiederhergestellt: angemeldet bei ${_instanz!.host}');
     _ssoStandMelden();
     _anmeldungMelden();
-    unawaited(checkPrintPreparation());
     return true;
   }
 
@@ -1806,7 +936,6 @@ class MoodleZugang implements PositivStand {
       // Ohne Haken ist ein Stand von früher damit auch weg.
       ssoAufrechterhaltenAendern(ssoAufrechterhalten);
       _anmeldungMelden();
-      unawaited(checkPrintPreparation());
     } on SsoAbgebrochen catch (e) {
       abmelden(stillschweigend: true, wartendeBehalten: erneuerung);
       protokoll.eintrag(
@@ -1863,8 +992,7 @@ class MoodleZugang implements PositivStand {
       throw MoodleFehler(meldung);
     }
     _anmeldeseiteGeprueft = true;
-    _printScript = scriptFindingIn(r.text);
-    _moodleLogo = moodleLogoIn(r.text, _instanz!);
+    _anmeldeseiteHtml = r.text;
     _themeStylesheet = themeStylesheetIn(html_parser.parse(r.text), _instanz!);
   }
 
@@ -1925,11 +1053,7 @@ class MoodleZugang implements PositivStand {
     _erwarteteInstanzadresse = null;
     _sso = wartendeBehalten && _sso;
     _angemeldet = false;
-    _printScript = null;
-    _moodleLogo = null;
-    _printCheckCounter++;
-    _printState.value = null;
-    _printChecking.value = false;
+    _anmeldeseiteHtml = null;
     _themeStylesheet = null;
     if (!stillschweigend) {
       protokoll.eintrag(Art.anmeldung, 'Abgemeldet, Zugangsdaten verworfen');
@@ -2009,8 +1133,7 @@ class MoodleZugang implements PositivStand {
     }
     // Die Anmeldeseite ist die einzige ganze Seite, die hier ohnehin geladen
     // wird; nachzusehen kostet keine weitere Anfrage.
-    final printScript = scriptFindingIn(seite.text);
-    final moodleLogo = moodleLogoIn(seite.text, _instanz!);
+    final loginHtml = seite.text;
     final stylesheet = themeStylesheetIn(doc, _instanz!);
 
     // 2. Formular senden. Moodle antwortet bei Erfolg mit einer Umleitung auf
@@ -2091,8 +1214,7 @@ class MoodleZugang implements PositivStand {
     }
     _angemeldet = true;
     protokoll.eintrag(Art.anmeldung, 'Angemeldet bei ${_instanz!.host}');
-    _printScript = printScript;
-    _moodleLogo = moodleLogo;
+    _anmeldeseiteHtml = loginHtml;
     _themeStylesheet = stylesheet;
   }
 
@@ -2436,6 +1558,11 @@ class MoodleZugang implements PositivStand {
   Future<Object?> dienst(String name, Map<String, Object?> args, {Future<void>? abbruch}) =>
       _dienst(name, args, abbruch: abbruch);
 
+  /// Wie [dienst], für [aufrufer]: Dessen Listen prüfen die Anfrage und der
+  /// Aufrufer bestimmt die Protokollzeile (z. B. Kursbadge-Schaltdienste).
+  Future<Object?> dienstAls(Aufrufer aufrufer, String name, Map<String, Object?> args, {Future<void>? abbruch}) =>
+      _dienst(name, args, abbruch: abbruch, aufrufer: aufrufer);
+
   // The requests that find out what the instance offers (E47) run beside the
   // teacher's work. None of them logs in again, ends the session or repeats:
   // whatever goes wrong only means "unknown".
@@ -2637,7 +1764,7 @@ class MoodleZugang implements PositivStand {
   }
 
   Future<void> _vorDemSpeichern(String pfad, Felder formular, Set<String>? aendert) async {
-    if (pfad.split('?').first.endsWith('/course/modedit.php')) await letzteKontrolle(this, formular, aendert);
+    if (pfad.split('?').first.endsWith('/course/modedit.php')) await letzteKontrolle(lesen, formular, aendert);
   }
 
   /// Ruft eine Adresse per GET auf, ohne Umleitungen zu folgen: für Aktionen,

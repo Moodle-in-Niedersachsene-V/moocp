@@ -14,6 +14,7 @@ import 'package:moocp/moodle/fragen.dart';
 import 'package:moocp/moodle/moodle_zugang.dart';
 import 'package:moocp/protokoll.dart';
 import 'package:path/path.dart' as p;
+import 'package:moocp/moodle/schreibdatensatz.dart';
 
 /// Ein Moodle-Doppel mit Anmeldung, Bearbeitungsformular einer Frage, einer
 /// eingebetteten Bilddatei und dem Einzelexport als XML.

@@ -51,7 +51,7 @@ import 'dart:io';
 import 'package:path/path.dart' as p;
 
 import '../mcp/werkzeugquelle.dart';
-import '../moodle/moodle_zugang.dart' show MoodleFehler;
+import '../moodle/moodle_antwort.dart' show MoodleFehler;
 import '../protokoll.dart';
 import 'app_adresse.dart';
 import 'beschreibung.dart';

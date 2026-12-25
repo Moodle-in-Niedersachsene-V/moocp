@@ -24,13 +24,14 @@ import 'package:html/parser.dart' as html_parser;
 
 import '../freigabe.dart';
 import 'formular.dart';
-import 'formular_lesen.dart';
-import 'formular_schreiben.dart';
 import 'gruppen_ausgabe.dart';
+import 'gruppenueberschreibung_client.dart';
 import 'kurs.dart';
 import 'moodle_zugang.dart';
 import 'schreiben.dart';
 import 'test.dart';
+import 'schreibdatensatz.dart';
+import 'formular_transport.dart';
 
 /// Die Antwort auf alles, was eine einzelne Person meint.
 const einzelpersonenGesperrt = 'Überschreibungen für einzelne Personen liest und setzt die App nicht (Datenschutz): '
@@ -158,7 +159,7 @@ Future<_Formular?> _neuesFormular(MoodleZugang moodle, int cmid) async =>
     _formularAus(await moodle.lesen('/mod/quiz/overrideedit.php?cmid=$cmid&action=addgroup'));
 
 Future<_Formular> _bestehendes(MoodleZugang moodle, Gruppenueberschreibung u, GruppenNamen namen) async =>
-    _formularAus(await moodle.gruppenueberschreibungFormular(u)) ??
+    _formularAus(await GruppenueberschreibungClient(moodle).formular(u)) ??
     (throw MoodleFehler('Moodle zeigt das Formular der Überschreibung von '
         '„${namen.gruppe(u.gruppenName, u.gruppe)}" nicht.'));
 
@@ -171,7 +172,7 @@ const _gruppennamenHinweis = 'Trägt ein Gruppenname einen Namensteil von Teilne
 Future<String> gruppenueberschreibungenText(MoodleZugang moodle, int cmid) async {
   // Weist cmid als Test aus, bevor seine Überschreibungen gelesen werden.
   final test = await testLesen(moodle, cmid);
-  final liste = await moodle.gruppenueberschreibungenLesen(cmid);
+  final liste = await GruppenueberschreibungClient(moodle).lesen(cmid);
   final neu = await _neuesFormular(moodle, cmid);
   // Participants are only read if there is a name to show (#569).
   final namen = liste.isEmpty && (neu?.gruppen.isEmpty ?? true)
@@ -239,7 +240,7 @@ Map<int, String> _alleGruppen(List<Gruppenueberschreibung> liste, _Formular? neu
 
 Future<_Stand> _stand(MoodleZugang moodle, int cmid, String name, Object wunsch) async {
   final (test, aktivitaet) = await testMitNamen(moodle, cmid, name);
-  final liste = await moodle.gruppenueberschreibungenLesen(cmid);
+  final liste = await GruppenueberschreibungClient(moodle).lesen(cmid);
   final neu = await _neuesFormular(moodle, cmid);
   final alle = _alleGruppen(liste, neu);
   final namen = alle.isEmpty ? GruppenNamen.unbekannt : await GruppenNamen.laden(moodle, test.kurs);
@@ -407,7 +408,8 @@ Future<String> gruppenueberschreibungSetzen(
           final felder = _felderMit(s.formular!, neu);
           final was = 'die Überschreibung';
           if (s.bestehende case final u?) {
-            return () async => _antwortPruefen(moodle, await moodle.gruppenueberschreibungSpeichern(u, felder), was);
+            return () async =>
+                _antwortPruefen(moodle, await GruppenueberschreibungClient(moodle).speichern(u, felder), was);
           }
           setze(felder, 'groupid', '${s.gruppe}');
           return () async => _antwortPruefen(
@@ -415,7 +417,9 @@ Future<String> gruppenueberschreibungSetzen(
         }),
       ],
       pruefen: (s) async {
-        final treffer = (await moodle.gruppenueberschreibungenLesen(cmid)).where((u) => u.gruppe == s.gruppe).toList();
+        final treffer = (await GruppenueberschreibungClient(moodle).lesen(cmid))
+            .where((u) => u.gruppe == s.gruppe)
+            .toList();
         if (treffer.length != 1) {
           return Rueckprobe(abweichungen: [
             treffer.isEmpty ? 'Die Gruppe hat keine Überschreibung' : 'Die Gruppe hat ${treffer.length} Überschreibungen',
@@ -489,11 +493,11 @@ Future<String> gruppenueberschreibungLoeschen(
         Schreibaktion('Überschreibung der Gruppe „${s.namen.gruppe(s.gruppenName, s.gruppe)}" löschen', () async {
           final sesskey = await moodle.sesskey();
           return () async => _antwortPruefen(
-              moodle, await moodle.gruppenueberschreibungLoeschen(s.bestehende!, sesskey), 'das Löschen');
+              moodle, await GruppenueberschreibungClient(moodle).loeschen(s.bestehende!, sesskey), 'das Löschen');
         }),
       ],
       pruefen: (s) async => Rueckprobe(abweichungen: [
-        if ((await moodle.gruppenueberschreibungenLesen(cmid)).any((u) => u.gruppe == s.gruppe))
+        if ((await GruppenueberschreibungClient(moodle).lesen(cmid)).any((u) => u.gruppe == s.gruppe))
           'Die Gruppe hat noch eine Überschreibung',
       ]),
       meldung: (s, wieGeplant) => '${wieGeplant ? 'Gelöscht' : 'NICHT gelöscht'}: Überschreibung der Gruppe '

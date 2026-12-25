@@ -24,19 +24,18 @@
 // (Wörter, Tags, Linkziele, Dateinamen) bleibt, ein Unterschied dort ist eine Abweichung.
 // Ein Platzhalter der Sicherung, den die App nicht kennt, ist eine Prüflücke, nie Gleichheit.
 
-import 'dart:convert';
 import 'dart:typed_data';
 
-import 'package:archive/archive.dart';
 import 'package:html/parser.dart' as html_parser;
 import 'package:xml/xml.dart';
 
 import 'artbeschreibung/arten.dart' show artbeschreibung;
-import 'formular_lesen.dart' show hauptformular;
+import 'mbz_archiv.dart';
 import 'moodle_zugang.dart';
 import 'sicherung.dart';
-import 'wiederherstellung_anhaenge.dart' show sicherungsquelleLesen;
-import 'wiederherstellung_regeln.dart' show WiederhergestellteAktivitaet, archivAktivitaetsElemente;
+import 'wiederherstellung_anhaenge.dart' show SicherungsQuelle, sicherungsArchivOeffnen;
+import 'wiederherstellung_regeln.dart' show WiederhergestellteAktivitaet;
+import 'formular.dart';
 
 /// Ergebnis für alle Aktivitäten zusammen.
 class TextPruefung {
@@ -67,46 +66,43 @@ class QuellTexte {
 
 String? _kind(XmlElement e, String name) => e.getElement(name)?.innerText;
 
-/// Liest die Texte von [modul] „[titel]" aus dem Archiv. Nicht eindeutig oder nicht lesbar:
-/// [QuellTexte.luecke] ist gesetzt.
-QuellTexte quelltexteAus(Uint8List mbz, {required String modul, required String titel}) {
+/// Liest die Texte von [modul] „[titel]" aus einem bereits geöffneten [MbzArchiv].
+/// Nicht eindeutig oder nicht lesbar: [QuellTexte.luecke] ist gesetzt.
+QuellTexte quelltexteAusArchiv(MbzArchiv archiv, {required String modul, required String titel}) {
   QuellTexte luecke(String grund) => QuellTexte(const {}, luecke: grund);
   final felder = artbeschreibung(modul)?.sicherungstexte ?? const [];
   if (felder.isEmpty) return luecke('Texte dieser Art werden nicht verglichen');
-  final Map<String, Uint8List> dateien;
+  if (archiv.moodleBackup == null) return luecke('Quellaufnahme nicht lesbar');
+  final verz = archiv.aktivitaetsVerzeichnis(modul: modul, titel: titel);
+  if (verz == null) return luecke('Aktivität nicht eindeutig im Archiv');
+  final xml = archiv.text('$verz/$modul.xml');
+  if (xml == null) return luecke('Aktivitätsdatei fehlt im Archiv');
   try {
-    final tar = TarDecoder().decodeBytes(const GZipDecoder().decodeBytes(mbz));
-    dateien = {
-      for (final f in tar.files)
-        if (f.isFile) f.name: Uint8List.fromList(f.content as List<int>),
-    };
-  } catch (_) {
-    return luecke('Quellaufnahme nicht lesbar');
-  }
-  final backup = dateien['moodle_backup.xml'];
-  if (backup == null) return luecke('Quellaufnahme nicht lesbar');
-  try {
-    final doc = XmlDocument.parse(utf8.decode(backup, allowMalformed: true));
-    final verzeichnisse = [
-      for (final a in archivAktivitaetsElemente(doc))
-        if (a.getElement('modulename')?.innerText.trim() == modul && a.getElement('title')?.innerText.trim() == titel)
-          a.getElement('directory')?.innerText.trim() ?? '',
-    ];
-    if (verzeichnisse.length != 1) return luecke('Aktivität nicht eindeutig im Archiv');
-    final verz = verzeichnisse.single;
-    if (verz.isEmpty || verz.startsWith('/') || verz.contains('..')) return luecke('Aktivität nicht eindeutig im Archiv');
-    final xml = dateien['$verz/$modul.xml'];
-    if (xml == null) return luecke('Aktivitätsdatei fehlt im Archiv');
-    final wurzel = XmlDocument.parse(utf8.decode(xml, allowMalformed: true)).rootElement;
+    final wurzel = XmlDocument.parse(xml).rootElement;
     // `<modul>` steht unter `<activity>`; das Element mit den Feldern ist das erste mit dem Modulnamen.
     final knoten = wurzel.name.local == modul ? wurzel : wurzel.findAllElements(modul).firstOrNull;
     if (knoten == null) return luecke('Aktivitätsdatei nicht lesbar');
-    final root = doc.findAllElements('original_wwwroot').firstOrNull?.innerText.trim();
-    return QuellTexte({for (final f in felder) f.formular: _kind(knoten, f.element) ?? ''},
-        wwwroot: root == null || root.isEmpty ? null : root);
+    return QuellTexte(
+      {for (final f in felder) f.formular: _kind(knoten, f.element) ?? ''},
+      wwwroot: archiv.originalWwwroot,
+    );
   } on XmlException {
     return luecke('Archiv nicht lesbar');
   }
+}
+
+/// Liest die Texte von [modul] „[titel]" aus dem Archiv. Nicht eindeutig oder nicht lesbar:
+/// [QuellTexte.luecke] ist gesetzt.
+QuellTexte quelltexteAus(Uint8List mbz, {required String modul, required String titel}) {
+  final felder = artbeschreibung(modul)?.sicherungstexte ?? const [];
+  if (felder.isEmpty) return QuellTexte(const {}, luecke: 'Texte dieser Art werden nicht verglichen');
+  final MbzArchiv archiv;
+  try {
+    archiv = MbzArchiv.oeffnen(mbz);
+  } on MbzArchivFehler {
+    return QuellTexte(const {}, luecke: 'Quellaufnahme nicht lesbar');
+  }
+  return quelltexteAusArchiv(archiv, modul: modul, titel: titel);
 }
 
 /// Die Editorfelder der Aktivität aus dem Bearbeitungsformular: Feldname -> Text. null, wenn
@@ -214,22 +210,28 @@ bool unbekannterPlatzhalter(String normalisiert) => _restToken.hasMatch(normalis
 List<String> zielInstanzenFuer(Uri? ziel) => [?ziel?.toString()];
 
 /// Prüft die Texte der eindeutig zugeordneten Aktivitäten. Liest nur Quelle und Formulare.
-Future<TextPruefung> textePruefen(MoodleZugang moodle, Vorgaenge vorgaenge, Vorgang vg,
-    List<WiederhergestellteAktivitaet> aktivitaeten) async {
-  final archiv = await sicherungsquelleLesen(vorgaenge, vg);
-  final mbz = archiv.mbz;
-  if (mbz == null) {
-    return TextPruefung(['Prüflücke: ${archiv.grund}; Texte nicht verglichen'], vollstaendig: false);
+/// Ein bereits geöffnetes [quelle]-Archiv wird wiederverwendet.
+Future<TextPruefung> textePruefen(
+  MoodleZugang moodle,
+  Vorgaenge vorgaenge,
+  Vorgang vg,
+  List<WiederhergestellteAktivitaet> aktivitaeten, {
+  SicherungsQuelle? quelle,
+}) async {
+  final geladen = quelle ?? await sicherungsArchivOeffnen(vorgaenge, vg);
+  final archiv = geladen.archiv;
+  if (archiv == null) {
+    return TextPruefung(['Prüflücke: ${geladen.grund}; Texte nicht verglichen'], vollstaendig: false);
   }
   final zielInstanzen = zielInstanzenFuer(moodle.basis);
   final befunde = <String>[];
   var abweichend = false;
   for (final a in aktivitaeten) {
-    final quelle = quelltexteAus(mbz, modul: a.modul, titel: a.titel);
+    final quellTexte = quelltexteAusArchiv(archiv, modul: a.modul, titel: a.titel);
     vorgaenge.pruefeBindung(vg);
-    final texte = quelle.luecke == null ? await zieltexteLesen(moodle, a.cmid) : null;
+    final texte = quellTexte.luecke == null ? await zieltexteLesen(moodle, a.cmid) : null;
     final r = vergleicheTexte(
-        modul: a.modul, titel: a.titel, quelle: quelle, ziel: texte, zielInstanzen: zielInstanzen);
+        modul: a.modul, titel: a.titel, quelle: quellTexte, ziel: texte, zielInstanzen: zielInstanzen);
     befunde.addAll(r.befunde);
     abweichend = abweichend || r.abweichend;
   }

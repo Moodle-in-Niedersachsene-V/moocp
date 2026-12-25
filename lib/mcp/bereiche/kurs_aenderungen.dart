@@ -5,15 +5,18 @@ import 'package:path/path.dart' as p;
 
 import '../../moodle/artbeschreibung/arten.dart' show Aendern, anlegbareArten, artenMit;
 import '../../moodle/formular_lesen.dart';
-import '../../moodle/formular_schreiben.dart';
+import '../../moodle/aktivitaet_anlegen.dart';
+import '../../moodle/ordner_aendern.dart';
 import '../../moodle/kurs.dart';
 import '../../moodle/kurs_aendern.dart';
 import '../../moodle/kurshinweise.dart';
 import '../../moodle/lernsituation_pruefung.dart';
 import '../../moodle/links.dart';
-import '../../moodle/moodle_zugang.dart';
+import '../../moodle/moodle_antwort.dart';
 import '../../moodle/submission_block_write.dart';
 import '../werkzeug_bereich.dart';
+import '../../moodle/schreibdatensatz.dart';
+import '../../moodle/formular_transport.dart';
 
 /// Meldet die Werkzeuge zum Lesen eines Abschnitts, zum Speichern, Anlegen,
 /// Verschieben, Duplizieren und Löschen im Kurs und `lernsituation_pruefen` an.

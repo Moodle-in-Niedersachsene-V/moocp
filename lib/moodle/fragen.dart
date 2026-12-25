@@ -27,7 +27,6 @@ import 'package:path/path.dart' as p;
 import '../freigabe.dart';
 import 'formular.dart';
 import 'formular_lesen.dart';
-import 'formular_schreiben.dart';
 import 'fragen_sicherung.dart';
 import 'codeausnahme.dart';
 import 'elemente.dart' show elementKopfFuer;
@@ -35,7 +34,7 @@ import 'fragen_xml.dart';
 import 'moodle_zugang.dart';
 import 'schreibdatensatz.dart';
 import 'schreiben.dart';
-import 'senden.dart';
+import 'formular_transport.dart';
 
 class Kategorie {
   Kategorie(this.wert, this.name, this.anzahl, this.tiefe);

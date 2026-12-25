@@ -75,7 +75,7 @@ import 'elemente.dart';
 import 'formeln.dart';
 import 'kurshinweise.dart';
 import 'lernsituation_html.dart';
-import 'moodle_zugang.dart' show MoodleFehler;
+import 'moodle_antwort.dart' show MoodleFehler;
 
 const _ustd = 45;
 

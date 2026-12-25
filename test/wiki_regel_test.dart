@@ -3,11 +3,10 @@ import 'dart:typed_data';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:html/parser.dart' as html_parser;
 import 'package:moocp/moodle/formular.dart';
-import 'package:moocp/moodle/formular_lesen.dart';
-import 'package:moocp/moodle/formular_schreiben.dart';
 import 'package:moocp/moodle/moodle_zugang.dart';
 import 'package:moocp/moodle/wiki.dart';
 import 'package:moocp/protokoll.dart';
+import 'package:moocp/moodle/formular_transport.dart';
 
 /// Das Einstellungsformular eines Wikis, wie Moodle es nach dem Anlegen
 /// zeigt: der Typ als gesperrte Auswahl, der Gruppenmodus als Auswahl oder,

@@ -14,15 +14,166 @@
 // Dokumentreihenfolge, Kontrollkästchen nur angehakt, das letzte
 // gleichnamige Feld gewinnt (so wertet PHP aus).
 
+import 'dart:convert';
+
 import 'package:html/dom.dart' as dom;
 
 import 'choice_options.dart';
 import 'geheimfelder.dart';
 import 'gruppen_ausgabe.dart';
-import 'moodle_zugang.dart';
+import 'moodle_antwort.dart';
 import 'overall_feedback.dart';
 import 'seb.dart';
 import 'profilfeld_werte.dart';
+import 'sperrliste.dart';
+
+// ---------------------------------------------------------------------------
+// Reine HTML-Seitenangaben und Formularsuche
+// ---------------------------------------------------------------------------
+
+/// Was aus der Seite eines Formulars stammt und kein Feld ist.
+class Seitenangaben {
+  Seitenangaben(this.kurs, this.kontext, this.upload);
+  final int? kurs;
+  final String? kontext;
+
+  /// Nummer der Dateiquelle „Datei hochladen" (repository_ajax, repo_id).
+  final String? upload;
+
+  static Seitenangaben aus(String seite) {
+    final cfg = RegExp(
+      r'M\.cfg\s*=\s*(\{.*?\});',
+      dotAll: true,
+    ).firstMatch(seite);
+    Map? m;
+    try {
+      m = cfg == null ? null : jsonDecode(cfg.group(1)!) as Map;
+    } catch (_) {
+      m = null;
+    }
+    final kurs = (m?['courseId'] as num?)?.toInt();
+    final repo = RegExp(r'"id":"?(\d+)"?,[^{}]{0,400}?"type":"upload"')
+        .firstMatch(seite)
+        ?.group(1);
+    return Seitenangaben(
+      kurs != null && kurs > 1 ? kurs : null,
+      m?['contextid']?.toString(),
+      repo,
+    );
+  }
+}
+
+/// Die Einstellungen der Dateibereiche einer Seite, wie Moodle sie dem
+/// Dateimanager mitgibt (M.form_filemanager.init). Personenfelder -- etwa der
+/// Autor, der volle Name der angemeldeten Person -- werden entfernt.
+List<Map<String, Object?>> dateibereiche(String seite) {
+  final aus = <Map<String, Object?>>[];
+  const marke = 'M.form_filemanager.init(Y, ';
+  var i = seite.indexOf(marke);
+  while (i >= 0) {
+    final start = i + marke.length;
+    final ende = _jsonEnde(seite, start);
+    if (ende > start) {
+      try {
+        final j = ohnePersonenfelder(jsonDecode(seite.substring(start, ende)));
+        if (j is Map<String, Object?>) aus.add(j);
+      } catch (_) {
+        // kein gültiges JSON: übergehen
+      }
+    }
+    i = seite.indexOf(marke, start);
+  }
+  return aus;
+}
+
+/// Ende eines JSON-Objekts ab [start] (öffnende Klammer), Zeichenketten beachtet.
+int _jsonEnde(String s, int start) {
+  if (start >= s.length || s[start] != '{') return -1;
+  var tiefe = 0;
+  var inText = false;
+  for (var i = start; i < s.length; i++) {
+    final c = s[i];
+    if (inText) {
+      if (c == r'\') {
+        i++;
+      } else if (c == '"') {
+        inText = false;
+      }
+    } else if (c == '"') {
+      inText = true;
+    } else if (c == '{') {
+      tiefe++;
+    } else if (c == '}') {
+      tiefe--;
+      if (tiefe == 0) return i + 1;
+    }
+  }
+  return -1;
+}
+
+/// Das Moodle-Formular einer Seite. Einzeln in dieser Reihenfolge suchen: Ein
+/// Selektor mit Komma liefert das erste Formular im Dokument, das irgendeinen
+/// trifft. Die globale Suche in der Kopfzeile kann selbst eine mform sein.
+dom.Element? hauptformular(dom.Document d) {
+  for (final selektor in const ['form.mform', 'form#mform1', 'form[action*="edit"]']) {
+    for (final form in d.querySelectorAll(selektor)) {
+      final pfad = Uri.tryParse(form.attributes['action'] ?? '')?.path ?? '';
+      if (form.classes.contains('searchform-navbar') ||
+          pfad == 'search/index.php' || pfad.endsWith('/search/index.php')) {
+        continue;
+      }
+      return form;
+    }
+  }
+  return null;
+}
+
+/// Entwurfs-IDs (`<feld>[itemid]` und der verborgene Wert des Hintergrunds)
+/// vergibt Moodle bei jedem Laden neu; sie gehören nicht zum Stand. Gemessen
+/// am 19.10.2026 an einer Lernlandkarte. Dateien prüft der Aufrufer selbst.
+bool istEntwurfsId(String schluessel) =>
+    schluessel.endsWith('[itemid]') || schluessel == 'backgroundfile';
+
+/// Eine Gruppierung, die im Kurs fehlt. Kein stilles Abbrechen: Die Meldung
+/// ist die Rückfrage an die Lehrkraft und nennt den Weg weiter.
+class GruppierungFehlt extends MoodleFehler {
+  GruppierungFehlt(String name, int? kurs, List<String> vorhanden)
+    : super(
+        'Rückfrage an die Lehrkraft, bevor es weitergeht: Die Gruppierung „$name" gibt es '
+        '${kurs == null ? 'im Kurs' : 'in Kurs $kurs'} nicht '
+        '(vorhanden: ${vorhanden.isEmpty ? 'keine' : vorhanden.join(', ')}). Nichts gespeichert. '
+        'Frage, ob sie angelegt werden soll -- mit den Gruppen darin. Welche Gruppen zur Gruppierung '
+        'der Quelle gehören, zeigt gruppierungen_lesen für den Quellkurs. Nach dem Ja: '
+        'gruppierung_anlegen(kurs, name, gruppen), danach diesen Aufruf wiederholen. Ohne Ja bleibt '
+        'die Gruppierung leer; sag der Lehrkraft ausdrücklich, dass sie fehlt.',
+      );
+}
+
+/// Ob der Optionstext zum Gruppennamen gehört. Manche Auswahllisten hängen
+/// die Zahl der Mitglieder an („Name (3)"); die Zahl ist hier ohne Bedeutung.
+bool optionPasst(String text, String name) {
+  final t = text.trim().toLowerCase();
+  final n = name.trim().toLowerCase();
+  return t == n || RegExp('^${RegExp.escape(n)} \\(\\d+\\)\$').hasMatch(t);
+}
+
+/// Prüft vor dem Schreiben, ob die gewünschte Gruppierung im Formular zur
+/// Auswahl steht (Name oder Nummer). Sonst die Rückfrage [GruppierungFehlt].
+void gruppierungPruefen(dom.Element form, Object? wunsch, int? kurs) {
+  if (wunsch == null) return;
+  final auswahl = form.querySelectorAll('select').where((s) => s.attributes['name'] == 'groupingid').firstOrNull;
+  if (auswahl == null) return;
+  final text = '$wunsch'.trim();
+  final optionen = auswahl.querySelectorAll('option');
+  if (optionen.any((o) =>
+      optionPasst(_text(o), text) || optionPasst(optionsName(o), text) || o.attributes['value'] == text)) {
+    return;
+  }
+  throw GruppierungFehlt(text, kurs, [
+    for (final o in optionen)
+      if (o.attributes['value'] != '0') _text(o),
+  ]);
+}
 
 // ---------------------------------------------------------------------------
 // Felder wie ein Browser
@@ -956,3 +1107,21 @@ Set<String> geaenderteFelder(
 /// Die Einstellungen, die die Übersicht immer zeigt, neben denen der
 /// Artbeschreibung; der Rest steht in einstellungen.json.
 const List<String> immerZeigen = ['visible', 'availabilityconditionsjson'];
+
+/// Die Gruppenlisten einer Gruppenwahl aus den Hidden-Feldern, ohne Reihenfolge.
+Map<String, String> wahlgruppenWerte(Felder felder) {
+  final auswahl = wertIn(felder, 'serializedselectedgroups');
+  if (auswahl == null) return const {};
+  final ids = auswahl.split(';').where((id) => id.isNotEmpty).toList()..sort();
+  return {
+    'serializedselectedgroups': ids.join(';'),
+    for (final id in ids) 'group_${id}_limit': wertIn(felder, 'group_${id}_limit') ?? '',
+  };
+}
+
+/// Ob zwei Formulare einer Gruppenwahl dieselbe Gruppenauswahl samt Limits tragen.
+bool gleicheWahlgruppen(Felder a, Felder b) =>
+    gleicheWerte(wahlgruppenWerte(a), wahlgruppenWerte(b));
+
+bool gleicheWerte(Map<String, String> a, Map<String, String> b) =>
+    a.length == b.length && a.entries.every((e) => b[e.key] == e.value);

@@ -3,6 +3,7 @@
 // the read-back, and awards that are never removed.
 import 'package:flutter_test/flutter_test.dart';
 import 'package:moocp/freigabe.dart';
+import 'package:moocp/moodle/course_badge_client.dart';
 import 'package:moocp/moodle/moodle_zugang.dart';
 import 'package:moocp/protokoll.dart';
 
@@ -193,9 +194,10 @@ void _cases(String basispfad) {
   });
 
   test('the access layer itself refuses to delete anything but a deletable badge', () async {
-    final badges = {for (final b in await stand.zugang.readCourseBadges(MoodleDoppel.kurs)) b.id: b};
+    final client = CourseBadgeClient(stand.zugang);
+    final badges = {for (final b in await client.readBadges(MoodleDoppel.kurs)) b.id: b};
     for (final id in [32, 33, 34, 35, 36]) {
-      await expectLater(stand.zugang.deleteCourseBadge(badges[id]!), throwsA(isA<MoodleFehler>()), reason: '$id');
+      await expectLater(client.deleteBadge(badges[id]!), throwsA(isA<MoodleFehler>()), reason: '$id');
     }
     expect(doppel.removed, isEmpty);
     expect(doppel.schreibversuche, isEmpty);

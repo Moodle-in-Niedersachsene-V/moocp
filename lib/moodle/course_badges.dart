@@ -6,6 +6,7 @@
 // [CourseBadge]. What leaves the app is put together from named fields
 // (course_badge_pages.dart): never a number of recipients, a name or the issuer.
 
+import 'course_badge_client.dart';
 import 'course_badge_criteria.dart';
 import 'course_badge_extras.dart';
 import 'course_badge_pages.dart';
@@ -46,7 +47,7 @@ List<String> _overviewLines(CourseBadge b) => [
     ];
 
 Future<BadgeSettings> _settings(MoodleZugang moodle, CourseBadge b) async {
-  final page = await moodle.courseBadgeSettings(b);
+  final page = await CourseBadgeClient(moodle).settings(b);
   return _parsed(() => parseBadgeSettings(page.text), b.id);
 }
 
@@ -57,7 +58,7 @@ const badgeFilterHint = 'Hinweis: In Moodle ist ein Filter auf der Badge-Liste d
 /// The badge [id] of the course [course] as its overview shows it now; throws
 /// if the course has no such badge.
 Future<CourseBadge> courseBadgeOfCourse(MoodleZugang moodle, int course, int id) async {
-  final list = await moodle.readCourseBadgeList(course);
+  final list = await CourseBadgeClient(moodle).readBadgeList(course);
   return _pick(list.badges, course, id, filtered: list.filtered);
 }
 
@@ -73,7 +74,8 @@ Future<String> readCourseBadgesText(MoodleZugang moodle, int kurs, {int? badge})
   if (kurs < 2) {
     throw MoodleFehler('Kursbadges gibt es nur in Kursen; Website-Badges liest die App nicht.');
   }
-  final (:badges, :filtered) = await moodle.readCourseBadgeList(kurs);
+  final client = CourseBadgeClient(moodle);
+  final (:badges, :filtered) = await client.readBadgeList(kurs);
   final course = await kursBezeichnung(moodle, kurs);
   if (badge == null) {
     if (badges.isEmpty) {
@@ -92,9 +94,9 @@ Future<String> readCourseBadgesText(MoodleZugang moodle, int kurs, {int? badge})
   }
   final b = _pick(badges, kurs, badge, filtered: filtered);
   final settings = await _settings(moodle, b);
-  final criteriaPage = await moodle.courseBadgeCriteria(b);
+  final criteriaPage = await client.criteria(b);
   final criteria = parseBadgeCriteria(criteriaPage.text);
-  final messagePage = await moodle.courseBadgeMessage(b);
+  final messagePage = await client.message(b);
   final message = _parsed(() => parseBadgeMessage(messagePage.text), b.id);
   final extras = await readBadgeExtras(moodle, b);
   return [

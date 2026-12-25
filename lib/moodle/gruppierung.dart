@@ -25,13 +25,15 @@ import 'package:html/parser.dart' as html_parser;
 
 import '../freigabe.dart';
 import 'formular.dart';
+import 'formular_transport.dart';
 import 'gruppen_ausgabe.dart';
-import 'formular_lesen.dart';
-import 'formular_schreiben.dart';
 import 'kurs.dart';
 import 'moodle_zugang.dart';
+import 'schreibdatensatz.dart';
 import 'schreiben.dart';
 import 'verfuegbarkeit_init.dart';
+
+export 'formular.dart' show GruppierungFehlt, gruppierungPruefen, optionPasst;
 
 /// Eine Gruppe mit Moodles interner Nummer; null, wenn die Seite keine zeigt.
 typedef Gruppe = ({int? id, String name});
@@ -43,47 +45,6 @@ class Gruppierung {
   final List<Gruppe> mitNummern;
 
   List<String> get gruppen => [for (final g in mitNummern) g.name];
-}
-
-/// Eine Gruppierung, die im Kurs fehlt. Kein stilles Abbrechen: Die Meldung
-/// ist die Rückfrage an die Lehrkraft und nennt den Weg weiter.
-class GruppierungFehlt extends MoodleFehler {
-  GruppierungFehlt(String name, int? kurs, List<String> vorhanden)
-    : super(
-        'Rückfrage an die Lehrkraft, bevor es weitergeht: Die Gruppierung „$name" gibt es '
-        '${kurs == null ? 'im Kurs' : 'in Kurs $kurs'} nicht '
-        '(vorhanden: ${vorhanden.isEmpty ? 'keine' : vorhanden.join(', ')}). Nichts gespeichert. '
-        'Frage, ob sie angelegt werden soll -- mit den Gruppen darin. Welche Gruppen zur Gruppierung '
-        'der Quelle gehören, zeigt gruppierungen_lesen für den Quellkurs. Nach dem Ja: '
-        'gruppierung_anlegen(kurs, name, gruppen), danach diesen Aufruf wiederholen. Ohne Ja bleibt '
-        'die Gruppierung leer; sag der Lehrkraft ausdrücklich, dass sie fehlt.',
-      );
-}
-
-/// Ob der Optionstext zum Gruppennamen gehört. Manche Auswahllisten hängen
-/// die Zahl der Mitglieder an („Name (3)"); die Zahl ist hier ohne Bedeutung.
-bool optionPasst(String text, String name) {
-  final t = text.trim().toLowerCase();
-  final n = name.trim().toLowerCase();
-  return t == n || RegExp('^${RegExp.escape(n)} \\(\\d+\\)\$').hasMatch(t);
-}
-
-/// Prüft vor dem Schreiben, ob die gewünschte Gruppierung im Formular zur
-/// Auswahl steht (Name oder Nummer). Sonst die Rückfrage [GruppierungFehlt].
-void gruppierungPruefen(dom.Element form, Object? wunsch, int? kurs) {
-  if (wunsch == null) return;
-  final auswahl = form.querySelectorAll('select').where((s) => s.attributes['name'] == 'groupingid').firstOrNull;
-  if (auswahl == null) return;
-  final text = '$wunsch'.trim();
-  final optionen = auswahl.querySelectorAll('option');
-  if (optionen.any((o) =>
-      optionPasst(_optionsText(o), text) || optionPasst(optionsName(o), text) || o.attributes['value'] == text)) {
-    return;
-  }
-  throw GruppierungFehlt(text, kurs, [
-    for (final o in optionen)
-      if (o.attributes['value'] != '0') _optionsText(o),
-  ]);
 }
 
 dom.Element _formular(String html, String auswahl) {

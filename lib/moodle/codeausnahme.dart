@@ -25,7 +25,7 @@ import 'dart:async';
 import '../codewarnung.dart';
 import '../freigabe.dart';
 import '../protokoll.dart';
-import 'moodle_zugang.dart';
+import 'moodle_antwort.dart';
 
 /// So viele Zeichen höchstens; mehr schneidet die App nicht ab, sondern lehnt ab.
 const begruendungHoechstens = 500;

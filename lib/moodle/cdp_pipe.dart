@@ -17,7 +17,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:typed_data';
 
-import 'moodle_zugang.dart' show MoodleFehler;
+import 'moodle_antwort.dart' show MoodleFehler;
 
 /// Eine Nachricht größer als das ist kein Bild einer Seite mehr, sondern ein
 /// Fehler: Der Kanal wird beendet, statt den Speicher zu füllen.

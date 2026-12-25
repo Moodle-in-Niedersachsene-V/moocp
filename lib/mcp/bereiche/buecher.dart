@@ -2,7 +2,7 @@
 import 'package:mcp_dart/mcp_dart.dart';
 
 import '../../moodle/buch.dart';
-import '../../moodle/moodle_zugang.dart';
+import '../../moodle/moodle_antwort.dart';
 import '../werkzeug_bereich.dart';
 
 /// Meldet die Werkzeuge zum Lesen und Ordnen von Büchern und zum

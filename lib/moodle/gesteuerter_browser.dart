@@ -27,7 +27,7 @@ import '../protokoll.dart';
 import 'browser_adapter.dart';
 import 'browser_entscheidung.dart';
 import 'cdp_adapter.dart';
-import 'moodle_zugang.dart' show MoodleAbgebrochen, MoodleFehler;
+import 'moodle_antwort.dart' show MoodleAbgebrochen, MoodleFehler;
 import 'netzsperre.dart';
 
 /// Ein gewählter Browser: seine Art und der Pfad seines Programms. [name] ist,

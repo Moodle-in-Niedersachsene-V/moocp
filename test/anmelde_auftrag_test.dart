@@ -4,148 +4,175 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:moocp/anmeldedaten.dart';
 import 'package:moocp/einstellungen.dart';
 import 'package:moocp/freigabe.dart';
-import 'package:moocp/anmeldung.dart' show weitereProfileAnmelden;
-import 'package:moocp/main.dart'
-    show AnmeldeAuftrag, Instanz, gespeicherteAnmeldedatenVerwenden;
 import 'package:moocp/mcp/mcp_dienst.dart';
+import 'package:moocp/moodle/instanzadresse.dart';
 import 'package:moocp/moodle/moodle_zugang.dart';
 import 'package:moocp/profil.dart';
+import 'package:moocp/profil_sitzungen.dart';
 import 'package:moocp/protokoll.dart';
 
+class _EinstellungenImSpeicher extends Einstellungen {
+  _EinstellungenImSpeicher();
+  @override
+  Future<void> speichern() async {}
+}
+
+class _VerzoegerterSpeicher extends StandardAnmeldedatenSpeicher {
+  _VerzoegerterSpeicher(this.begonnen, this.fortsetzen);
+  final Completer<void> begonnen;
+  final Completer<void> fortsetzen;
+
+  @override
+  Future<Anmeldedaten> laden({required String kennung, required String adresse}) async {
+    if (kennung == 'profil-a') {
+      if (!begonnen.isCompleted) begonnen.complete();
+      await fortsetzen.future;
+      return Anmeldedaten(true, 'lehrkraft-a', 'passwort-a', instanzadresse: adresse);
+    }
+    return const Anmeldedaten(false, null, null);
+  }
+}
+
+class _TestSpeicher extends StandardAnmeldedatenSpeicher {
+  _TestSpeicher(this.passwort, this.verworfen);
+  final String? passwort;
+  final List<String> verworfen;
+
+  @override
+  Future<Anmeldedaten> laden({required String kennung, required String adresse}) async =>
+      Anmeldedaten(true, 'lehrkraft', passwort, instanzadresse: passwort == null ? null : adresse);
+
+  @override
+  Future<bool> passwortVerwerfenWennGleich({
+    required String kennung,
+    required String adresse,
+    required String benutzer,
+    required String passwort,
+    required String? instanzadresse,
+  }) async {
+    verworfen.add(kennung);
+    return true;
+  }
+}
+
+class _TestZugang extends MoodleZugang {
+  _TestZugang(super.protokoll, this.kennung, this.versucht, {this.fehler});
+  final String kennung;
+  final List<String> versucht;
+  final Object? fehler;
+  Instanzadresse? _instanz;
+
+  @override
+  Instanzadresse? get instanz => _instanz;
+
+  @override
+  Future<void> anmelden(String adresse, String benutzer, String passwort, {String? erwarteteInstanzadresse}) async {
+    versucht.add(kennung);
+    if (fehler != null) throw fehler!;
+    _instanz = Instanzadresse.ausEingabe(adresse);
+  }
+}
+
 void main() {
+  Instanz instanz(Einstellungen e, Protokoll protokoll, String kennung, MoodleZugang moodle) {
+    final freigaben = Freigaben(protokoll);
+    final profil = Profil(
+      kennung: kennung,
+      name: kennung,
+      adresse: 'https://$kennung.schule.example',
+      port: 47811,
+      mcpName: kennung,
+    );
+    return Instanz(
+      moodle,
+      freigaben,
+      McpDienst(e, moodle, protokoll, freigaben, 'test-arbeitsordner', profil: profil),
+    );
+  }
+
   test(
     'verwendet gespeicherte Zugangsdaten nach Profilwechsel nicht weiter',
     () async {
       final begonnen = Completer<void>();
       final fortsetzen = Completer<void>();
-      var aktivesProfil = 'profil-a';
-      final felderVonB = <String>['lehrkraft-b:passwort-b'];
-
-      final laden = gespeicherteAnmeldedatenVerwenden(
-        laden: () async {
-          begonnen.complete();
-          await fortsetzen.future;
-          return const Anmeldedaten(true, 'lehrkraft-a', 'passwort-a');
-        },
-        zielIstAktiv: () => aktivesProfil == 'profil-a',
-        anwenden: (daten) =>
-            felderVonB.add('${daten.benutzer}:${daten.passwort}'),
-      );
-      await begonnen.future;
-      aktivesProfil = 'profil-b';
-      fortsetzen.complete();
-      await laden;
-
-      expect(felderVonB, ['lehrkraft-b:passwort-b']);
-    },
-  );
-
-  test(
-    'behält Profil und Formulareingaben während einer verzögerten Anmeldung',
-    () async {
       final protokoll = Protokoll();
-      final einstellungen = Einstellungen();
-      final freigaben = Freigaben(protokoll);
-      final moodle = MoodleZugang(protokoll);
-      final profil = Profil(
-        kennung: 'profil-a',
-        name: 'A',
-        adresse: 'https://a.schule.example',
-        port: 47811,
-        mcpName: 'a',
+      final einstellungen = _EinstellungenImSpeicher();
+      final versucht = <String>[];
+      final a = instanz(einstellungen, protokoll, 'profil-a', _TestZugang(protokoll, 'profil-a', versucht));
+      final b = instanz(einstellungen, protokoll, 'profil-b', _TestZugang(protokoll, 'profil-b', versucht));
+      final s = ProfilSitzungen(
+        einstellungen: einstellungen,
+        protokoll: protokoll,
+        instanzen: [a, b],
+        speicher: _VerzoegerterSpeicher(begonnen, fortsetzen),
       );
-      final instanz = Instanz(
-        moodle,
-        freigaben,
-        McpDienst(
-          einstellungen,
-          moodle,
-          protokoll,
-          freigaben,
-          'test-arbeitsordner',
-          profil: profil,
-        ),
-      );
-      final auftrag = AnmeldeAuftrag(
-        instanz: instanz,
-        profil: profil,
-        adresse: profil.adresse,
-        benutzer: 'lehrkraft-a',
-        passwort: 'passwort-a',
-        merken: true,
-      );
-      final begonnen = Completer<void>();
-      final fortsetzen = Completer<void>();
-      var ausgewaehltesProfil = 'profil-a';
+      addTearDown(s.dispose);
 
-      final anmeldung = () async {
-        begonnen.complete();
-        await fortsetzen.future;
-        expect(auftrag.instanz, same(instanz));
-        expect(auftrag.profil.kennung, 'profil-a');
-        expect(auftrag.adresse, 'https://a.schule.example');
-        expect(auftrag.benutzer, 'lehrkraft-a');
-        expect(auftrag.passwort, 'passwort-a');
-        expect(auftrag.merken, isTrue);
-      }();
+      final ladenA = s.profilWaehlen(0);
       await begonnen.future;
-      ausgewaehltesProfil = 'profil-b';
+      await s.profilWaehlen(1);
       fortsetzen.complete();
-      await anmeldung;
+      await ladenA;
 
-      expect(ausgewaehltesProfil, 'profil-b');
+      expect(s.profil.kennung, 'profil-b');
+      expect(s.benutzer, isEmpty);
+      expect(s.passwort, isEmpty);
+      expect(versucht, isEmpty);
     },
   );
 
   group('weitere Profile beim Start', () {
-    Instanz instanz(String kennung, {String? adresse}) {
-      final protokoll = Protokoll();
-      final freigaben = Freigaben(protokoll);
-      final moodle = MoodleZugang(protokoll);
-      final profil = Profil(
-        kennung: kennung,
-        name: kennung,
-        adresse: adresse ?? 'https://$kennung.schule.example',
-        port: 47811,
-        mcpName: kennung,
-      );
-      return Instanz(
-        moodle,
-        freigaben,
-        McpDienst(Einstellungen(), moodle, protokoll, freigaben, 'test-arbeitsordner', profil: profil),
-      );
-    }
-
     test('abgelehntes Passwort wird verworfen, ein Fehler hält die übrigen nicht auf', () async {
-      final a = instanz('a'), b = instanz('b'), c = instanz('c'), d = instanz('d');
+      final protokoll = Protokoll();
+      final einstellungen = _EinstellungenImSpeicher();
       final verworfen = <String>[];
       final versucht = <String>[];
-      await weitereProfileAnmelden(
-        [a, b, c, d],
-        sichtbar: a,
-        laden: (p) async => const Anmeldedaten(true, 'lehrkraft', 'passwort'),
-        passwortVerwerfen: (p) async => verworfen.add(p.kennung),
-        anmelden: (i, adresse, benutzer, passwort, wurzel) async {
-          final k = i.dienst.profil.kennung;
-          versucht.add(k);
-          if (k == 'b') throw MoodleAnmeldungAbgelehnt('abgelehnt');
-          if (k == 'c') throw MoodleNichtErreichbar('nicht erreichbar');
-        },
+      final a = instanz(einstellungen, protokoll, 'a', _TestZugang(protokoll, 'a', versucht));
+      final b = instanz(
+        einstellungen,
+        protokoll,
+        'b',
+        _TestZugang(protokoll, 'b', versucht, fehler: MoodleAnmeldungAbgelehnt('abgelehnt')),
       );
-      expect(versucht, ['b', 'c', 'd']);
+      final c = instanz(
+        einstellungen,
+        protokoll,
+        'c',
+        _TestZugang(protokoll, 'c', versucht, fehler: MoodleNichtErreichbar('nicht erreichbar')),
+      );
+      final d = instanz(einstellungen, protokoll, 'd', _TestZugang(protokoll, 'd', versucht));
+      final s = ProfilSitzungen(
+        einstellungen: einstellungen,
+        protokoll: protokoll,
+        instanzen: [a, b, c, d],
+        speicher: _TestSpeicher('passwort', verworfen),
+      );
+      addTearDown(s.dispose);
+
+      await s.startAnmeldung();
+      expect(versucht, ['a', 'b', 'c', 'd']);
       // Nur das ausdrücklich abgelehnte; war Moodle nicht erreichbar, bleibt es (E7).
       expect(verworfen, ['b']);
     });
 
     test('ohne lesbares Passwort geht nichts an Moodle', () async {
-      final a = instanz('a'), b = instanz('b');
-      await weitereProfileAnmelden(
-        [a, b],
-        sichtbar: a,
-        laden: (p) async => const Anmeldedaten(true, 'lehrkraft', null),
-        passwortVerwerfen: (p) async => fail('nichts zu verwerfen'),
-        anmelden: (i, adresse, benutzer, passwort, wurzel) async => fail('kein Versuch ohne Passwort'),
+      final protokoll = Protokoll();
+      final einstellungen = _EinstellungenImSpeicher();
+      final verworfen = <String>[];
+      final versucht = <String>[];
+      final a = instanz(einstellungen, protokoll, 'a', _TestZugang(protokoll, 'a', versucht));
+      final b = instanz(einstellungen, protokoll, 'b', _TestZugang(protokoll, 'b', versucht));
+      final s = ProfilSitzungen(
+        einstellungen: einstellungen,
+        protokoll: protokoll,
+        instanzen: [a, b],
+        speicher: _TestSpeicher(null, verworfen),
       );
+      addTearDown(s.dispose);
+
+      await s.startAnmeldung();
+      expect(versucht, isEmpty);
+      expect(verworfen, isEmpty);
     });
   });
 }

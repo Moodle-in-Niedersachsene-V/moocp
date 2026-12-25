@@ -8,7 +8,7 @@ import 'package:mcp_dart/mcp_dart.dart';
 import 'package:path/path.dart' as p;
 
 import '../../moodle/formular_lesen.dart';
-import '../../moodle/formular_schreiben.dart';
+import '../../moodle/ordner_aendern.dart';
 import '../../moodle/moodle_antwort.dart';
 import '../../moodle/script_template.dart';
 import '../werkzeug_bereich.dart';

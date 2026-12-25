@@ -1,7 +1,7 @@
 // Bücher (mod_book): Werkzeuge buch_lesen, buchkapitel_anlegen,
 // buchkapitel_loeschen, buchkapitel_verschieben, buch_ordnen,
 // buchkapitel_sichtbarkeit_setzen. Ein Kapitel
-// ändert das allgemeine aendern (formular_schreiben.dart), denn jedes
+// ändert das allgemeine aendern (ordner_aendern.dart), denn jedes
 // Kapitel hat ein eigenes Bearbeitungsformular (/mod/book/edit.php).
 //
 // Die Kapitelliste kommt aus dem Inhaltsverzeichnis der Ansichtsseite
@@ -59,7 +59,7 @@ import '../freigabe.dart';
 import 'formular.dart';
 import 'elemente.dart';
 import 'formular_lesen.dart';
-import 'formular_schreiben.dart';
+import 'schutzdienst_uebergabe.dart';
 import 'kurs.dart';
 import 'moodle_zugang.dart';
 import 'schreiben.dart';
@@ -423,7 +423,7 @@ Future<String> buchkapitelAnlegen(MoodleZugang moodle, Freigaben freigaben,
   }
 
   // Hält der Schutzdienst das Anlegen an, mit Platzhalter anlegen und den
-  // Inhalt danach übergeben (inhaltUebergeben, formular_schreiben.dart).
+  // Inhalt danach übergeben (inhaltUebergeben, schutzdienst_uebergabe.dart).
   Future<Formular> vorbereiten() async {
     try {
       return await fuellenMitNeuanmeldung(inhalt.felder);

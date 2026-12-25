@@ -376,6 +376,7 @@ final List<_Weitere> _alleWeiteren = [
   ('lernpaket', 'scorm', 'Lernpaket zu VLANs', {'bereiche/packagefile/vlan.zip': 'x'}, {}),
   ('lektion', 'lesson', 'Lernweg zu VLANs', {'introeditor.html': '<p>Arbeite dich durch.</p>'}, {}),
   ('rueckmeldung', 'workshop', 'Rückmeldung zum Netzplan', {'instructauthorseditor.html': '<p>Reiche deinen Plan ein.</p>'}, {}),
+  ('sammlung', 'data', 'Sammlung der Netzbefunde', {'introeditor.html': '<p>Trage deinen Befund ein.</p>'}, {}),
 ];
 
 /// Eine der weiteren Aktivitäten aus [_alleWeiteren], verändert.
@@ -1189,7 +1190,7 @@ final List<_Fall> _gute = [
     (o) => _weitere(o, [('zz-feedback', 'feedback', 'Rückmeldung zum Versuch', {}, {})]),
     r'OK --',
   ),
-  ('alle weiteren Aktivitäten', (o) => _weitere(o, _alleWeiteren), r'OK -- 25 Aktivitäten, 25 davon'),
+  ('alle weiteren Aktivitäten', (o) => _weitere(o, _alleWeiteren), r'OK -- 26 Aktivitäten, 26 davon'),
 ];
 
 // ---- Der Stand in Moodle ---------------------------------------------------

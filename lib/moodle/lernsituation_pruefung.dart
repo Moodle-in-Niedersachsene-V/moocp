@@ -1355,6 +1355,7 @@ const weitereTypen = {
   'scorm',
   'lesson',
   'workshop',
+  'data',
 };
 // Dieselben Anführungszeichen sucht links_setzen (links.dart).
 const _zitiertMuster = r'[„“"»]([^„“”"«»\n]+?)[“”"«]';
@@ -2621,7 +2622,7 @@ class _EntwurfLeser {
           befund(wo, 'ist kein Blatt und trägt keine Kennung -- der Name sagt, wozu die Aktivität da ist');
         }
       }
-      if (const {'url', 'subcourse', 'choice', 'feedback', 'lesson', 'workshop'}.contains(typ) && !pyWahr(o)) {
+      if (const {'url', 'subcourse', 'choice', 'feedback', 'lesson', 'workshop', 'data'}.contains(typ) && !pyWahr(o)) {
         weitereAktivitaet(typ, null, e, wo); // Diese Arten brauchen keinen Ordner
         continue;
       }

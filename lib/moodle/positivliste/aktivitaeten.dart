@@ -26,6 +26,7 @@ const Set<String> schreibbareModule = {
   'scorm',
   'lesson',
   'workshop',
+  'data',
 };
 
 /// Nur bestehende Formulare speichern: kein Anlegen.

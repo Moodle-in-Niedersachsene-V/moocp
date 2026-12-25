@@ -1,6 +1,6 @@
 ---
 name: moodle
-description: "Moodle-Kurse mit moocp lesen und bearbeiten: Textfelder, Textseiten, Aufgaben, Verzeichnisse, Dateien, Links, Unterabschnitte, Bücher, Fortschrittslisten, Befragungen, Abstimmungen, Feedbacks, Foren, Glossare, Lektionen, Workshops, Wikis, Boards, Kanban-Boards anlegen, ändern, verschieben, verbergen, löschen; Forenbeiträge, Ankündigungen schreiben; Bilder, Zeichnungen; Bewertungsraster, Notenstufen; Kursbadges; Kurse planen (Planungsgespräch, „grill mich“). Immer verwenden bei Moodle-URLs (course/view.php, mod/assign, mod/page, mod/wiki, mod/forum, mod/board, mod/kanban, mod/learningmap, modedit.php) oder wenn von Moodle, Kurs, Lernsituation, Kapitel, Abschnitt, Unterabschnitt, Aufgabe, Arbeitsauftrag, Textfeld, Textseite oder Verzeichnis die Rede ist, auch ohne „Moodle“. Auch PDF-, ODT-, DOCX-Blätter übernehmen. Didaktische Entwürfe macht der Skill lernsituation, Tests und Fragen moodle-fragen. Nicht verwenden für Serveradministration, Plugin-Entwicklung, Noten, Bewertungen einzelner Lernender oder Abgaben."
+description: "Moodle-Kurse mit moocp lesen und bearbeiten: Textfelder, Textseiten, Aufgaben, Verzeichnisse, Dateien, Links, Unterabschnitte, Bücher, Fortschrittslisten, Befragungen, Abstimmungen, Feedbacks, Foren, Glossare, Lektionen, Workshops, Datenbanken, Wikis, Boards, Kanban-Boards anlegen, ändern, verschieben, verbergen, löschen; Forenbeiträge, Ankündigungen schreiben; Bilder, Zeichnungen; Bewertungsraster, Notenstufen; Kursbadges; Kurse planen (Planungsgespräch, „grill mich“). Immer verwenden bei Moodle-URLs (course/view.php, mod/assign, mod/page, mod/wiki, mod/forum, mod/board, mod/kanban, mod/learningmap, modedit.php) oder wenn von Moodle, Kurs, Lernsituation, Kapitel, Abschnitt, Unterabschnitt, Aufgabe, Arbeitsauftrag, Textfeld, Textseite oder Verzeichnis die Rede ist, auch ohne „Moodle“. Auch PDF, ODT, DOCX übernehmen. Didaktische Entwürfe: Skill lernsituation, Tests und Fragen: moodle-fragen. Nicht verwenden für Serveradministration, Plugin-Entwicklung, Noten, Bewertungen einzelner Lernender oder Abgaben."
 ---
 
 # Moodle-Kurse über die App bearbeiten
@@ -672,7 +672,8 @@ Buch (`book`), Test (`quiz`), Fragensammlung (`qbank`), Fortschrittsliste
 Glossar (`glossary`, `references/bearbeiten.md`), H5P (`h5pactivity`,
 `references/bearbeiten.md`), Lernpaket (`scorm`, `references/bearbeiten.md`),
 Lektion (`lesson`, ihre Seiten mit `lektion_aendern`, `references/bearbeiten.md`), Workshop
-(„Gegenseitige Beurteilung“, `workshop`, `references/bearbeiten.md`), Wiki (`wiki`), Board (`board`), Kanban-Board (`kanban`), Unterkurs
+(„Gegenseitige Beurteilung“, `workshop`, `references/bearbeiten.md`), Datenbank
+(`data`, ohne Felder und Vorlagen, `references/bearbeiten.md`), Wiki (`wiki`), Board (`board`), Kanban-Board (`kanban`), Unterkurs
 (`subcourse`, Zielkurs mit Nummer und Name, `references/bearbeiten.md`) und
 Lernlandkarte (`learningmap`), die du anlegst und deren Ziele du setzt, deren
 Karte du aber nicht bearbeitest (`references/lernlandkarte.md`).

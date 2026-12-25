@@ -43,11 +43,515 @@
 // Hauptbereich, in versteckten Feldern von Formularen und in Links für
 // Aktionen, und mit ihm hätte ein Plugin jede Aktion der Sitzung in der Hand.
 
-import 'package:html/parser.dart' as html_parser;
+import 'dart:async';
+import 'dart:io';
 
+import 'package:html/parser.dart' as html_parser;
+import 'package:path/path.dart' as p;
+
+import '../mcp/werkzeugquelle.dart';
 import '../moodle/moodle_zugang.dart';
 import '../moodle/sperrliste.dart';
+import '../plattform/privater_ordner.dart' show PrivaterOrdnerFehler;
+import '../protokoll.dart';
+import 'ablage.dart';
 import 'adressmuster.dart';
+import 'beschreibung.dart' show Zusatzadresse, ZugriffsArt;
+import 'datenschutz.dart';
+import 'zeitgrenze.dart';
+
+/// Die HTTP-Pfade der Moodle-Lesefunktionen und eingebauten Werkzeuge.
+const pfadWerkzeug = '/v1/werkzeug';
+const pfadMoodleLesen = '/v1/moodle/lesen';
+const pfadMoodleDatei = '/v1/moodle/datei';
+
+/// Eine Antwort der Plugin-Laufzeitmodule: HTTP-Status und JSON-Körper.
+typedef PluginAntwort = ({int status, Map<String, Object?> json});
+
+/// Eine Fehlerantwort mit HTTP-Status und deutschem Satz im Feld `fehler`.
+PluginAntwort pluginFehler(int status, String text) => (status: status, json: {'fehler': text});
+
+/// Art eines gültigen Kontexts an der Adresse der App (Schnittstelle v2).
+/// Aufruf und Aktion kommen mit `Moocp-Aufruf`, die Sitzung mit `Moocp-Sitzung`.
+enum KontextArt {
+  /// Die KI ruft ein Werkzeug (oder eine Aktion mit `fuerKi`) auf.
+  aufruf,
+
+  /// Die Lehrkraft klickt eine Aktion.
+  aktion,
+
+  /// Das Plugin beginnt die Sitzung selbst (`/v1/sitzung/beginnen`).
+  sitzung;
+
+  String get zuEnde => switch (this) {
+    KontextArt.aufruf => 'Der Aufruf, zu dem das Token gehört, ist zu Ende oder abgebrochen',
+    KontextArt.aktion => 'Die Aktion, zu der das Token gehört, ist zu Ende oder abgebrochen',
+    KontextArt.sitzung => 'Die Plugin-Sitzung, zu der das Token gehört, ist zu Ende oder abgebrochen',
+  };
+
+  String get dativ => switch (this) {
+    KontextArt.aufruf => 'diesem Aufruf',
+    KontextArt.aktion => 'dieser Aktion',
+    KontextArt.sitzung => 'dieser Plugin-Sitzung',
+  };
+
+  String get genitiv => switch (this) {
+    KontextArt.aufruf => 'dieses Aufrufs',
+    KontextArt.aktion => 'dieser Aktion',
+    KontextArt.sitzung => 'dieser Plugin-Sitzung',
+  };
+
+  String get je => switch (this) {
+    KontextArt.aufruf => 'je Aufruf',
+    KontextArt.aktion => 'je Aktion',
+    KontextArt.sitzung => 'je Plugin-Sitzung',
+  };
+
+  String get imSelben => switch (this) {
+    KontextArt.aufruf => 'im selben Aufruf',
+    KontextArt.aktion => 'in derselben Aktion',
+    KontextArt.sitzung => 'in derselben Plugin-Sitzung',
+  };
+}
+
+/// Unveränderliche Identität eines angemeldeten Plugins für die
+/// Laufzeitmodule, ohne seinen geheimen Bearer-Schlüssel.
+class PluginInfo {
+  const PluginInfo({
+    required this.kurzname,
+    required this.name,
+    this.zusatzadressen = const [],
+    this.hatWegZurKi = true,
+  });
+
+  final String kurzname;
+  final String name;
+
+  /// Die Zusatzadressen aus dem Stand, dem die Lehrkraft zugestimmt hat (beim
+  /// Entwicklungs-Plugin: aus der Beschreibungsdatei, die der Dialog genannt
+  /// hat). Sie gelten nur für dieses Plugin.
+  final List<Zusatzadresse> zusatzadressen;
+
+  /// Ob das Plugin einen Weg zur KI hat (`werkzeuge: true` oder `fuerKi`-Aktion
+  /// außer `fenster`, E42). Ohne Weg zur KI liest und lädt es über
+  /// Zusatzadressen ohne Lauf; `/v1/arbeitsordner` und eigener Text an
+  /// `/v1/protokoll` werden abgelehnt.
+  final bool hatWegZurKi;
+
+  /// Wie das Plugin in Protokoll und Freigabe als Aufrufer heißt.
+  String get aufrufer => 'Plugin „$name“';
+}
+
+/// Gekapselte Sperre für höchstens einen offenen Dialog oder eine offene
+/// Freigabe je Kontext zugleich.
+class DialogSperre {
+  bool _offen = false;
+
+  /// Höchstens ein Dialog oder eine Freigabe je Kontext zugleich: Wer einen
+  /// zweiten will, solange der erste offen ist, bekommt 409.
+  Future<PluginAntwort> einzeln(
+    PluginInfo plugin,
+    PluginKontext kontext,
+    Future<PluginAntwort> Function() f,
+  ) async {
+    if (_offen) {
+      kontext.protokollzeile(plugin, 'zweiter Dialog ${kontext.art.imSelben} abgewiesen');
+      return pluginFehler(
+        HttpStatus.conflict,
+        'Es ist schon ein Dialog oder eine Freigabe ${kontext.art.genitiv} offen; ${kontext.art.je} geht nur einer zugleich. '
+        'Erst die Antwort abwarten.',
+      );
+    }
+    _offen = true;
+    try {
+      return await f();
+    } finally {
+      _offen = false;
+    }
+  }
+}
+
+/// Gekapselter Laufzeitkontext eines laufenden Aufrufs, einer Aktion oder
+/// einer Plugin-Sitzung (ohne `HttpRequest` und ohne offene veränderliche
+/// Felder).
+class PluginKontext {
+  PluginKontext({
+    required this.art,
+    required this.kurzname,
+    required this.profil,
+    required this.kontext,
+    this.werkzeug,
+    this.uhr,
+    this._aufraeumen,
+  });
+
+  final KontextArt art;
+  final String kurzname;
+
+  /// Die Kennung des Instanzprofils, zu dem dieser Kontext gehört; sie wählt
+  /// den Ordner für Downloads (downloads.dart).
+  final String profil;
+
+  /// Das Werkzeug des Plugins, das die KI aufgerufen hat; null in einer
+  /// Plugin-Sitzung oder Aktion.
+  final String? werkzeug;
+  final AufrufKontext kontext;
+
+  /// Die pausierbare Zeitgrenzen-Uhr dieses Aufrufs oder dieser Aktion (E42,
+  /// #436); null in einer Plugin-Sitzung (keine Zeitgrenze) oder ohne Uhr.
+  final AufrufUhr? uhr;
+
+  /// Sperre gegen gleichzeitige Dialoge oder Freigaben in diesem Kontext.
+  final dialogSperre = DialogSperre();
+
+  final void Function()? _aufraeumen;
+  final _ende = Completer<void>();
+
+  /// Erfüllt sich, wenn der Kontext endet oder abgebrochen wird; ab dann gilt
+  /// das Token nicht mehr, und was das Plugin gerade über die Adresse tut,
+  /// endet mit ihm.
+  Future<void> get ende => _ende.future;
+  bool get vorbei => _ende.isCompleted;
+
+  void beenden() {
+    if (_ende.isCompleted) return;
+    _aufraeumen?.call();
+    _ende.complete();
+  }
+
+  /// Schreibt eine Protokollzeile mit dem Namen des Plugins davor ins
+  /// Protokoll dieses Kontexts.
+  void protokollzeile(PluginInfo plugin, String zeile) {
+    kontext.protokoll.eintrag(Art.info, '${plugin.aufrufer}: $zeile');
+  }
+
+  /// Antwort, wenn der Kontext während einer laufenden Anfrage geendet hat.
+  PluginAntwort abgebrochen() => pluginFehler(HttpStatus.conflict, 'Abgebrochen: ${art.zuEnde}.');
+}
+
+/// Ob [name] eines Formularfelds oder Parameters der sesskey ist, so wie PHP
+/// ihn liest: Prozentkodierung aufgelöst, Leerraum am Rand weg, ohne Rücksicht
+/// auf Groß- und Kleinschreibung, auch als Feld einer Liste (`sesskey[]`).
+bool istSesskey(String name) =>
+    prozentAufgeloest(name.replaceAll('+', ' ')).trim().toLowerCase().split('[').first == 'sesskey';
+
+/// Die Namen der Parameter in der Adresse, wie sie gesendet werden.
+Iterable<String> parameterNamen(Uri uri) =>
+    uri.hasQuery ? uri.query.split('&').map((t) => t.split('=').first) : const <String>[];
+
+/// Der Pfad bis zum Skriptnamen: bis zum ersten Abschnitt, der auf „.php“
+/// endet (auch prozentkodiert); was danach steht, fällt weg. Hinter dem
+/// Skriptnamen stehen bei Moodle Dateinamen und Nummern (`pluginfile.php/…`).
+/// Ohne „.php“ der ganze Pfad. Der Pfad bleibt, wie er gesendet wird,
+/// prozentkodiert; so kommen keine Steuerzeichen ins Protokoll.
+String skriptPfad(Uri uri) {
+  final teile = <String>[];
+  for (final t in uri.path.split('/')) {
+    teile.add(t);
+    if (prozentAufgeloest(t).toLowerCase().endsWith('.php')) break;
+  }
+  return teile.join('/');
+}
+
+/// Die Adresse für das Protokoll und den Dialog: [skriptPfad] und die Namen
+/// der Parameter, nie ihre Werte (`/mod/x/speichern.php?id=…&seite=…`).
+String skriptAdresse(Uri uri) {
+  final pfad = skriptPfad(uri);
+  if (!uri.hasQuery) return pfad;
+  return '$pfad?${parameterNamen(uri).map((n) => '$n=…').join('&')}';
+}
+
+/// Die erste Zusatzadresse aus [liste] mit der Art [art], zu der der
+/// normalisierte Pfad von [uri] passt; sonst null.
+Zusatzadresse? zusatzadresseFuer(List<Zusatzadresse> liste, Uri uri, ZugriffsArt art) {
+  final pfad = pfadNormalisieren(uri.path);
+  for (final z in liste) {
+    if (z.art == art && z.muster.passt(pfad)) return z;
+  }
+  return null;
+}
+
+/// Tiefes Plugin-Laufzeitmodul für das Lesen aus Moodle über die Positivliste
+/// (`/v1/moodle/lesen`, `/v1/moodle/datei`), inklusive Adress- und
+/// Datenschutzprüfung, Hauptbereich-Extraktion und Fehlerabbildung.
+class MoodleLeser {
+  MoodleLeser({required this.pruefung, this.ablage});
+
+  final Datenschutzpruefung pruefung;
+  final PluginAblage? ablage;
+
+  static const _methoden = {'POST', 'PUT', 'PATCH', 'DELETE', 'HEAD', 'OPTIONS'};
+
+  /// Prozentkodierung aufgelöst; was sich nicht auflösen lässt, bleibt roh.
+  static String dekodiert(String s) {
+    try {
+      return Uri.decodeComponent(s.replaceAll('+', ' '));
+    } on ArgumentError {
+      return s;
+    } on FormatException {
+      return s;
+    }
+  }
+
+  /// Moodle braucht die Anmeldung, und das Profil ist nicht angemeldet: 503
+  /// mit dem Satz aus [NichtAngemeldet].
+  static PluginAntwort nichtAngemeldet() => pluginFehler(HttpStatus.serviceUnavailable, NichtAngemeldet().meldung);
+
+  /// Die Antwort, wenn die Datenschutzsperre etwas abgelehnt hat, das gleich
+  /// ins Protokoll käme: ohne das Wort.
+  static PluginAntwort sperrAntwort(String was) => pluginFehler(
+    HttpStatus.unprocessableEntity,
+    'Gesperrt: $was enthält ein Wort, das ein Name sein könnte, den dieses Plugin genannt hat, '
+    'oder den Pfad eines Ordners, den die KI nicht kennen soll (etwa den Ordner, in dem moocp die Downloads '
+    'über Zusatzadressen ablegt). Nichts davon steht im Protokoll.',
+  );
+
+  /// Bildet einen [MoodleFehler] auf Status und Meldung ab, ohne
+  /// Parameterwerte zu nennen.
+  static PluginAntwort moodleFehlerAntwort(MoodleFehler x) => switch (x) {
+    DownloadNotSaved() => pluginFehler(HttpStatus.internalServerError, x.meldung),
+    AnfrageGesperrt() => pluginFehler(HttpStatus.forbidden, x.meldung),
+    NichtAngemeldet() => nichtAngemeldet(),
+    AntwortZuGross() => pluginFehler(
+      HttpStatus.requestEntityTooLarge,
+      '${x.meldung} Größere Inhalte über $pfadMoodleDatei in den Ordner des Plugins laden.',
+    ),
+    DownloadZuGross() => pluginFehler(HttpStatus.requestEntityTooLarge, x.meldung),
+    _ => pluginFehler(HttpStatus.badGateway, x.meldung),
+  };
+
+  /// Nimmt den Namen der angemeldeten Lehrkraft des Profils in die
+  /// Datenschutzprüfung dieses Plugins auf (E36), sobald die App ihn kennt.
+  void lehrkraftSperren(String kurzname, AufrufKontext kontext, {required bool hatWegZurKi}) {
+    if (!hatWegZurKi) return;
+    final namen = kontext.moodle.lehrkraftNamen;
+    if (namen.isNotEmpty) pruefung.namenHinzufuegen(kurzname, namen, herkunft: Herkunft.lehrkraft);
+  }
+
+  /// Prüft [texte] des Plugins gegen seine Namen und Pfade (E36), wo ein
+  /// Treffer nicht an die Lehrkraft gehen kann, weil der Text gleich ins
+  /// Protokoll käme. Liefert true, wenn abgelehnt ist.
+  bool datenschutzGesperrt(
+    PluginInfo plugin,
+    PluginKontext? kontext,
+    Iterable<String> texte,
+    String was,
+    Protokoll ziel,
+  ) {
+    if (kontext != null) lehrkraftSperren(plugin.kurzname, kontext.kontext, hatWegZurKi: plugin.hatWegZurKi);
+    final t = pruefung.trifft(plugin.kurzname, texte);
+    if (!t.name && !t.pfad) return false;
+    final zusatz = switch (kontext) {
+      null => '',
+      _ when kontext.werkzeug != null => ', Werkzeug ${kontext.werkzeug}',
+      _ when kontext.art == KontextArt.sitzung => ', Plugin-Sitzung',
+      _ => ', Aktion',
+    };
+    ziel.eintrag(
+      Art.gesperrt,
+      '${plugin.aufrufer}$zusatz: '
+      '$was abgelehnt (Datenschutzsperre: könnte personenbezogene Daten enthalten)',
+    );
+    return true;
+  }
+
+  /// Prüft `pfad` und `methode` einer lesenden Anfrage an Moodle und liefert
+  /// den Moodle-Pfad ([pluginAdresse]); sonst die Antwort mit dem Fehler.
+  Object adressePruefen(PluginInfo plugin, PluginKontext kontext, Map<String, Object?> daten) {
+    final moodle = kontext.kontext.moodle;
+    final basis = moodle.basis;
+    if (!moodle.anmeldungBesteht || basis == null) return nichtAngemeldet();
+    final Uri uri;
+    try {
+      uri = pluginAdresse(daten['pfad']);
+    } on FormatException catch (x) {
+      kontext.kontext.protokoll.eintrag(Art.gesperrt, '${plugin.aufrufer}: Anfrage an Moodle abgewiesen (Pfad ungültig)');
+      return pluginFehler(HttpStatus.badRequest, x.message);
+    }
+    // Pfad und Parameternamen stehen gleich im Protokoll: Sie kommen vom
+    // Plugin und gehen durch die Datenschutzprüfung, roh und dekodiert.
+    final namen = uri.hasQuery ? uri.query.split('&').map((t) => t.split('=').first) : const <String>[];
+    if (datenschutzGesperrt(
+      plugin,
+      kontext,
+      [uri.path, dekodiert(uri.path), for (final n in namen) ...[n, dekodiert(n)]],
+      'Anfrage an Moodle',
+      kontext.kontext.protokoll,
+    )) {
+      return sperrAntwort('Der Pfad');
+    }
+    final methode = daten['methode'] ?? 'GET';
+    if (methode != 'GET') {
+      // Nur bekannte Methoden ins Protokoll: Der Text kommt vom Plugin.
+      final m = _methoden.contains(methode) ? methode as String : '?';
+      final ziel = plugin.hatWegZurKi ? adresseOhneWerte(uri) : sichererPfadImProtokoll(uri);
+      kontext.kontext.protokoll.eintrag(
+        Art.gesperrt,
+        '${plugin.aufrufer}: Gesperrt: $m $ziel (nur Lesen)',
+      );
+      return pluginFehler(
+        HttpStatus.methodNotAllowed,
+        'Abgelehnt: Ein Plugin liest über die Adresse der App nur (GET). Ändern in Moodle geht über die '
+        'eingebauten Werkzeuge ($pfadWerkzeug), mit Freigabe, Namensprüfung und Rücklesen.',
+      );
+    }
+    return uri;
+  }
+
+  /// Die Antwort mit einer gelesenen Seite: Status, Inhaltstyp, Pfad nach den
+  /// Umleitungen und der Text, wie ihn ein Plugin bekommt ([textFuerPlugin]).
+  /// Vorher kommt der Name der Lehrkraft in die Datenschutzprüfung, falls die
+  /// App ihn gerade auf dieser Seite erst gefunden hat.
+  PluginAntwort seiteFuerPlugin(
+    PluginInfo plugin,
+    PluginKontext kontext,
+    Antwort r, {
+    required bool zusatzadresse,
+  }) {
+    lehrkraftSperren(plugin.kurzname, kontext.kontext, hatWegZurKi: plugin.hatWegZurKi);
+    // Pfad und Protokoll nennen den Moodle-Pfad, ohne Basispfad (E40).
+    final u = moodleUri(r);
+    final String text;
+    try {
+      text = textFuerPlugin(r, zusatzadresse: zusatzadresse, sesskeys: [kontext.kontext.moodle.sesskeyBekannt]);
+    } on KeinHauptbereich {
+      final ziel = u == null ? '?' : (plugin.hatWegZurKi ? skriptPfad(u) : sichererPfadImProtokoll(u));
+      kontext.kontext.protokoll.eintrag(
+        Art.gesperrt,
+        '${plugin.aufrufer}: Seite nicht geliefert (kein Hauptbereich): GET $ziel',
+      );
+      return pluginFehler(HttpStatus.badGateway, KeinHauptbereich.meldung);
+    }
+    if (u == null) return pluginFehler(HttpStatus.badGateway, 'Moodle-Pfad der Antwort nicht lesbar.');
+    return (
+      status: HttpStatus.ok,
+      json: {
+        'status': r.status,
+        'inhaltstyp': r.inhaltstyp,
+        'pfad': '${u.path}${MoodleZugang.querySicher(u)}',
+        'text': text,
+      },
+    );
+  }
+
+  /// `POST /v1/moodle/lesen`: liest eine Seite oder Datei im lesenden Teil der
+  /// Positivliste, extrahiert den Hauptbereich und entfernt den sesskey.
+  Future<PluginAntwort> lesen(
+    PluginInfo plugin,
+    PluginKontext kontext,
+    Map<String, Object?> daten,
+  ) async {
+    final adresse = adressePruefen(plugin, kontext, daten);
+    if (adresse case final PluginAntwort fehler) return fehler;
+    final moodle = kontext.kontext.moodle;
+    try {
+      final r = await Future.any<Antwort?>([
+        moodle.lesenAls(
+          PluginAufrufer(moodle, plugin.aufrufer, ohneWegZurKi: !plugin.hatWegZurKi),
+          adresse as Uri,
+          hoechstens: textHoechstens,
+        ),
+        kontext.ende.then((_) => null),
+      ]);
+      if (kontext.vorbei || r == null) return kontext.abgebrochen();
+      return seiteFuerPlugin(plugin, kontext, r, zusatzadresse: false);
+    } on MoodleFehler catch (x) {
+      return kontext.vorbei ? kontext.abgebrochen() : moodleFehlerAntwort(x);
+    }
+  }
+
+  /// `POST /v1/moodle/datei`: lädt eine Datei der Instanz in den Unterordner
+  /// des Plugins im Arbeitsordner bzw. (ohne Weg zur KI) in den Datenordner.
+  Future<PluginAntwort> datei(
+    PluginInfo plugin,
+    PluginKontext kontext,
+    Map<String, Object?> daten,
+  ) async {
+    final adresse = adressePruefen(plugin, kontext, daten);
+    if (adresse case final PluginAntwort fehler) return fehler;
+    final uri = adresse as Uri;
+    final name = _dateiname(daten['dateiname'], uri);
+    if (name == null) {
+      return pluginFehler(
+        HttpStatus.badRequest,
+        'dateiname ist ein einfacher Dateiname ohne Ordner, ohne Steuerzeichen und ohne \\ / : * ? " < > |, '
+        'höchstens 120 Zeichen, nicht mit „.“ am Anfang.',
+      );
+    }
+    final String ordner;
+    if (plugin.hatWegZurKi) {
+      ordner = p.normalize(p.absolute(kontext.kontext.arbeitsordner, 'plugin-${plugin.kurzname}'));
+    } else {
+      final ab = ablage;
+      if (ab == null) {
+        return pluginFehler(HttpStatus.serviceUnavailable, 'moocp hat hier keinen Datenordner für Plugins.');
+      }
+      try {
+        ordner = await ab.datenordner(plugin.kurzname);
+      } on FileSystemException catch (x) {
+        return pluginFehler(HttpStatus.internalServerError, 'Der Datenordner ließ sich nicht anlegen (${x.runtimeType}).');
+      } on PrivaterOrdnerFehler {
+        return pluginFehler(
+          HttpStatus.internalServerError,
+          'Der Datenordner ist nicht privat; moocp schreibt dort nichts.',
+        );
+      }
+    }
+    final ziel = File(p.join(ordner, name));
+    if (!p.isWithin(ordner, ziel.path)) return pluginFehler(HttpStatus.badRequest, 'dateiname ist ungültig.');
+    try {
+      await Directory(ordner).create(recursive: true);
+      if (await ziel.exists()) {
+        return pluginFehler(
+          HttpStatus.conflict,
+          'Die Datei $name liegt schon im Ordner des Plugins; nichts überschrieben.',
+        );
+      }
+    } on FileSystemException catch (x) {
+      return pluginFehler(HttpStatus.internalServerError, 'Der Ordner $ordner ließ sich nicht anlegen (${x.runtimeType}).');
+    }
+    final moodle = kontext.kontext.moodle;
+    final laden = moodle.herunterladenAls(
+      PluginAufrufer(moodle, plugin.aufrufer, ohneWegZurKi: !plugin.hatWegZurKi),
+      uri,
+      ziel,
+      abbruch: kontext.ende,
+    );
+    // Wurde die Datei im selben Augenblick fertig, in dem der Aufruf endete,
+    // bleibt sie nicht liegen.
+    unawaited(
+      laden.then(
+        (_) async {
+          if (kontext.vorbei) await ziel.delete().then((_) {}, onError: (Object _) {});
+        },
+        onError: (Object _) {},
+      ),
+    );
+    try {
+      final bytes = await Future.any<int?>([laden, kontext.ende.then((_) => null)]);
+      if (kontext.vorbei || bytes == null) return kontext.abgebrochen();
+      return (status: HttpStatus.ok, json: {'datei': ziel.path, 'bytes': bytes});
+    } on MoodleFehler catch (x) {
+      return kontext.vorbei ? kontext.abgebrochen() : moodleFehlerAntwort(x);
+    }
+  }
+
+  /// Der Dateiname für einen Download: der genannte, wenn er gültig ist,
+  /// sonst null; ohne Angabe der letzte Teil des Pfads, mit „_“ statt
+  /// Zeichen, die in keinen Dateinamen gehören.
+  static String? _dateiname(Object? genannt, Uri uri) {
+    final verboten = RegExp(r'[\x00-\x1f\x7f\\/:*?"<>|]');
+    bool gueltig(String n) => n.isNotEmpty && n.length <= 120 && !n.startsWith('.') && !verboten.hasMatch(n);
+    if (genannt != null) return genannt is String && gueltig(genannt) ? genannt : null;
+    final letzter = uri.pathSegments.where((s) => s.isNotEmpty).lastOrNull ?? '';
+    var n = letzter.replaceAll(verboten, '_');
+    while (n.startsWith('.')) {
+      n = n.substring(1);
+    }
+    if (n.length > 120) n = n.substring(n.length - 120);
+    return n.isEmpty ? 'datei' : n;
+  }
+}
 
 /// So viele Bytes liefert die Adresse der App höchstens als Text. Größere
 /// Inhalte (Dateien, große Exporte) gehen nur als Download in den Ordner des

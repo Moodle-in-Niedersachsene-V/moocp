@@ -387,7 +387,7 @@ Die App legt die Lektion an und ändert ihre Einstellungen. **Seiten legen Sie v
 | `custom`, `minquestions` | eigene Punkte je Antwort; Mindestzahl Fragen, nach der bewertet wird: wirkt auf die Punkte neuer Versuche |
 | `retake`, `usemaxgrade` | ob wiederholt werden darf und ob der Mittelwert (`0`) oder der beste Versuch (`1`) zählt; Moodle rechnet neu |
 | `maxattempts`, `review` | Versuche je Frage; `review`: nach falscher Antwort noch einmal |
-| `modattempts` | Lernende dürfen zurückgehen und Antworten ändern |
+| `modattempts` | Lernende dürfen die Lektion nach dem Ende noch einmal durchgehen; neue Antworten zählen nicht |
 | `nextpagedefault`, `maxpages` | welche Seite nach einer richtigen Antwort kommt und wie viele Karteikarten gezeigt werden |
 | `timelimit`, `available`, `deadline` | Zeitbegrenzung (`timelimit[number]` und „Aktivieren“) und Zeitraum; wirkt auch auf begonnene Versuche. `deadline` darf nicht vor `available` liegen |
 | `usepassword`, `password` | Kennwortschutz; ein Wegwerfkennwort, das du lesen und setzen darfst. Beides zusammen setzen. Ein leeres Kennwort speichert Moodle nicht; zum Abschalten `usepassword` auf `0` |

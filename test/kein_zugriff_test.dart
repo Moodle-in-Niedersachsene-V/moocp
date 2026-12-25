@@ -7,7 +7,7 @@ import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:moocp/freigabe.dart';
-import 'package:moocp/moodle/formular_schreiben.dart';
+import 'package:moocp/moodle/aktivitaet_anlegen.dart';
 import 'package:moocp/moodle/fragen.dart';
 import 'package:moocp/moodle/instanzadresse.dart';
 import 'package:moocp/moodle/moodle_zugang.dart';

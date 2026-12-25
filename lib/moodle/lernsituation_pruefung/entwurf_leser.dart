@@ -1,5 +1,6 @@
 import 'dart:io';
 import 'package:path/path.dart' as p;
+import 'pruefung.dart';
 import 'package:xml/xml.dart';
 import '../lernsituation_pruefung.dart';
 import '../befragung.dart' show checkQuestionnaireDraft;

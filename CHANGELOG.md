@@ -55,7 +55,9 @@
 - Tests: Überschreibungen für Gruppen lassen sich lesen, anlegen, ändern und löschen (etwa mehr Zeit oder eigene Zeiten für eine Gruppe), mit Freigabe und Rückleseprobe. Überschreibungen für einzelne Personen bleiben aus Datenschutzgründen gesperrt.
 - Planungsgespräch: Vor Vorschlägen für einen neuen Kurs, eine neue Lernsituation oder einen größeren Umbau klärt die KI kurz die offenen Punkte, auf „grill mich“ gründlich; Ziel, Gründe und Begriffe bleiben auf Wunsch im Kurs stehen.
 - Fragen: Widersprechen sich Antworten und Rückmeldungen (etwa eine falsche Antwort mit „Richtig!“), nennt die KI die Stellen vor dem Schreiben im Plan.
-- Interaktive Elemente (zur Erprobung, noch an keiner Moodle-Instanz ausprobiert): Lernende geben ihren Stand direkt aus dem Element in der Aufgabe ab und arbeiten später daran weiter.
+- Interaktive Elemente (zur Erprobung): Lernende geben ihren Stand direkt aus dem Element in der Aufgabe ab und arbeiten später daran weiter; moocp sagt, wenn Ihr Moodle damit nicht erprobt ist.
+- Abgeben aus Elementen: Lernende werden gefragt, bevor sie die Seite mit nicht abgegebenen Änderungen verlassen, und zum Speichern-Knopf von Moodle geführt.
+- Abgeben aus Elementen: Die Gruppenabgabe ist erlaubt; die KI prüft und erneuert auf Wunsch alle Bausteine eines Kurses mit einer Freigabe und sagt, wo einer fehlt.
 
 ### 🐛 Fehlerbehebungen
 - Code in Texten: Vor dem Schreiben, Wiederherstellen und Übertragen prüft moocp jeden Text nach der Art seines Felds; STACK-Fragen, die etwas von außen laden, nennt die Prüfung einer Sicherung.

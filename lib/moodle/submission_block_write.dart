@@ -29,10 +29,23 @@ enum SubmissionBlockAction { insert, replace }
 /// above the edit form.
 const String _field = 'introeditor';
 
-/// Why the code warning asks; it may carry the delivered block and nothing else
-/// ([_onlyTheDeliveredBlock]).
-const String _reason = 'moocp setzt seinen eigenen Abgabebaustein ein (Version $currentSubmissionBlockVersion), damit '
-    'Lernende in jeder genannten Aufgabe den Stand des Elements in das Abgabefeld übernehmen können.';
+/// An assignment and its element, as the code warning names them.
+typedef _Target = ({String assignment, String element});
+
+/// Why the code warning asks, in the words of the teacher; it may carry the
+/// delivered block and nothing else ([_onlyTheDeliveredBlock]).
+String _reason(List<_Target> targets) {
+  const block = 'seinen Abgabebaustein (Version $currentSubmissionBlockVersion)';
+  if (targets case [final only]) {
+    return 'Das Element „${only.element}“ in der Aufgabe „${only.assignment}“ soll seinen Stand als Abgabe speichern '
+        'können. Dafür baut moocp $block in die Beschreibung ein.';
+  }
+  return [
+    'In diesen Aufgaben sollen die Elemente ihren Stand als Abgabe speichern können:',
+    for (final t in targets) '- „${t.element}“ in der Aufgabe „${t.assignment}“',
+    'Dafür baut moocp $block in die Beschreibungen ein.',
+  ].join('\n');
+}
 
 /// Throws [MoodleFehler] if writing [text] instead of [old] would bring in code
 /// besides the delivered block.
@@ -97,7 +110,9 @@ Future<String> setSubmissionBlock(
   await File(p.join(read.ordner, '$_field.html')).writeAsString(text, encoding: utf8);
 
   final outcome = await Codeausnahme.mit(
-    _reason,
+    _reason([
+      (assignment: shownName(read.name ?? ''), element: submissionElementName(old, (file) => _readElement(read.ordner, file))),
+    ]),
     submissionBlockTool,
     freigaben,
     (_) => aendernMitAusgang(
@@ -140,6 +155,7 @@ Future<String> replaceSubmissionBlocksInCourse(
   final report = <String>[];
   final notes = <String>{};
   final names = <String, String>{};
+  final targets = <_Target>[];
   final codeNotes = <String, String>{};
   final settingsByFolder = <String, Map<String, Object?>>{};
   var withBlock = 0;
@@ -187,6 +203,10 @@ Future<String> replaceSubmissionBlocksInCourse(
         _onlyTheDeliveredBlock(html, text);
         await File(p.join(read.ordner, '$_field.html')).writeAsString(text, encoding: utf8);
         names[read.ordner] = 'Aufgabe „${a.name}“';
+        targets.add((
+          assignment: shownName(a.name),
+          element: submissionElementName(html, (file) => _readElement(read.ordner, file)),
+        ));
         if (set.isNotEmpty) codeNotes[read.ordner] = ' (wird mitgesetzt: $set)';
         settingsByFolder[read.ordner] = settings.changes;
       }
@@ -209,7 +229,7 @@ Future<String> replaceSubmissionBlocksInCourse(
   if (!stopped && names.isNotEmpty) {
     try {
       written = await Codeausnahme.mit(
-        _reason,
+        _reason(targets),
         courseSubmissionBlockTool,
         freigaben,
         (_) => aendernMehrere(

@@ -43,14 +43,19 @@ const codeAusnahmeHinweis =
     'Eine Codeausnahme (code_ausnahme) nur, wenn die Lehrkraft genau das ausdrücklich will -- nie als Ausweg nach '
     'diesem Fehler.';
 
+/// [text] on one line, without control characters and characters that turn the
+/// reading direction: for text from outside that the code warning shows.
+String plainLine(String text) => text
+    .replaceAll(RegExp('[\\x00-\\x1f\\x7f\\u2028\\u2029\\u202a-\\u202e\\u2066-\\u2069]'), ' ')
+    .replaceAll(RegExp(r'\s+'), ' ')
+    .trim();
+
 /// Die Begründung aus einem Argument: Text, Leerraum zusammengefasst,
 /// Steuerzeichen entfernt, nicht leer und höchstens [begruendungHoechstens]
 /// Zeichen. Wirft [MoodleFehler] mit dem Grund.
 String begruendungAus(Object? wert) {
   if (wert is! String) throw MoodleFehler('code_ausnahme ist die Begründung als Text.');
-  final t = wert.replaceAll(RegExp('[\\x00-\\x1f\\x7f\\u2028\\u2029\\u202a-\\u202e\\u2066-\\u2069]'), ' ')
-      .replaceAll(RegExp(r'\s+'), ' ')
-      .trim();
+  final t = plainLine(wert);
   if (t.isEmpty) {
     throw MoodleFehler('code_ausnahme: Die Begründung fehlt. Nichts geschrieben.');
   }

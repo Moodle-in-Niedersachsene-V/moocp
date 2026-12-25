@@ -184,6 +184,8 @@ void main() {
     expect(r.asked, hasLength(2));
     final warning = r.asked.first.codewarnung!;
     expect(warning.werkzeug, 'abgabebaustein_setzen');
+    expect(warning.begruendung, allOf(contains('„ZZ Element“ in der Aufgabe „ZZ Aufgabe“'),
+        contains('Version $currentSubmissionBlockVersion')));
     expect(warning.befunde.single.regel, CodeRegel.submissionBlock);
     expect(warning.befunde.single.zeile, contains('Abgabebaustein von moocp, Version $currentSubmissionBlockVersion, unverändert'));
     expect(r.asked.last.codewarnung, isNull);
@@ -404,6 +406,8 @@ void main() {
       expect([for (final b in r.asked.first.codewarnung!.befunde) b.zeile],
           [contains('ZZ Alt eins'), contains('ZZ Alt zwei')]);
       expect('${r.asked.last.punkte}', allOf(contains('ZZ Alt eins'), contains('ZZ Alt zwei'), isNot(contains('ZZ Neu'))));
+      expect(r.asked.first.codewarnung!.begruendung, allOf(contains('„ZZ Element“ in der Aufgabe „ZZ Alt eins“'),
+          contains('„ZZ Element“ in der Aufgabe „ZZ Alt zwei“'), isNot(contains('ZZ Neu'))));
       expect([version(102), version(103), version(104)], List.filled(3, currentSubmissionBlockVersion));
       expect(_double.assignments[105]!.intro, changed);
       expect(_double.schreibversuche, hasLength(2));

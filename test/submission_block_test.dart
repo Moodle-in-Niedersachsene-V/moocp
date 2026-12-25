@@ -366,6 +366,15 @@ void main() {
       expect(submissionBlockSettings(form).refusals, [contains('assignsubmission_onlinetext_enabled')]);
     });
 
+    test('names the element by the title of its frame, without one by its file, as one short line', () {
+      String name(String frame) => submissionElementName(frame, (_) => channelElement());
+
+      expect(name(elementFrame), 'ZZ Element');
+      expect(name(elementFrame.replaceFirst(' title="ZZ Element"', '')), elementFile);
+      expect(name(elementFrame.replaceFirst('ZZ Element', ' &#10; ')), elementFile);
+      expect(name(elementFrame.replaceFirst('ZZ Element', '&#8238;ZZ&#10;${'x' * 200}')), 'ZZ ${'x' * 76}…');
+    });
+
     test('every write to a description with a block needs fitting settings and one element', () {
       void check(AssignSettings s, String html, {String Function()? element}) {
         final form = html_parser.parse('<form>${s.fields((h) => h)}</form>').querySelector('form')!;

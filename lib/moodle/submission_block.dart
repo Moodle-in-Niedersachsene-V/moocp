@@ -8,6 +8,8 @@
 import 'package:html/dom.dart' as dom;
 import 'package:html/parser.dart' as html_parser;
 
+import 'auswertung.dart' show kurz;
+import 'codeausnahme.dart' show plainLine;
 import 'elemente.dart' show ElementMuster, elementRahmen, ohneKopf;
 import 'formular.dart';
 import 'moodle_zugang.dart' show MoodleFehler;
@@ -280,12 +282,25 @@ String _reason(dom.Element form, _Requirement r) {
   return frozen ? '${r.reason}; festgeschrieben, weil schon Abgaben oder Bewertungen vorliegen' : r.reason;
 }
 
-/// The files of the elements in [html] that use the submission channel, one per
-/// frame.
-List<String> _handingIn(String html, String? Function(String file) read) => {
+/// The elements in [html] that use the submission channel: the markup of each
+/// frame and the file it shows.
+Map<String, String> _handingIn(String html, String? Function(String file) read) => {
       for (final r in elementRahmen(html))
         if (r.abgeschottet && usesSubmissionChannel(read(r.datei) ?? '')) r.markup: r.datei,
-    }.values.toList();
+    };
+
+/// A name from a page as the teacher reads it in the code warning: one line of
+/// text, not longer than a title needs to be.
+String shownName(String name) => kurz(plainLine(name), 80);
+
+/// What the teacher calls the element of [html] that hands in: the title of its
+/// frame, without one the name of its file. Only for a description that
+/// [submissionElementRefusal] accepts, so that there is exactly one.
+String submissionElementName(String html, String? Function(String file) read) {
+  final MapEntry(key: markup, value: file) = _handingIn(html, read).entries.single;
+  final title = shownName(html_parser.parseFragment(markup).querySelector('iframe')?.attributes['title'] ?? '');
+  return title.isEmpty ? shownName(file) : title;
+}
 
 /// What an answer about an assignment says if its description [html] holds an
 /// element that hands in but no block; null otherwise.
@@ -300,7 +315,7 @@ String? missingSubmissionBlockNote(String html, String? Function(String file) re
 /// block has nobody to talk to, with several it exchanges nothing. [read] gives
 /// the text of an element file, null if it is not there. Null if it fits.
 String? submissionElementRefusal(String html, String? Function(String file) read) {
-  final files = _handingIn(html, read);
+  final files = _handingIn(html, read).values;
   return switch (files.length) {
     1 => null,
     0 => 'in der Beschreibung steht kein Element, das seinen Stand an den Abgabebaustein gibt (Skill moodle: '

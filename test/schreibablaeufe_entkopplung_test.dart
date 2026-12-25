@@ -54,19 +54,31 @@ List<String>? _findCycleContaining(String start) {
   return File(target).existsSync() ? dfs(target) : null;
 }
 
+/// Die Verweise einer Datei und, wo sie ein Ordner gleichen Namens ergänzt
+/// (`ordner_aendern.dart` und `ordner_aendern/`), die der Dateien darin.
+List<String> _familie(String path) {
+  final ordner = Directory(path.replaceAll(RegExp(r'\.dart$'), ''));
+  return [
+    ..._directives(path),
+    if (ordner.existsSync())
+      for (final d in ordner.listSync(recursive: true).whereType<File>())
+        if (d.path.endsWith('.dart')) ..._directives(d.path),
+  ];
+}
+
 void main() {
   test('E34 handover is shared by aktivitaet_anlegen, ordner_aendern, and buch without reverse deps', () {
-    expect(_directives('lib/moodle/aktivitaet_anlegen.dart'), anyElement(contains('schutzdienst_uebergabe.dart')));
-    expect(_directives('lib/moodle/ordner_aendern.dart'), anyElement(contains('schutzdienst_uebergabe.dart')));
-    expect(_directives('lib/moodle/buch.dart'), anyElement(contains('schutzdienst_uebergabe.dart')));
+    expect(_familie('lib/moodle/aktivitaet_anlegen.dart'), anyElement(contains('schutzdienst_uebergabe.dart')));
+    expect(_familie('lib/moodle/ordner_aendern.dart'), anyElement(contains('schutzdienst_uebergabe.dart')));
+    expect(_familie('lib/moodle/buch.dart'), anyElement(contains('schutzdienst_uebergabe.dart')));
 
-    final handoverImports = _directives('lib/moodle/schutzdienst_uebergabe.dart');
+    final handoverImports = _familie('lib/moodle/schutzdienst_uebergabe.dart');
     expect(handoverImports, isNot(anyElement(contains('aktivitaet_anlegen.dart'))));
     expect(handoverImports, isNot(anyElement(contains('ordner_aendern.dart'))));
     expect(handoverImports, isNot(anyElement(contains('buch.dart'))));
 
-    expect(_directives('lib/moodle/aktivitaet_anlegen.dart'), isNot(anyElement(contains('ordner_aendern.dart'))));
-    expect(_directives('lib/moodle/ordner_aendern.dart'), isNot(anyElement(contains('aktivitaet_anlegen.dart'))));
+    expect(_familie('lib/moodle/aktivitaet_anlegen.dart'), isNot(anyElement(contains('ordner_aendern.dart'))));
+    expect(_familie('lib/moodle/ordner_aendern.dart'), isNot(anyElement(contains('aktivitaet_anlegen.dart'))));
   });
 
   test('zero import cycles across write workflows, formular_transport, and moodle_zugang', () {
@@ -83,7 +95,7 @@ void main() {
       expect(cycle, isNull, reason: 'Import cycle containing $entry: ${cycle?.join(' -> ')}');
     }
     // moodle_zugang.dart must not depend on formular_transport or any write workflow.
-    final zugangImports = _directives('lib/moodle/moodle_zugang.dart');
+    final zugangImports = _familie('lib/moodle/moodle_zugang.dart');
     expect(zugangImports, isNot(anyElement(contains('formular_transport.dart'))));
     expect(zugangImports, isNot(anyElement(contains('aktivitaet_anlegen.dart'))));
     expect(zugangImports, isNot(anyElement(contains('ordner_aendern.dart'))));

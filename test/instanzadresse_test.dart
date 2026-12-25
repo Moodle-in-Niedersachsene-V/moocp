@@ -105,7 +105,7 @@ const _ausnahmenLib = [
     grund: 'SSO/Anmeldeseite, bei den Maintainern (#197)',
   ),
   (
-    datei: 'lib/moodle/wiederherstellung.dart',
+    datei: 'lib/moodle/wiederherstellung/ausfuehren.dart',
     ausschnitt: 'moodle.umleitungsziel(r) ?? r.adresse',
     grund: 'Nebenfund, eigenes Issue',
   ),

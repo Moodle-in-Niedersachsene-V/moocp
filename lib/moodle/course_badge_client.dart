@@ -5,9 +5,9 @@
 // Kursbadge-Übersicht des Kurses selbst gelesen und geprüft hat.
 
 import 'course_badge_pages.dart';
-import 'formular_lesen.dart' show Seitenangaben;
 import 'moodle_zugang.dart';
 import 'sperrliste.dart';
+import 'formular.dart';
 
 /// A badge of a course that the app found itself in the badge overview of that
 /// course (#584, ADR 0048). The pages of a badge name only its number, and a

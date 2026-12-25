@@ -24,14 +24,14 @@ import 'package:html/parser.dart' as html_parser;
 
 import '../freigabe.dart';
 import 'formular.dart';
-import 'formular_lesen.dart';
-import 'formular_schreiben.dart';
 import 'gruppen_ausgabe.dart';
 import 'gruppenueberschreibung_client.dart';
 import 'kurs.dart';
 import 'moodle_zugang.dart';
 import 'schreiben.dart';
 import 'test.dart';
+import 'schreibdatensatz.dart';
+import 'formular_transport.dart';
 
 /// Die Antwort auf alles, was eine einzelne Person meint.
 const einzelpersonenGesperrt = 'Überschreibungen für einzelne Personen liest und setzt die App nicht (Datenschutz): '

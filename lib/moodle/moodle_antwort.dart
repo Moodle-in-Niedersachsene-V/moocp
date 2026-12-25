@@ -87,6 +87,38 @@ class DienstVerboten extends MoodleFehler {
   DienstVerboten(String name) : super('$name: Moodle hat die Anfrage abgelehnt (HTTP 403).');
 }
 
+/// Moodle hat das Formular beantwortet und nicht angenommen (Prüffehler im
+/// Formular, 403 von Moodle oder einem Filter davor): Es wurde nichts
+/// gespeichert. Anders als ein Abbruch ohne Antwort ist der Ausgang bekannt,
+/// darum sperrt er das Objekt nicht (E37).
+class FormularAbgelehnt extends MoodleFehler {
+  FormularAbgelehnt(super.meldung);
+}
+
+/// Der Moodle-Pfad, an den [action] aus der Antwort [r] zeigt (E40): ohne
+/// Basispfad, leer an die Adresse der Antwort samt Query. Ein Ziel außerhalb
+/// der Instanz oder eines, das sich nicht lesen lässt, wird gesperrt. Die
+/// Meldung nennt weder Pfad noch Werte (E11).
+String aktionsPfad(Antwort r, String action) =>
+    r.moodlePfadVon(action) ??
+    (throw AnfrageGesperrt('Gesperrt: Das Formular nennt ein Ziel außerhalb dieser Moodle-Instanz '
+        'oder keine lesbare Adresse. Dorthin wird nicht gesendet.'));
+
+/// Der Moodle-Pfad, an den ein Link oder eine Datei-Adresse [roh] aus der
+/// Antwort [r] zeigt (E40): gegen den Pfad der Antwort aufgelöst, ohne
+/// Basispfad, ohne Anker. Eine Adresse außerhalb der Instanz, eine, die sich
+/// nicht lesen lässt, eine leere und ein reiner Anker werden gesperrt – anders als bei
+/// [aktionsPfad] heißt leer hier nicht „diese Seite“: Ein Link ohne Ziel ist
+/// kein Download. Die Meldung nennt weder Pfad noch Werte (E11).
+///
+/// Ohne diese Abbildung ginge eine wurzelrelative Adresse roh an `lesen`, das
+/// den Basispfad davorsetzt (`/schule/schule/…`), und eine fremde
+/// wurzelrelative würde still auf die eigene Instanz umgedeutet.
+String linkPfad(Antwort r, String roh) =>
+    (roh.split('#').first.trim().isEmpty ? null : r.moodlePfadVon(roh)) ??
+    (throw AnfrageGesperrt('Gesperrt: Die Antwort nennt eine Adresse außerhalb dieser Moodle-Instanz '
+        'oder keine lesbare. Sie wird nicht gelesen.'));
+
 /// Was das Lesen der Anmeldeseite über die Adresse sagt ([AnmeldeseiteFehler]).
 enum AnmeldeseiteProblem {
   /// Die Anmeldeseite antwortet mit 404 oder ist die Seite eines anderen

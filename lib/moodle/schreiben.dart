@@ -17,10 +17,11 @@
 import 'package:html/parser.dart' as html_parser;
 
 import '../freigabe.dart';
-import 'formular_lesen.dart';
-import 'formular_schreiben.dart';
+import 'formular_transport.dart' show nameBestaetigen;
 import 'moodle_zugang.dart';
 import 'schreibdatensatz.dart';
+
+export 'schreibdatensatz.dart' show Fehlerfolge, fehlerfolge;
 
 /// Die eine Antwort jedes Schreibwerkzeugs, wenn die Lehrkraft ablehnt oder die
 /// Frist verstreicht.
@@ -231,30 +232,6 @@ class _SchutzPruefungMitBericht extends SchutzPruefung implements SchreibfehlerM
   @override
   final Schreibergebnis bericht;
 }
-
-/// Was ein Fehler beim Senden für den E37-Vorgang bedeutet.
-enum Fehlerfolge {
-  /// Nicht gesendet oder von Moodle abgelehnt: keine Sperre.
-  verwerfen,
-
-  /// Abgelaufene Sitzung oder Schutzdienst (E34): Der typisierte Fehler geht
-  /// an den Aufrufer, bei mehreren Aktionen mit Teilbericht. Keine Sperre,
-  /// solange nichts ausgeführt ist; danach entscheidet die Rückleseprobe.
-  weiterreichen,
-
-  /// Niemand weiß, ob Moodle gespeichert hat: Das Objekt bleibt gesperrt.
-  offenHalten,
-}
-
-/// Die eine Einordnung nach E37. Was hier nicht steht, ist unklar: Wer eine
-/// Ablehnung von Moodle erkennt, meldet sie als [FormularAbgelehnt].
-Fehlerfolge fehlerfolge(Object fehler) => switch (fehler) {
-      AnfrageGesperrt() || NichtAngemeldet() || FormularAbgelehnt() || DienstVerboten() => Fehlerfolge.verwerfen,
-      // Unter SSO (E41) kommt statt [SitzungAbgelaufen] die eigene Art: Moodle hat
-      // auf die Anmeldeseite verwiesen, also nichts gespeichert.
-      SitzungAbgelaufen() || SsoSitzungAbgelaufen() || SchutzPruefung() => Fehlerfolge.weiterreichen,
-      _ => Fehlerfolge.offenHalten,
-    };
 
 /// Nur der Typ, wo der Text Inhalte tragen könnte (E11).
 String _ursache(Object fehler) => fehler is MoodleFehler ? fehler.meldung : '${fehler.runtimeType}';

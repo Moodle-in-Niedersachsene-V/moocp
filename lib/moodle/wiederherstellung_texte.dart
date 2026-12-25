@@ -30,12 +30,12 @@ import 'package:html/parser.dart' as html_parser;
 import 'package:xml/xml.dart';
 
 import 'artbeschreibung/arten.dart' show artbeschreibung;
-import 'formular_lesen.dart' show hauptformular;
 import 'mbz_archiv.dart';
 import 'moodle_zugang.dart';
 import 'sicherung.dart';
 import 'wiederherstellung_anhaenge.dart' show SicherungsQuelle, sicherungsArchivOeffnen;
 import 'wiederherstellung_regeln.dart' show WiederhergestellteAktivitaet;
+import 'formular.dart';
 
 /// Ergebnis für alle Aktivitäten zusammen.
 class TextPruefung {

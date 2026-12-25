@@ -29,7 +29,7 @@ import 'dart:io';
 import 'package:html/dom.dart' as dom;
 import 'package:html/parser.dart' as html_parser;
 
-import '../moodle/formular_lesen.dart' show Seitenangaben;
+import '../moodle/formular.dart' show Seitenangaben;
 import '../moodle/moodle_zugang.dart';
 import '../moodle/teilnehmende.dart';
 import '../moodle/wiederherstellung_regeln.dart' show archivGrenzeStandard;

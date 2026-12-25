@@ -8,8 +8,8 @@ import 'package:html/dom.dart' as dom;
 import 'package:html/parser.dart' as html_parser;
 
 import '../namenssperre.dart';
-import 'formular_lesen.dart' show Seitenangaben;
 import 'moodle_zugang.dart';
+import 'formular.dart';
 
 /// Warum ein Lauf nicht beginnen kann, als deutscher Satz ohne Namen und
 /// ohne Zahl der Teilnehmenden.

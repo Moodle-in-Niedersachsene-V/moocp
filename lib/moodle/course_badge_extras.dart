@@ -20,12 +20,12 @@ import '../freigabe.dart';
 import 'course_badge_create.dart';
 import 'course_badge_pages.dart';
 import 'formular.dart';
-import 'formular_lesen.dart';
-import 'formular_schreiben.dart';
 import 'kurs.dart';
 import 'course_badge_client.dart';
 import 'moodle_zugang.dart';
 import 'schreiben.dart';
+import 'schreibdatensatz.dart';
+import 'formular_transport.dart';
 
 typedef _Alignment = ({int id, BadgeAlignment value});
 

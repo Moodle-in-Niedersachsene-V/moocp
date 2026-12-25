@@ -13,7 +13,6 @@ import 'package:html/parser.dart' as html_parser;
 
 import 'course_badge_pages.dart';
 import 'formular.dart';
-import 'formular_schreiben.dart';
 import 'kurs.dart';
 import 'course_badge_client.dart';
 import 'moodle_zugang.dart';

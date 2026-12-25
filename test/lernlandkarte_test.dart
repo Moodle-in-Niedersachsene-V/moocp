@@ -22,6 +22,7 @@ import 'package:moocp/moodle/lernlandkarte_verteilen.dart';
 import 'package:moocp/moodle/moodle_zugang.dart';
 import 'package:moocp/protokoll.dart';
 import 'package:path/path.dart' as p;
+import 'package:moocp/moodle/schreibdatensatz.dart';
 
 /// Ein Moodle-Doppel: Anmeldung, zwei Bearbeitungsformulare (ein nicht
 /// schreibbarer Typ mit Verknüpfungen, eine Textseite) und 404 für alles

@@ -13,7 +13,6 @@ import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:moocp/freigabe.dart';
-import 'package:moocp/moodle/formular_schreiben.dart' show formularHolen;
 import 'package:moocp/moodle/fragen.dart' show loeschenOhneFreigabe;
 import 'package:moocp/moodle/fragen_xml.dart' show FrageKurz;
 import 'package:moocp/moodle/instanzadresse.dart';
@@ -28,6 +27,7 @@ import 'hilfen/gruppierung_doppel.dart';
 import 'hilfen/moodle_doppel.dart';
 import 'hilfen/schreib_pruefstand.dart';
 import 'hilfen/wiki_doppel.dart';
+import 'package:moocp/moodle/formular_transport.dart';
 
 const _rechner = 'https://moodle.example';
 

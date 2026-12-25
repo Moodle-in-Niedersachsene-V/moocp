@@ -7,10 +7,10 @@ import 'package:html/parser.dart' as html_parser;
 
 import 'artbeschreibung/arten.dart' show artbeschreibungen;
 import 'course_badge_pages.dart';
-import 'formular_schreiben.dart' show typName;
 import 'kurs.dart';
 import 'course_badge_client.dart';
 import 'moodle_zugang.dart';
+import 'formular_transport.dart';
 
 /// The exclusion list of one instance profile.
 class InstanceOffer {

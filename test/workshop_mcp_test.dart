@@ -354,8 +354,8 @@ void main() {
   }
 
   // A learner who saves again afterwards loses what the form no longer allows
-  // (edit_submission, file_save_draft_area_files); no form shows whether there
-  // are submissions.
+  // (edit_submission, file_save_draft_area_files). Saving the settings deletes
+  // nothing, so the app warns and does not refuse (E50).
   for (final (key, Object value) in [
     ('submissiontypes', {'Online-Text': 'nein'}),
     ('nattachments', '2'),
@@ -363,11 +363,11 @@ void main() {
     ('overallfeedbackfiles', '1'),
     ('overallfeedbackmaxbytes', '1 MB'),
   ]) {
-    test('Ändern $key $value: abgelehnt, nichts gesendet', () async {
+    test('Ändern $key $value: die Freigabe warnt vor dem Verlust', () async {
       final folder = await _read();
-      final answer = await _stand.ohneFreigabe('aendern', {'ordner': folder, 'einstellungen': {key: value}});
-      expect(answer, allOf(contains('erneut'), contains('modedit.php?update=$_cmid')), reason: answer);
-      expect(_double.schreibversuche, isEmpty);
+      final a = await _stand.mitFreigabe('aendern', {'ordner': folder, 'einstellungen': {key: value}}, ja: true);
+      expect(a.anfrage.punkte.join('\n'), allOf(contains('erneut'), contains('verloren')));
+      expect(a.antwort, contains('verified: true'), reason: a.antwort);
     });
   }
 

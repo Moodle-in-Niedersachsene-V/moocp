@@ -407,8 +407,8 @@ Die App legt den Workshop an und ändert Einstellungen, Zeiträume und die Anwei
 | `strategy` | Beurteilungsmethode; nach einem Wechsel ist das Beurteilungsformular neu einzurichten, abgegebene Beurteilungen passen nicht dazu. Moodle löscht nichts |
 | `submissiongradegroup`, `gradinggradegroup` | Höchstpunktzahl (`{"grade": "80"}` bzw. `{"gradinggrade": "20"}`) und Kategorie; in die Bewertungsübersicht rechnet Moodle erst beim Schließen |
 | `submissiongradepass`, `gradinggradepass`, `gradedecimals` | Bestehensgrenzen und Nachkommastellen |
-| `submissiontypes` | `{"Online-Text": "ja", "Online-Text erforderlich": "nein"}`, Beschriftungen aus `einstellungen.json`; mindestens eine Art. Den Online-Text schaltet die App an einem bestehenden Workshop nicht ab |
-| `nattachments`, `maxbytes`, `submissionfiletypes` | Anhänge der Einreichung. Weniger oder kleinere stellt die App an einem bestehenden Workshop nicht ein: Speichern Lernende danach erneut, gingen Dateien verloren |
+| `submissiontypes` | `{"Online-Text": "ja", "Online-Text erforderlich": "nein"}`, Beschriftungen aus `einstellungen.json`; mindestens eine Art. **Warnung:** Schaltest du den Online-Text ab und Lernende speichern danach erneut, geht ihr Text verloren; frag, ob es schon Einreichungen gibt |
+| `nattachments`, `maxbytes`, `submissionfiletypes` | Anhänge der Einreichung. **Warnung:** Werden es weniger oder kleinere und Lernende speichern danach erneut, gehen überzählige Dateien verloren; frag, ob es schon Einreichungen gibt |
 | `latesubmissions` | Abgabe auch nach dem Ende |
 | `useselfassessment` | die eigene Einreichung beurteilen |
 | `overallfeedbackmode`, `overallfeedbackfiles`, `overallfeedbackmaxbytes`, `overallfeedbackfiletypes` | Gesamtrückmeldung aus (`0`), freiwillig (`1`), Pflicht (`2`), Anhänge dazu. Weniger (außer `0`) oder kleinere Anhänge nur in Moodle |

@@ -120,7 +120,7 @@ Wofür welcher Test und welcher Fragetyp taugt, steht im Skill `moodle-fragen` (
 
 ### Datenbank (`data`)
 
-**Bewährt für** eine Sammlung gleich aufgebauter Einträge, die die Lernenden selbst anlegen und durchsuchen: Werkzeugkartei, Sammlung von Störungsbildern, Projektvorstellungen, Literatur- oder Linkliste. **Denkbar auch** mit gegenseitigem Kommentieren oder Bewerten. **Grenzen:** Felder und Vorlagen legt die Lehrkraft vorerst in Moodle an; ohne Felder kann niemand etwas eintragen. Einträge liest die App nie. Andere sehen die Einträge mit Namen. **Glossar oder Wiki passen besser,** wenn es um Begriffe mit Erklärung (Glossar) oder um zusammenhängenden Text (Wiki) geht. **Papier und Gerät:** Eingetragen und gesucht wird am Gerät; auf Papier bleibt ein Erfassungsblatt mit denselben Feldern. **Im Plan** stehen Zweck, die Felder, Freigabe der Einträge, Zeiträume und wer die Felder anlegt.
+**Bewährt für** eine Sammlung gleich aufgebauter Einträge, die die Lernenden selbst anlegen und durchsuchen: Werkzeugkartei, Sammlung von Störungsbildern, Projektvorstellungen, Literatur- oder Linkliste. **Denkbar auch** mit gegenseitigem Kommentieren oder Bewerten. **Grenzen:** Ohne Felder kann niemand etwas eintragen; Felder und Vorlagen lassen sich mit anlegen. Einträge liest die App nie. Andere sehen die Einträge mit Namen. **Glossar oder Wiki passen besser,** wenn es um Begriffe mit Erklärung (Glossar) oder um zusammenhängenden Text (Wiki) geht. **Papier und Gerät:** Eingetragen und gesucht wird am Gerät; auf Papier bleibt ein Erfassungsblatt mit denselben Feldern. **Im Plan** stehen Zweck, die Felder mit Typ, Freigabe der Einträge und Zeiträume.
 
 ### Wiki (`wiki`)
 

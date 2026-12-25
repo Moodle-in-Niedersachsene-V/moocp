@@ -4,6 +4,7 @@ import 'package:mcp_dart/mcp_dart.dart';
 
 import '../../moodle/befragung.dart';
 import '../../moodle/feedback_questions.dart';
+import '../../moodle/database_fields.dart';
 import '../../moodle/lesson_pages.dart';
 import '../../moodle/bewertung.dart';
 import '../../moodle/board.dart';
@@ -265,6 +266,47 @@ void aktivitaetsinhalteRegistrieren(WerkzeugBereich bereich) {
     pflicht: ['cmid', 'name', 'aktionen'],
     zerstoerend: true,
     ausfuehren: (a) => changeFeedbackQuestions(
+      moodle,
+      freigaben,
+      cmid: zahl(a, 'cmid'),
+      name: text(a, 'name'),
+      actions: objekte(a['aktionen'], 'aktionen'),
+    ),
+  );
+
+  aufrufe.registrieren(
+    server,
+    'datenbank_lesen',
+    titel: 'Datenbank lesen',
+    beschreibung: 'Liest Felder (id, Typ, Name, Beschreibung, Pflicht, Optionen, Parameter), Sortierung und Vorlagen '
+        'einer Datenbank (mod_data), dazu die Feldtypen der Instanz -- nie Einträge oder Namen, nie die '
+        'JavaScript-Vorlage. Nur lesen.',
+    parameter: {'cmid': cmidDer},
+    pflicht: ['cmid'],
+    nurLesen: true,
+    ausfuehren: (a) => readDatabase(moodle, zahl(a, 'cmid')),
+  );
+
+  aufrufe.registrieren(
+    server,
+    'datenbank_aendern',
+    titel: 'Felder und Vorlagen ändern',
+    beschreibung:
+        'Ändert Felder und Vorlagen einer Datenbank nach EINER Freigabe (Einstellungen: aendern). aktionen, je '
+        '{art, …}: feld_neu {typ, name, beschreibung?, pflicht?, optionen?, parameter?}; feld_aendern {feld (id oder '
+        'Name), name?, beschreibung?, pflicht?, optionen? (die ganze Liste), parameter?}; feld_loeschen {feld}; '
+        'sortierung {feld (id, Name oder 0 = Zeitpunkt), absteigend?}; vorlage_speichern {vorlage, text}; '
+        'vorlage_zuruecksetzen {vorlage}. typ: text, textarea, number, date, menu, radiobutton, checkbox, multimenu '
+        '(diese vier mit optionen), url, picture, file, latlong -- was die Instanz anbietet. parameter wie in '
+        'datenbank_lesen (param1 …). vorlage: liste, liste_kopf, liste_fuss, einzel, suche, eingabe, rss, rss_titel '
+        '(zurücksetzen nur liste, einzel, suche, eingabe, rss); Platzhalter [[Feldname]] und ##…## wie in Moodle. '
+        'Vorlagen-Aktionen stehen nach den Feld-Aktionen. Ein Feld löschen und Optionen entfernen oder umbenennen '
+        'geht nur an einer Datenbank, die die App in dieser Sitzung verborgen angelegt hat und die noch verborgen '
+        'ist. Den Typ eines Feldes ändern, CSS- und JavaScript-Vorlage, Vorlagensätze und Einträge kann die App nicht.',
+    parameter: {'cmid': cmidDer, 'name': nameSchema, 'aktionen': aktionenSchema},
+    pflicht: ['cmid', 'name', 'aktionen'],
+    zerstoerend: true,
+    ausfuehren: (a) => changeDatabase(
       moodle,
       freigaben,
       cmid: zahl(a, 'cmid'),

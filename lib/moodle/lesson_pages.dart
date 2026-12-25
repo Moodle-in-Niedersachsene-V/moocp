@@ -18,8 +18,7 @@ import 'package:html/dom.dart' as dom;
 import 'package:html/parser.dart' as html_parser;
 
 import '../freigabe.dart';
-import 'elemente.dart';
-import 'formeln.dart';
+import 'editor_text_check.dart';
 import 'formular.dart';
 import 'formular_lesen.dart' show Formularziel;
 import 'formular_schreiben.dart';
@@ -108,14 +107,11 @@ class _Page {
   String get label => '„$title" (id $id)';
 }
 
-final _draftUrl = RegExp(r'''https?://[^"'\s]*?/draftfile\.php/\d+/user/draft/\d+/''');
-String _withoutDraft(String html) => html.replaceAll(_draftUrl, '@@PLUGINFILE@@/').trim();
-
 /// Moodle stores a decimal point and shows the sign of the language.
 String _number(String s) => s.replaceAllMapped(RegExp(r'(\d),(?=\d)'), (m) => '${m[1]}.');
 String _plain(String html) => nameNormal(html_parser.parseFragment(html).text ?? '');
 String _comparableHtml(Object? html) =>
-    vergleichbaresHtml(_withoutDraft('${html ?? ''}')).replaceAll(RegExp(r'\s+'), ' ').trim();
+    vergleichbaresHtml(withoutDraftUrls('${html ?? ''}')).replaceAll(RegExp(r'\s+'), ' ').trim();
 
 Future<dom.Document> _document(MoodleZugang moodle, String address) async {
   final r = await moodle.lesen(address);
@@ -157,14 +153,14 @@ Future<_Page> _page(MoodleZugang moodle, int cmid, int id) async {
   final type = _Type.values.where((t) => '${t.qtype}' == f['qtype']).firstOrNull;
   final values = <String, Object?>{
     'titel': nameNormal(f['title'] ?? ''),
-    'text': _withoutDraft(f['contents_editor[text]'] ?? ''),
+    'text': withoutDraftUrls(f['contents_editor[text]'] ?? ''),
   };
   final slots = <int>[];
   var capacity = 0;
   if (type == null) return _Page(id, null, form, fields, values, slots, capacity);
 
   _Values outcome(int slot, {bool response = true}) => {
-        if (response) 'rueckmeldung': _withoutDraft(f['response_editor[$slot][text]'] ?? ''),
+        if (response) 'rueckmeldung': withoutDraftUrls(f['response_editor[$slot][text]'] ?? ''),
         if (f.containsKey('score[$slot]')) 'punkte': int.tryParse(f['score[$slot]']!.trim()) ?? f['score[$slot]'],
         'sprung': _jump(form, 'jumpto[$slot]'),
       };
@@ -181,7 +177,7 @@ Future<_Page> _page(MoodleZugang moodle, int cmid, int id) async {
       if (raw.trim().isEmpty) continue;
       slots.add(slot);
       answers.add({
-        'text': type.htmlAnswers ? _withoutDraft(raw) : (type == _Type.numerical ? _number(raw) : raw),
+        'text': type.htmlAnswers ? withoutDraftUrls(raw) : (type == _Type.numerical ? _number(raw) : raw),
         ...switch (type) {
           _Type.matching => {'passt': f['response_editor[$slot]'] ?? ''},
           _Type.content => {'sprung': _jump(form, 'jumpto[$slot]')},
@@ -193,7 +189,7 @@ Future<_Page> _page(MoodleZugang moodle, int cmid, int id) async {
   }
   if (type == _Type.matching) {
     _Values side(int slot) =>
-        {'rueckmeldung': _withoutDraft(f['answer_editor[$slot][text]'] ?? ''), ...outcome(slot, response: false)};
+        {'rueckmeldung': withoutDraftUrls(f['answer_editor[$slot][text]'] ?? ''), ...outcome(slot, response: false)};
     values['richtig'] = side(0);
     values['falsch'] = side(1);
   }

@@ -1,6 +1,6 @@
-// Datenbank: die Aktivität und ihre Einstellungen. Felder, Vorlagen und
-// Einträge stehen in keinem Formular von modedit; Einträge liest die App nie
-// (A1). data_update_instance löscht keine Daten von Lernenden: Es speichert die
+// Datenbank: die Aktivität und ihre Einstellungen. Felder und Vorlagen stehen
+// in keinem Formular von modedit, sondern in database_fields.dart; Einträge
+// liest die App nie (A1). data_update_instance löscht keine Daten von Lernenden: Es speichert die
 // Einstellungen, die Kalendereinträge und das Bewertungsobjekt. Bewertungen
 // rechnet es dabei nicht neu; ohne Bewertung verschwindet sie aus der
 // Bewertungsübersicht, die vergebenen Bewertungen bleiben gespeichert. Ein
@@ -24,8 +24,8 @@ const _bewertung = Einstellung.personen('Ändert, wie Einträge bewertet werden 
 const datenbank = Artbeschreibung(
   modul: 'data',
   bezeichnung: 'Datenbank',
-  lesen: {'aktivitaet_lesen'},
-  eigeneWerkzeuge: {},
+  lesen: {'aktivitaet_lesen', 'datenbank_lesen'},
+  eigeneWerkzeuge: {'datenbank_lesen', 'datenbank_aendern'},
   anlegen: Anlegen.aktivitaetAnlegen,
   aendern: Aendern.alleEinstellungen,
   einstellungen: {

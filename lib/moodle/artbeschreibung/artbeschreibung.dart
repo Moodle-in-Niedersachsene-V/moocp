@@ -30,7 +30,17 @@ typedef Sicherungstext = ({String element, String formular, String anzeige});
 /// Die eine Datei, aus der eine Art besteht: genau eine mit [endung] im
 /// Dateibereich [feld], Pflicht beim Anlegen. [hinweis] und [austausch] (nur
 /// beim Ändern) stehen in der Freigabe, [nichtGeprueft] in der Antwort.
-typedef Paket = ({String feld, String endung, String hinweis, String austausch, String nichtGeprueft});
+/// [mitCode]: Das Paket läuft als Code auf Moodles Herkunft; es kommt nur mit
+/// Codeausnahme (E43) hinein, und ausgetauscht wird es nur, solange niemand es
+/// bearbeiten konnte (scorm_schutz.dart).
+typedef Paket = ({
+  String feld,
+  String endung,
+  String hinweis,
+  String austausch,
+  String nichtGeprueft,
+  bool mitCode,
+});
 
 class Einstellung {
   const Einstellung.frei({this.folge, this.nichtBelegt})

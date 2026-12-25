@@ -44,6 +44,7 @@ neu lesen und die Änderung am neuen Stand noch einmal anbringen.
 | `forum` Forum | `introeditor.html` die Beschreibung, optional | — |
 | `glossary` Glossar | `introeditor.html` die Beschreibung, optional | — |
 | `h5pactivity` H5P | `introeditor.html` die Beschreibung, optional | `bereiche/packagefile/` — genau eine `.h5p`-Datei (Pflicht) |
+| `scorm` Lernpaket | `introeditor.html` die Beschreibung, optional | `bereiche/packagefile/` — genau eine `.zip`-Datei (SCORM, Pflicht; nur mit `code_ausnahme`) |
 | `lesson` Lektion | `introeditor.html` die Beschreibung, optional | `bereiche/mediafile/` — höchstens eine verlinkte Datei |
 | `choice` Abstimmung | `introeditor.html` die Frage, optional | — (Antwortoptionen als Einstellung `antwortoptionen`) |
 | `feedback` Feedback | `introeditor.html`, `page_after_submit_editor.html` (Seite nach der Abgabe), beide optional | — |
@@ -375,6 +376,30 @@ Ein Austausch lässt Versuche und Bewertungen stehen; angefangene Zwischenständ
 | `reviewmode` | `1`: Lernende sehen eigene Versuche nach Abschluss, `0` nie |
 | `grade` | Höchstpunktzahl oder Skala |
 | `displayopt[export]`, `displayopt[embed]`, `displayopt[copyright]` | Schaltflächen unter dem Inhalt: Herunterladen, Einbetten, Urheberrecht. Sind alle abgewählt, setzt Moodle die Vorgabe |
+
+### Lernpaket (`scorm`)
+
+Die App legt die Aktivität mit einem SCORM-Paket (`.zip`) aus dem Arbeitsordner an. Versuche und Berichte liest sie nie; ob Moodle das Paket abspielt, sieht die Lehrkraft erst beim Öffnen. Meldet Moodle beim Speichern einen Fehler am Paket (etwa fehlende `imsmanifest.xml`), steht er in der Antwort.
+
+Das Paket bringt Code mit, der in der Moodle-Sitzung der Betrachter läuft. Anlegen und Austauschen gehen nur mit `code_ausnahme` (Begründung) und zeigen die Codewarnung. Fordere sie nur an, wenn die Lehrkraft genau dieses Paket aus vertrauenswürdiger Quelle will, und nenne das im Plan. Nur hochgeladene Pakete: keine externe Adresse, kein AICC, kein Nachladen; Pakete von außen speichert die App gar nicht.
+
+**Austauschen** (Datei in `bereiche/packagefile/` ersetzen) geht nur an einer Aktivität, die du seit der Anmeldung verborgen angelegt und nicht sichtbar geschaltet hast: Moodle löscht beim Austausch die Versuchsdaten aller Teile, die im neuen Paket fehlen. Frag vorher, ob sie zwischendurch in Moodle selbst sichtbar war; das sieht die App nicht. Sonst lege eine neue Aktivität an (die alte verbergen) oder die Lehrkraft tauscht in Moodle.
+
+| Schlüssel | Wofür, wann, was geschieht |
+|---|---|
+| `popup`, `width`, `height`, `winoptgrp` | im aktuellen oder neuen Fenster; Größe und Fensterschaltflächen |
+| `skipview`, `displaycoursestructure`, `hidetoc`, `nav`, `navpositionleft`, `navpositiontop`, `displayattemptstatus` | Übersichtsseite, Inhaltsverzeichnis, Navigation, Anzeige der Versuche |
+| `auto`, `autocommit` | selbst weiterschalten; Stand laufend speichern |
+| `hidebrowse` | `1`: kein Vorschaumodus ohne Wertung |
+| `timeopen`, `timeclose` | Zeitraum der Bearbeitung |
+| `grademethod` | Lernobjekte, höchste, durchschnittliche oder Summe der Bewertung; Moodle rechnet neu |
+| `maxgrade`, `whatgrade` | Höchstpunktzahl; welcher Versuch zählt; Moodle rechnet neu |
+| `maxattempt` | Zahl der Versuche (`0` unbegrenzt). Moodle rechnet neu: Beim Senken zählen vorhandene Versuche über der Höchstzahl nicht mehr |
+| `forcenewattempt` | ob beim Öffnen von selbst ein neuer Versuch beginnt |
+| `lastattemptlock` | nach dem letzten Versuch gesperrt |
+| `forcecompleted` | Stand mit Punktzahl gilt als abgeschlossen (SCORM 1.2) |
+| `masteryoverride` | die Bestehensgrenze des Pakets überschreibt den Status |
+| `completionstatusrequired[2]`, `completionstatusrequired[4]`, `completionscoregroup`, `completionstatusallscos` | Abschluss bei „bestanden“ (`[2]`), „abgeschlossen“ (`[4]`), Mindestpunktzahl, für alle Lernobjekte; dazu `completion` auf `2` |
 
 ### Lektion (`lesson`)
 

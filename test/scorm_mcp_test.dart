@@ -28,6 +28,7 @@ class _ScormDoppel extends MoodleDoppel {
 
   bool created = false;
   int visible = 0;
+  int sectionVisible = 1;
   String name = 'ZZ Lernpaket';
   final values = <String, String>{
     'popup': '0', 'skipview': '0', 'hidebrowse': '0', 'hidetoc': '0', 'displayattemptstatus': '1',
@@ -52,7 +53,7 @@ class _ScormDoppel extends MoodleDoppel {
     lesedienste['core_courseformat_get_state'] = (_) => jsonEncode({
           'course': {'sectionlist': ['1']},
           'section': [
-            {'id': 1, 'number': 0, 'title': 'ZZ Abschnitt', 'visible': 1, 'cmlist': [if (created) _cmid]}
+            {'id': 1, 'number': 1, 'title': 'ZZ Abschnitt', 'visible': sectionVisible, 'cmlist': [if (created) _cmid]}
           ],
           'cm': [
             if (created)
@@ -63,6 +64,8 @@ class _ScormDoppel extends MoodleDoppel {
       final action = '${args['action']}';
       if (action == 'cm_show') visible = 1;
       if (action == 'cm_hide') visible = 0;
+      if (action == 'section_show') sectionVisible = 1;
+      if (action == 'section_hide') sectionVisible = 0;
       return jsonEncode([]);
     };
   }
@@ -178,6 +181,8 @@ class _ScormDoppel extends MoodleDoppel {
         '${select('autocommit', yesNo)}'
         '${select('masteryoverride', yesNo)}'
         '${completionLocked ? '<input type="submit" name="unlockcompletion" value="Abschlussoptionen entsperren">' : ''}'
+        '<textarea name="availabilityconditionsjson"></textarea>'
+        '<script>Y.use("moodle-core_availability-form",function() {M.core_availability.form.init(${jsonEncode({'date': ['availability_date', true, ['<span></span>', 1700000000], '0']})});});</script>'
         '<input type="submit" name="submitbutton2" value="Speichern und zum Kurs">'
         '<input type="submit" name="submitbutton" value="Speichern und anzeigen">'
         '<input type="submit" name="cancel" value="Abbrechen"></form>';
@@ -362,6 +367,41 @@ void main() {
     expect(_doppel.posts, isEmpty);
   });
 
+  test('Austauschen, nachdem aendern sie sichtbar geschaltet hatte: abgelehnt', () async {
+    await _createdHere();
+    for (final v in ['Anzeigen', 'Verbergen']) {
+      final folder = await _read();
+      final r = await _yes('aendern', {'ordner': folder, 'einstellungen': {'visible': v}});
+      expect(_doppel.visible, v == 'Anzeigen' ? 1 : 0, reason: r.answer);
+    }
+    _doppel.posts.clear();
+    final answer = await _stand.ohneFreigabe('aendern', await _exchange());
+    expect(answer, contains('neue Aktivität'), reason: answer);
+    expect(_doppel.posts, isEmpty);
+  });
+
+  test('Austauschen, nachdem sie sichtbar angelegt und dann verborgen wurde: abgelehnt', () async {
+    final r = await _yes('aktivitaet_anlegen', _create(files: ['ZZ-alt.zip'], visible: true));
+    expect(_doppel.visible, 1, reason: r.answer);
+    _doppel
+      ..visible = 0
+      ..posts.clear();
+    final answer = await _stand.ohneFreigabe('aendern', await _exchange());
+    expect(answer, contains('neue Aktivität'), reason: answer);
+    expect(_doppel.posts, isEmpty);
+  });
+
+  test('Austauschen, nachdem moocp ihren Abschnitt gezeigt hatte: abgelehnt', () async {
+    await _createdHere();
+    _doppel.sectionVisible = 0;
+    final r = await _yes('sichtbarkeit_setzen',
+        {'kurs': MoodleDoppel.kurs, 'abschnitt_id': 1, 'sichtbar': true, 'name': 'ZZ Abschnitt'});
+    expect(_doppel.sectionVisible, 1, reason: r.answer);
+    final answer = await _stand.ohneFreigabe('aendern', await _exchange());
+    expect(answer, contains('neue Aktivität'), reason: answer);
+    expect(_doppel.posts, isEmpty);
+  });
+
   test('Austauschen mit eingefrorenen Abschlussregeln: abgelehnt', () async {
     await _createdHere();
     _doppel.completionLocked = true;
@@ -378,6 +418,25 @@ void main() {
     expect(_doppel.posts, isEmpty);
   });
 
+  test('Voraussetzungen an einem Paket von außen: abgelehnt ohne Sperre', () async {
+    _doppel
+      ..type = 'external'
+      ..created = true;
+    final r = await _yes('voraussetzungen_setzen', {
+      'cmid': _cmid,
+      'name': 'ZZ Lernpaket',
+      'kurs': MoodleDoppel.kurs,
+      'operationen': [
+        {
+          'aktion': 'hinzufuegen',
+          'bedingung': {'art': 'datum', 'richtung': 'ab', 'zeit': '2027-03-01T08:00:00+01:00'},
+        },
+      ],
+    });
+    expect(r.answer, allOf(contains('neu ein'), isNot(contains('unklar'))), reason: r.answer);
+    expect(_doppel.posts, isEmpty);
+  });
+
   test('Nur den Namen ändern: keine Codewarnung, Paket bleibt', () async {
     final folder = await _read();
     final a = await _stand.mitFreigabe('aendern', {'ordner': folder, 'einstellungen': {'name': 'ZZ Anders'}}, ja: true);
@@ -390,7 +449,7 @@ void main() {
     ('grademethod', 'Durchschnitt', 'rechnet die Bewertungen'),
     ('maxgrade', '50', 'rechnet die Bewertungen'),
     ('whatgrade', 'Letzter Versuch', 'rechnet die Bewertungen'),
-    ('maxattempt', '1 Versuch', 'wie oft'),
+    ('maxattempt', '1 Versuch', 'über der Höchstzahl'),
     ('forcenewattempt', 'Immer', 'neuen Versuch'),
     ('lastattemptlock', 'Ja', 'letzten erlaubten Versuch'),
     ('forcecompleted', 'Ja', 'abgeschlossen'),

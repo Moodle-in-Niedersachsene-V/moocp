@@ -48,7 +48,8 @@ const scorm = Artbeschreibung(
     'maxgrade': _bewertung,
     'whatgrade': _bewertung,
     'maxattempt': Einstellung.personen(
-        'Ändert, wie oft Lernende das Paket bearbeiten können; vorhandene Versuche bleiben.'),
+        'Ändert, wie oft Lernende das Paket bearbeiten können; vorhandene Versuche bleiben. Moodle '
+        'rechnet die Bewertungen neu; Versuche über der Höchstzahl zählen dabei nicht mehr.'),
     'forcenewattempt': Einstellung.personen(
         'Ändert, ob Moodle beim nächsten Öffnen von selbst einen neuen Versuch beginnt; er zählt zur Höchstzahl.'),
     'lastattemptlock': Einstellung.personen(

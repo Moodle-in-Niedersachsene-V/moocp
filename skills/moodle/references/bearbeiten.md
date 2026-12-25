@@ -382,7 +382,7 @@ Die App legt die Aktivität mit einem SCORM-Paket (`.zip`) aus dem Arbeitsordner
 
 Das Paket bringt Code mit, der in der Moodle-Sitzung der Betrachter läuft. Anlegen und Austauschen gehen nur mit `code_ausnahme` (Begründung) und zeigen die Codewarnung. Fordere sie nur an, wenn die Lehrkraft genau dieses Paket aus vertrauenswürdiger Quelle will, und nenne das im Plan. Nur hochgeladene Pakete: keine externe Adresse, kein AICC, kein Nachladen; Pakete von außen speichert die App gar nicht.
 
-**Austauschen** (Datei in `bereiche/packagefile/` ersetzen) geht nur an einer Aktivität, die du seit der Anmeldung verborgen angelegt und nicht sichtbar geschaltet hast: Moodle löscht beim Austausch die Versuchsdaten aller Teile, die im neuen Paket fehlen. Sonst lege eine neue Aktivität an (die alte verbergen) oder die Lehrkraft tauscht in Moodle.
+**Austauschen** (Datei in `bereiche/packagefile/` ersetzen) geht nur an einer Aktivität, die du seit der Anmeldung verborgen angelegt und nicht sichtbar geschaltet hast: Moodle löscht beim Austausch die Versuchsdaten aller Teile, die im neuen Paket fehlen. Frag vorher, ob sie zwischendurch in Moodle selbst sichtbar war; das sieht die App nicht. Sonst lege eine neue Aktivität an (die alte verbergen) oder die Lehrkraft tauscht in Moodle.
 
 | Schlüssel | Wofür, wann, was geschieht |
 |---|---|
@@ -393,7 +393,7 @@ Das Paket bringt Code mit, der in der Moodle-Sitzung der Betrachter läuft. Anle
 | `timeopen`, `timeclose` | Zeitraum der Bearbeitung |
 | `grademethod` | Lernobjekte, höchste, durchschnittliche oder Summe der Bewertung; Moodle rechnet neu |
 | `maxgrade`, `whatgrade` | Höchstpunktzahl; welcher Versuch zählt; Moodle rechnet neu |
-| `maxattempt` | Zahl der Versuche (`0` unbegrenzt) |
+| `maxattempt` | Zahl der Versuche (`0` unbegrenzt). Moodle rechnet neu: Beim Senken zählen vorhandene Versuche über der Höchstzahl nicht mehr |
 | `forcenewattempt` | ob beim Öffnen von selbst ein neuer Versuch beginnt |
 | `lastattemptlock` | nach dem letzten Versuch gesperrt |
 | `forcecompleted` | Stand mit Punktzahl gilt als abgeschlossen (SCORM 1.2) |

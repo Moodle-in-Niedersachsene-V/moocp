@@ -10,15 +10,17 @@
 // Speichern neu; die App speichert deren Formular nicht.
 import 'package:html/dom.dart' as dom;
 
+import 'formular_schreiben.dart' show FormularAbgelehnt;
 import 'moodle_zugang.dart';
 
 /// Vor dem Absenden eines Einstellungsformulars: Wirft, wenn Moodle beim
-/// Speichern ein Paket von außen nachlüde.
+/// Speichern ein Paket von außen nachlüde. [FormularAbgelehnt]: Gesendet ist
+/// noch nichts, also bleibt keine Sperre (E37).
 void scormSpeichernPruefen(Felder felder) {
   if (wertIn(felder, 'modulename') != 'scorm') return;
   if (const {null, '', '0'}.contains(wertIn(felder, 'update'))) return;
   if (wertIn(felder, 'scormtype') == 'local') return;
-  throw MoodleFehler('Lernpaket von außen (externe Adresse, AICC oder Abgleich): Moodle läse es beim Speichern neu '
+  throw FormularAbgelehnt('Lernpaket von außen (externe Adresse, AICC oder Abgleich): Moodle läse es beim Speichern neu '
       'ein und könnte dabei Versuchsdaten löschen. Diese Aktivität in Moodle selbst bearbeiten. Nichts gespeichert.');
 }
 

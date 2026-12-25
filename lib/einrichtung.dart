@@ -103,25 +103,76 @@ List<String> _linuxVerzeichnisse(String? heim) => [
   if (heim != null) ...[p.join(heim, '.local', 'bin'), p.join(heim, '.npm-global', 'bin'), p.join(heim, '.bun', 'bin')],
 ];
 
-/// Ersetzt die festen Programmordner außerhalb von PATH (null: die der
-/// Plattform). Nur für die Tests, damit die Werkzeugsuche nicht vom
-/// installierten Bestand des Rechners abhängt. Bewusst keine Umgebungsvariable:
-/// Wer sie setzen kann, bestimmte, welches Programm die App startet und
-/// welchem sie den Zugangsschlüssel gibt (vgl. [claudeSigniert]).
-List<String>? festeProgrammOrdner;
+/// Umgebungs-Adapter für die KI-Werkzeug-Einrichtung: bündelt
+/// Umgebungsvariablen, feste Plattformpfade, Brückenort, Prozessstart und
+/// Signaturprüfung, sodass Tests ohne globale Variablen arbeiten können.
+class EinrichtungsUmgebung {
+  EinrichtungsUmgebung({
+    Map<String, String>? variablen,
+    this.programmOrdner,
+    this.appOrdner,
+    this.bruecke,
+    this.claudeSigniert = vonAnthropic,
+    this.claudeSigniertMac = vonAnthropicMac,
+    this.prozessAusfuehren = _ausfuehren,
+  }) : variablen = variablen ?? Platform.environment;
 
-/// Ersetzt den Ort der Brücke (null: neben der laufenden App). Nur für die
-/// Tests, aus demselben Grund wie [festeProgrammOrdner].
-String? festeBruecke;
+  /// Umgebungsvariablen (Vorgabe: [Platform.environment]).
+  final Map<String, String> variablen;
 
-/// Ersetzt die Ordner, in denen die App nach der ChatGPT-App sucht (null: unter
-/// macOS `/Applications` und `~/Applications`, sonst keine). Nur für die Tests,
-/// aus demselben Grund wie [festeProgrammOrdner].
-List<String>? festeAppOrdner;
+  /// Feste Programmordner außerhalb von PATH; null nutzt die der Plattform.
+  final List<String>? programmOrdner;
+
+  /// Ordner für macOS-Apps (ChatGPT.app, Antigravity.app); null nutzt die der Plattform.
+  final List<String>? appOrdner;
+
+  /// Fester Pfad zur Brücke; null ermittelt den regulären [brueckenOrt].
+  final String? bruecke;
+
+  /// Prüft unter Windows die Authenticode-Signatur von `claude.exe`.
+  final bool Function(String exe) claudeSigniert;
+
+  /// Prüft unter macOS die Signatur von Claude Code aus Claude Desktop.
+  final bool Function(String exe) claudeSigniertMac;
+
+  /// Startet ein Programm ohne Konsole und liefert den Exit-Code.
+  final Future<int> Function(String programm, List<String> argumente) prozessAusfuehren;
+
+  /// Erzeugt eine Kopie mit einzelnen geänderten Feldern.
+  EinrichtungsUmgebung mit({
+    Map<String, String>? variablen,
+    List<String>? programmOrdner,
+    List<String>? appOrdner,
+    String? bruecke,
+    bool brueckeLeeren = false,
+    bool Function(String exe)? claudeSigniert,
+    bool Function(String exe)? claudeSigniertMac,
+    Future<int> Function(String programm, List<String> argumente)? prozessAusfuehren,
+  }) =>
+      EinrichtungsUmgebung(
+        variablen: variablen ?? this.variablen,
+        programmOrdner: programmOrdner ?? this.programmOrdner,
+        appOrdner: appOrdner ?? this.appOrdner,
+        bruecke: brueckeLeeren ? null : (bruecke ?? this.bruecke),
+        claudeSigniert: claudeSigniert ?? this.claudeSigniert,
+        claudeSigniertMac: claudeSigniertMac ?? this.claudeSigniertMac,
+        prozessAusfuehren: prozessAusfuehren ?? this.prozessAusfuehren,
+      );
+}
 
 /// Die festen Programmordner dieser Plattform außerhalb von PATH.
-List<String> _unixVerzeichnisse(String? heim) =>
-    festeProgrammOrdner ?? (Platform.isLinux ? _linuxVerzeichnisse(heim) : _macVerzeichnisse);
+List<String> _unixVerzeichnisse(EinrichtungsUmgebung umgebung, String? heim) =>
+    umgebung.programmOrdner ?? (Platform.isLinux ? _linuxVerzeichnisse(heim) : _macVerzeichnisse);
+
+/// Schreibt [daten] über eine Zwischendatei und atomares Umbenennen nach
+/// [ziel], damit laufende KI-Werkzeuge (Bionic, Antigravity) niemals eine
+/// halb geschriebene Datei lesen.
+void _jsonAtomarSchreiben(File ziel, Map<String, dynamic> daten) {
+  ziel.parent.createSync(recursive: true);
+  final zwischen = File('${ziel.path}.moocp');
+  zwischen.writeAsStringSync(const JsonEncoder.withIndent('  ').convert(daten), flush: true);
+  zwischen.renameSync(ziel.path);
+}
 
 // ---------------------------------------------------------------------------
 // Die Verbindung: der MCP-Eintrag „moodle"
@@ -151,16 +202,26 @@ const clientZeitlimit = Duration(minutes: 65);
 /// Dialog -- ist für alle gleich.
 abstract class KiWerkzeug {
   KiWerkzeug(this.umgebung, {String? bruecke})
-      : bruecke = bruecke ?? festeBruecke ?? brueckenOrt();
+      : bruecke = bruecke ?? umgebung.bruecke ?? brueckenOrt(umgebung: umgebung.variablen);
 
-  final Map<String, String> umgebung;
+  final EinrichtungsUmgebung umgebung;
+
+  /// Umgebungsvariablen des injizierten Umgebungs-Adapters.
+  Map<String, String> get variablen => umgebung.variablen;
 
   /// Die Brücke, die eingetragen wird: die neben der laufenden App.
   final String bruecke;
 
   /// Legt die Brücke bereit, ehe ein Eintrag auf sie zeigt: Null, wenn sie da
   /// ist, sonst ein Satz, warum nicht ([brueckeBereitstellen]).
-  String? brueckeBereit() => brueckeBereitstellen(bruecke);
+  String? brueckeBereit() => brueckeBereitstellen(bruecke, umgebung: umgebung);
+
+  /// Ob [befehl] die Brücke von moocp ist und zu dieser Umgebung passt.
+  bool _brueckePasst(Object? befehl) =>
+      befehl is String &&
+      p.basename(befehl).toLowerCase() == brueckeExe &&
+      File(befehl).existsSync() &&
+      brueckeAktuell(befehl, umgebung: umgebung);
 
   /// Der Befehl und die Argumente, mit denen jedes KI-Werkzeug die Brücke für
   /// das Profil [name] startet. Mehr steht nicht im Eintrag: kein Port und
@@ -262,34 +323,28 @@ abstract class KiWerkzeug {
 // bisher; Linux prüft nichts.
 const _claudeDesktopPaket = 'Claude_pzs8sxrjxfjjc';
 
-/// Prüft unter Windows, ob eine gefundene claude.exe von Anthropic stammt.
-/// Austauschbar für die Tests, die mit leeren Dateien arbeiten.
-bool Function(String exe) claudeSigniert = vonAnthropic;
-
-/// Dasselbe unter macOS, aber nur für die Ablage von Claude Desktop.
-bool Function(String exe) claudeSigniertMac = vonAnthropicMac;
-
 /// Sucht die claude.exe: Claude Desktop (neue, dann alte Ablage, dann
 /// klassischer Installer), der Suchpfad, der eigenständige Installer, die
 /// VS-Code-Erweiterung -- in dieser Reihenfolge, je Ort die höchste Version;
 /// unter Windows zuletzt die breite Suche. null, wenn nichts da ist. In
 /// [bericht] landen dann die durchsuchten Orte und die verworfenen Dateien
 /// (nur Pfade, E11) für das Protokoll.
-String? claudeFinden(Map<String, String> umgebung, {List<String>? bericht}) {
-  final lokal = _v(umgebung, 'LOCALAPPDATA');
-  final roaming = _v(umgebung, 'APPDATA');
-  final heim = _heimOrdner(umgebung);
+String? claudeFinden(EinrichtungsUmgebung umgebung, {List<String>? bericht}) {
+  final variablen = umgebung.variablen;
+  final lokal = _v(variablen, 'LOCALAPPDATA');
+  final roaming = _v(variablen, 'APPDATA');
+  final heim = _heimOrdner(variablen);
   final verworfen = <String>[];
   bool gut(String exe) {
     if (!File(exe).existsSync()) return false;
-    if (!Platform.isWindows || claudeSigniert(exe)) return true;
+    if (!Platform.isWindows || umgebung.claudeSigniert(exe)) return true;
     verworfen.add(exe);
     return false;
   }
 
   bool gutMac(String exe) {
     if (!File(exe).existsSync()) return false;
-    if (claudeSigniertMac(exe)) return true;
+    if (umgebung.claudeSigniertMac(exe)) return true;
     verworfen.add(exe);
     return false;
   }
@@ -306,9 +361,9 @@ String? claudeFinden(Map<String, String> umgebung, {List<String>? bericht}) {
   final kandidaten = <String? Function()>[
     for (final o in orte) () => _neuesteVersion(o, gut),
     if (macDesktop != null) () => _neuesteVersion(macDesktop, gutMac, datei: _claudeMacProgramm),
-    for (final d in _pfad(umgebung)) () => _einzeln(p.join(d, _programm('claude')), gut),
+    for (final d in _pfad(variablen)) () => _einzeln(p.join(d, _programm('claude')), gut),
     if (heim != null) () => _einzeln(p.join(heim, '.local', 'bin', _programm('claude')), gut),
-    if (!Platform.isWindows) for (final d in _unixVerzeichnisse(heim)) () => _einzeln(p.join(d, 'claude'), gut),
+    if (!Platform.isWindows) for (final d in _unixVerzeichnisse(umgebung, heim)) () => _einzeln(p.join(d, 'claude'), gut),
     if (Platform.isWindows && heim != null) () => _vsCode(p.join(heim, '.vscode', 'extensions'), gut),
   ];
   for (final k in kandidaten) {
@@ -326,7 +381,7 @@ String? claudeFinden(Map<String, String> umgebung, {List<String>? bericht}) {
   bericht?.addAll([
     // Nur Linux (E24): die tatsächlich durchsuchten Programmordner nennen.
     if (Platform.isLinux)
-      'durchsucht: ${{..._pfad(umgebung), if (heim != null) p.join(heim, '.local', 'bin'), ..._unixVerzeichnisse(heim)}.join('; ')}'
+      'durchsucht: ${{..._pfad(variablen), if (heim != null) p.join(heim, '.local', 'bin'), ..._unixVerzeichnisse(umgebung, heim)}.join('; ')}'
     else
       'durchsucht: ${{...orte, ...wurzeln, ?macDesktop}.join('; ')}${orte.isEmpty && macDesktop == null ? '' : '; dazu Suchpfad, .local/bin und VS Code'}',
     if (verworfen.isNotEmpty) 'verworfen, keine Signatur von Anthropic: ${verworfen.join('; ')}',
@@ -454,7 +509,7 @@ String? _vsCode(String erweiterungen, bool Function(String) gut) {
 /// nicht um -- Claude Desktop und VS Code lesen dieselben.
 class ClaudeCode extends KiWerkzeug {
   ClaudeCode(super.umgebung, {super.bruecke})
-      : _eigen = umgebung['CLAUDE_CONFIG_DIR'];
+      : _eigen = umgebung.variablen['CLAUDE_CONFIG_DIR'];
 
   final String? _eigen;
 
@@ -485,10 +540,10 @@ class ClaudeCode extends KiWerkzeug {
   /// Protokoll.
   final List<String> suchbericht = [];
 
-  File get konfiguration => File(p.join(_eigen ?? _heimPflicht(umgebung), '.claude.json'));
+  File get konfiguration => File(p.join(_eigen ?? _heimPflicht(variablen), '.claude.json'));
 
   @override
-  Directory get skillOrdner => Directory(p.join(_eigen ?? p.join(_heimPflicht(umgebung), '.claude'), 'skills'));
+  Directory get skillOrdner => Directory(p.join(_eigen ?? p.join(_heimPflicht(variablen), '.claude'), 'skills'));
 
   // Auch ohne claude.exe gefunden: Wer `.claude.json` hat, benutzt Claude
   // Code -- dann soll der Dialog es zeigen und sagen, was fehlt, statt es
@@ -570,8 +625,8 @@ class ClaudeCode extends KiWerkzeug {
     final bereit = brueckeBereit();
     if (bereit != null) return bereit;
     // Fehlt der Eintrag, endet remove mit Fehler; das ist hier der Normalfall.
-    await ausfuehren(exe!, ['mcp', 'remove', name, '--scope', 'user']);
-    final code = await ausfuehren(exe!, addArgumente(name));
+    await umgebung.prozessAusfuehren(exe!, ['mcp', 'remove', name, '--scope', 'user']);
+    final code = await umgebung.prozessAusfuehren(exe!, addArgumente(name));
     return code == 0 ? null : 'claude mcp add endete mit Code $code';
   }
 
@@ -579,12 +634,9 @@ class ClaudeCode extends KiWerkzeug {
   Future<String?> austragen({String name = mcpName}) async {
     if (verbindung(name: name) == Verbindung.fehlt) return null;
     if (exe == null) return '${_programm('claude')} nicht gefunden';
-    final code = await ausfuehren(exe!, ['mcp', 'remove', name, '--scope', 'user']);
+    final code = await umgebung.prozessAusfuehren(exe!, ['mcp', 'remove', name, '--scope', 'user']);
     return code == 0 ? null : 'claude mcp remove endete mit Code $code';
   }
-
-  /// Nur für die Tests: ersetzt das Starten der claude.exe.
-  Future<int> Function(String programm, List<String> argumente) ausfuehren = _ausfuehren;
 }
 
 /// Startet ein Programm ohne Konsole und wartet höchstens eine Minute. Die
@@ -625,7 +677,7 @@ class CodexCli extends KiWerkzeug {
   String get wirkt => 'Wirkt in Codex und in Codex-Sitzungen der ChatGPT-App, nicht im normalen Chat der App.';
 
   /// CODEX_HOME verlegt Konfiguration und Skills; sonst `~/.codex`.
-  Directory get heim => Directory(_v(umgebung, 'CODEX_HOME') ?? p.join(_heimPflicht(umgebung), '.codex'));
+  Directory get heim => Directory(_v(variablen, 'CODEX_HOME') ?? p.join(_heimPflicht(variablen), '.codex'));
 
   File get konfiguration => File(p.join(heim.path, 'config.toml'));
 
@@ -637,9 +689,9 @@ class CodexCli extends KiWerkzeug {
   /// npm installiert, liegt nur ein .cmd im Suchpfad.
   String? get exe {
     final dirs = [
-      ..._pfad(umgebung),
-      if (Platform.isWindows && _v(umgebung, 'APPDATA') != null) p.join(umgebung['APPDATA']!, 'npm'),
-      if (!Platform.isWindows) ..._unixVerzeichnisse(_heimOrdner(umgebung)),
+      ..._pfad(variablen),
+      if (Platform.isWindows && _v(variablen, 'APPDATA') != null) p.join(variablen['APPDATA']!, 'npm'),
+      if (!Platform.isWindows) ..._unixVerzeichnisse(umgebung, _heimOrdner(variablen)),
     ];
     final namen = Platform.isWindows ? const ['codex.exe', 'codex.cmd', 'codex.bat'] : const ['codex'];
     for (final d in dirs) {
@@ -656,8 +708,9 @@ class CodexCli extends KiWerkzeug {
   /// Skills). Erkannt wird nur der Ort, das Programm wird nie gestartet. Nur
   /// macOS (E24): Unter Windows ist es nicht gemessen, unter Linux gibt es die App nicht.
   String? get chatgptApp {
-    final h = _heimOrdner(umgebung);
-    final orte = festeAppOrdner ?? (Platform.isMacOS ? ['/Applications', if (h != null) p.join(h, 'Applications')] : const <String>[]);
+    final h = _heimOrdner(variablen);
+    final orte = umgebung.appOrdner ??
+        (Platform.isMacOS ? ['/Applications', if (h != null) p.join(h, 'Applications')] : const <String>[]);
     for (final o in orte) {
       final f = p.join(o, 'ChatGPT.app', 'Contents', 'Resources', 'codex-cli', 'bin', 'codex');
       if (File(f).existsSync()) return f;
@@ -925,7 +978,7 @@ class LmStudio extends KiWerkzeug {
   @override
   String get wirkt => 'Wirkt im Agenten Bionic, nicht im klassischen LM Studio.';
 
-  Directory get heim => Directory(p.join(_heimPflicht(umgebung), '.lmstudio'));
+  Directory get heim => Directory(p.join(_heimPflicht(variablen), '.lmstudio'));
 
   /// Bionics Liste der MCP-Server.
   File get liste => File(p.join(heim.path, 'apps', 'bionic', '.internal', 'ng-mcp.json'));
@@ -962,15 +1015,6 @@ class LmStudio extends KiWerkzeug {
     final d = jsonDecode(text);
     if (d is! Map || d['servers'] is! List) throw const FormatException('ng-mcp.json ohne servers');
     return d.cast<String, dynamic>();
-  }
-
-  /// Schreibt die Liste über eine Zwischendatei: Bionic beobachtet sie und
-  /// soll nie eine halb geschriebene lesen. Eingerückt wie von Bionic selbst.
-  void _schreiben(Map<String, dynamic> daten) {
-    liste.parent.createSync(recursive: true);
-    final zwischen = File('${liste.path}.moocp');
-    zwischen.writeAsStringSync(const JsonEncoder.withIndent('  ').convert(daten), flush: true);
-    zwischen.renameSync(liste.path);
   }
 
   static bool _unser(Object? e, String name) => e is Map && e['name'] == name;
@@ -1027,7 +1071,7 @@ class LmStudio extends KiWerkzeug {
           },
         },
       ];
-      _schreiben(d);
+      _jsonAtomarSchreiben(liste, d);
       return null;
     } on FormatException {
       return 'Die Liste der MCP-Server von Bionic ist nicht lesbar und wurde nicht angefasst.';
@@ -1043,7 +1087,7 @@ class LmStudio extends KiWerkzeug {
       final server = d['servers'] as List;
       if (!server.any((e) => _unser(e, name))) return null;
       d['servers'] = [...server.where((e) => !_unser(e, name))];
-      _schreiben(d);
+      _jsonAtomarSchreiben(liste, d);
       return null;
     } on FormatException {
       return 'Die Liste der MCP-Server von Bionic ist nicht lesbar und wurde nicht angefasst.';
@@ -1094,7 +1138,7 @@ class Antigravity extends KiWerkzeug {
 
   /// Globaler Konfigurationsordner (`~/.gemini/config`), den Desktop-App, IDE
   /// und CLI `agy` auf allen drei Betriebssystemen teilen.
-  Directory get heim => Directory(p.join(_heimPflicht(umgebung), '.gemini', 'config'));
+  Directory get heim => Directory(p.join(_heimPflicht(variablen), '.gemini', 'config'));
 
   /// Globale MCP-Konfiguration (`~/.gemini/config/mcp_config.json`).
   File get konfiguration => File(p.join(heim.path, 'mcp_config.json'));
@@ -1104,12 +1148,12 @@ class Antigravity extends KiWerkzeug {
 
   /// Die Antigravity-CLI `agy` im Suchpfad oder an bekannten Installationsorten.
   String? get exe {
-    final h = _heimOrdner(umgebung);
+    final h = _heimOrdner(variablen);
     if (Platform.isWindows) {
-      final lokal = _v(umgebung, 'LOCALAPPDATA');
-      final roaming = _v(umgebung, 'APPDATA');
+      final lokal = _v(variablen, 'LOCALAPPDATA');
+      final roaming = _v(variablen, 'APPDATA');
       final dirs = [
-        ..._pfad(umgebung),
+        ..._pfad(variablen),
         if (lokal != null) p.join(lokal, 'agy', 'bin'),
         if (lokal != null) p.join(lokal, 'Programs', 'Antigravity', 'bin'),
         if (roaming != null) p.join(roaming, 'npm'),
@@ -1124,9 +1168,9 @@ class Antigravity extends KiWerkzeug {
       return null;
     }
     final dirs = [
-      ..._pfad(umgebung),
+      ..._pfad(variablen),
       if (h != null) p.join(h, '.local', 'bin'),
-      ..._unixVerzeichnisse(h),
+      ..._unixVerzeichnisse(umgebung, h),
     ];
     for (final d in dirs) {
       final f = p.join(d, 'agy');
@@ -1138,16 +1182,16 @@ class Antigravity extends KiWerkzeug {
   /// Antigravity Desktop-App oder IDE auf macOS, Windows und Linux. Erkannt
   /// wird nur der Installationsort, das Programm wird nie gestartet.
   String? get desktopApp {
-    final h = _heimOrdner(umgebung);
-    final appOrte = festeAppOrdner ??
+    final h = _heimOrdner(variablen);
+    final appOrte = umgebung.appOrdner ??
         (Platform.isMacOS ? ['/Applications', if (h != null) p.join(h, 'Applications')] : const <String>[]);
     for (final o in appOrte) {
       final d = p.join(o, 'Antigravity.app');
       if (Directory(d).existsSync()) return d;
     }
     if (Platform.isWindows) {
-      final lokal = _v(umgebung, 'LOCALAPPDATA');
-      final prog = _v(umgebung, 'ProgramFiles') ?? _v(umgebung, 'PROGRAMFILES');
+      final lokal = _v(variablen, 'LOCALAPPDATA');
+      final prog = _v(variablen, 'ProgramFiles') ?? _v(variablen, 'PROGRAMFILES');
       final kandidaten = [
         if (lokal != null) p.join(lokal, 'Programs', 'Antigravity', 'Antigravity.exe'),
         if (lokal != null) p.join(lokal, 'Antigravity', 'Antigravity.exe'),
@@ -1159,9 +1203,9 @@ class Antigravity extends KiWerkzeug {
     }
     if (Platform.isLinux) {
       final dirs = [
-        ..._pfad(umgebung),
-        ..._unixVerzeichnisse(h),
-        if (festeProgrammOrdner == null) ...const ['/opt/antigravity', '/usr/share/antigravity'],
+        ..._pfad(variablen),
+        ..._unixVerzeichnisse(umgebung, h),
+        if (umgebung.programmOrdner == null) ...const ['/opt/antigravity', '/usr/share/antigravity'],
       ];
       for (final d in dirs) {
         final f = p.join(d, 'antigravity');
@@ -1172,7 +1216,7 @@ class Antigravity extends KiWerkzeug {
   }
 
   bool get _datenOrdnerDa {
-    final h = _heimPflicht(umgebung);
+    final h = _heimPflicht(variablen);
     return heim.existsSync() ||
         Directory(p.join(h, '.gemini', 'antigravity-cli')).existsSync() ||
         Directory(p.join(h, '.gemini', 'antigravity')).existsSync();
@@ -1215,16 +1259,6 @@ class Antigravity extends KiWerkzeug {
     return Map<String, dynamic>.from(d);
   }
 
-  /// Schreibt `mcp_config.json` über eine Zwischendatei und atomares
-  /// Umbenennen, damit ein laufendes Antigravity keine halb geschriebene
-  /// Datei liest.
-  void _schreiben(Map<String, dynamic> daten) {
-    konfiguration.parent.createSync(recursive: true);
-    final zwischen = File('${konfiguration.path}.moocp');
-    zwischen.writeAsStringSync(const JsonEncoder.withIndent('  ').convert(daten), flush: true);
-    zwischen.renameSync(konfiguration.path);
-  }
-
   @override
   Verbindung verbindung({String name = mcpName}) {
     if (!konfiguration.existsSync()) return Verbindung.fehlt;
@@ -1258,7 +1292,7 @@ class Antigravity extends KiWerkzeug {
         'timeoutSeconds': clientZeitlimit.inSeconds,
       };
       d['mcpServers'] = server;
-      _schreiben(d);
+      _jsonAtomarSchreiben(konfiguration, d);
       return null;
     } on FormatException {
       return 'Die MCP-Konfiguration von Antigravity ist nicht lesbar und wurde nicht angefasst.';
@@ -1276,7 +1310,7 @@ class Antigravity extends KiWerkzeug {
       if (server is! Map || !server.containsKey(name)) return null;
       final neu = Map<String, dynamic>.from(server)..remove(name);
       d['mcpServers'] = neu;
-      _schreiben(d);
+      _jsonAtomarSchreiben(konfiguration, d);
       return null;
     } on FormatException {
       return 'Die MCP-Konfiguration von Antigravity ist nicht lesbar und wurde nicht angefasst.';
@@ -1290,18 +1324,10 @@ class Antigravity extends KiWerkzeug {
 ///
 /// Leer in einer zweiten Instanz (MOOCP_INSTANZ): Sie richtet nichts ein und
 /// trägt nichts aus, sonst träfe sie die Einträge der normalen App.
-List<KiWerkzeug> alleWerkzeuge(Map<String, String> umgebung) => instanzName(umgebung, linux: Platform.isLinux) != null
-    ? const []
-    : [ClaudeCode(umgebung), CodexCli(umgebung), LmStudio(umgebung), Antigravity(umgebung)];
-
-/// Ob [befehl] die Brücke von moocp ist: eine vorhandene Datei dieses Namens.
-/// Welche, ist gleich -- installierte App und eigener Bau teilen Einstellungen
-/// und Kanal, die Brücke der einen erreicht auch die andere.
-bool _brueckePasst(Object? befehl) =>
-    befehl is String &&
-    p.basename(befehl).toLowerCase() == brueckeExe &&
-    File(befehl).existsSync() &&
-    brueckeAktuell(befehl);
+List<KiWerkzeug> alleWerkzeuge(EinrichtungsUmgebung umgebung) =>
+    instanzName(umgebung.variablen, linux: Platform.isLinux) != null
+        ? const []
+        : [ClaudeCode(umgebung), CodexCli(umgebung), LmStudio(umgebung), Antigravity(umgebung)];
 
 /// Ob die Kopie der Brücke im Einstellungsordner ([brueckeBereitstellen]) mit der
 /// Brücke im laufenden AppImage übereinstimmt (Größe und Inhalt); eine Kopie
@@ -1309,15 +1335,16 @@ bool _brueckePasst(Object? befehl) =>
 /// ebenso eine, deren Hinweis auf das AppImage ([appImageHinweis]) auf einen
 /// anderen Ort zeigt als das laufende.
 /// Außerhalb eines AppImage und ohne die Brücke dort zum Vergleichen: ja.
-bool brueckeAktuell(String kopie, {Map<String, String>? umgebung, String? quelle, String? einstellungen}) {
-  if (!imAppImage(umgebung) || festeBruecke != null) return true;
-  if (kopie != brueckenOrt(umgebung: umgebung, einstellungen: einstellungen)) return true;
+bool brueckeAktuell(String kopie, {EinrichtungsUmgebung? umgebung, String? quelle, String? einstellungen}) {
+  final u = umgebung ?? EinrichtungsUmgebung();
+  if (!imAppImage(u.variablen) || u.bruecke != null) return true;
+  if (kopie != brueckenOrt(umgebung: u.variablen, einstellungen: einstellungen)) return true;
   // Der Hinweis auf das AppImage gehört zur Kopie: Zeigt er auf einen anderen
   // Ort als den jetzigen, würde die Brücke die App dort suchen, wo sie nicht
   // mehr liegt.
   try {
     final hinweis = File(p.join(p.dirname(kopie), appImageHinweis));
-    if (!hinweis.existsSync() || hinweis.readAsStringSync() != (_v(umgebung ?? Platform.environment, 'APPIMAGE') ?? '')) {
+    if (!hinweis.existsSync() || hinweis.readAsStringSync() != (_v(u.variablen, 'APPIMAGE') ?? '')) {
       return false;
     }
   } on FileSystemException {
@@ -1348,14 +1375,14 @@ bool _gleichListe(Object? a, List<String> b) =>
     a is List && a.length == b.length && [for (var i = 0; i < b.length; i++) a[i] == b[i]].every((x) => x);
 
 /// Nur die, die auf diesem Rechner benutzt werden.
-List<KiWerkzeug> gefundeneWerkzeuge(Map<String, String> umgebung) =>
+List<KiWerkzeug> gefundeneWerkzeuge(EinrichtungsUmgebung umgebung) =>
     [for (final w in alleWerkzeuge(umgebung)) if (w.gefunden) w];
 
 /// Die gewählten Skills, solange die Lehrkraft noch nichts gewählt hat: die
 /// wählbaren, die in einem der Werkzeuge schon installiert sind. So entfernt
 /// ein Update nichts, was jemand bisher benutzt hat; wer neu anfängt, hat
 /// keinen.
-Set<String> gewaehltVorgabe(Map<String, String> umgebung, Iterable<String> wahlNamen) => {
+Set<String> gewaehltVorgabe(EinrichtungsUmgebung umgebung, Iterable<String> wahlNamen) => {
       for (final n in wahlNamen)
         if (gefundeneWerkzeuge(umgebung).any((w) => skillInstalliert(w, n))) n,
     };
@@ -1622,8 +1649,9 @@ String brueckenOrt({Map<String, String>? umgebung, String? einstellungen}) =>
 /// AppImage kopiert sie die Brücke von dort an ihren dauerhaften Ort ([ziel]
 /// steht dann im Einstellungsordner) und ersetzt eine ältere Kopie, damit sie
 /// zur laufenden App gehört; sonst liegt sie schon neben der App.
-String? brueckeBereitstellen(String ziel, {Map<String, String>? umgebung, String? quelle}) {
-  if (festeBruecke == null && imAppImage(umgebung)) {
+String? brueckeBereitstellen(String ziel, {EinrichtungsUmgebung? umgebung, String? quelle}) {
+  final u = umgebung ?? EinrichtungsUmgebung();
+  if (u.bruecke == null && imAppImage(u.variablen)) {
     final von = File(quelle ?? p.join(p.dirname(Platform.resolvedExecutable), brueckeExe));
     if (von.existsSync()) {
       try {
@@ -1632,7 +1660,7 @@ String? brueckeBereitstellen(String ziel, {Map<String, String>? umgebung, String
         von.copySync(zwischen.path);
         const UnixDateiRechte().chmod(zwischen.path, 0x1ed);
         zwischen.renameSync(ziel);
-        _appImageHinweisSchreiben(ziel, umgebung);
+        _appImageHinweisSchreiben(ziel, u.variablen);
       } on FileSystemException {
         return 'Die Brücke ließ sich nicht an ihren dauerhaften Ort kopieren.';
       }
@@ -1655,12 +1683,13 @@ void _appImageHinweisSchreiben(String ziel, Map<String, String>? umgebung) {
 /// wird vielleicht gelöscht. Nur wenn es die Kopie der Brücke gibt, auf die
 /// der Hinweis gehört. Null, wenn nichts zu tun war oder es gelang; sonst ein
 /// Satz, warum nicht (die Brücke fände die App dann nicht).
-String? appImageHinweisAktualisieren({Map<String, String>? umgebung, String? einstellungen}) {
-  if (festeBruecke != null || !imAppImage(umgebung)) return null;
-  final ziel = brueckenOrt(umgebung: umgebung, einstellungen: einstellungen);
+String? appImageHinweisAktualisieren({EinrichtungsUmgebung? umgebung, String? einstellungen}) {
+  final u = umgebung ?? EinrichtungsUmgebung();
+  if (u.bruecke != null || !imAppImage(u.variablen)) return null;
+  final ziel = brueckenOrt(umgebung: u.variablen, einstellungen: einstellungen);
   if (!File(ziel).existsSync()) return null;
   try {
-    _appImageHinweisSchreiben(ziel, umgebung);
+    _appImageHinweisSchreiben(ziel, u.variablen);
     return null;
   } on FileSystemException {
     return 'Der Ort des AppImage ließ sich nicht neben der Brücke festhalten.';
@@ -1691,7 +1720,7 @@ class Entfernt {
 /// sein kann ([skillNameGueltig]), bildet keinen Pfad und wird übergangen,
 /// ebenso ein fremder Ordner aus [auslassen] ([fremderOrdner]).
 Future<Entfernt> einrichtungEntfernen({
-  required Map<String, String> umgebung,
+  required EinrichtungsUmgebung umgebung,
   required List<String> skills,
   Set<String> pluginOrdner = const {},
   List<String> mcpNamen = const [mcpName],
@@ -1724,7 +1753,7 @@ Future<Entfernt> einrichtungEntfernen({
 /// danach nach. Was stehen bleibt, kommt als Zeile „Werkzeug (Name)" zurück,
 /// damit die Lehrkraft es von Hand entfernen kann.
 Future<List<String>> profilEintragEntfernen({
-  required Map<String, String> umgebung,
+  required EinrichtungsUmgebung umgebung,
   required String name,
   List<KiWerkzeug>? werkzeuge,
 }) async {
@@ -1960,7 +1989,7 @@ List<SkillPaket> _gewollt(List<SkillPaket> skills, Map<String, String> wahlSkill
 /// (Einstellungen.skillFehlerGesehen); ein neuer fremder Ordner öffnet den
 /// Dialog wie ein neues unbrauchbares Paket.
 Future<Einrichtungsstand> einrichtungPruefen({
-  required Map<String, String> umgebung,
+  required EinrichtungsUmgebung umgebung,
   List<Einrichtungsprofil> profile = const [Einrichtungsprofil('Moodle', mcpName)],
   required List<SkillPaket> skills,
   required Map<String, String> wahlSkills,
@@ -2053,6 +2082,334 @@ Future<Einrichtungsstand> einrichtungPruefen({
     skillFehlerNeu: (skillFehlerNeu && skillFehler.isNotEmpty) || !gesehen.containsAll(konfliktStand),
     fremdeOrdner: fremdeOrdner,
     konfliktStand: konfliktStand,
+  );
+}
+
+/// Eine Protokollmeldung aus [einrichtungAnwenden]: Information oder Fehler,
+/// ohne Inhalte oder Programmausgaben (E11).
+class EinrichtungsMeldung {
+  const EinrichtungsMeldung({required this.istFehler, required this.text});
+
+  final bool istFehler;
+  final String text;
+}
+
+/// Vorher/Nachher-Vergleich einer einzelnen Profilverbindung nach
+/// [einrichtungAnwenden].
+class VerbindungsDiff {
+  const VerbindungsDiff({
+    required this.profil,
+    required this.vorher,
+    required this.nachher,
+    required this.soll,
+    required this.text,
+    this.fehler,
+  });
+
+  final Einrichtungsprofil profil;
+  final Verbindung vorher;
+  final Verbindung nachher;
+  final Verbindung soll;
+  final String text;
+  final String? fehler;
+
+  /// Erfolg richtet sich nach E13 ausschließlich nach dem erneut geprüften
+  /// Stand [nachher], nie nach Exit-Codes oder Rückgabewerten.
+  bool get erfolgreich => nachher == soll;
+}
+
+/// Vorher/Nachher-Vergleich der Skills eines Werkzeugs nach
+/// [einrichtungAnwenden].
+class SkillDiff {
+  const SkillDiff({
+    required this.installiert,
+    required this.aktualisiert,
+    required this.entfernt,
+    required this.offen,
+    required this.nichtEntfernbar,
+    required this.text,
+    this.fehler,
+  });
+
+  final List<String> installiert;
+  final List<String> aktualisiert;
+  final List<String> entfernt;
+  final List<String> offen;
+  final List<String> nichtEntfernbar;
+  final String text;
+  final String? fehler;
+
+  bool get erfolgreich => offen.isEmpty;
+}
+
+/// Vorher/Nachher-Diff für ein einzelnes KI-Werkzeug.
+class WerkzeugDiff {
+  const WerkzeugDiff({
+    required this.werkzeugId,
+    required this.werkzeugName,
+    required this.verbindungen,
+    this.skills,
+  });
+
+  final String werkzeugId;
+  final String werkzeugName;
+  final List<VerbindungsDiff> verbindungen;
+  final SkillDiff? skills;
+
+  bool get erfolgreich =>
+      verbindungen.every((v) => v.erfolgreich) && (skills?.erfolgreich ?? true);
+}
+
+/// Strukturiertes Ergebnis von [einrichtungAnwenden]: enthält den Stand vor
+/// und nach dem Anwenden, den strukturierten Vorher/Nachher-Diff je Werkzeug
+/// und die Meldungen für das Protokoll.
+class EinrichtungsErgebnis {
+  const EinrichtungsErgebnis({
+    required this.vorher,
+    required this.nachher,
+    required this.werkzeuge,
+    required this.meldungen,
+    this.nachpruefungFehler,
+    this.nachpruefungStack,
+  });
+
+  final Einrichtungsstand vorher;
+
+  /// Stand aus der verbindlichen E13-Nachprüfung; null, wenn die Nachprüfung
+  /// selbst fehlgeschlagen ist.
+  final Einrichtungsstand? nachher;
+
+  /// Diff je Werkzeug, das beim Anwenden angefasst wurde und nachher noch
+  /// vorhanden war.
+  final List<WerkzeugDiff> werkzeuge;
+
+  /// Strukturierte Meldungen für das Protokoll.
+  final List<EinrichtungsMeldung> meldungen;
+
+  /// Ausnahme, falls die E13-Nachprüfung selbst fehlgeschlagen ist; sonst null.
+  final Object? nachpruefungFehler;
+  final StackTrace? nachpruefungStack;
+
+  bool get nachpruefungErfolgreich => nachher != null;
+
+  bool get alleErfolgreich =>
+      nachher != null && werkzeuge.every((w) => w.erfolgreich);
+
+  /// Ob das Anwenden mindestens ein sichtbares Ergebnis erzeugt hat.
+  bool get hatErgebnisse =>
+      werkzeuge.any((w) => w.verbindungen.isNotEmpty || w.skills != null);
+
+  /// Liefert den Diff für das Werkzeug [werkzeugId], oder null.
+  WerkzeugDiff? werkzeug(String werkzeugId) {
+    for (final w in werkzeuge) {
+      if (w.werkzeugId == werkzeugId) return w;
+    }
+    return null;
+  }
+
+  /// Liefert den Verbindungs-Diff für [werkzeugId] und [mcpName], oder null.
+  VerbindungsDiff? verbindung(String werkzeugId, String mcpName) {
+    final w = werkzeug(werkzeugId);
+    if (w == null) return null;
+    for (final v in w.verbindungen) {
+      if (v.profil.mcpName == mcpName) return v;
+    }
+    return null;
+  }
+}
+
+/// Wendet den geprüften [vorher]-Stand auf die KI-Werkzeuge an (Verbindungen
+/// eintragen/austragen, Skills installieren/aktualisieren/entfernen) und
+/// prüft den Erfolg anschließend verbindlich über [nachpruefen] nach (E13):
+/// Maßgeblich ist ausschließlich der erneut geprüfte Stand, nie ein Exit-Code
+/// oder Rückgabewert. Liefert einen strukturierten Vorher/Nachher-Diff.
+Future<EinrichtungsErgebnis> einrichtungAnwenden({
+  required Einrichtungsstand vorher,
+  required Future<Einrichtungsstand> Function() nachpruefen,
+}) async {
+  final verbindungsFehler = <(String, String), String>{};
+  final skillFehler = <String, String>{};
+  final geblieben = <String, List<String>>{};
+  final meldungen = <EinrichtungsMeldung>[];
+
+  for (final ws in vorher.werkzeuge) {
+    if (!ws.brauchtEtwas) continue;
+    final w = ws.werkzeug;
+    final soll = ws.gewaehlt;
+    // Die Verbindung je Profil: eintragen, wenn gewählt, sonst austragen --
+    // beides nur, wenn das Werkzeug es zulässt (Claude Code ohne claude.exe
+    // nicht). Was bei einem Profil scheitert, hält die anderen nicht auf.
+    for (final v in ws.verbindungen) {
+      final noetig = soll
+          ? w.bedienbar && v.verbindung != Verbindung.aktuell
+          : ws.austragbar && v.verbindung != Verbindung.fehlt;
+      if (!noetig) continue;
+      final schluessel = (w.id, v.profil.mcpName);
+      try {
+        final f = soll
+            ? await w.eintragen(name: v.profil.mcpName)
+            : await w.austragen(name: v.profil.mcpName);
+        if (f != null) verbindungsFehler[schluessel] = f;
+      } catch (x) {
+        verbindungsFehler[schluessel] = 'Fehler (${x.runtimeType})';
+        meldungen.add(EinrichtungsMeldung(
+          istFehler: true,
+          text: '${w.name}, Verbindung ${v.profil.mcpName}: ${x.runtimeType}',
+        ));
+      }
+    }
+    final rest = <String>[];
+    for (final paket in ws.skills) {
+      if (ws.stand[paket.name]!.aktuell) continue;
+      try {
+        rest.addAll(skillInstallieren(paket, Directory(p.join(w.skillOrdner.path, paket.name))));
+      } catch (x) {
+        skillFehler[w.id] = 'Skill ${paket.name}: Fehler (${x.runtimeType})';
+        meldungen.add(EinrichtungsMeldung(
+          istFehler: true,
+          text: '${w.name}, Skill ${paket.name}: ${x.runtimeType}',
+        ));
+      }
+    }
+    for (final name in ws.entfernen) {
+      try {
+        rest.addAll(skillEntfernen(Directory(p.join(w.skillOrdner.path, name))).map((f) => '$name/$f'));
+      } catch (x) {
+        skillFehler[w.id] = 'Skill $name entfernen: Fehler (${x.runtimeType})';
+        meldungen.add(EinrichtungsMeldung(
+          istFehler: true,
+          text: '${w.name}, Skill $name entfernen: ${x.runtimeType}',
+        ));
+      }
+    }
+    geblieben[w.id] = rest;
+  }
+
+  // E13: Ob es angekommen ist, sagt dieselbe Prüfung wie beim Start, nicht der
+  // Rückgabewert eines Programms oder Schreibvorgangs.
+  Einrichtungsstand? nachher;
+  Object? nachpruefungFehler;
+  StackTrace? nachpruefungStack;
+  try {
+    nachher = await nachpruefen();
+  } catch (x, st) {
+    nachpruefungFehler = x;
+    nachpruefungStack = st;
+    meldungen.add(EinrichtungsMeldung(
+      istFehler: true,
+      text: 'Prüfung fehlgeschlagen (${x.runtimeType})',
+    ));
+  }
+
+  final diffs = <WerkzeugDiff>[];
+  if (nachher != null) {
+    for (final wsVorher in vorher.werkzeuge) {
+      if (!wsVorher.brauchtEtwas) continue;
+      final w = wsVorher.werkzeug;
+      final wsNachher = nachher.werkzeuge.where((x) => x.werkzeug.id == w.id).firstOrNull;
+      if (wsNachher == null) continue;
+      final verbindungSoll = wsVorher.gewaehlt ? Verbindung.aktuell : Verbindung.fehlt;
+      final verbindungsDiffs = <VerbindungsDiff>[];
+      for (final v in wsVorher.verbindungen) {
+        // Nur, was die App versucht hat; was von Hand geht, steht als Hinweis
+        // in der Zeile.
+        if (v.verbindung == verbindungSoll || !(wsVorher.gewaehlt ? w.bedienbar : wsVorher.austragbar)) continue;
+        final vNachher = wsNachher.verbindungen.where((x) => x.profil.mcpName == v.profil.mcpName).firstOrNull;
+        if (vNachher == null) continue;
+        final wo = '${w.name}${vorher.profile.length > 1 ? ', ${v.profil.anzeige}' : ''}: Verbindung';
+        if (vNachher.verbindung == verbindungSoll) {
+          final text = wsVorher.gewaehlt ? 'eingetragen' : 'ausgetragen';
+          verbindungsDiffs.add(VerbindungsDiff(
+            profil: v.profil,
+            vorher: v.verbindung,
+            nachher: vNachher.verbindung,
+            soll: verbindungSoll,
+            text: text,
+          ));
+          meldungen.add(EinrichtungsMeldung(istFehler: false, text: '$wo $text'));
+        } else {
+          final f = verbindungsFehler[(w.id, v.profil.mcpName)] ?? w.hindernis;
+          final text = 'nicht angekommen${f == null ? '' : ' ($f)'}';
+          verbindungsDiffs.add(VerbindungsDiff(
+            profil: v.profil,
+            vorher: v.verbindung,
+            nachher: vNachher.verbindung,
+            soll: verbindungSoll,
+            text: text,
+            fehler: f,
+          ));
+          meldungen.add(EinrichtungsMeldung(istFehler: true, text: '$wo $text'));
+        }
+      }
+
+      SkillDiff? skillDiff;
+      final skillsVorher =
+          wsVorher.skills.any((x) => !wsVorher.stand[x.name]!.aktuell) || wsVorher.entfernen.isNotEmpty;
+      if (skillsVorher) {
+        final offen = [
+          for (final x in wsNachher.skills)
+            if (!wsNachher.stand[x.name]!.aktuell) x.name,
+          ...wsNachher.entfernen,
+        ];
+        final weg = geblieben[w.id] ?? const <String>[];
+        if (offen.isEmpty) {
+          final neuDa = [
+            for (final x in wsVorher.skills)
+              if (wsVorher.stand[x.name]!.ordnerFehlt) x.name,
+          ];
+          final erneuert = [
+            for (final x in wsVorher.skills)
+              if (!wsVorher.stand[x.name]!.aktuell && !wsVorher.stand[x.name]!.ordnerFehlt) x.name,
+          ];
+          final entferntListe = wsVorher.entfernen.toList();
+          final getan = [
+            if (neuDa.isNotEmpty) 'installiert: ${neuDa.join(', ')}',
+            if (erneuert.isNotEmpty) 'aktualisiert: ${erneuert.join(', ')}',
+            if (entferntListe.isNotEmpty) 'entfernt: ${entferntListe.join(', ')}',
+          ];
+          final text = getan.isEmpty ? 'erledigt' : 'erledigt – ${getan.join('; ')}';
+          skillDiff = SkillDiff(
+            installiert: neuDa,
+            aktualisiert: erneuert,
+            entfernt: entferntListe,
+            offen: const [],
+            nichtEntfernbar: weg,
+            text: text,
+          );
+          meldungen.add(EinrichtungsMeldung(istFehler: false, text: '${w.name}: Skills $text'));
+        } else {
+          final f = skillFehler[w.id];
+          final text = f ??
+              'weicht noch ab: ${offen.join(', ')}${weg.isEmpty ? '' : '; nicht entfernbar: ${weg.join(', ')}'}';
+          skillDiff = SkillDiff(
+            installiert: const [],
+            aktualisiert: const [],
+            entfernt: const [],
+            offen: offen,
+            nichtEntfernbar: weg,
+            text: text,
+            fehler: f,
+          );
+          meldungen.add(EinrichtungsMeldung(istFehler: true, text: '${w.name}: Skills $text'));
+        }
+      }
+
+      diffs.add(WerkzeugDiff(
+        werkzeugId: w.id,
+        werkzeugName: w.name,
+        verbindungen: verbindungsDiffs,
+        skills: skillDiff,
+      ));
+    }
+  }
+
+  return EinrichtungsErgebnis(
+    vorher: vorher,
+    nachher: nachher,
+    werkzeuge: diffs,
+    meldungen: meldungen,
+    nachpruefungFehler: nachpruefungFehler,
+    nachpruefungStack: nachpruefungStack,
   );
 }
 

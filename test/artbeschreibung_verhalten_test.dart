@@ -15,6 +15,7 @@ void main() {
       'kanban': {'kanban_lesen', 'kanban_aendern'},
       'checklist': {'fortschrittsliste_lesen', 'fortschrittsliste_aendern'},
       'questionnaire': {'befragung_lesen', 'befragung_aendern'},
+      'feedback': {'feedback_lesen', 'feedback_aendern'},
       'book': {
         'buch_lesen', 'buch_ordnen', 'buchkapitel_anlegen', 'buchkapitel_loeschen', 'buchkapitel_verschieben',
         'buchkapitel_sichtbarkeit_setzen',
@@ -39,7 +40,7 @@ void main() {
     String? luecke(String modul) => quelltexteAus(Uint8List(0), modul: modul, titel: 'x').luecke;
     for (final m in [
       'page', 'label', 'assign', 'folder', 'url', 'resource', 'quiz', 'qbank', 'wiki', 'board', 'kanban', 'checklist',
-      'questionnaire', 'subsection', 'subcourse', 'book', 'forum',
+      'questionnaire', 'subsection', 'subcourse', 'book', 'forum', 'glossary',
     ]) {
       expect(luecke(m), 'Quellaufnahme nicht lesbar', reason: m);
     }

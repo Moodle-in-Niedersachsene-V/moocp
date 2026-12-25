@@ -15,6 +15,7 @@ import 'buch.dart';
 import 'dateien.dart';
 import 'dienste.dart';
 import 'erlaubt.dart';
+import 'feedback.dart';
 import 'fortschrittsliste.dart';
 import 'forum.dart';
 import 'fragen.dart';
@@ -43,6 +44,7 @@ List<Erlaubt> moodlePositivliste(PositivStand stand) => [
   ...testRegeln,
   ...stackRegeln,
   ...befragungRegeln,
+  ...feedbackRegeln,
   ...fortschrittslisteRegeln,
   ...wikiRegeln,
   ...aktivitaetRegeln,

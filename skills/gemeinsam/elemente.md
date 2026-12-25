@@ -114,7 +114,7 @@ Meldet die Lehrkraft, dass das Abgeben aus dem Element nicht mehr geht, tausche 
 
 ## Skript-Vorlagen eines Plugins
 
-Bringt ein zugelassenes Plugin ein festes Skript mit (sein Skill nennt die Vorlage), setzt du es mit `skript_einbauen` (cmid, vorlage, werte) – nie selbst abschreiben und nie mit `code_ausnahme`. Die Lehrkraft hat dem Code beim Zulassen zugestimmt. Nenne die Aktivität und die Werte im Plan, und gib ihr danach den Hinweis aus der Antwort weiter.
+Bringt ein zugelassenes Plugin ein festes Skript mit (sein Skill nennt die Vorlage), setzt du es mit `skript_einbauen` (cmid, vorlage, werte) – nie selbst abschreiben und nie mit `code_ausnahme`. Die Lehrkraft hat dem Code beim Zulassen zugestimmt. Ein Platzhalter vom Typ `avatar` nimmt nur den Namen eines Bildes, das die Lehrkraft in moocp unter Einstellungen → „Avatare“ angelegt hat; ohne Wert bleibt das neutrale Symbol. In gelesenen Feldern steht dafür `moocp-avatar:…`: unverändert lassen. Nenne die Aktivität und die Werte im Plan, und gib ihr danach den Hinweis aus der Antwort weiter.
 
 ## Codeausnahme
 

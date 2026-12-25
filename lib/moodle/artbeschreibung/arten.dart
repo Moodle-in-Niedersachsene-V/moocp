@@ -8,6 +8,7 @@ import 'feedback.dart';
 import 'forum.dart';
 import 'fortschrittsliste.dart';
 import 'gemeinsam.dart';
+import 'glossar.dart';
 import 'gruppen.dart';
 import 'inhalte.dart';
 import 'lernlandkarte.dart';
@@ -38,6 +39,7 @@ final List<Artbeschreibung> artbeschreibungen = List.unmodifiable([
   abstimmung,
   feedback,
   forum,
+  glossar,
   lernlandkarte,
   gruppenwahl,
   collabora,

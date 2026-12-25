@@ -42,7 +42,7 @@ void main() {
         reason: 'welche Kurse die Sitzung bearbeiten darf, entscheidet Moodle');
     expect(get(anlegen43.replaceFirst('add=page', 'add=assign')), isTrue);
     expect(get(anlegen43.replaceFirst('add=page', 'add=folder')), isTrue);
-    expect(get(anlegen43.replaceFirst('add=page', 'add=glossary')), isFalse, reason: 'nicht gemessen');
+    expect(get(anlegen43.replaceFirst('add=page', 'add=lti')), isFalse, reason: 'nicht gemessen');
     expect(get(anlegen43.replaceFirst('section=0', 'section=x')), isFalse);
     final seite = <MapEntry<String, String>>[
       const MapEntry('course', '43'),
@@ -51,12 +51,12 @@ void main() {
     ];
     expect(post('https://m.example/course/modedit.php', seite), isTrue);
     expect(post('https://m.example/course/modedit.php'), isFalse);
-    final glossar = [
+    final tool = [
       const MapEntry('course', '43'),
-      const MapEntry('modulename', 'glossary'),
-      const MapEntry('_qf__mod_glossary_mod_form', '1'),
+      const MapEntry('modulename', 'lti'),
+      const MapEntry('_qf__mod_lti_mod_form', '1'),
     ];
-    expect(post('https://m.example/course/modedit.php', glossar), isFalse);
+    expect(post('https://m.example/course/modedit.php', tool), isFalse);
     final aufgabe = [
       const MapEntry('course', '43'),
       const MapEntry('modulename', 'assign'),

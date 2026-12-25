@@ -92,11 +92,15 @@ Wofür welcher Test und welcher Fragetyp taugt, steht im Skill `moodle-fragen` (
 
 ### Feedback (`feedback`)
 
-**Bewährt für** eine Rückmeldung mit mehreren Fragen, die die Instanz ohne Zusatz-Plugin anbietet: Unterrichtsfeedback am Ende einer Lernsituation, eine Anmeldung mit Angaben, eine Abfrage vor einem Praktikum. **Denkbar auch** als Selbsteinschätzung vor und nach einer Einheit. **Grenzen:** Antworten sind Personendaten; die App liest sie nie, auch nicht ihre Zahl – ausgewertet wird in Moodle. Die Fragen legt die Lehrkraft vorerst selbst in Moodle an („Fragen bearbeiten“ in der Aktivität); sag das im Plan. Neu angelegt ist es anonym. Nie zur Leistungsmessung. **Ob Befragung oder Feedback:** Bietet die Instanz die Befragung (`questionnaire`) an, kann die App dort auch die Fragen schreiben.
+**Bewährt für** eine Rückmeldung mit mehreren Fragen, die die Instanz ohne Zusatz-Plugin anbietet: Unterrichtsfeedback am Ende einer Lernsituation, eine Anmeldung mit Angaben, eine Abfrage vor einem Praktikum. **Denkbar auch** als Selbsteinschätzung vor und nach einer Einheit. **Grenzen:** Antworten sind Personendaten; die App liest sie nie und nennt auch ihre Zahl nicht – ausgewertet wird in Moodle. Die Fragen schreibt `feedback_aendern`; nach der ersten Abgabe oder mit Seitenumbruch löscht die App keine Frage mehr und ändert keine Auswahl, darum stehen die Fragen vor dem Start fest. Neu angelegt ist es anonym. Nie zur Leistungsmessung. **Ob Befragung oder Feedback:** Die Befragung (`questionnaire`) hat mehr Fragetypen, ist aber ein Zusatz-Plugin.
 
 ### Forum (`forum`)
 
 **Bewährt für** Ankündigungen und für Fragen, deren Antworten allen nützen; ein Austausch, der über die Stunde hinausgeht. **Denkbar auch** als Sammlung begründeter Positionen vor einer Diskussion (Typ „Fragen und Antworten“: erst selbst schreiben, dann die anderen lesen) oder als Ablage mit Rückfragen zu Gruppenprodukten. **Grenzen:** Beiträge sind Personendaten; die App liest sie nie. Mit verbindlichem oder automatischem Abonnement bekommen Teilnehmende Mails; das gehört in den Plan. Ohne Auftrag, der sagt, wer was bis wann schreibt, bleibt ein Forum meist leer. **Papier und Gerät:** Auf Papier ist es eine Stellwand mit Zetteln; das Forum lohnt, wenn der Austausch außerhalb der Stunde stattfinden soll. **Im Plan** stehen Zweck, Forumstyp, Abonnement, Fristen und der erste Impuls.
+
+### Glossar (`glossary`)
+
+**Bewährt für** Fachbegriffe, die die Klasse über Wochen sammelt und nachschlägt; mit der Verlinkung stehen die Erklärungen direkt an den Texten des Kurses. **Denkbar auch** als Sammlung von Fragen mit Antworten (Format „FAQ“) oder als Werkzeug- und Materialkartei. **Grenzen:** Einträge und Kommentare sind Personendaten; die App liest sie nie, und Begriffe spielt sie noch nicht ein. Wer Einträge ohne Prüfung sofort freigibt, veröffentlicht auch Fehler; das gehört in den Plan. **Papier und Gerät:** Auf Papier ist es das Glossar im Heft; das Glossar in Moodle lohnt, wenn die Klasse gemeinsam sammelt und später nachschlägt. **Im Plan** stehen Zweck, wer einträgt, Freigabe, Kommentare und Verlinkung.
 
 ### Wiki (`wiki`)
 

@@ -160,7 +160,7 @@ final einstellungenSchema = JsonSchema.object(
       'Steuerelement: Wert als Text, so wie er angezeigt wird ("Nein", "20", "ja"). Datum: '
       '"JJJJ-MM-TT SS:MM" oder "aus". Mehrere Steuerelemente in einer Zeile: '
       '{Beschriftung: Wert}, etwa {"submissionplugins": {"Texteingabe online": "ja"}} oder '
-      '{"grade": {"Maximalpunkte": "20"}}. Unbekanntes bricht ab, bevor etwas geschrieben '
+      '{"grade": {"Maximalpunkte": "20"}}; ohne Beschriftung der Feldname. Unbekanntes bricht ab, bevor etwas geschrieben '
       'wird, und nennt die Möglichkeiten.',
   additionalProperties: true,
 );

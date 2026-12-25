@@ -392,7 +392,7 @@ void main() {
     }
 
     test('Voraussetzungen an jeder Aktivität nur für ihren eigenen Aufrufer, nur bestehend (#566)', () {
-      List<MapEntry<String, String>> felder({String modul = 'glossary', String? update = '7', String? add, bool feld = true}) => [
+      List<MapEntry<String, String>> felder({String modul = 'lti', String? update = '7', String? add, bool feld = true}) => [
         const MapEntry('course', '12'),
         MapEntry('modulename', modul),
         MapEntry('_qf__mod_${modul}_mod_form', '1'),
@@ -405,7 +405,7 @@ void main() {
       expect(z.erlaubt('POST', speichern, felder()), isFalse, reason: 'aendern bleibt beschränkt');
       expect(eigen(felder()), isTrue);
       expect(eigen(felder(add: '0')), isTrue);
-      expect(eigen(felder(add: 'glossary')), isFalse, reason: 'kein Anlegen');
+      expect(eigen(felder(add: 'lti')), isFalse, reason: 'kein Anlegen');
       expect(eigen(felder(update: null)), isFalse);
       expect(eigen(felder(update: '0')), isFalse);
       expect(eigen(felder(feld: false)), isFalse);

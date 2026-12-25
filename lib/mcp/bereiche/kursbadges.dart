@@ -7,7 +7,7 @@ import '../../moodle/course_badge_edit.dart';
 import '../../moodle/course_badge_extras.dart';
 import '../../moodle/course_badge_toggle.dart';
 import '../../moodle/course_badges.dart';
-import '../../moodle/moodle_zugang.dart';
+import '../../moodle/moodle_antwort.dart';
 import '../werkzeug_bereich.dart';
 
 const _badgeSchema = 'Nummer des Badges aus kursbadges_lesen desselben Kurses';

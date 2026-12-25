@@ -11,7 +11,7 @@ import '../../moodle/kurs_aendern.dart';
 import '../../moodle/kurshinweise.dart';
 import '../../moodle/lernsituation_pruefung.dart';
 import '../../moodle/links.dart';
-import '../../moodle/moodle_zugang.dart';
+import '../../moodle/moodle_antwort.dart';
 import '../../moodle/submission_block_write.dart';
 import '../werkzeug_bereich.dart';
 

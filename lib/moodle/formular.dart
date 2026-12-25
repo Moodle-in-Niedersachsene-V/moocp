@@ -19,7 +19,7 @@ import 'package:html/dom.dart' as dom;
 import 'choice_options.dart';
 import 'geheimfelder.dart';
 import 'gruppen_ausgabe.dart';
-import 'moodle_zugang.dart';
+import 'moodle_antwort.dart';
 import 'overall_feedback.dart';
 import 'seb.dart';
 import 'profilfeld_werte.dart';

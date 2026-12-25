@@ -15,7 +15,7 @@ import 'package:path/path.dart' as p;
 import 'package:xml/xml.dart';
 
 import 'fragen_xml.dart';
-import 'moodle_zugang.dart';
+import 'moodle_antwort.dart';
 
 /// Obergrenze der Sicherungsdatei, wie für jede Datei dieser Art (E29).
 const sicherungGrenzeBytes = 200 * 1024 * 1024;

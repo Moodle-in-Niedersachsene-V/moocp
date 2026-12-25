@@ -20,7 +20,7 @@ import 'dart:io';
 
 import 'package:path/path.dart' as p;
 
-import 'moodle_zugang.dart';
+import 'moodle_antwort.dart';
 
 class FragetypNotizen {
   FragetypNotizen({required this.lokalerOrdner, required this.geliefert, DateTime Function()? heute})

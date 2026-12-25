@@ -13,7 +13,7 @@ import 'dart:convert';
 
 import 'package:html/parser.dart' as html_parser;
 
-import 'moodle_zugang.dart';
+import 'moodle_antwort.dart';
 
 enum PlaceholderType { text, url }
 

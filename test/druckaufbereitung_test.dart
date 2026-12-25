@@ -5,6 +5,7 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:moocp/moodle/moodle_zugang.dart';
+import 'package:moocp/print_preparation/checker.dart';
 import 'package:moocp/print_preparation/logo.dart';
 import 'package:moocp/print_preparation/state.dart';
 import 'package:moocp/print_preparation/version.dart';
@@ -51,22 +52,26 @@ void main() {
   late _LogoDouble doppel;
   late Protokoll protokoll;
   late MoodleZugang zugang;
+  PrintPreparationChecker? checker;
 
   setUp(() async {
     doppel = _LogoDouble();
     protokoll = Protokoll();
+    checker = null;
     await doppel.starten();
     doppel.loginPageExtra = '<link rel="stylesheet" href="${doppel.basis}$_css">';
   });
 
   tearDown(() async {
     await doppel.stoppen();
+    checker?.dispose();
     zugang.abmelden(stillschweigend: true);
   });
 
-  Future<void> login() async {
+  Future<PrintPreparationChecker> login() async {
     zugang = await MoodleZugang.fuerTest(protokoll, doppel.basis,
         benutzer: MoodleDoppel.benutzer, passwort: MoodleDoppel.passwort);
+    return checker = PrintPreparationChecker(zugang);
   }
 
   List<String> printLines() =>
@@ -76,38 +81,38 @@ void main() {
     test('script and stylesheet at the expected version: current, one log line, the request in the log', () async {
       doppel.loginPageExtra += _script(printPreparationVersion);
       doppel.seiten[_css] = (_) => _stylesheet(printPreparationVersion);
-      await login();
-      await zugang.checkPrintPreparation();
-      final state = zugang.printPreparationState.value!;
+      final pruefer = await login();
+      await pruefer.check();
+      final state = pruefer.state.value!;
       expect(state.status, PrintPreparationStatus.current);
       expect(state.cssChecked, isTrue);
       expect(printLines(), ['Druckaufbereitung Version $printPreparationVersion eingerichtet (erwartet: $printPreparationVersion)']);
       expect(protokoll.eintraege.map((e) => e.text), contains(contains('GET $_css')));
-      expect(zugang.printPreparationChecking.value, isFalse);
+      expect(pruefer.checking.value, isFalse);
     });
 
     test('a script without version line is version 0: outdated', () async {
       doppel.loginPageExtra += _script(null);
       doppel.seiten[_css] = (_) => _stylesheet(0);
-      await login();
-      await zugang.checkPrintPreparation();
-      expect(zugang.printPreparationState.value!.status, PrintPreparationStatus.outdated);
+      final pruefer = await login();
+      await pruefer.check();
+      expect(pruefer.state.value!.status, PrintPreparationStatus.outdated);
       expect(printLines().single, startsWith('Druckaufbereitung veraltet: Version 0 eingerichtet'));
     });
 
     test('nothing set up', () async {
       doppel.seiten[_css] = (_) => _stylesheet(null);
-      await login();
-      await zugang.checkPrintPreparation();
-      expect(zugang.printPreparationState.value!.status, PrintPreparationStatus.notSetUp);
+      final pruefer = await login();
+      await pruefer.check();
+      expect(pruefer.state.value!.status, PrintPreparationStatus.notSetUp);
       expect(printLines().single, startsWith('Druckaufbereitung nicht eingerichtet'));
     });
 
     test('stylesheet 404: not checkable, the script decides alone, noted in the log', () async {
       doppel.loginPageExtra += _script(printPreparationVersion);
-      await login();
-      await zugang.checkPrintPreparation();
-      final state = zugang.printPreparationState.value!;
+      final pruefer = await login();
+      await pruefer.check();
+      final state = pruefer.state.value!;
       expect(state.cssChecked, isFalse);
       expect(state.status, PrintPreparationStatus.current);
       expect(printLines().single, contains('Stylesheet nicht prüfbar: Status 404'));
@@ -116,13 +121,13 @@ void main() {
     test('checking again reads the login page again and sees the new version', () async {
       doppel.loginPageExtra += _script(null);
       doppel.seiten[_css] = (_) => _stylesheet(0);
-      await login();
-      await zugang.checkPrintPreparation();
-      expect(zugang.printPreparationState.value!.status, PrintPreparationStatus.outdated);
+      final pruefer = await login();
+      await pruefer.check();
+      expect(pruefer.state.value!.status, PrintPreparationStatus.outdated);
       doppel.loginPageExtra = '<link rel="stylesheet" href="${doppel.basis}$_css">${_script(printPreparationVersion)}';
       doppel.seiten[_css] = (_) => _stylesheet(printPreparationVersion);
-      await zugang.checkPrintPreparation(rereadLoginPage: true);
-      expect(zugang.printPreparationState.value!.status, PrintPreparationStatus.current);
+      await pruefer.check(rereadLoginPage: true);
+      expect(pruefer.state.value!.status, PrintPreparationStatus.current);
       expect(printLines(), hasLength(2), reason: 'genau eine Zeile je Prüfung');
     });
 
@@ -130,19 +135,19 @@ void main() {
       doppel.loginPageExtra += _script(printPreparationVersion);
       // A version too large for an int, then an escape beyond U+10FFFF.
       doppel.seiten[_css] = (_) => ':root{--ab-version:99999999999999999999;--ab-logo:url(x.png)}';
-      await login();
-      await zugang.checkPrintPreparation();
-      var state = zugang.printPreparationState.value!;
+      final pruefer = await login();
+      await pruefer.check();
+      var state = pruefer.state.value!;
       expect(state.cssChecked, isFalse);
       expect(printLines().single, contains('Stylesheet nicht prüfbar: FormatException'));
 
       doppel.seiten[_css] = (_) =>
           ':root{--ab-version:$printPreparationVersion;--ab-logo:url("a\\110000 b");--ab-font-body:"A\\D800 B", serif}';
-      await zugang.checkPrintPreparation();
-      state = zugang.printPreparationState.value!;
+      await pruefer.check();
+      state = pruefer.state.value!;
       expect(state.status, PrintPreparationStatus.current);
       expect(state.css!.logoText, 'a\uFFFDb');
-      expect(zugang.printPreparationChecking.value, isFalse);
+      expect(pruefer.checking.value, isFalse);
     });
   });
 
@@ -152,30 +157,30 @@ void main() {
 
     test('the check finds the logo on the login page and gives it in original resolution', () async {
       doppel.loginPageExtra += scaledLogoImg();
-      await login();
-      await zugang.checkPrintPreparation();
-      expect(zugang.printPreparationState.value!.moodleLogo?.path, _logo);
+      final pruefer = await login();
+      await pruefer.check();
+      expect(pruefer.state.value!.moodleLogo?.path, _logo);
     });
 
     test('after logging out the logo is not loaded', () async {
       doppel.loginPageExtra += scaledLogoImg();
       doppel.files[_logo] = _png;
-      await login();
-      await zugang.checkPrintPreparation();
-      final logo = zugang.printPreparationState.value!.moodleLogo!;
+      final pruefer = await login();
+      await pruefer.check();
+      final logo = pruefer.state.value!.moodleLogo!;
       zugang.abmelden(stillschweigend: true);
-      final check = await zugang.fetchMoodleLogo(logo);
+      final check = await pruefer.fetchMoodleLogo(logo);
       expect(check, isA<MoodleLogoUnavailable>());
       expect(protokoll.eintraege.map((e) => e.text), isNot(contains(contains('GET $_logo'))));
-      expect(zugang.printPreparationState.value, isNull);
+      expect(pruefer.state.value, isNull);
     });
 
     test('loading the original: the image with its height, the request in the log', () async {
       doppel.loginPageExtra += scaledLogoImg();
       doppel.files[_logo] = _png;
-      await login();
-      await zugang.checkPrintPreparation();
-      final check = await zugang.fetchMoodleLogo(zugang.printPreparationState.value!.moodleLogo!);
+      final pruefer = await login();
+      await pruefer.check();
+      final check = await pruefer.fetchMoodleLogo(pruefer.state.value!.moodleLogo!);
       expect(check, isA<MoodleLogoImage>());
       expect((check as MoodleLogoImage).heightPx, 300);
       expect(check.warnings, isEmpty);
@@ -185,9 +190,9 @@ void main() {
     test('a logo above the limit is not read to the end', () async {
       doppel.loginPageExtra += scaledLogoImg();
       doppel.files[_logo] = [..._png, ...List.filled(moodleLogoMaxBytes, 0)];
-      await login();
-      await zugang.checkPrintPreparation();
-      final check = await zugang.fetchMoodleLogo(zugang.printPreparationState.value!.moodleLogo!);
+      final pruefer = await login();
+      await pruefer.check();
+      final check = await pruefer.fetchMoodleLogo(pruefer.state.value!.moodleLogo!);
       expect((check as MoodleLogoUnavailable).message, contains('zu groß'));
     });
   });
@@ -198,12 +203,12 @@ void main() {
       doppel.loginPageExtra += _script(printPreparationVersion);
       doppel.seiten[_css] = (_) => _stylesheet(printPreparationVersion);
       doppel.seiten['/course/view.php?id=12'] = (_) => 'ZZ';
-      await login();
+      final pruefer = await login();
       zugang.sitzungVerwerfen();
       await zugang.lesen('/course/view.php?id=12');
       expect(protokoll.eintraege.map((e) => e.text), contains(contains('Sitzung abgelaufen')));
       expect(printLines(), isEmpty);
-      expect(zugang.printPreparationState.value, isNull);
+      expect(pruefer.state.value, isNull);
     });
   });
 

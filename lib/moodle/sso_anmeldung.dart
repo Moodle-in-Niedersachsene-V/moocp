@@ -11,7 +11,8 @@
 import 'dart:async';
 
 import 'anmelde_browser.dart';
-import 'moodle_zugang.dart' show MoodleFehler;
+import 'instanzadresse.dart';
+import 'moodle_antwort.dart' show MoodleFehler;
 
 /// Was von einer SSO-Sitzung gespeichert wird (E41, anmeldedaten.dart): die
 /// Cookies der Instanz und die Instanzadresse, an die allein sie gehen.
@@ -38,31 +39,16 @@ class SsoAbgebrochen extends MoodleFehler {
   final SsoAbbruchGrund grund;
 }
 
-/// Der Basispfad der Instanz [basis] (ihre Instanzadresse): leer an der Wurzel des
-/// Rechners, sonst ohne Schrägstrich am Ende (`/schule`).
-String _basispfad(Uri basis) =>
-    basis.path.endsWith('/') ? basis.path.substring(0, basis.path.length - 1) : basis.path;
-
 /// Ob [navigation] das Ende der Anmeldung ist: der erste Wechsel des Browsers
 /// auf einen Pfad der Instanz [basis] außerhalb von `/login/`, `/auth/` und des
 /// OAuth2-Rücksprungs. Davor liegt der Weg über den Anbieter, der der App
-/// nichts angeht. Gleiches Schema, gleicher Rechner und gleicher Port;
-/// Benutzerkennung in der Adresse zählt nie. Unter einem Basispfad (`/schule`)
-/// gelten die Pfade unter ihm; die Wurzel des Rechners und ein Nachbarordner
-/// (`/schule2`) gehören nicht zur Instanz (#197).
+/// nichts angeht. Schema, Rechner, Port, Benutzerkennung, Basispfad und
+/// Normalform prüft [Instanzadresse] (E40).
 bool ssoAbgeschlossen(Uri navigation, Uri basis) {
-  if (navigation.scheme != basis.scheme ||
-      navigation.host.toLowerCase() != basis.host.toLowerCase() ||
-      navigation.port != basis.port ||
-      navigation.userInfo.isNotEmpty) {
-    return false;
-  }
-  final basispfad = _basispfad(basis);
-  final roh = navigation.path.isEmpty ? '/' : navigation.path;
-  if (basispfad.isNotEmpty && roh != basispfad && !roh.startsWith('$basispfad/')) {
-    return false;
-  }
-  final pfad = roh.length == basispfad.length ? '/' : roh.substring(basispfad.length);
+  final instanz = Instanzadresse.ausEingabe('$basis', http: basis.scheme == 'http');
+  if (instanz == null) return false;
+  final pfad = instanz.relativ('$navigation')?.split('?').first;
+  if (pfad == null) return false;
   return !(pfad.startsWith('/login/') ||
       pfad.startsWith('/auth/') ||
       pfad == '/admin/oauth2callback.php');
@@ -86,8 +72,9 @@ Future<Map<String, String>> ssoBrowserAnmelden({
   Future<void>? abbruch,
   Duration frist = ssoFristStandard,
 }) async {
-  final anmeldeseite = '${_basispfad(basis)}/login/index.php';
-  final browser = await starter.oeffnen(basis.replace(path: anmeldeseite));
+  final instanz = Instanzadresse.ausEingabe('$basis', http: basis.scheme == 'http') ??
+      (throw MoodleFehler('Ungültige Moodle-Adresse für die Anmeldung im Browser.'));
+  final browser = await starter.oeffnen(Uri.parse(instanz.absolut('/login/index.php')));
   final ende = Completer<SsoAbbruchGrund?>();
   StreamSubscription<Uri>? abo;
   Timer? uhr;

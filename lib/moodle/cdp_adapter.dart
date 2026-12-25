@@ -21,7 +21,7 @@ import '../testschalter.dart';
 import 'browser_adapter.dart';
 import 'browser_entscheidung.dart';
 import 'cdp_pipe.dart';
-import 'moodle_zugang.dart' show MoodleFehler;
+import 'moodle_antwort.dart' show MoodleFehler;
 import 'netzsperre.dart';
 
 class CdpAdapter implements BrowserAdapter {

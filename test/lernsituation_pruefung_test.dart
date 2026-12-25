@@ -374,6 +374,7 @@ final List<_Weitere> _alleWeiteren = [
   ),
   ('selbsttest', 'h5pactivity', 'Selbsttest zu VLANs', {'bereiche/packagefile/vlan.h5p': 'x'}, {}),
   ('lernpaket', 'scorm', 'Lernpaket zu VLANs', {'bereiche/packagefile/vlan.zip': 'x'}, {}),
+  ('lernweg', 'lesson', 'Lernweg zu VLANs', {'introeditor.html': '<p>Arbeite dich durch.</p>'}, {}),
 ];
 
 /// Eine der weiteren Aktivitäten aus [_alleWeiteren], verändert.

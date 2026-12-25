@@ -45,6 +45,7 @@ neu lesen und die Änderung am neuen Stand noch einmal anbringen.
 | `glossary` Glossar | `introeditor.html` die Beschreibung, optional | — |
 | `h5pactivity` H5P | `introeditor.html` die Beschreibung, optional | `bereiche/packagefile/` — genau eine `.h5p`-Datei (Pflicht) |
 | `scorm` Lernpaket | `introeditor.html` die Beschreibung, optional | `bereiche/packagefile/` — genau eine `.zip`-Datei (SCORM, Pflicht; nur mit `code_ausnahme`) |
+| `lesson` Lektion | `introeditor.html` die Beschreibung, optional | `bereiche/mediafile/` — höchstens eine verlinkte Datei |
 | `choice` Abstimmung | `introeditor.html` die Frage, optional | — (Antwortoptionen als Einstellung `antwortoptionen`) |
 | `feedback` Feedback | `introeditor.html`, `page_after_submit_editor.html` (Seite nach der Abgabe), beide optional | — |
 
@@ -398,7 +399,28 @@ Das Paket bringt Code mit, der in der Moodle-Sitzung der Betrachter läuft. Anle
 | `lastattemptlock` | nach dem letzten Versuch gesperrt |
 | `forcecompleted` | Stand mit Punktzahl gilt als abgeschlossen (SCORM 1.2) |
 | `masteryoverride` | die Bestehensgrenze des Pakets überschreibt den Status |
-| `completionstatusrequired_2`, `_4`, `completionscoregroup`, `completionstatusallscos` | Abschluss bei „bestanden“ (`_2`), „abgeschlossen“ (`_4`), Mindestpunktzahl, für alle Lernobjekte; dazu `completion` auf `2` |
+| `completionstatusrequired[2]`, `completionstatusrequired[4]`, `completionscoregroup`, `completionstatusallscos` | Abschluss bei „bestanden“ (`[2]`), „abgeschlossen“ (`[4]`), Mindestpunktzahl, für alle Lernobjekte; dazu `completion` auf `2` |
+
+### Lektion (`lesson`)
+
+Die App legt die Lektion an und ändert ihre Einstellungen. **Seiten legen Sie vorerst in Moodle an** (in der Aktivität unter „Bearbeiten“); sag das im Plan. Ohne Seiten ist die Lektion leer. Versuche, Antworten und Berichte liest die App nie. Frag zuerst, ob ein Test oder ein Buch den Zweck erfüllt (`einsatz.md`, „Lektion“). Schalter stehen als `1` (Ja) und `0` (Nein).
+
+| Schlüssel | Wofür, wann, was geschieht |
+|---|---|
+| `practice` | `1`: Übungslektion ohne Note; sie fehlt in der Bewertungsübersicht, die Versuche bleiben |
+| `grade` | Höchstpunktzahl oder Skala; Moodle rechnet die Bewertungen neu |
+| `custom`, `minquestions` | eigene Punkte je Antwort; Mindestzahl Fragen, nach der bewertet wird: wirkt auf die Punkte neuer Versuche |
+| `retake`, `usemaxgrade` | ob wiederholt werden darf und ob der Mittelwert (`0`) oder der beste Versuch (`1`) zählt; Moodle rechnet neu |
+| `maxattempts`, `review` | Versuche je Frage; `review`: nach falscher Antwort noch einmal |
+| `modattempts` | Lernende dürfen die Lektion nach dem Ende noch einmal durchgehen; neue Antworten zählen nicht |
+| `nextpagedefault`, `maxpages` | welche Seite nach einer richtigen Antwort kommt und wie viele Karteikarten gezeigt werden |
+| `timelimit`, `available`, `deadline` | Zeitbegrenzung (`timelimit[number]` und „Aktivieren“) und Zeitraum; wirkt auch auf begonnene Versuche. `deadline` darf nicht vor `available` liegen |
+| `usepassword`, `password` | Kennwortschutz; ein Wegwerfkennwort, das du lesen und setzen darfst. Beides zusammen setzen. Ein leeres Kennwort speichert Moodle nicht; zum Abschalten `usepassword` auf `0` |
+| `dependency`, `timespent`, `completed`, `gradebetterthan` | Voraussetzung: eine andere Lektion. Moodle bietet sie nur an, wo schon eine eingetragen ist; für Neues `voraussetzungen_setzen` |
+| `displayleft`, `displayleftif` | Menü mit den Inhaltsseiten, ab welcher Bewertung: Lernende können damit springen |
+| `ongoing`, `feedback` | laufender Punktestand; Standardrückmeldung, wo eine Antwort keine eigene hat |
+| `allowofflineattempts` | Bearbeiten in der Moodle-App ohne Netz; nur wo Moodle das anbietet |
+| `progressbar`, `slideshow`, `maxanswers`, `activitylink` | Fortschrittsbalken, Diaschau, Zahl der Antwortfelder beim Bearbeiten einer Seite, Link zur nächsten Aktivität am Ende |
 
 ### Test (`quiz`)
 

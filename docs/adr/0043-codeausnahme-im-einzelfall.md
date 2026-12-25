@@ -21,7 +21,7 @@ Status: gilt. Ergänzt [E22](0022-interaktive-elemente.md), dessen Regeln der St
 
 Beim Schreiben über eine Zusatzadresse prüft die App die Formularwerte auf Code im Text und offene Rahmen. Andere Inhalte fremder Formulare kennt sie nicht.
 
-**Die Abschottung bleibt, wo es geht.** Auch ein Element mit erweitertem Rahmen oder abweichendem Inhalt bekommt den Kopf der App (Content-Security-Policy und Wächter), in Fragen ebenso wie in Kursinhalten. Ein Element im Wiki bleibt ausgeschlossen, weil Moodle jeden Rahmen beim Anzeigen einer Wikiseite entfernt; die App weist jeden `<iframe>` in einer Wikiseite ab, auch mit der Ausnahme. Code im Text eines Wikis geht mit der Ausnahme. Die Regel, dass in einem STACK-Block nichts von außen lädt, ist keine Regel aus E22 und bleibt hart.
+**Die Abschottung bleibt, wo es geht.** Auch ein Element mit erweitertem Rahmen oder abweichendem Inhalt bekommt den Kopf der App (Content-Security-Policy und Wächter), in Fragen ebenso wie in Kursinhalten. Ein Element im Wiki bleibt ausgeschlossen, weil Moodle jeden Rahmen beim Anzeigen einer Wikiseite entfernt; die App weist jeden `<iframe>` in einer Wikiseite ab, auch mit der Ausnahme. Code im Text eines Wikis geht mit der Ausnahme. Die Regel, dass in einem STACK-Block nichts von außen lädt, ist keine Regel aus E22 und bleibt beim Schreiben hart; in einer Sicherung ist ein solcher Block ein Befund für die Codewarnung, sonst ließe sich ein Kurs mit einer vorhandenen Frage dieser Art gar nicht übertragen.
 
 **Die Codewarnung fragt auf jeder Stufe.** Sie läuft durch `Freigaben.anfragen` mit `ab: keine` und erbt von dort alles:
 

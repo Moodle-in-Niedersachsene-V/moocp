@@ -17,7 +17,7 @@ import 'package:moocp/moodle/wiederherstellung_regeln.dart';
 import 'package:moocp/protokoll.dart';
 import 'package:path/path.dart' as p;
 
-Uint8List _mbz({String? seite}) {
+Uint8List _mbz({String? seite, String? questions}) {
   final archiv = Archive();
   void add(String n, String t) => archiv.addFile(ArchiveFile.bytes(n, utf8.encode(t)));
   add('moodle_backup.xml',
@@ -26,6 +26,7 @@ Uint8List _mbz({String? seite}) {
   add('files.xml', '<files></files>');
   add('activities/page_7/page.xml',
       seite ?? '<activity><page><content>&lt;p&gt;Hallo&lt;/p&gt;&lt;script&gt;geheimerCode()&lt;/script&gt;</content></page></activity>');
+  if (questions != null) add('questions.xml', questions);
   return Uint8List.fromList(const GZipEncoder().encodeBytes(TarEncoder().encodeBytes(archiv)));
 }
 
@@ -116,6 +117,43 @@ void main() {
     );
     expect(f.warnungen, hasLength(1));
     expect(moodle.zugriffe, greaterThan(0));
+  });
+
+  group('STACK question that loads from outside', () {
+    setUp(() => File(p.join(ordner.path, 'sicherung.mbz')).writeAsBytesSync(_mbz(
+        seite: '<activity><page><content>&lt;p&gt;Hallo&lt;/p&gt;</content></page></activity>',
+        questions: '<questions><question><qtype>stack</qtype><questiontext>'
+            '[[jsxgraph version="geheim"]][[/jsxgraph]]</questiontext></question></questions>')));
+
+    test('without a code exception: refused, without its content, nothing sent to Moodle', () async {
+      final f = _Freigaben(Protokoll(), true);
+      await expectLater(
+        Codeausnahme.angeboten(() => aufruf(f)),
+        throwsA(isA<MoodleFehler>().having((e) => e.meldung, 'meldung', allOf(
+          contains('Archiv abgelehnt, nichts hochgeladen'),
+          contains('questions.xml: STACK-Frage lädt von außen (1)'),
+          contains(codeAusnahmeHinweis),
+          isNot(contains('geheim')),
+        ))),
+      );
+      expect(f.warnungen, isEmpty);
+      expect(moodle.zugriffe, 0);
+    });
+
+    test('with a code exception: the teacher is asked, and only a yes goes on to Moodle', () async {
+      for (final yes in [false, true]) {
+        final f = _Freigaben(Protokoll(), yes);
+        await expectLater(
+          Codeausnahme.mit('Die Frage soll unverändert mit', 'wiederherstellen_datei', f, (_) => aufruf(f)),
+          throwsA(isA<MoodleFehler>().having(
+              (e) => e.meldung, 'meldung', yes ? contains('Nummer und Namen prüfen') : contains('Abgelehnt'))),
+        );
+        final finding = f.warnungen.single.befunde.single;
+        expect(finding.regel, CodeRegel.stackLoads);
+        expect(finding.risiken, isNotEmpty);
+        expect(moodle.zugriffe, yes ? greaterThan(0) : 0);
+      }
+    });
   });
 
   test('nicht auf Code geprüft bleibt hart, auch mit Codeausnahme: keine Codewarnung, nichts an Moodle', () async {

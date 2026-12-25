@@ -12,6 +12,7 @@ import 'glossar.dart';
 import 'gruppen.dart';
 import 'h5p.dart';
 import 'inhalte.dart';
+import 'lektion.dart';
 import 'lernlandkarte.dart';
 import 'quiz.dart';
 import 'scorm.dart';
@@ -44,6 +45,7 @@ final List<Artbeschreibung> artbeschreibungen = List.unmodifiable([
   glossar,
   h5p,
   scorm,
+  lektion,
   lernlandkarte,
   gruppenwahl,
   collabora,

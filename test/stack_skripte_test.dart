@@ -2,6 +2,7 @@
 // JSXGraph-Version, die STACK mitbringt, und nichts, was nachlädt.
 import 'package:flutter_test/flutter_test.dart';
 import 'package:moocp/moodle/auswertung.dart';
+import 'package:moocp/moodle/elemente.dart' show Feldart;
 import 'package:moocp/moodle/formeln.dart';
 import 'package:moocp/moodle/instanzadresse.dart';
 import 'package:moocp/moodle/moodle_zugang.dart';
@@ -79,10 +80,43 @@ void main() {
     // Dieselbe Zeile als Text wäre ein Fehler.
     expect(formelFehler(r'<p>var s = "\(a";</p>'), isNotEmpty);
     final instanz = Instanzadresse.ausEingabe('https://moodle.schule.example')!;
-    final a = feldAuswerten('questiontext', html, instanz: instanz);
+    final a = feldAuswerten('questiontext', html, instanz: instanz, feldart: Feldart.stackQuestion);
     expect(a.befunde.zeilen, isEmpty);
-    final b = feldAuswerten('questiontext', _block(_zeichnung, ' version="cdn"'), instanz: instanz);
+    final b = feldAuswerten('questiontext', _block(_zeichnung, ' version="cdn"'),
+        instanz: instanz, feldart: Feldart.stackQuestion);
     expect(b.befunde.zeilen, [contains('[Skript]')]);
+  });
+
+  test('the reading report reads the code of a drawing as HTML except in a STACK question', () {
+    final instanz = Instanzadresse.ausEingabe('https://moodle.schule.example')!;
+    final html = _block('<script>x()</script>');
+    expect(feldAuswerten('page', html, instanz: instanz).befunde.zeilen, [contains('ohne Abschottung')]);
+    expect(feldAuswerten('questiontext', html, instanz: instanz, feldart: Feldart.stackQuestion).befunde.zeilen, isEmpty);
+    expect(feldAuswerten('questiontext', html, instanz: instanz, feldart: Feldart.frage).befunde.zeilen,
+        [contains('ohne Abschottung')]);
+    const element = '[[jsxgraph]]<iframe sandbox="allow-scripts" src="@@PLUGINFILE@@/w.html"></iframe>[[/jsxgraph]]';
+    expect(feldAuswerten('page', element, instanz: instanz).elemente, ['w.html']);
+    expect(feldAuswerten('q', element, instanz: instanz, feldart: Feldart.stackQuestion).elemente, isEmpty);
+  });
+
+  test('blocks are found as the pattern of a whole block finds them', () {
+    final whole = RegExp(r'\[\[\s*jsxgraph\b([^\]]*)\]\]([\s\S]*?)\[\[\s*/\s*jsxgraph\s*\]\]');
+    const parts = ['[[jsxgraph]]', '[[jsxgraph a="1"]]', '[[/jsxgraph]]', '[[ / jsxgraph ]]', '[[jsxgraph', ']', ']]', 'x'];
+    for (var n = 0; n < 8 * 8 * 8 * 8 * 8; n++) {
+      final text = [for (var k = n, i = 0; i < 5; i++, k ~/= 8) parts[k % 8]].join();
+      expect(ohneJsxgraphCode(text), text.replaceAllMapped(whole, (m) => '[[jsxgraph${m.group(1)}]][[/jsxgraph]]'),
+          reason: text);
+      expect([for (final b in jsxgraphBloecke(text)) b.code], [for (final m in whole.allMatches(text)) m.group(2)],
+          reason: text);
+    }
+  });
+
+  test('many opening markers without a closing one stay as they are', () {
+    for (final marker in ['[[jsxgraph]]', '[[jsxgraph']) {
+      final text = marker * 200000;
+      expect(ohneJsxgraphCode(text), text);
+      expect(ohneJsxgraphCode('[[/jsxgraph]]$text'), '[[/jsxgraph]]$text');
+    }
   });
 
   test('Vor dem Schreiben: bricht mit allen Fundstellen ab', () {

@@ -238,6 +238,39 @@ void main() {
     });
   });
 
+  group('tested with', () {
+    String page({String theme = 'boost', String link = assignDocsLink}) =>
+        '<html><head>${assignEditCfg.replaceFirst('boost', theme)}</head><body>$link</body></html>';
+
+    test('reads branch and theme of the edit page', () {
+      expect(instanceOfEditPage(page()), (branch: '5.1', theme: 'boost'));
+      expect(instanceOfEditPage(page(link: assignDocsLink.replaceFirst('/501/', '/405/'))), (branch: '4.5', theme: 'boost'));
+      // A link into the documentation of another page or in a field says nothing.
+      expect(
+        instanceOfEditPage(page(
+            link: '<a href="https://docs.moodle.org/311/de/mod/assign/view">x</a>'
+                '<textarea>&lt;a href="https://docs.moodle.org/311/de/mod/assign/mod"&gt;</textarea>')),
+        (branch: null, theme: 'boost'),
+      );
+    });
+
+    test('adds a note outside the list, and only the theme counts without a branch', () {
+      const tested = {7: [(branch: '5.1', theme: 'boost')]};
+      String? note(String? branch, String? theme) =>
+          submissionBlockInstanceNote(7, (branch: branch, theme: theme), tested: tested);
+      expect(note('5.1', 'boost'), isNull);
+      for (final (branch, theme) in [('5.2', 'boost'), ('5.1', 'classic'), ('5.1', null), (null, 'classic')]) {
+        expect(note(branch, theme), contains('nicht geprüft, bitte einmal mit einem Testkonto abgeben'), reason: '$branch $theme');
+      }
+      expect(note(null, 'boost'), allOf(contains('nicht lesen'), isNot(contains('nicht geprüft'))));
+    });
+
+    test('lists what was tested for delivered versions only', () {
+      expect(submissionBlockInstanceNote(1, (branch: '5.1', theme: 'boost')), isNull);
+      expect(submissionBlockTestedWith.keys, everyElement(isIn(submissionBlockVersions.keys)));
+    });
+  });
+
   group('settings', () {
     test('sets what is missing, in rows with several controls by their label', () {
       final s = _settings((s) => s.timeLimit = true);

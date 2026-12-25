@@ -107,6 +107,12 @@ class AssignSettings {
       '<div class="felement" data-fieldtype="$type">$control</div></div>';
 }
 
+/// The documentation link of the edit page, as Moodle 5.1 builds it.
+const assignDocsLink = '<a href="https://docs.moodle.org/501/de/mod/assign/mod">ZZ Dokumentation</a>';
+
+/// `M.cfg` of the edit page.
+const assignEditCfg = '<script>M.cfg = {"sesskey":"zz","theme":"boost"};</script>';
+
 String _page(String body, {bool ids = true}) => '''
 <!DOCTYPE html><html lang="de"><head><meta charset="utf-8"><title>ZZ Aufgabe</title>
 <script>var M = {}; ${ids ? 'M.cfg = {"contextInstanceId": $assignCmid, "userId": $assignUserId, "sesskey": "zz"};' : ''}</script>

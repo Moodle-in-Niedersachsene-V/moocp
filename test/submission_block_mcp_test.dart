@@ -23,7 +23,7 @@ class _AssignDouble extends MoodleDoppel {
         '<input type="hidden" name="course" value="${MoodleDoppel.kurs}">'
         '<input type="hidden" name="update" value="$assignCmid">'
         '${module == 'assign' ? settings.fields(_forEditor) : settings.fields(_forEditor).replaceFirst('value="assign"', 'value="page"')}'
-        '<input type="submit" name="submitbutton2" value="Speichern und zum Kurs"></form>';
+        '<input type="submit" name="submitbutton2" value="Speichern und zum Kurs"></form>$assignEditCfg$docsLink';
     formulare['/course/modedit.php'] = SeitenFormular(
       (_, sent) {
         settings.store(sent);
@@ -37,6 +37,7 @@ class _AssignDouble extends MoodleDoppel {
   final settings = AssignSettings();
   final files = {elementFile: channelElement()};
   String module = 'assign';
+  String docsLink = assignDocsLink;
 
   /// An instance that takes scripts out when it saves.
   bool stripsScripts = false;
@@ -127,6 +128,12 @@ void main() {
     final r = await _call(_args('einfuegen'));
     expect(r.answer, allOf(contains('steht in der gespeicherten Beschreibung'), contains('zuletzt gespeicherte Stand')));
     expect(_double.settings.team, isTrue);
+  });
+
+  test('says on which instance the version is not tested', () async {
+    _double.docsLink = assignDocsLink.replaceFirst('/501/', '/405/');
+    final r = await _call(_args('einfuegen'));
+    expect(r.answer, contains('(Moodle 4.5, Theme „boost“) nicht geprüft'));
   });
 
   test('asks in the code warning even on the level without questions', () async {

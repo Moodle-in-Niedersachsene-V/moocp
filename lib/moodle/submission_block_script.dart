@@ -23,6 +23,18 @@ const Map<int, String> submissionBlockVersions = {1: _version1};
 /// The number of the version moocp writes.
 const int currentSubmissionBlockVersion = 1;
 
+/// A Moodle on which a version of the block was run through: the [branch] as
+/// `4.5` or `5.1`, never the point release, and the [theme] as `M.cfg.theme`
+/// names it.
+typedef TestedInstance = ({String branch, String theme});
+
+/// Where each version was tested in full. A new test is one more entry here;
+/// outside the list moocp adds a note and never refuses. An untested version
+/// keeps an empty list.
+const Map<int, List<TestedInstance>> submissionBlockTestedWith = {
+  1: [(branch: '5.1', theme: 'boost')],
+};
+
 const String _version1 = r'''/* moocp:abgabebaustein:1:anfang */
 (function () {
   'use strict';

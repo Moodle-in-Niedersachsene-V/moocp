@@ -142,6 +142,54 @@ const _requirements = [
 /// shows the value as text and sends it in a hidden field.
 const _freezable = {'submissiondrafts'};
 
+/// The documentation link of Moodle's own edit page of an assignment, footer of
+/// Boost and its children: `<docroot>/<branch>/<language>/mod/assign/mod`
+/// (get_docs_url, pagetype of course/modedit.php). The path is that of the page
+/// itself, so that no link in a text is taken for it.
+final RegExp _docsLink = RegExp(r'/(\d)(\d{1,2})/[a-z0-9_]+/mod/assign/mod(?:[?#]|$)');
+final RegExp _theme = RegExp(r'M\.cfg\s*=\s*\{[^\n]*?"theme"\s*:\s*"([A-Za-z0-9_]+)"');
+
+/// The Moodle branch and the theme that the edit page of an assignment [html]
+/// shows; null where it does not say. The theme is in `M.cfg` of every page. The
+/// branch is nowhere in `M.cfg` or in a service a browser session may call; only
+/// the documentation link names it, which Moodle leaves out for accounts
+/// without that right, without a documentation address and in themes without it.
+({String? branch, String? theme}) instanceOfEditPage(String html) {
+  String? branch;
+  for (final a in html_parser.parse(html).querySelectorAll('a[href]')) {
+    final m = _docsLink.firstMatch(a.attributes['href']!);
+    if (m != null) {
+      branch = '${m[1]}.${int.parse(m[2]!)}';
+      break;
+    }
+  }
+  return (branch: branch, theme: _theme.firstMatch(html)?[1]);
+}
+
+/// What the answer says if the block [version] was not tested on [instance];
+/// null if it was. Without a readable branch the themes alone are compared, and
+/// the note says so either way.
+String? submissionBlockInstanceNote(
+  int version,
+  ({String? branch, String? theme}) instance, {
+  Map<int, List<TestedInstance>> tested = submissionBlockTestedWith,
+}) {
+  final (:branch, :theme) = instance;
+  final entries = tested[version] ?? const [];
+  final themeText = theme == null ? 'Theme nicht lesbar' : 'Theme „$theme“';
+  final untested = 'Der Abgabebaustein Version $version ist auf diesem Moodle '
+      '(${branch == null ? 'Version nicht lesbar' : 'Moodle $branch'}, $themeText)';
+  if (branch != null) {
+    return entries.any((e) => e.branch == branch && e.theme == theme)
+        ? null
+        : '$untested nicht geprüft, bitte einmal mit einem Testkonto abgeben.';
+  }
+  return entries.any((e) => e.theme == theme)
+      ? 'Die Moodle-Version ließ sich hier nicht lesen; verglichen ist nur das Theme „$theme“, mit dem Version $version '
+          'erprobt ist.'
+      : '$untested nicht geprüft, bitte einmal mit einem Testkonto abgeben. Verglichen ist nur das Theme.';
+}
+
 /// What an assignment needs changed for the block.
 typedef BlockSettings = ({
   /// The settings to write, as `aendern` takes them.

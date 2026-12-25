@@ -69,7 +69,12 @@ Future<String> setSubmissionBlock(
         '${refusals.map((r) => '  - $r.').join('\n')}\n'
         'Nichts geändert. Der Weg von Hand bleibt: den Stand als Datei oder als Text abgeben.');
   }
-  final note = handsInAsTeam(formularFelder(form)) ? '\n$teamSubmissionNote' : '';
+  // Read before anything is written, so that a failure here hides no result.
+  final page = (await moodle.lesen(Formularziel.aktivitaet(cmid).adresse)).text;
+  final note = [
+    if (handsInAsTeam(formularFelder(form))) teamSubmissionNote,
+    ?submissionBlockInstanceNote(currentSubmissionBlockVersion, instanceOfEditPage(page)),
+  ].map((n) => '\n$n').join();
   if (text == old && settings.changes.isEmpty) {
     return 'Der Abgabebaustein ist schon in der aktuellen Version $currentSubmissionBlockVersion; nichts geschrieben.$note';
   }

@@ -321,9 +321,16 @@ String _zielFormular(List<Map<String, Object?>> liste) =>
 /// Die Dateien, deren Adressen aus Antworten in dieser Datei geprüft werden.
 const _dateien2a = [
   'fragen.dart',
+  'fragen/importieren.dart',
+  'fragen/lesen.dart',
+  'fragen/loeschen.dart',
   'formular_lesen.dart',
   'aktivitaet_anlegen.dart',
-  'ordner_aendern.dart',
+  'ordner_aendern/ablauf.dart',
+  'ordner_aendern/mehrere.dart',
+  'ordner_aendern/schreiben.dart',
+  'ordner_aendern/stand_pruefen.dart',
+  'ordner_aendern/vorbereiten.dart',
   'schutzdienst_uebergabe.dart',
   'formular_transport.dart',
   'kurshinweise.dart',
@@ -336,10 +343,14 @@ const _dateien2a = [
 /// mit derselben Argumentform, der sonst unter dem vorhandenen Eintrag
 /// verschwände; er braucht eine eigene Prüfung, bevor die Zahl steigt.
 final Map<(String, String), ({int anzahl, String grund})> _gepruefteSenken = {
-  ('fragen.dart', 'linkPfad(antwort, link)'):
+  ('fragen/lesen.dart', 'linkPfad(antwort, link)'):
       (anzahl: 1, grund: 'Download-Link aus der Exportantwort, gegen sie abgebildet (Kategorie exportieren)'),
+  ('fragen/lesen.dart', 'linkPfad(r, link)'): (
+    anzahl: 1,
+    grund: 'Download-Link aus der Antwort des Einzelexports, gegen sie abgebildet (frage.xml, frageExport)'
+  ),
   ('fragen.dart', 'linkPfad(r, link)'): (
-    anzahl: 2,
+    anzahl: 1,
     grund: 'Download-Link aus der Antwort des Einzelexports, gegen sie abgebildet (frage.xml, frageExport)'
   ),
   ('formular_lesen.dart', 'linkPfad(antwortDerListe, url)'):

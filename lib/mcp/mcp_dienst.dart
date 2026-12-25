@@ -60,7 +60,7 @@ import '../moodle/script_template.dart';
 import 'bereiche/scripts.dart';
 import '../print_preparation/state.dart' show PrintPreparationState;
 import '../protokoll.dart';
-
+import 'mcp_dienst/sitzung.dart';
 
 class McpDienst implements AufrufKontext {
   McpDienst(
@@ -124,7 +124,6 @@ class McpDienst implements AufrufKontext {
   final String arbeitsordner;
 
   final _kartenKontexte = KartenKontexte();
-
 
   /// Speicherort und Antwortfrist des Servers; Hintergrundvorgänge laufen danach weiter.
   final String? sicherungsordner;
@@ -212,7 +211,7 @@ class McpDienst implements AufrufKontext {
 
   KanalLauscher? _lauscher;
   StreamSubscription<KanalVerbindung>? _annahme;
-  final _sitzungen = <_Sitzung>{};
+  final _sitzungen = <DienstSitzung>{};
 
   /// Ob der Server lauscht.
   bool get laeuft => _lauscher != null;
@@ -264,11 +263,11 @@ class McpDienst implements AufrufKontext {
   Future<void> _verbindungAufnehmen(KanalVerbindung v) async {
     await _offerProbe?.timeout(angebotsFrist, onTimeout: () {});
     if (_lauscher == null) return v.schliessen();
-    final quellen = _Quellenstand(_offer);
+    final quellen = DienstQuellenstand(_offer);
     final server = _erzeugen(quellenstand: quellen, offer: _offer);
     final aus = StreamController<List<int>>();
-    final transport = _SitzungsTransport(stream: v.eingang, sink: aus.sink);
-    final eintrag = _Sitzung(server, v, transport, quellen);
+    final transport = DienstSitzungsTransport(stream: v.eingang, sink: aus.sink);
+    final eintrag = DienstSitzung(server, v, transport, quellen);
     _sitzungen.add(eintrag);
     aus.stream.listen(v.senden);
     server.server.onclose = () {
@@ -498,7 +497,7 @@ class McpDienst implements AufrufKontext {
   McpServer _erzeugen({
     bool protokollieren = true,
     bool mitQuellen = true,
-    _Quellenstand? quellenstand,
+    DienstQuellenstand? quellenstand,
     InstanceOffer offer = InstanceOffer.unknown,
   }) {
     final server = McpServer(
@@ -520,14 +519,14 @@ class McpDienst implements AufrufKontext {
       );
     }
     _eingebauteWerkzeuge(server, offer);
-    if (mitQuellen) _quellenRegistrieren(server, quellenstand ?? _Quellenstand(offer));
+    if (mitQuellen) _quellenRegistrieren(server, quellenstand ?? DienstQuellenstand(offer));
     return server;
   }
 
   /// Hängt die Werkzeuge der [werkzeugquellen] in [server] ein und merkt sich
   /// in [stand], was eingehängt ist, damit [_sitzungAbgleichen] es später
   /// wieder herausnehmen kann.
-  void _quellenRegistrieren(McpServer server, _Quellenstand stand) {
+  void _quellenRegistrieren(McpServer server, DienstQuellenstand stand) {
     final alle = [
       for (final quelle in werkzeugquellen)
         for (final werkzeug in quelle.werkzeuge(profil)) (quelle: quelle, werkzeug: werkzeug),
@@ -548,7 +547,7 @@ class McpDienst implements AufrufKontext {
             // Mit dem Zähler dieses Aufrufs: Lässt die Stufe eine Freigabe
             // aus, um die das Plugin bittet, erfährt die KI es in der
             // Antwort auf genau diesen Aufruf.
-            kontext: _KontextImAufruf(this, Freigaben.zaehlerImAufruf),
+            kontext: DienstKontextImAufruf(this, Freigaben.zaehlerImAufruf),
           ),
         ),
       );
@@ -580,7 +579,7 @@ class McpDienst implements AufrufKontext {
   /// ohnehin) oder sich nichts ändert. Ein offener Werkzeugaufruf bleibt
   /// unberührt: Er läuft mit seiner Hülle weiter. Liefert, ob dem Client eine
   /// Meldung geschickt wurde.
-  bool _sitzungAbgleichen(_Sitzung s) {
+  bool _sitzungAbgleichen(DienstSitzung s) {
     final stand = s.quellen;
     final neueListe = [for (final q in werkzeugquellen) ...q.werkzeuge(profil)];
     final angebot = !stand.offer.sameAs(_offer);
@@ -626,7 +625,7 @@ class McpDienst implements AufrufKontext {
     required Future<void> abbruch,
     required String aufrufer,
     bool ohneWegZurKi = false,
-  }) => _eingebautAufrufen(
+  }) => dienstEingebautAufrufen(
     name,
     args,
     abbruch: abbruch,
@@ -635,9 +634,9 @@ class McpDienst implements AufrufKontext {
   );
 
   /// [aussen] ist der Zähler des Werkzeugaufrufs des Plugins
-  /// (_KontextImAufruf): Gibt der Testbetrieb im eingebauten Werkzeug
+  /// (DienstKontextImAufruf): Gibt der Testbetrieb im eingebauten Werkzeug
   /// automatisch frei, erfährt das auch die KI in der Antwort des Plugins.
-  Future<EingebautErgebnis> _eingebautAufrufen(
+  Future<EingebautErgebnis> dienstEingebautAufrufen(
     String name,
     Map<String, dynamic> args, {
     required Future<void> abbruch,
@@ -681,7 +680,7 @@ class McpDienst implements AufrufKontext {
     List<ApprovalOperation> operations = const [],
     String? protokolltitel,
     int? laufKurs,
-  }) => _pluginFreigabe(
+  }) => dienstPluginFreigabe(
     titel,
     zusammenfassung,
     ab,
@@ -699,7 +698,7 @@ class McpDienst implements AufrufKontext {
     required Datenschutzwarnung warnung,
     required Future<void> abbruch,
     required String aufrufer,
-  }) => _datenschutzwarnung(warnung, abbruch, aufrufer);
+  }) => dienstDatenschutzwarnung(warnung, abbruch, aufrufer);
 
   @override
   Future<CodewarnungAusgang> codewarnung({
@@ -717,7 +716,7 @@ class McpDienst implements AufrufKontext {
   ///
   /// Testbetrieb (E20): Nennt [testDialogantworten] eine Datei, beantwortet
   /// sie die Warnung stattdessen, ohne Dialog ([_automatischeWarnung]).
-  Future<DatenschutzAusgang> _datenschutzwarnung(
+  Future<DatenschutzAusgang> dienstDatenschutzwarnung(
     Datenschutzwarnung warnung,
     Future<void> abbruch,
     String aufrufer,
@@ -740,7 +739,6 @@ class McpDienst implements AufrufKontext {
     );
     return ja ? DatenschutzAusgang.senden : DatenschutzAusgang.sperren;
   }
-
 
   /// Die Datenschutzwarnung im Testbetrieb (E20): beantwortet aus der Datei
   /// [datei] ([datenschutzAntwort]), ohne Dialog; ohne Eintrag wird gesperrt.
@@ -778,7 +776,7 @@ class McpDienst implements AufrufKontext {
   String? get testDialogantworten => _testbetrieb.dialogantworten(profil, testzugang ?? Testzugang.fuer(profil));
 
   /// [zaehler] ist der des Werkzeugaufrufs, zu dem die Freigabe gehört
-  /// (_KontextImAufruf); er bekommt eine ausgelassene Freigabe mitgezählt,
+  /// (DienstKontextImAufruf); er bekommt eine ausgelassene Freigabe mitgezählt,
   /// ebenso eine des Testbetriebs. Titel und Zusammenfassung stammen vom
   /// Plugin: Der Dialog kennzeichnet sie so (FreigabeAnfrage.vomPlugin), und
   /// ins Protokoll geht statt des Titels nur, dass ein Plugin fragt.
@@ -789,7 +787,7 @@ class McpDienst implements AufrufKontext {
   /// der Freigaben.anfragen automatisch freigibt; geprüft wird an derselben
   /// Stelle wie bei den eingebauten Werkzeugen (Testbetrieb, Testzugang).
   /// Jede andere Freigabe eines Plugins läuft ohne Testfreigabe.
-  Future<PluginFreigabeAusgang> _pluginFreigabe(
+  Future<PluginFreigabeAusgang> dienstPluginFreigabe(
     String titel,
     String zusammenfassung,
     Bestaetigungen ab,
@@ -901,122 +899,3 @@ class McpDienst implements AufrufKontext {
   }
 }
 
-/// Der Kontext eines Werkzeugaufrufs, der an ein Plugin geht: der MCP-Dienst
-/// des Profils, dazu der Zähler dieses Aufrufs (Freigaben.zaehlerImAufruf).
-/// Die Adresse der App bearbeitet die Anfragen des Plugins außerhalb der Zone
-/// des Aufrufs; ohne den Zähler hier erführe die KI nicht, dass eine
-/// Freigabe des Plugins wegen der Stufe ausgelassen wurde.
-class _KontextImAufruf implements AufrufKontext {
-  _KontextImAufruf(this._dienst, this._zaehler);
-  final McpDienst _dienst;
-  final AufrufZaehler? _zaehler;
-
-  @override
-  Protokoll get protokoll => _dienst.protokoll;
-
-  @override
-  String get arbeitsordner => _dienst.arbeitsordner;
-
-  @override
-  MoodleZugang get moodle => _dienst.moodle;
-
-  @override
-  Future<EingebautErgebnis> eingebautAufrufen(
-    String name,
-    Map<String, dynamic> args, {
-    required Future<void> abbruch,
-    required String aufrufer,
-    bool ohneWegZurKi = false,
-  }) => _dienst._eingebautAufrufen(
-    name,
-    args,
-    abbruch: abbruch,
-    aufrufer: aufrufer,
-    aussen: _zaehler,
-    ohneWegZurKi: ohneWegZurKi,
-  );
-
-  @override
-  Future<PluginFreigabeAusgang> pluginFreigabe({
-    required String titel,
-    required String zusammenfassung,
-    required Bestaetigungen ab,
-    required Future<void> abbruch,
-    required String aufrufer,
-    List<String> punkte = const [],
-    List<ApprovalOperation> operations = const [],
-    String? protokolltitel,
-    int? laufKurs,
-  }) => _dienst._pluginFreigabe(
-    titel,
-    zusammenfassung,
-    ab,
-    abbruch,
-    aufrufer,
-    _zaehler,
-    punkte,
-    operations,
-    protokolltitel,
-    laufKurs,
-  );
-
-  @override
-  Future<DatenschutzAusgang> datenschutzwarnung({
-    required Datenschutzwarnung warnung,
-    required Future<void> abbruch,
-    required String aufrufer,
-  }) => _dienst._datenschutzwarnung(warnung, abbruch, aufrufer);
-
-  @override
-  Future<CodewarnungAusgang> codewarnung({
-    required Codewarnung warnung,
-    required Future<void> abbruch,
-    required String aufrufer,
-  }) => _dienst.codewarnung(warnung: warnung, abbruch: abbruch, aufrufer: aufrufer);
-
-  @override
-  String? get testDialogantworten => _dienst.testDialogantworten;
-}
-
-/// Der Satz im Protokoll, wenn moocp einer laufenden Sitzung geänderte
-/// Werkzeuge gemeldet hat: Nicht jedes KI-Werkzeug liest die Liste daraufhin
-/// neu.
-const neueWerkzeugeHinweis =
-    'Eine schon laufende Sitzung im KI-Werkzeug zeigt neue Werkzeuge je nach KI-Werkzeug erst nach dem Neuverbinden.';
-
-/// Eine MCP-Sitzung: ihr Server, ihre Verbindung und die Werkzeuge der
-/// Quellen, die gerade darin stehen.
-class _Sitzung {
-  _Sitzung(this.server, this.verbindung, this.transport, this.quellen);
-
-  final McpServer server;
-  final KanalVerbindung verbindung;
-  final _SitzungsTransport transport;
-  final _Quellenstand quellen;
-}
-
-/// Was von den Werkzeugen der Quellen in einer Sitzung eingehängt ist.
-class _Quellenstand {
-  _Quellenstand(this.offer);
-
-  /// The instance offer the built-in tools of the session were registered with.
-  InstanceOffer offer;
-  final tools = <String>[];
-  String signatur = '';
-}
-
-/// Der Transport einer Sitzung. mcp_dart meldet `tools/list_changed` bei jedem
-/// einzelnen Werkzeug, das es ein- oder aushängt, und schickt die Meldung erst
-/// nach dem Aufruf ab; er lässt sie darum nie durch. Gesendet wird nur
-/// [listeMelden], einmal je Änderung der Liste.
-class _SitzungsTransport extends IOStreamTransport {
-  _SitzungsTransport({required super.stream, required super.sink});
-
-  @override
-  Future<void> send(JsonRpcMessage message, {int? relatedRequestId}) async {
-    if (message is JsonRpcNotification && message.method == Method.notificationsToolsListChanged) return;
-    return super.send(message, relatedRequestId: relatedRequestId);
-  }
-
-  Future<void> listeMelden() => super.send(const JsonRpcToolListChangedNotification());
-}

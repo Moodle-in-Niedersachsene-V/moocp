@@ -29,13 +29,26 @@ import 'dart:io';
 import 'package:html/dom.dart' as dom;
 import 'package:html/parser.dart' as html_parser;
 
+import '../moodle/formular.dart' show Seitenangaben;
 import '../moodle/moodle_zugang.dart';
-import 'adressmuster.dart';
-import 'moodle_lesen.dart' show moodleUri;
 import '../moodle/teilnehmende.dart';
-import '../moodle/formular.dart';
+import '../moodle/wiederherstellung_regeln.dart' show archivGrenzeStandard;
+import '../plattform/privater_ordner.dart' show PrivaterOrdnerFehler;
+import '../protokoll.dart';
+import 'adressmuster.dart';
+import 'beschreibung.dart' show Zusatzadresse, ZugriffsArt;
+import 'datenschutz.dart' show Herkunft;
+import 'downloads.dart';
+import 'moodle_lesen.dart';
 
 export '../moodle/teilnehmende.dart';
+
+/// Die HTTP-Pfade der Lauf-Steuerung und des Lesens/Herunterladens über
+/// Zusatzadressen.
+const pfadLaufBeginnen = '/v1/moodle/lauf/beginnen';
+const pfadLaufBeenden = '/v1/moodle/lauf/beenden';
+const pfadZusatzLesen = '/v1/moodle/zusatz/lesen';
+const pfadZusatzDatei = '/v1/moodle/zusatz/datei';
 
 /// Ein Lauf: Kurs und Aktivität, die die App selbst ermittelt hat, und die
 /// Kontexte, die zu ihnen gehören, soweit Moodle sie genannt hat.
@@ -328,4 +341,447 @@ String _skriptKlein(String pfad) {
     if (t.toLowerCase().endsWith('.php')) break;
   }
   return teile.join('/').toLowerCase();
+}
+
+/// Ein Plugin, das in einem Lauf über eine Zusatzadresse mit der Art „lesen“
+/// liest, als Aufrufer des Moodle-Zugangs: nur GET, ohne sesskey; die Adresse
+/// und jedes Umleitungsziel müssen zu Kurs und Aktivität des Laufs passen
+/// ([laufBindungVerletzt]) und eine Zusatzadresse „lesen“ dieses Plugins sein,
+/// für die die Sperrliste nicht gilt, oder nach den Regeln für das Lesen über
+/// die Adresse der App lesbar sein. Endet der Lauf, lehnt der Aufrufer jede
+/// weitere Anfrage ab.
+class ZusatzLeser extends PluginAufrufer {
+  ZusatzLeser(super.zugang, super.name, this.zusatzadressen, [this.lauf, bool ohneWegZurKi = false])
+    : super(ohneWegZurKi: ohneWegZurKi);
+
+  final List<Zusatzadresse> zusatzadressen;
+
+  /// Der Lauf des Aufrufs; null bei einem Plugin ohne Weg zur KI (E42), das
+  /// ohne Lauf und ohne Bindung an Kurs oder Aktivität liest.
+  final Lauf? lauf;
+
+  /// Die Zusatzadresse mit der Art „lesen“, zu der [uri] passt.
+  Zusatzadresse? leseadresse(Uri uri) => zusatzadresseFuer(zusatzadressen, uri, ZugriffsArt.lesen);
+
+  @override
+  bool sperrlisteAufgehoben(Uri uri) => leseadresse(uri) != null;
+
+  @override
+  String? zusatzpruefung(Uri uri) {
+    if (!ohneWegZurKi && istAdminPfad(uri.path)) {
+      return '${PluginAufrufer.regelLauf}Admin-Seiten (/admin/) liest nur ein Plugin ohne Weg zur KI.';
+    }
+    final l = lauf;
+    if (l == null) return null;
+    if (l.vorbei) return '${PluginAufrufer.regelLauf}Der Lauf ist beendet.';
+    final grund = laufBindungVerletzt(l, uri);
+    return grund == null ? null : '${PluginAufrufer.regelLauf}$grund';
+  }
+
+  @override
+  bool erlaubt(String methode, Uri uri, Felder? formular, String? rumpf, Anhang? anhang) =>
+      methode == 'GET' &&
+      formular == null &&
+      rumpf == null &&
+      anhang == null &&
+      !parameterNamen(uri).any(istSesskey) &&
+      (leseadresse(uri) != null || super.erlaubt(methode, uri, null, null, null));
+
+  static Uri _gekuerzt(Uri uri) => uri.replace(path: skriptPfad(uri));
+
+  @override
+  String pfadImProtokoll(Uri uri) => ohneWegZurKi ? sichererPfadImProtokoll(uri) : skriptPfad(uri);
+
+  @override
+  String anfragezeile(String methode, Uri uri, Anhang? anhang) => leseadresse(uri) != null
+      ? '$name, Zusatzadresse: $methode ${ohneWegZurKi ? sichererPfadImProtokoll(uri) : skriptAdresse(uri)}'
+      : super.anfragezeile(methode, uri, anhang);
+
+  @override
+  String sperrzeile(String methode, Uri uri, String regel) => regel.startsWith(PluginAufrufer.regelLauf)
+      ? '$name: Im Lauf abgewiesen: $methode ${skriptAdresse(uri)} (passt nicht zum Lauf)'
+      : super.sperrzeile(methode, _gekuerzt(uri), regel);
+
+  @override
+  String ablehnzeile(String methode, Uri uri, Felder? formular) =>
+      super.ablehnzeile(methode, _gekuerzt(uri), formular);
+
+  @override
+  String ablehnmeldung(String methode, Uri uri) {
+    if (methode != 'GET') return 'Abgelehnt: $methode. In einem Lauf liest ein Plugin über eine Zusatzadresse nur.';
+    if (parameterNamen(uri).any(istSesskey)) {
+      return 'Abgelehnt: Die Adresse trägt den Parameter sesskey; mit ihm löst eine Adresse in Moodle eine Aktion '
+          'aus. Lesen geht ohne ihn.';
+    }
+    return super.ablehnmeldung(methode, uri);
+  }
+}
+
+/// Tiefes, zustandskapselndes Plugin-Laufzeitmodul für die Lauf-Steuerung
+/// (`/v1/moodle/lauf/beginnen`, `/v1/moodle/lauf/beenden`,
+/// `/v1/moodle/zusatz/lesen`, `/v1/moodle/zusatz/datei`): verwaltet den
+/// aktiven Lauf je Kontext, die Gleichzeitigkeits-Sperre, die
+/// 10-Minuten-Auffrischung der Teilnehmendennamen in Plugin-Sitzungen und das
+/// Aufräumen heruntergeladener Dateien.
+class LaufSteuerung {
+  LaufSteuerung({
+    required this._leser,
+    this._downloads,
+    DateTime Function()? jetzt,
+  }) : _jetzt = jetzt ?? DateTime.now;
+
+  /// Nach dieser Zeit lädt moocp in einer Plugin-Sitzung die Teilnehmendennamen
+  /// eines laufenden Laufs beim nächsten Lesen oder Herunterladen über eine
+  /// Zusatzadresse neu.
+  static const namenAlter = Duration(minutes: 10);
+
+  final MoodleLeser _leser;
+  final PluginDownloads? _downloads;
+  final DateTime Function() _jetzt;
+
+  Lauf? _lauf;
+  DateTime? _laufNamenStand;
+  Future<PluginAntwort?>? _laufNamenAuffrischen;
+  bool _laufBeginnt = false;
+  final _dateienOhneLauf = <File>[];
+
+  /// Der Lauf, wenn einer läuft; sonst null.
+  Lauf? get laufend => switch (_lauf) {
+    final l? when !l.vorbei => l,
+    _ => null,
+  };
+
+  /// Beendet den aktiven Lauf und löscht alle ohne Lauf heruntergeladenen
+  /// Dateien (etwa beim Ende des Aufrufs, der Aktion oder der Sitzung).
+  void kontextBeenden() {
+    _lauf?.beenden();
+    _dateienOhneLaufLoeschen();
+  }
+
+  void _dateiOhneLaufMerken(File datei, PluginKontext kontext) {
+    _dateienOhneLauf.add(datei);
+    if (kontext.vorbei) _dateienOhneLaufLoeschen();
+  }
+
+  void _dateienOhneLaufLoeschen() {
+    for (final d in _dateienOhneLauf) {
+      for (final f in [d, File('${d.path}.teil')]) {
+        try {
+          if (f.existsSync()) f.deleteSync();
+        } on FileSystemException {
+          // In Benutzung: Das Laden räumt seinen Teil selbst weg, und
+          // spätestens das Beenden der App leert den Ordner.
+        }
+      }
+    }
+  }
+
+  /// `POST /v1/moodle/lauf/beginnen` `{"cmid": …}`: beginnt einen Lauf für
+  /// die Aktivität `cmid`.
+  Future<PluginAntwort> beginnen(
+    PluginInfo plugin,
+    PluginKontext kontext,
+    Map<String, Object?> daten,
+  ) async {
+    final protokoll = kontext.kontext.protokoll;
+    final cmid = daten['cmid'];
+    if (cmid is! int || cmid <= 0 || cmid > 9999999999) {
+      return pluginFehler(
+        HttpStatus.badRequest,
+        'cmid fehlt: die Nummer der Aktivität als Zahl, etwa die Zahl hinter /mod/…/view.php?id=.',
+      );
+    }
+    if (laufend != null || _laufBeginnt) {
+      return pluginFehler(
+        HttpStatus.conflict,
+        'In ${kontext.art.dativ} läuft schon ein Lauf; ${kontext.art.je} geht nur einer zugleich. Erst $pfadLaufBeenden.',
+      );
+    }
+    final moodle = kontext.kontext.moodle;
+    if (!moodle.anmeldungBesteht || moodle.basis == null) return MoodleLeser.nichtAngemeldet();
+    _laufBeginnt = true;
+    const ohne = 'Kein Lauf begonnen; lesende Zusatzadressen bleiben gesperrt.';
+    try {
+      final LaufBeginn? beginn;
+      try {
+        beginn = await Future.any<LaufBeginn?>([laufVorbereiten(moodle, cmid), kontext.ende.then((_) => null)]);
+      } on LaufFehler catch (x) {
+        protokoll.eintrag(Art.info, '${plugin.aufrufer}: Kein Lauf begonnen (${x.grund})');
+        return pluginFehler(HttpStatus.badGateway, '${x.grund} $ohne');
+      } on AntwortZuGross {
+        protokoll.eintrag(Art.info, '${plugin.aufrufer}: Kein Lauf begonnen (Teilnehmendenseite zu groß)');
+        return pluginFehler(HttpStatus.badGateway, 'Die Teilnehmendenseite des Kurses ist zu groß. $ohne');
+      } on AnfrageGesperrt {
+        if (kontext.vorbei) return kontext.abgebrochen();
+        protokoll.eintrag(Art.info, '${plugin.aufrufer}: Kein Lauf begonnen (Umleitung auf eine gesperrte Adresse)');
+        return pluginFehler(
+          HttpStatus.badGateway,
+          'Moodle hat beim Beginn auf eine Adresse umgeleitet, die moocp dafür nicht liest. $ohne',
+        );
+      } on MoodleFehler catch (x) {
+        if (kontext.vorbei) return kontext.abgebrochen();
+        final f = MoodleLeser.moodleFehlerAntwort(x);
+        return pluginFehler(f.status, '${f.json['fehler']} $ohne');
+      }
+      if (beginn == null || kontext.vorbei) return kontext.abgebrochen();
+      // Die Namen kommen in die Sperre, bevor das Plugin irgendetwas über den
+      // Lauf liest; sie bleiben dort, bis die App endet.
+      _leser.pruefung.namenHinzufuegen(plugin.kurzname, beginn.namen, herkunft: Herkunft.teilnehmende(beginn.lauf.kurs));
+      _leser.lehrkraftSperren(plugin.kurzname, kontext.kontext, hatWegZurKi: plugin.hatWegZurKi);
+      _lauf = beginn.lauf;
+      _laufNamenStand = _jetzt();
+      final n = beginn.namen.length;
+      kontext.protokollzeile(plugin, 'Lauf begonnen, $n ${n == 1 ? 'Name' : 'Namen'} zum Sperren geladen');
+      return (status: HttpStatus.ok, json: <String, Object?>{'kurs': beginn.lauf.kurs});
+    } finally {
+      _laufBeginnt = false;
+    }
+  }
+
+  /// Lädt in einer Plugin-Sitzung die Teilnehmendennamen eines laufenden Laufs
+  /// neu, wenn sie älter als [namenAlter] sind. Liefert null, wenn alles
+  /// frisch ist oder das Nachladen gelang; sonst die Fehlerantwort.
+  Future<PluginAntwort?> _namenAuffrischen(
+    PluginInfo plugin,
+    PluginKontext kontext,
+    Lauf lauf,
+  ) {
+    if (kontext.art != KontextArt.sitzung) return Future.value(null);
+    final stand = _laufNamenStand;
+    if (stand != null && _jetzt().difference(stand) < namenAlter) return Future.value(null);
+    final aktiv = _laufNamenAuffrischen;
+    if (aktiv != null) return aktiv;
+    final zukunft = () async {
+      final moodle = kontext.kontext.moodle;
+      final protokoll = kontext.kontext.protokoll;
+      const ohne = 'Die Teilnehmendennamen des Laufs ließen sich nicht neu laden; Lesen über Zusatzadressen bleibt gesperrt.';
+      final List<String>? namen;
+      try {
+        namen = await Future.any<List<String>?>([
+          laufTeilnehmendeLaden(moodle, lauf.kurs),
+          kontext.ende.then((_) => null),
+          lauf.ende.then((_) => null),
+        ]);
+      } on LaufFehler catch (x) {
+        protokoll.eintrag(Art.info, '${plugin.aufrufer}: Teilnehmendennamen des Laufs nicht neu geladen (${x.grund})');
+        return pluginFehler(HttpStatus.badGateway, '${x.grund} $ohne');
+      } on AntwortZuGross {
+        protokoll.eintrag(Art.info, '${plugin.aufrufer}: Teilnehmendennamen des Laufs nicht neu geladen (Teilnehmendenseite zu groß)');
+        return pluginFehler(HttpStatus.badGateway, 'Die Teilnehmendenseite des Kurses ist zu groß. $ohne');
+      } on AnfrageGesperrt {
+        if (kontext.vorbei) return kontext.abgebrochen();
+        protokoll.eintrag(Art.info, '${plugin.aufrufer}: Teilnehmendennamen des Laufs nicht neu geladen (Umleitung auf eine gesperrte Adresse)');
+        return pluginFehler(
+          HttpStatus.badGateway,
+          'Moodle hat beim Nachladen auf eine Adresse umgeleitet, die moocp dafür nicht liest. $ohne',
+        );
+      } on MoodleFehler catch (x) {
+        if (kontext.vorbei) return kontext.abgebrochen();
+        final f = MoodleLeser.moodleFehlerAntwort(x);
+        return pluginFehler(f.status, '${f.json['fehler']} $ohne');
+      } finally {
+        _laufNamenAuffrischen = null;
+      }
+      if (kontext.vorbei) return kontext.abgebrochen();
+      if (lauf.vorbei || namen == null) {
+        return pluginFehler(HttpStatus.conflict, 'Abgebrochen: Der Lauf ist beendet; was danach kam, geht nicht hinaus.');
+      }
+      _leser.pruefung.namenHinzufuegen(plugin.kurzname, namen, herkunft: Herkunft.teilnehmende(lauf.kurs));
+      _leser.lehrkraftSperren(plugin.kurzname, kontext.kontext, hatWegZurKi: plugin.hatWegZurKi);
+      _laufNamenStand = _jetzt();
+      final n = namen.length;
+      kontext.protokollzeile(plugin, 'Lauf: $n ${n == 1 ? 'Name' : 'Namen'} zum Sperren neu geladen');
+      return null;
+    }();
+    _laufNamenAuffrischen = zukunft;
+    return zukunft;
+  }
+
+  /// `POST /v1/moodle/lauf/beenden` `{}`: beendet den Lauf dieses Kontexts.
+  PluginAntwort beenden(PluginInfo plugin, PluginKontext kontext) {
+    final lauf = laufend;
+    if (lauf == null) return pluginFehler(HttpStatus.conflict, 'In ${kontext.art.dativ} läuft kein Lauf.');
+    lauf.beenden();
+    kontext.protokollzeile(plugin, 'Lauf beendet');
+    return (status: HttpStatus.ok, json: <String, Object?>{});
+  }
+
+  /// `POST /v1/moodle/zusatz/lesen` `{"pfad": "/…?…"}`: liest eine
+  /// Zusatzadresse dieses Plugins mit der Art „lesen“.
+  Future<PluginAntwort> zusatzLesen(
+    PluginInfo plugin,
+    PluginKontext kontext,
+    Map<String, Object?> daten,
+  ) async {
+    final adresse = _leser.adressePruefen(plugin, kontext, daten);
+    if (adresse case final PluginAntwort fehler) return fehler;
+    final uri = adresse as Uri;
+    final protokoll = kontext.kontext.protokoll;
+    final lauf = laufend;
+    if (plugin.hatWegZurKi && lauf == null) {
+      protokoll.eintrag(
+        Art.gesperrt,
+        '${plugin.aufrufer}: Lesen über eine Zusatzadresse außerhalb eines Laufs abgewiesen: GET ${skriptAdresse(uri)}',
+      );
+      return pluginFehler(
+        HttpStatus.forbidden,
+        'Abgelehnt: Über eine Zusatzadresse liest ein Plugin nur in einem Lauf ($pfadLaufBeginnen mit der Nummer '
+        'der Aktivität). Erst dann kennt moocp den Kurs und hat die Namen seiner Teilnehmenden für die letzte '
+        'Sperre geladen.',
+      );
+    }
+    if (zusatzadresseFuer(plugin.zusatzadressen, uri, ZugriffsArt.lesen) == null) {
+      protokoll.eintrag(
+        Art.gesperrt,
+        '${plugin.aufrufer}: Gesperrt: GET ${plugin.hatWegZurKi ? skriptAdresse(uri) : sichererPfadImProtokoll(uri)} '
+        '(keine Zusatzadresse „lesen“ dieses Plugins)',
+      );
+      return pluginFehler(
+        HttpStatus.forbidden,
+        'Abgelehnt: ${uri.path} ist keine Zusatzadresse dieses Plugins mit der Art „lesen“. Seiten, die die '
+        'Positivliste von moocp erlaubt, liest ein Plugin über $pfadMoodleLesen.',
+      );
+    }
+    final wirksamerLauf = plugin.hatWegZurKi ? lauf : null;
+    if (wirksamerLauf != null) {
+      final frischFehler = await _namenAuffrischen(plugin, kontext, wirksamerLauf);
+      if (frischFehler != null) return frischFehler;
+    }
+    final moodle = kontext.kontext.moodle;
+    try {
+      final r = await Future.any<Antwort?>([
+        moodle.lesenAls(
+          ZusatzLeser(moodle, plugin.aufrufer, plugin.zusatzadressen, wirksamerLauf, !plugin.hatWegZurKi),
+          uri,
+          hoechstens: textHoechstens,
+        ),
+        kontext.ende.then((_) => null),
+        if (wirksamerLauf != null) wirksamerLauf.ende.then((_) => null),
+      ]);
+      if (kontext.vorbei) return kontext.abgebrochen();
+      if ((wirksamerLauf?.vorbei ?? false) || r == null) {
+        return pluginFehler(HttpStatus.conflict, 'Abgebrochen: Der Lauf ist beendet; was danach kam, geht nicht hinaus.');
+      }
+      return _leser.seiteFuerPlugin(plugin, kontext, r, zusatzadresse: true);
+    } on AntwortZuGross catch (x) {
+      if (kontext.vorbei) return kontext.abgebrochen();
+      return pluginFehler(
+        HttpStatus.requestEntityTooLarge,
+        '${x.meldung} Größere Inhalte einer Zusatzadresse lädt ein Plugin '
+        '${wirksamerLauf != null ? 'im Lauf ' : ''}über $pfadZusatzDatei.',
+      );
+    } on MoodleFehler catch (x) {
+      return kontext.vorbei ? kontext.abgebrochen() : MoodleLeser.moodleFehlerAntwort(x);
+    }
+  }
+
+  /// `POST /v1/moodle/zusatz/datei` `{"pfad": "/…?…"}`: lädt eine Datei über
+  /// eine Zusatzadresse dieses Plugins mit der Art „lesen“ herunter.
+  Future<PluginAntwort> zusatzDatei(
+    PluginInfo plugin,
+    PluginKontext kontext,
+    Map<String, Object?> daten,
+  ) async {
+    final adresse = _leser.adressePruefen(plugin, kontext, daten);
+    if (adresse case final PluginAntwort fehler) return fehler;
+    final uri = adresse as Uri;
+    final protokoll = kontext.kontext.protokoll;
+    final lauf = laufend;
+    if (plugin.hatWegZurKi && lauf == null) {
+      protokoll.eintrag(
+        Art.gesperrt,
+        '${plugin.aufrufer}: Herunterladen über eine Zusatzadresse außerhalb eines Laufs abgewiesen: '
+        'GET ${skriptAdresse(uri)}',
+      );
+      return pluginFehler(
+        HttpStatus.forbidden,
+        'Abgelehnt: Über eine Zusatzadresse lädt ein Plugin nur in einem Lauf herunter ($pfadLaufBeginnen mit der '
+        'Nummer der Aktivität). Erst dann kennt moocp den Kurs und hat die Namen seiner Teilnehmenden für die '
+        'Datenschutzprüfung geladen.',
+      );
+    }
+    if (zusatzadresseFuer(plugin.zusatzadressen, uri, ZugriffsArt.lesen) == null) {
+      protokoll.eintrag(
+        Art.gesperrt,
+        '${plugin.aufrufer}: Gesperrt: GET ${plugin.hatWegZurKi ? skriptAdresse(uri) : sichererPfadImProtokoll(uri)} '
+        '(keine Zusatzadresse „lesen“ dieses Plugins)',
+      );
+      return pluginFehler(
+        HttpStatus.forbidden,
+        'Abgelehnt: ${skriptPfad(uri)} ist keine Zusatzadresse dieses Plugins mit der Art „lesen“. Dateien, die die '
+        'Positivliste von moocp erlaubt, lädt ein Plugin über $pfadMoodleDatei.',
+      );
+    }
+    final downloads = _downloads;
+    if (downloads == null) {
+      return pluginFehler(HttpStatus.serviceUnavailable, 'moocp hat hier keinen Ordner für Downloads von Plugins.');
+    }
+    final wirksamerLauf = plugin.hatWegZurKi ? lauf : null;
+    if (wirksamerLauf != null) {
+      final frischFehler = await _namenAuffrischen(plugin, kontext, wirksamerLauf);
+      if (frischFehler != null) return frischFehler;
+    }
+    final File ziel;
+    try {
+      ziel = downloads.neueDatei(plugin.kurzname, kontext.profil, uri);
+    } on FileSystemException catch (x) {
+      return pluginFehler(
+        HttpStatus.internalServerError,
+        'Der Ordner für Downloads ließ sich nicht anlegen (${x.runtimeType}).',
+      );
+    } on PrivaterOrdnerFehler {
+      return pluginFehler(
+        HttpStatus.internalServerError,
+        'Der Ordner für Downloads ist nicht privat; moocp schreibt dort nichts.',
+      );
+    }
+    if (wirksamerLauf != null) {
+      wirksamerLauf.dateiMerken(ziel);
+    } else {
+      _dateiOhneLaufMerken(ziel, kontext);
+    }
+    final moodle = kontext.kontext.moodle;
+    final laden = moodle.herunterladenAls(
+      ZusatzLeser(moodle, plugin.aufrufer, plugin.zusatzadressen, wirksamerLauf, !plugin.hatWegZurKi),
+      uri,
+      ziel,
+      abbruch: wirksamerLauf != null ? Future.any([kontext.ende, wirksamerLauf.ende]) : kontext.ende,
+      groesseNoetig: false,
+      umleitungenFolgen: true,
+    );
+    unawaited(
+      laden.then(
+        (_) async {
+          if ((wirksamerLauf?.vorbei ?? false) || kontext.vorbei) {
+            await ziel.delete().then((_) {}, onError: (Object _) {});
+          }
+        },
+        onError: (Object _) {},
+      ),
+    );
+    try {
+      final bytes = await Future.any<int?>([
+        laden,
+        kontext.ende.then((_) => null),
+        if (wirksamerLauf != null) wirksamerLauf.ende.then((_) => null),
+      ]);
+      if (kontext.vorbei) return kontext.abgebrochen();
+      if ((wirksamerLauf?.vorbei ?? false) || bytes == null) {
+        return pluginFehler(HttpStatus.conflict, 'Abgebrochen: Der Lauf ist beendet; die Datei ist gelöscht.');
+      }
+      return (status: HttpStatus.ok, json: {'datei': ziel.path, 'bytes': bytes});
+    } on DownloadZuGross {
+      if (kontext.vorbei) return kontext.abgebrochen();
+      return pluginFehler(
+        HttpStatus.requestEntityTooLarge,
+        'Die Datei ist größer als ${archivGrenzeStandard ~/ (1024 * 1024)} MB; nicht heruntergeladen.',
+      );
+    } on MoodleFehler catch (x) {
+      if (kontext.vorbei) return kontext.abgebrochen();
+      if (wirksamerLauf?.vorbei ?? false) {
+        return pluginFehler(HttpStatus.conflict, 'Abgebrochen: Der Lauf ist beendet; keine Datei geladen.');
+      }
+      return MoodleLeser.moodleFehlerAntwort(x);
+    }
+  }
 }

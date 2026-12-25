@@ -415,7 +415,7 @@
       },
       {
         "name": "aktivitaet_anlegen",
-        "description": "Legt eine Aktivität an: page (Textseite), label (Textfeld), assign (Aufgabe), folder (Verzeichnis), subsection (Unterabschnitt), book (Buch), quiz (Test), qbank (Fragensammlung), checklist (Fortschrittsliste), wiki (Wiki), board (Board), kanban (Kanban-Board), url (Link), resource (Datei), subcourse (Unterkurs), questionnaire (Befragung), choice (Abstimmung), feedback (Feedback), forum (Forum), glossary (Glossar), h5pactivity (H5P-Aktivität), lesson (Lektion). Inhalt aus einem Ordner im Arbeitsordner (optional; Textseite und Textfeld brauchen ihn): <feld>.html (Textseite: page.html; sonst introeditor.html für die Beschreibung, Aufgabe zusätzlich activityeditor.html für die Arbeitsanweisungen), eingebundene Bilder in dateien/ als src=\"@@PLUGINFILE@@/<name>\" (interaktive Elemente als <iframe sandbox=\"allow-scripts\" src=\"@@PLUGINFILE@@/<name>.html\">, ihren Kopf setzt die App), Dateibereiche in bereiche/<feld>/ (Verzeichnis: bereiche/files/, Aufgabe: bereiche/introattachments/, Datei: bereiche/files/, H5P: genau eine .h5p in bereiche/packagefile/, Pflicht). Eine Fragensammlung (qbank) legt Moodle immer im allgemeinen Abschnitt an, einerlei welcher angegeben ist. Ein Unterkurs (subcourse) verlangt seinen Zielkurs als einstellungen {\"refcourse\": {\"kurs\": 12, \"name\": \"Kursname\"}}, Nummer und Name wie in meine_kurse. Einstellungen wie Fristen als Parameter (Schlüssel: nach dem Anlegen in einstellungen.json; Pflichtangaben eines Typs meldet Moodle). Legt verborgen an; sichtbar nur nach Freigabe in der App. Eine Befragung wird anonym angelegt (respondenttype: anonymous), wenn einstellungen nichts anderes sagt; Fragen: befragung_aendern. Mit einrueckung (0 oder 1) rückt es die neue Aktivität direkt danach ein (ohne eigene Freigabe). Test mit mehreren Stufen Gesamtfeedback: einstellungen {\"gesamtfeedback_grenzen\": [\"80%\", \"50%\"]} und im Ordner feedbacktext[0].html bis feedbacktext[2].html (siehe aendern). Abstimmung: einstellungen {\"antwortoptionen\": [\"Ja\", \"Nein\"]}, mit Obergrenze {\"text\": \"Ja\", \"obergrenze\": 5} (wirksam mit limitanswers); Zeitraum timeopen und timeclose. Feedback: die Seite nach der Abgabe als page_after_submit_editor.html; die Fragen danach mit feedback_aendern. Lektion (lesson): nur die Aktivität und ihre Einstellungen, verlinkte Datei in bereiche/mediafile/; die Seiten legt die Lehrkraft vorerst in Moodle an. Lernlandkarten werden aus dem nativen Formular angelegt. Ein Ordner kann dafür zusätzlich lernlandkarte.json mit orte (id p1–p64, x 0–1000, y 0–560, optional titel) und wege (von/nach) enthalten; SVG und placestore erzeugt die App, Ziele bleiben leer. Das Hintergrundbild liegt in bereiche/backgroundfile/. Ortsziele ändert lernlandkarte_verknuepfungen_setzen nach Freigabe. Liest danach Name, Kurs, Sichtbarkeit und Kartendaten zurück.",
+        "description": "Legt eine Aktivität an: page (Textseite), label (Textfeld), assign (Aufgabe), folder (Verzeichnis), subsection (Unterabschnitt), book (Buch), quiz (Test), qbank (Fragensammlung), checklist (Fortschrittsliste), wiki (Wiki), board (Board), kanban (Kanban-Board), url (Link), resource (Datei), subcourse (Unterkurs), questionnaire (Befragung), choice (Abstimmung), feedback (Feedback), forum (Forum), glossary (Glossar), h5pactivity (H5P-Aktivität), lesson (Lektion). Inhalt aus einem Ordner im Arbeitsordner (optional; Textseite und Textfeld brauchen ihn): <feld>.html (Textseite: page.html; sonst introeditor.html für die Beschreibung, Aufgabe zusätzlich activityeditor.html für die Arbeitsanweisungen), eingebundene Bilder in dateien/ als src=\"@@PLUGINFILE@@/<name>\" (interaktive Elemente als <iframe sandbox=\"allow-scripts\" src=\"@@PLUGINFILE@@/<name>.html\">, ihren Kopf setzt die App), Dateibereiche in bereiche/<feld>/ (Verzeichnis: bereiche/files/, Aufgabe: bereiche/introattachments/, Datei: bereiche/files/, H5P: genau eine .h5p in bereiche/packagefile/, Pflicht). Eine Fragensammlung (qbank) legt Moodle immer im allgemeinen Abschnitt an, einerlei welcher angegeben ist. Ein Unterkurs (subcourse) verlangt seinen Zielkurs als einstellungen {\"refcourse\": {\"kurs\": 12, \"name\": \"Kursname\"}}, Nummer und Name wie in meine_kurse. Einstellungen wie Fristen als Parameter (Schlüssel: nach dem Anlegen in einstellungen.json; Pflichtangaben eines Typs meldet Moodle). Legt verborgen an; sichtbar nur nach Freigabe in der App. Eine Befragung wird anonym angelegt (respondenttype: anonymous), wenn einstellungen nichts anderes sagt; Fragen: befragung_aendern. Mit einrueckung (0 oder 1) rückt es die neue Aktivität direkt danach ein (ohne eigene Freigabe). Test mit mehreren Stufen Gesamtfeedback: einstellungen {\"gesamtfeedback_grenzen\": [\"80%\", \"50%\"]} und im Ordner feedbacktext[0].html bis feedbacktext[2].html (siehe aendern). Abstimmung: einstellungen {\"antwortoptionen\": [\"Ja\", \"Nein\"]}, mit Obergrenze {\"text\": \"Ja\", \"obergrenze\": 5} (wirksam mit limitanswers); Zeitraum timeopen und timeclose. Feedback: die Seite nach der Abgabe als page_after_submit_editor.html; die Fragen danach mit feedback_aendern. Lektion (lesson): die Aktivität und ihre Einstellungen, verlinkte Datei in bereiche/mediafile/; die Seiten danach mit lektion_aendern. Lernlandkarten werden aus dem nativen Formular angelegt. Ein Ordner kann dafür zusätzlich lernlandkarte.json mit orte (id p1–p64, x 0–1000, y 0–560, optional titel) und wege (von/nach) enthalten; SVG und placestore erzeugt die App, Ziele bleiben leer. Das Hintergrundbild liegt in bereiche/backgroundfile/. Ortsziele ändert lernlandkarte_verknuepfungen_setzen nach Freigabe. Liest danach Name, Kurs, Sichtbarkeit und Kartendaten zurück.",
         "inputSchema": {
           "type": "object",
           "properties": {
@@ -3995,6 +3995,72 @@
         },
         "annotations": {
           "title": "Feedback-Fragen ändern",
+          "readOnlyHint": false,
+          "destructiveHint": true,
+          "idempotentHint": false,
+          "openWorldHint": false
+        },
+        "execution": {
+          "taskSupport": "forbidden"
+        }
+      },
+      {
+        "name": "lektion_lesen",
+        "description": "Liest die Seiten einer Lektion (mod_lesson) in ihrer Reihenfolge: id, Typ, Titel, Text, Antworten, Rückmeldungen, Punkte und Sprungziele -- nie Versuche, Antworten der Lernenden, Berichte oder Namen. Nur lesen.",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "cmid": {
+              "description": "cmid der Aktivität, die Zahl hinter mod/<typ>/view.php?id=",
+              "type": "integer"
+            }
+          },
+          "required": [
+            "cmid"
+          ]
+        },
+        "annotations": {
+          "title": "Lektion lesen",
+          "readOnlyHint": true,
+          "destructiveHint": false,
+          "idempotentHint": false,
+          "openWorldHint": false
+        },
+        "execution": {
+          "taskSupport": "forbidden"
+        }
+      },
+      {
+        "name": "lektion_aendern",
+        "description": "Ändert die Seiten einer Lektion nach EINER Freigabe (Einstellungen: aendern). aktionen, je {art, …}: seite_neu {typ, titel, text, nach? (Seiten-id, „@verweis\" oder 0 = Anfang; ohne: Ende), verweis?, …}; seite_aendern {seite, titel?, text?, …}; loeschen {seite}; ordnen {reihenfolge: [alle Seiten]} (zuletzt). typ: inhaltsseite {antworten: [{text (Schaltfläche), sprung?}], waagerecht?, im_menue?}; multiple_choice {antworten: [{text, rueckmeldung?, punkte?, sprung?}], mehrere_antworten?}; wahr_falsch {antworten: genau richtig, dann falsch}; kurzantwort {antworten, andere_antworten? {rueckmeldung?, punkte?, sprung?}, gross_klein?}; numerisch {antworten (Zahl oder Bereich min:max), andere_antworten?}; zuordnung {antworten: [{text, passt}], richtig?, falsch? {rueckmeldung?, punkte?, sprung?}}; freitext {punkte?, sprung?}; zweigende, cluster, clusterende {sprung?, titel?, text?}. Bei seite_aendern nennen antworten nur, was sich ändert: {nr, …} ändert Antwort nr, {nr, entfernen: true} entfernt sie, ohne nr kommt eine hinten dazu. sprung: diese, nächste, vorherige, ende, ungesehene_zweigseite, zufallsseite, zufallszweig, cluster, eine Seiten-id oder „@verweis\" einer Seite desselben Aufrufs. punkte nur mit der Einstellung custom. Texte sind Text oder HTML; Bilder und Dateien lädt die App hier nicht hoch. Löschen, Antworten entfernen, mehrere_antworten, gross_klein und manches an „andere Antworten\" geht nur an einer Lektion, die die App in dieser Sitzung verborgen angelegt hat und die noch verborgen ist. Import, Seite duplizieren kann die App nicht.",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "cmid": {
+              "description": "cmid der Aktivität, die Zahl hinter mod/<typ>/view.php?id=",
+              "type": "integer"
+            },
+            "name": {
+              "description": "Der Name, wie er jetzt in Moodle steht (aus kurs_uebersicht). Passt er nicht zur Nummer, bricht das Werkzeug ab, bevor etwas geschieht.",
+              "type": "string"
+            },
+            "aktionen": {
+              "description": "Aktionen",
+              "type": "array",
+              "items": {
+                "type": "object",
+                "additionalProperties": true
+              }
+            }
+          },
+          "required": [
+            "cmid",
+            "name",
+            "aktionen"
+          ]
+        },
+        "annotations": {
+          "title": "Lektionsseiten ändern",
           "readOnlyHint": false,
           "destructiveHint": true,
           "idempotentHint": false,

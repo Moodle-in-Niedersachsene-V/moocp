@@ -117,7 +117,7 @@ Wofür welcher Test und welcher Fragetyp taugt, steht im Skill `moodle-fragen` (
 
 ### Lektion (`lesson`)
 
-**Bewährt für** einen Lernweg in Schritten, der je nach Antwort verzweigt: Erklärung, Frage, bei Fehlern ein Umweg. **Denkbar auch** als Fallbeispiel mit Entscheidungen. **Grenzen:** Die Seiten legt die Lehrkraft vorerst in Moodle an; die App liest keine Versuche und Berichte. Eine Lektion aufzubauen kostet viel Zeit. **Test oder Buch passen besser,** wenn nur Wissen mit Rückmeldung geprüft wird (Test) oder gelesen wird, ohne dass die Antwort den Weg ändert (Buch): beides kann die App vollständig. **Papier und Gerät:** Die Verzweigung lebt am Gerät; auf Papier sind es Aufgabenblätter mit „weiter bei …“. **Im Plan** stehen Zweck, Bewertung oder Übung, Versuche, Zeitraum und wer die Seiten anlegt.
+**Bewährt für** einen Lernweg in Schritten, der je nach Antwort verzweigt: Erklärung, Frage, bei Fehlern ein Umweg. **Denkbar auch** als Fallbeispiel mit Entscheidungen. **Grenzen:** Die App legt Seiten und Sprünge an, lädt aber keine Bilder darauf hoch und löscht nur, solange die Lektion nie sichtbar war; Versuche und Berichte liest sie nie. Eine Lektion zu planen kostet viel Zeit. **Test oder Buch passen besser,** wenn nur Wissen mit Rückmeldung geprüft wird (Test) oder gelesen wird, ohne dass die Antwort den Weg ändert (Buch): beides kann die App vollständig. **Papier und Gerät:** Die Verzweigung lebt am Gerät; auf Papier sind es Aufgabenblätter mit „weiter bei …“. **Im Plan** stehen Zweck, Bewertung oder Übung, Versuche, Zeitraum und die Seiten mit ihren Sprüngen.
 
 ### Wiki (`wiki`)
 

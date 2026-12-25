@@ -378,7 +378,10 @@ Ein Austausch lässt Versuche und Bewertungen stehen; angefangene Zwischenständ
 
 ### Lektion (`lesson`)
 
-Die App legt die Lektion an und ändert ihre Einstellungen. **Seiten legen Sie vorerst in Moodle an** (in der Aktivität unter „Bearbeiten“); sag das im Plan. Ohne Seiten ist die Lektion leer. Versuche, Antworten und Berichte liest die App nie. Frag zuerst, ob ein Test oder ein Buch den Zweck erfüllt (`einsatz.md`, „Lektion“). Schalter stehen als `1` (Ja) und `0` (Nein).
+Die App legt die Lektion an und ändert ihre Einstellungen; die Seiten stehen nicht im Formular: `lektion_lesen` und `lektion_aendern`. Ohne Seiten ist die Lektion leer. Versuche, Antworten der Lernenden und Berichte liest die App nie.
+
+**Seiten.** Typen: `inhaltsseite` (Text mit Schaltflächen), `multiple_choice`, `wahr_falsch`, `kurzantwort`, `numerisch`, `zuordnung`, `freitext`, dazu `zweigende`, `cluster`, `clusterende`. `antworten` mit `sprung` (`nächste`, `diese`, `vorherige`, `ende`, `zufallszweig` …, eine Seiten-id oder `@verweis` auf eine neue Seite desselben Aufrufs); `punkte` nur mit `custom` = 1, sonst zählt, wohin der Sprung führt. Neue Seiten in einem Aufruf anlegen, die Sprünge gleich mitgeben. Im Plan stehen jede Seite mit Typ, Text, Antworten und Sprung. **Grenzen:** Löschen, Antworten entfernen und `mehrere_antworten`/`gross_klein` ändern geht nur an einer Lektion, die du in dieser Sitzung verborgen angelegt hast und die nie sichtbar war (Moodle zeigt nicht, ob jemand geantwortet hat): **baue die Seiten fertig, bevor du sie sichtbar machst.** Bilder und Dateien auf Seiten lädt die App nicht hoch, Import und Duplizieren gibt es nicht.
+ Frag zuerst, ob ein Test oder ein Buch den Zweck erfüllt (`einsatz.md`, „Lektion“). Schalter stehen als `1` (Ja) und `0` (Nein).
 
 | Schlüssel | Wofür, wann, was geschieht |
 |---|---|

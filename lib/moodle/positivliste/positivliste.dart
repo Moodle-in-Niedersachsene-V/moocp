@@ -24,6 +24,7 @@ import 'gruppenueberschreibungen.dart';
 import 'gruppierungen.dart';
 import 'kurs.dart';
 import 'kursbadges.dart';
+import 'lesson.dart';
 import 'namenssperre.dart';
 import 'sicherung.dart';
 import 'stack.dart';
@@ -47,6 +48,7 @@ List<Erlaubt> moodlePositivliste(PositivStand stand) => [
   ...stackRegeln,
   ...befragungRegeln,
   ...feedbackRegeln,
+  ...lessonRegeln,
   ...fortschrittslisteRegeln,
   ...wikiRegeln,
   ...aktivitaetRegeln,

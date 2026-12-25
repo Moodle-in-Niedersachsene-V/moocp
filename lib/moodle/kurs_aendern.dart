@@ -409,6 +409,10 @@ Future<String> sichtbarkeitSetzen(MoodleZugang moodle, Freigaben freigaben,
         pruefen: (s) async {
           final k = await kursLesen(moodle, kurs);
           final neueHinweise = <String>[];
+          if (sichtbar) {
+            moodle.shownSinceCreation
+                .addAll([for (final c in s.abschnitt == null ? [s.cm!] : s.k.inhalt(s.abschnitt!)) c.cmid]);
+          }
 
           if (s.abschnitt != null) {
             final a = s.abschnitt!;

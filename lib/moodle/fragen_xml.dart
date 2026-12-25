@@ -534,6 +534,33 @@ class FrageImXml {
   final String? idnummer;
 }
 
+/// Question types of Moodle's core that show a `plain_text` field escaped.
+const _coreTypes = {'multichoice', 'truefalse', 'shortanswer', 'numerical', 'essay', 'description', 'matching'};
+
+/// Whether Moodle shows the text of [field] in question [q] never as HTML, so
+/// that a `<script>` in it is only a word. A missing `format` means HTML to the
+/// import; `moodle_auto_format` and `markdown` let HTML through. In doubt: false.
+bool _isPlainText(XmlElement field, XmlElement q, String type) {
+  final parent = field.parentElement;
+  return switch (field.name.local) {
+    // The import strips tags from both.
+    'name' => parent == q,
+    'tag' => parent?.name.local == 'tags',
+    // Compared with what is typed in, and shown escaped.
+    'answer' when type == 'shortanswer' => parent == q,
+    // Shown through format_string(), which strips tags. The choices of `ddwtos`
+    // look alike but may hold HTML.
+    'answer' when type == 'matching' => parent?.name.local == 'subquestion',
+    'selectoption' when type == 'gapselect' => parent == q,
+    // Program text and output, shown escaped unless a column asks for HTML (%h).
+    // Limit: columns that the question inherits from a prototype of its own
+    // Moodle are not in the XML, so a %h there goes unnoticed.
+    _ when type == 'coderunner' && parent?.name.local == 'testcase' =>
+      !(q.getElement('resultcolumns')?.innerText ?? '').contains('%h'),
+    _ => field.getAttribute('format') == 'plain_text' && _coreTypes.contains(type),
+  };
+}
+
 /// Prüft ein Moodle-XML vor dem Import und bettet Dateien ein: Verweist ein
 /// Textfeld auf `@@PLUGINFILE@@/<name>` und fehlt die Datei im Feld, kommt sie
 /// aus [dateiordner] hinein (als `<file>` hinter `<text>`). Wirft bei allem, was
@@ -614,7 +641,8 @@ class FrageImXml {
       // Nichts von außen laden (stack_skripte.dart) -- in jedem Textfeld, auch
       // in den Rückmeldungen der Knoten, wo eine Zeichnung ebenfalls stehen kann.
       final eingaben = {for (final i in q.findElements('input')) i.getElement('name')?.innerText.trim() ?? ''};
-      for (final feld in q.descendantElements.where((e) => e.getAttribute('format') == 'html')) {
+      for (final feld in q.descendantElements.where((e) => e.getElement('text') != null)) {
+        if (stackMaximaFields.contains(feld.name.local) && feld.getAttribute('format') != 'html') continue;
         final t = feld.getElement('text')?.innerText ?? '';
         for (final f in stackSkriptFehler(t)) {
           fehler.add('$wer, <${feld.name.local}>: $f');
@@ -632,11 +660,16 @@ class FrageImXml {
       for (final f in formelFehler(text)) {
         fehler.add('$wer, <${feld.name.local}>: $f');
       }
-      // Kein Code im Text und keine Elemente (elemente.dart): Er liefe bei
-      // jedem Versuch in der Sitzung der Lernenden; gezeichnet wird mit STACK.
-      // Ob es trotzdem geht, entscheidet die Codeausnahme.
+    }
+    // Kein Code im Text und keine Elemente (elemente.dart): Er liefe bei
+    // jedem Versuch in der Sitzung der Lernenden; gezeichnet wird mit STACK.
+    // Ob es trotzdem geht, entscheidet die Codeausnahme.
+    final feldart = Feldart.ofQuestion(typ);
+    for (final feld in q.descendantElements) {
+      final text = feld.getElement('text')?.innerText;
+      if (text == null || _isPlainText(feld, q, typ)) continue;
       code.addAll(codeImTextBefunde({'x': text},
-              feldart: Feldart.frage, ort: (_) => '$wer, <${feld.name.local}>'));
+              feldart: feldart, ort: (_) => '$wer, <${feld.name.local}>'));
     }
     final fragetext = q.getElement('questiontext')?.getElement('text')?.innerText ?? '';
     if (typ == 'cloze' || typ == 'multianswer') {
@@ -695,7 +728,7 @@ class FrageImXml {
     // Elementdateien: Kopf der App einsetzen, Regeln für Elemente als Befunde.
     for (final feld in q.descendantElements.where((e) => e.getElement('text') != null)) {
       final text = feld.getElement('text')!.innerText;
-      for (final n in {for (final r in elementRahmen(text)) r.datei}) {
+      for (final n in {for (final r in elementRahmen(text, feldart: feldart)) r.datei}) {
         final f = feld.findElements('file').where((e) => e.getAttribute('name') == n).firstOrNull;
         if (f == null) {
           final z = '$wer: ${feld.name.local} verweist auf $n, die Datei fehlt (weder im XML noch in dateien/)';

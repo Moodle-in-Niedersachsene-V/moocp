@@ -371,6 +371,13 @@ void _aktivitaetAnlegen() {
     expect(_stand.sperren, isEmpty);
   });
 
+  test('A drawing in the text is read as HTML: stopped before anything is sent', () async {
+    final ordner = await _entwurfOrdner(html: '<p>ZZ</p>[[jsxgraph]]<b onclick="x()">ZZ</b>[[/jsxgraph]]');
+    final antwort = await _stand.ohneFreigabe('aktivitaet_anlegen', _anlegenArgs(ordner));
+    expect(antwort, contains('Code ohne Abschottung'));
+    expect(_doppel.schreibversuche, isEmpty);
+  });
+
   test('Freigegeben (sichtbar): angelegt, zurückgelesen, verified', () async {
     final ordner = await _entwurfOrdner();
     final a = await _stand.mitFreigabe('aktivitaet_anlegen', _anlegenArgs(ordner, sichtbar: true), ja: true);

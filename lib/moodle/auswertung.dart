@@ -421,8 +421,11 @@ List<String> _mehrAlsRahmen(String style) {
 /// [instanz] ist die Moodle-Instanz (für intern/extern),
 /// [lokalerName] ordnet Datei-Adressen dem Namen in dateien/ zu. [modul]: the
 /// activity type; only in an assignment is the submission block (E52) in place.
+/// [feldart]: see [textToCheck].
 Feldauswertung feldAuswerten(String feld, String html,
-    {required Instanzadresse instanz, Map<String, String> lokalerName = const {}, String? modul}) {
+    {required Instanzadresse instanz, Map<String, String> lokalerName = const {},
+    String? modul,
+    Feldart feldart = Feldart.kursinhalt}) {
   final a = Feldauswertung(feld, html.length);
   a.formelfehler.addAll(formelFehler(html));
   for (final f in stackSkriptFehler(html)) {
@@ -430,7 +433,7 @@ Feldauswertung feldAuswerten(String feld, String html,
   }
   // Code direkt im Text (elemente.dart); srcdoc meldet der Rahmen selbst.
   final block = modul == 'assign' && feld == 'introeditor' ? unchangedSubmissionBlock(html) : null;
-  for (final s in skriptstellen(html)) {
+  for (final s in skriptstellen(html, feldart: feldart)) {
     if (block != null && s == block.script) {
       a.befunde.add('Skript', 'Abgabebaustein von moocp, Version ${block.version}, unverändert (E52): bewusst '
           'eingesetzt, stehen lassen');
@@ -440,8 +443,7 @@ Feldauswertung feldAuswerten(String feld, String html,
     a.befunde.add('Skript', '${kurz(s, 60)}: läuft ohne Abschottung bei jedem Betrachter, auch der Lehrkraft -- '
         'die App schreibt keinen neuen Code in den Text; Interaktives als Element');
   }
-  // Der Code einer STACK-Zeichnung ist kein HTML (stack_skripte.dart).
-  html = ohneJsxgraphCode(html);
+  html = textToCheck(html, feldart);
   var punkt = Punkt(0, '');
   a.gliederung.add(punkt);
   var letzteEbene = 2;

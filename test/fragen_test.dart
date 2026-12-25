@@ -227,6 +227,100 @@ void main() {
     expect(ok.single.idnummer, 'A1');
   });
 
+  group('Code check of the question XML', () {
+    List<CodeRegel> rules(String type, String fields) => [
+          for (final b in fragenXmlPruefen(quizXml([
+            '<question type="$type"><name><text>ZZ &lt;script&gt;-Element</text></name>$fields</question>',
+          ])).code)
+            b.regel,
+        ];
+    const script = '<text><![CDATA[<script>x()</script>]]></text>';
+
+    test('every text is read as HTML, whatever its format says', () {
+      for (final format in ['', ' format="html"', ' format="moodle_auto_format"', ' format="markdown"', ' format="zz"']) {
+        expect(rules('multichoice', '<questiontext$format>$script</questiontext>'), [CodeRegel.codeImText],
+            reason: format);
+        expect(rules('multichoice', '<answer fraction="100"$format>$script</answer>'), [CodeRegel.codeImText],
+            reason: format);
+      }
+      expect(rules('gapfill', '<questiontext format="plain_text">$script</questiontext>'), [CodeRegel.codeImText],
+          reason: 'only the core types are known to follow plain_text');
+    });
+
+    test('texts that Moodle shows escaped may name a tag', () {
+      expect(rules('essay', '<questiontext format="plain_text">$script</questiontext>'), isEmpty);
+      expect(rules('shortanswer', '<answer fraction="100" format="moodle_auto_format">$script</answer>'), isEmpty);
+      expect(rules('shortanswer', '<answer fraction="100"><text>a</text><feedback>$script</feedback></answer>'),
+          [CodeRegel.codeImText]);
+      String tests(String columns) => '<resultcolumns>$columns</resultcolumns><answer>x</answer>'
+          '<prototypetype>0</prototypetype><validateonsave>1</validateonsave>'
+          '<testcases><testcase><expected>$script</expected></testcase></testcases>';
+      expect(rules('coderunner', tests('')), isEmpty);
+      expect(rules('coderunner', tests('[["Soll", "expected", "%h"]]')), [CodeRegel.codeImText]);
+    });
+
+    test('the code of a drawing is not read as HTML in a STACK question only', () {
+      const drawing = '<questiontext format="html"><text><![CDATA[[[jsxgraph]]<script>x()</script>'
+          '<iframe sandbox="allow-scripts" src="https://moodle.schule.example/pluginfile.php/1/w.html"></iframe>'
+          '[[/jsxgraph]]]]></text></questiontext>';
+      final stack = quizXml([stackXml(_stackFrage(), version: '1')]);
+      const code = '[[jsxgraph]]<script>x()</script>[[/jsxgraph]]';
+      final withDrawing = stack.replaceFirst('[[input:ans1]]', '[[input:ans1]]$code');
+      expect(withDrawing, isNot(stack));
+      expect(fragenXmlPruefen(withDrawing).code, isEmpty);
+      expect(fragenXmlPruefen(stack.replaceFirst('[[input:ans1]]', '[[input:ans1]]<script>x()</script>')).code.single.regel,
+          CodeRegel.codeImText);
+      for (final type in ['shortanswer', 'multichoice']) {
+        expect(() => rules(type, drawing), throwsA(predicate((e) => '$e'.contains('w.html'))), reason: 'the element counts');
+        expect(rules(type, '<questiontext><text><![CDATA[$code]]></text></questiontext>'), [CodeRegel.codeImText]);
+      }
+    });
+
+    test('a file named only in the drawing of a STACK question is no element', () {
+      const drawing = '[[jsxgraph]]<iframe sandbox="allow-scripts" src="@@PLUGINFILE@@/w.html"></iframe>[[/jsxgraph]]';
+      final file = '<file name="w.html" path="/" encoding="base64">${base64Encode(utf8.encode('<p>ZZ</p>'))}</file>';
+      final stack = quizXml([stackXml(_stackFrage(), version: '1')])
+          .replaceFirst('[[input:ans1]]', '[[input:ans1]]$drawing')
+          .replaceFirst('</questiontext>', '$file</questiontext>');
+      expect(stack, allOf(contains(drawing), contains(file)));
+      expect(fragenXmlPruefen(stack).code, isEmpty);
+      expect(() => rules('essay', '<questiontext><text><![CDATA[$drawing]]></text>$file</questiontext>'),
+          throwsA(predicate((e) => '$e'.contains('braucht den Kopf der App'))));
+    });
+
+    test('choices of matching and gapselect may name a tag, those of ddwtos may not', () {
+      String matching(String text, String answer) =>
+          '<subquestion format="html">$text<answer>$answer</answer></subquestion>';
+      expect(rules('matching', matching('<text>a</text>', script)), isEmpty);
+      expect(rules('matching', matching(script, '<text>a</text>')), [CodeRegel.codeImText]);
+      String gaps(String choice) =>
+          '<questiontext format="html"><text>[[1]]</text></questiontext><$choice>$script<group>1</group></$choice>';
+      expect(rules('gapselect', gaps('selectoption')), isEmpty);
+      expect(rules('ddwtos', gaps('dragbox')), [CodeRegel.codeImText]);
+    });
+
+    test('Maxima code of a STACK question: a comparison is no tag, a matrix no block', () {
+      for (final maxima in [
+        '/* n<m, so only one root */ ta: x>1;',
+        'if a<b then one: 1 else two: 2; if c>d then three: 3;',
+        'm: [[style, 1], [include, 2]];',
+      ]) {
+        final question = _stackFrage()..['variablen'] = maxima;
+        ((question['prts']! as List).first as Map)['feedbackvariablen'] = maxima;
+        final xml = quizXml([stackXml(question, version: '1')]);
+        expect(RegExp(r'<(question|feedback)variables><text>[^<]+</text>').allMatches(xml), hasLength(2));
+        expect(fragenXmlPruefen(xml).code, isEmpty, reason: maxima);
+      }
+    });
+
+    test('a STACK question loads nothing from outside in any text, with or without format', () {
+      final stack = quizXml([stackXml(_stackFrage(), version: '1')]);
+      final changed = stack.replaceFirst('</question>',
+          '<hint><text>[[geogebra]][[/geogebra]]</text></hint></question>');
+      expect(() => fragenXmlPruefen(changed), throwsA(predicate((e) => '$e'.contains('[[geogebra]]'))));
+    });
+  });
+
   test('Zeichnung aus dateien/ wird eingebettet und geprüft', () {
     final ordner = Directory.systemTemp.createTempSync('moocp');
     try {

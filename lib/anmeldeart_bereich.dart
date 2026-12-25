@@ -13,6 +13,9 @@ import 'package:material_ui/material_ui.dart';
 
 import 'moodle/anmeldeseite.dart';
 import 'profil.dart';
+import 'profil_sitzungen.dart' show LoginMessage, LoginMessageKind;
+
+export 'profil_sitzungen.dart' show LoginMessage, LoginMessageKind;
 
 class AnmeldeartBereich extends StatelessWidget {
   const AnmeldeartBereich({
@@ -160,31 +163,6 @@ class AnmeldeartBereich extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: kinder,
     );
-  }
-}
-
-/// What kind of message the login card shows, most serious first: when text
-/// is added to a message, the more serious kind of the two wins
-/// ([LoginMessage.append]).
-enum LoginMessageKind { error, warning, info, success, progress }
-
-/// A message of the login card: its text and its kind, which sets colour and
-/// symbol of the [LoginMessageBanner].
-class LoginMessage {
-  const LoginMessage(this.text, this.kind);
-  const LoginMessage.error(this.text) : kind = LoginMessageKind.error;
-  const LoginMessage.warning(this.text) : kind = LoginMessageKind.warning;
-  const LoginMessage.info(this.text) : kind = LoginMessageKind.info;
-  const LoginMessage.success(this.text) : kind = LoginMessageKind.success;
-  const LoginMessage.progress(this.text) : kind = LoginMessageKind.progress;
-
-  final String text;
-  final LoginMessageKind kind;
-
-  /// [message] with [more] added; [message] may be null.
-  static LoginMessage append(LoginMessage? message, String more, LoginMessageKind kind) {
-    if (message == null) return LoginMessage(more, kind);
-    return LoginMessage('${message.text} $more', kind.index < message.kind.index ? kind : message.kind);
   }
 }
 

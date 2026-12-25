@@ -19,7 +19,7 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mcp_dart/mcp_dart.dart';
-import 'package:moocp/anmeldung.dart' show Instanz, mcpServerStarten;
+import 'package:moocp/profil_sitzungen.dart' show Instanz, ProfilSitzungen;
 import 'package:moocp/freigabe.dart';
 import 'package:moocp/mcp/mcp_dienst.dart';
 import 'package:moocp/mcp/testbetrieb.dart' show pluginDialogantwortenDatei;
@@ -293,9 +293,14 @@ void main() {
       final freigaben = Freigaben(protokoll);
       final d = McpDienst(einstellungen, zugang, protokoll, freigaben, '', profil: profil, werkzeugquellen: [l]);
       dienste.add(d);
-      final instanzen = [Instanz(zugang, freigaben, d)];
+      final sitzungen = ProfilSitzungen(
+        einstellungen: einstellungen,
+        protokoll: protokoll,
+        instanzen: [Instanz(zugang, freigaben, d)],
+      );
+      addTearDown(sitzungen.dispose);
       Future<void> serverStarten({bool eingerichtet = true}) =>
-          mcpServerStarten(instanzen, eingerichtet: eingerichtet, protokoll: protokoll);
+          sitzungen.mcpServerStarten(eingerichtet: eingerichtet);
 
       // Eingerichtet, aber nicht angemeldet: kein Server, auch mit Plugin.
       await serverStarten();

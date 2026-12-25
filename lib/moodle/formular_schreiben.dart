@@ -1654,7 +1654,7 @@ dom.Element? gespeichertesFormular(String stand) {
 }
 
 String? _gespeichertesModul(String stand) {
-  final form = _gespeichertesFormular(stand);
+  final form = gespeichertesFormular(stand);
   return form == null ? null : wertIn(formularFelder(form), 'modulename');
 }
 

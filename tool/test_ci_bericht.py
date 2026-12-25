@@ -392,6 +392,39 @@ class ReportCollectorTest(unittest.TestCase):
         self.assertTrue(sent)
         self.assertEqual(used_ssl, [('mail.example.org', 465)])
 
+    def test_check_report_html_accepts_vorlage(self):
+        vorlage = Path(__file__).resolve().parent.parent / 'docs' / 'projektbericht' / 'vorlage.html'
+        errors = ci_bericht.check_report_html(vorlage.read_text(encoding='utf-8'))
+        self.assertEqual(errors, [])
+
+    def test_check_report_html_rejects_forbidden_constructs(self):
+        bad = (
+            '<div data-x="1">'
+            '<style>.x{}</style>'
+            '<button>Klick</button>'
+            '<a href="#fehlt" style="display:inline-block;margin:3px">Link</a>'
+            '<a href="https://github.com/Moodle-in-Niedersachsene-V/moocp/pull/1">#1</a>'
+            '</div>'
+        )
+        errors = ci_bericht.check_report_html(bad)
+        joined = '\n'.join(errors)
+        self.assertIn('data-x', joined)
+        self.assertIn('<style>', joined)
+        self.assertIn('<button>', joined)
+        self.assertIn('display:', joined)
+        self.assertIn('#fehlt', joined)
+        self.assertIn('target="_blank"', joined)
+
+    def test_cli_check_command(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            ok_file = Path(tmp) / 'ok.html'
+            ok_file.write_text('<p id="a"><a href="#a">ok</a></p>', encoding='utf-8')
+            self.assertEqual(ci_bericht.main(['check', '--report-file', str(ok_file)]), 0)
+
+            bad_file = Path(tmp) / 'bad.html'
+            bad_file.write_text('<p><a href="#missing" style="display: inline-block">x</a></p>', encoding='utf-8')
+            self.assertEqual(ci_bericht.main(['check', '--report-file', str(bad_file)]), 1)
+
 
 if __name__ == '__main__':
     unittest.main()

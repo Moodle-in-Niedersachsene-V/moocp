@@ -55,6 +55,15 @@ Für Rückmeldung zum Unterricht und Organisatorisches, nie zur Leistungsmessung
 - Neu angelegt ist die Befragung anonym (`respondenttype`). `fullname` nur auf ausdrücklichen Wunsch.
 - Schieberegler und Dateiupload kann die App nicht anlegen (nicht gemessen).
 
+## Fragen eines Feedbacks
+
+`feedback_lesen(cmid)` liefert die Fragen mit id, Typ, Text, Pflicht, Optionen und Bedingungen – nie Antworten. `feedback_aendern(cmid, name, aktionen)` führt alles nach **einer** Freigabe aus: `frage_neu` (ans Ende), `frage_aendern`, `loeschen` (endgültig), `ordnen` (allein in einem Aufruf). Typen: `auswahl`, `skala` (mit Werten), `zahl`, `text`, `absatz`, `info`, `beschriftung`, `seitenumbruch`. Im Plan stehen jede Frage mit Typ und Wortlaut.
+
+- **Gibt es eine Abgabe oder einen Seitenumbruch,** löscht die App keine Frage (außer `beschriftung`) und ändert weder `optionen`, `darstellung` noch `art_der_angabe`. Das erledigt die Lehrkraft in Moodle („Fragen bearbeiten“); nenn ihr die Adresse aus der Meldung und such keinen Umweg.
+- **Fragetext und Pflicht** bleiben änderbar. Schon Abgegebenes steht dann unter dem neuen Text; darum nur Schreibfehler und Klarstellungen, keine andere Frage.
+- Seitenumbrüche legt die App an, entfernt sie aber nicht: erst planen, ob das Feedback mehrere Seiten braucht.
+- Captcha, Bedingungen setzen, Vorlagen und Import kann die App nicht.
+
 ## Fortschrittsliste (mod_checklist)
 
 Eine Liste von Einträgen zum Abhaken. **Die Einträge sind Kursinhalt, die

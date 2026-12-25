@@ -37,6 +37,7 @@ const Set<String> schreibendeDienste = {
   'mod_kanban_add_card',
   'mod_kanban_delete_card', 'mod_kanban_move_card',
   'mod_questionnaire_question_reorder',
+  'mod_feedback_questions_reorder',
   ...badgeServices,
 };
 
@@ -164,6 +165,11 @@ Map<String, bool Function(Map a)> dienste(PositivStand stand) => {
   'mod_board_delete_note': (a) => _nur(a, {'id'}),
   // Befragung: Fragen umsortieren (#26).
   'mod_questionnaire_question_reorder': (a) =>
+      _nur(a, {'cmid', 'itemorder'}) &&
+      a['cmid'] is int &&
+      RegExp(r'^\d+(,\d+)*$').hasMatch('${a['itemorder']}'),
+  // Feedback: reorder the questions (#654).
+  'mod_feedback_questions_reorder': (a) =>
       _nur(a, {'cmid', 'itemorder'}) &&
       a['cmid'] is int &&
       RegExp(r'^\d+(,\d+)*$').hasMatch('${a['itemorder']}'),

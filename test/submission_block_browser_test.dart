@@ -1,0 +1,499 @@
+// Runs the submission block (E52) in a real browser (Edge, Chrome or Chromium)
+// against constructed pages (hilfen/assign_pages.dart -- what they do not prove
+// is said there). Only on request, like browser_pipe_integration_test.dart:
+//   MOOCP_BROWSER_PIPE=/path/to/browser flutter test test/submission_block_browser_test.dart
+// The pages come from a server on this computer; nothing goes to a Moodle.
+//
+// The page and the element report what happens with a request each; a test
+// waits for the reports it needs. Clicks come from the browser itself, so that
+// they count as clicks of a person (navigator.userActivation).
+import 'dart:async';
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:flutter_test/flutter_test.dart';
+import 'package:moocp/moodle/cdp_pipe.dart';
+import 'package:moocp/moodle/submission_block.dart';
+import 'package:moocp/plattform/browser_start.dart';
+import 'package:moocp/plattform/plattform.dart';
+
+import 'hilfen/assign_pages.dart';
+import 'hilfen/submission_state.dart';
+
+const _a = '{"state":"A, größer als Ω"}';
+const _b = '{"state":"B"}';
+const _sentence = '<p>Stand des interaktiven Elements dieser Aufgabe. Bitte nicht verändern.</p>';
+
+String _saved(String state) => '$_sentence<pre>${encodeSubmissionState(state)}</pre>';
+
+/// Reports from the sandboxed element as well: `no-cors` needs no origin.
+const _report = 'function report(kind, value) { fetch("ADDRESS/report", { method: "POST", mode: "no-cors", '
+    'body: JSON.stringify([kind, value]) }); }';
+
+/// Watches the page: warnings and hints, the content of the field, and any
+/// form that is sent.
+const _probe = '''
+addEventListener("submit", function () { report("sent", ""); }, true);
+new MutationObserver(function (all) { all.forEach(function (m) { m.addedNodes.forEach(function (n) {
+  if (n.classList && n.classList.contains("alert")) { report(n.className, n.textContent); } }); }); })
+  .observe(document, { childList: true, subtree: true });
+addEventListener("load", function () { setTimeout(function () {
+  var area = document.querySelector("textarea"), box = document.querySelector("[name=submissionstatement]");
+  var editor = window.tinyMCE && window.tinyMCE.get(area.id);
+  report("page", { action: new URLSearchParams(location.search).get("action"), box: box ? box.checked : null,
+    field: area ? (editor ? editor.getContent() : area.value) : null, kept: Object.keys(sessionStorage) });
+}, 300); });''';
+
+class _Site {
+  _Site._(this._server);
+
+  final HttpServer _server;
+  final _reports = <(String, Object?)>[];
+  final _arrived = StreamController<void>.broadcast();
+  BrowserProzess? _browser;
+  late CdpSitzung _tab;
+  Directory? _profile;
+
+  /// Code that runs in the element when the page answers it.
+  String onLoad = '';
+
+  /// Code of the button in the element.
+  String onClick = 'handIn(${jsonEncode(_a)})';
+
+  /// Code in the page before everything else.
+  String before = '';
+  String Function(String intro) view = (intro) => assignViewPage(intro);
+  String Function(String intro) edit = (intro) => assignEditPage(intro);
+  String frames = elementFrame;
+
+  /// Holds the element back until it completes, so that the block starts first.
+  Future<void>? elementAfter;
+
+  String get address => 'http://127.0.0.1:${_server.port}';
+
+  static Future<_Site> start() async {
+    final site = _Site._(await HttpServer.bind(InternetAddress.loopbackIPv4, 0));
+    site._server.listen(site._answer);
+    return site;
+  }
+
+  Future<void> _answer(HttpRequest r) async {
+    if (r.uri.path == '/report') {
+      final [kind, value] = jsonDecode(await utf8.decodeStream(r)) as List;
+      _reports.add(('$kind', value));
+      _arrived.add(null);
+      await r.response.close();
+      return;
+    }
+    final report = _report.replaceFirst('ADDRESS', address);
+    final String html;
+    if (r.uri.path.endsWith(elementFile)) {
+      await elementAfter;
+      html = channelElement('$report\nvar button = document.createElement("button");'
+          'button.style = "position:absolute;left:0;top:0;width:100px;height:60px"; document.body.append(button);'
+          'button.onclick = function () { report("pressed", ""); $onClick; };'
+          'addEventListener("message", function (e) {'
+          'report("element", { state: e.data.state, canSubmit: e.data.canSubmit }); $onLoad });');
+    } else if (r.uri.path == '/mod/assign/view.php') {
+      final intro = insertSubmissionBlock(frames.replaceAll('@@PLUGINFILE@@/', '/pluginfile.php/'));
+      final page = r.uri.queryParameters['action'] == 'editsubmission' ? edit(intro) : view(intro);
+      html = page.replaceFirst('<head>', '<head><script>$report\n$_probe\n$before</script>');
+    } else {
+      r.response.statusCode = HttpStatus.notFound;
+      await r.response.close();
+      return;
+    }
+    r.response.headers.contentType = ContentType.html;
+    r.response.write(html);
+    await r.response.close();
+  }
+
+  Future<void> open({String query = ''}) async {
+    final folder = _profile = Directory.systemTemp.createTempSync('moocp_block_');
+    final profile = await browserStarter.profilAnlegen(folder.path);
+    final browser = _browser = await browserStarter.starten(Platform.environment['MOOCP_BROWSER_PIPE']!, [
+      '--headless=new', '--remote-debugging-pipe', '--user-data-dir=${profile.path}', '--disable-gpu', //
+      '--no-first-run', '--no-default-browser-check', '--disable-extensions', '--no-sandbox', 'about:blank',
+    ], profile);
+    final pipe = CdpPipe(browser.eingang, browser.senden);
+    Map? target;
+    while (target == null) {
+      final all = (await pipe.senden('Target.getTargets'))['targetInfos'] as List;
+      target = all.cast<Map>().where((t) => t['type'] == 'page').firstOrNull;
+      if (target == null) await Future<void>.delayed(const Duration(milliseconds: 100));
+    }
+    final session = await pipe.senden('Target.attachToTarget', {'targetId': target['targetId'], 'flatten': true});
+    _tab = pipe.sitzung('${session['sessionId']}');
+    await _tab.senden('Page.navigate', {'url': '$address/mod/assign/view.php?id=$assignCmid$query'});
+  }
+
+  Future<void> reload() => _tab.senden('Page.reload');
+
+  /// The value of [js] in the page.
+  Future<Object?> value(String js) async =>
+      ((await _tab.senden('Runtime.evaluate', {'expression': js, 'returnByValue': true}))['result'] as Map)['value'];
+
+  /// Waits until [js] is true in the page.
+  Future<void> until(String js) async {
+    for (var i = 0; i < 100; i++) {
+      if (await value(js) == true) return;
+      await Future<void>.delayed(const Duration(milliseconds: 100));
+    }
+    fail('never true: $js; there are $_reports');
+  }
+
+  /// Presses the button in the frame number [index] as a person would.
+  Future<void> press({int index = 0}) async {
+    final rect = jsonDecode('${await value('JSON.stringify((function (r) { return [r.left, r.top]; })'
+        '(document.querySelectorAll("iframe")[$index].getBoundingClientRect()))')}') as List;
+    // The browser drops clicks until it has painted the page once.
+    final before = all('pressed').length;
+    for (var i = 0; i < 10; i++) {
+      for (final type in ['mousePressed', 'mouseReleased']) {
+        await _tab.senden('Input.dispatchMouseEvent', {
+          'type': type, 'x': (rect[0] as num) + 40, 'y': (rect[1] as num) + 30, 'button': 'left', 'clickCount': 1, //
+        });
+      }
+      for (var k = 0; k < 20; k++) {
+        await Future<void>.delayed(const Duration(milliseconds: 50));
+        if (all('pressed').length > before) return;
+      }
+    }
+    fail('the click did not reach the element; there are $_reports');
+  }
+
+  List<Object?> all(String kind) => [for (final (k, v) in _reports) if (k == kind) v];
+
+  /// Waits until [count] reports of [kind] are there and gives the last one.
+  Future<Object?> wait(String kind, {int count = 1}) async {
+    while (all(kind).length < count) {
+      await _arrived.stream.first.timeout(const Duration(seconds: 25),
+          onTimeout: () => fail('no report "$kind" ($count); there are $_reports'));
+    }
+    return all(kind)[count - 1];
+  }
+
+  Future<void> stop() async {
+    await _browser?.beenden();
+    await _server.close(force: true);
+    // The helper processes of the browser let go of the profile a little later.
+    for (var i = 0; i < 40 && (_profile?.existsSync() ?? false); i++) {
+      try {
+        _profile!.deleteSync(recursive: true);
+      } on FileSystemException {
+        await Future<void>.delayed(const Duration(milliseconds: 250));
+      }
+    }
+  }
+}
+
+late _Site _site;
+
+Map<String, Object?> _load(String? state, {required bool canSubmit}) => {'state': state, 'canSubmit': canSubmit};
+
+/// The kept state as the block puts it into the tab.
+String _keep(String state, {String? before}) =>
+    'sessionStorage.setItem("moocp-abgabe-$assignCmid-$assignUserId", ${jsonEncode(jsonEncode({
+          'token': encodeSubmissionState(state),
+          'before': before == null ? null : encodeSubmissionState(before),
+        }))});';
+
+/// What stands in the field, and a pause longer than the block's own checks need.
+const _field = 'document.querySelector("textarea").value';
+Future<void> _pause(int ms) => Future<void>.delayed(Duration(milliseconds: ms));
+String _handIn(String state) => 'handIn(${jsonEncode(state)})';
+
+Future<Map<String, Object?>> _page({int count = 1}) async =>
+    (await _site.wait('page', count: count) as Map).cast<String, Object?>();
+
+void main() {
+  final browser = Platform.environment['MOOCP_BROWSER_PIPE'];
+
+  group('submission block', () {
+    setUp(() async => _site = await _Site.start());
+    tearDown(() => _site.stop());
+
+    test('gives a new learner no state and the right to hand in', () async {
+      await _site.open();
+      expect(await _site.wait('element'), _load(null, canSubmit: true));
+      expect(_site.all('alert alert-warning'), isEmpty);
+    });
+
+    test('restores the saved state, also next to a shortened text and with a link as button', () async {
+      _site.view = (intro) => assignViewPage(intro, saved: _saved(_a), shortened: true, link: true);
+      await _site.open();
+      expect(await _site.wait('element'), _load(_a, canSubmit: true));
+      expect(_site.all('alert alert-warning'), isEmpty);
+    });
+
+    test('restores after the final submission, without the right to hand in', () async {
+      _site.view = (intro) => assignViewPage(intro, saved: _saved(_a), canEdit: false);
+      await _site.open();
+      expect(await _site.wait('element'), _load(_a, canSubmit: false));
+    });
+
+    test('says that a damaged state is damaged and loads nothing', () async {
+      _site.view = (intro) => assignViewPage(intro, saved: _saved(_a).replaceFirst('eyJ', 'eyK'));
+      await _site.open();
+      expect(await _site.wait('element'), _load(null, canSubmit: true));
+      expect(await _site.wait('alert alert-warning'), contains('beschädigt'));
+    });
+
+    for (final editor in [EditorKind.none, EditorKind.tiny, EditorKind.late]) {
+      test('carries the state into the field and sends nothing itself (editor: ${editor.name})', () async {
+        _site.edit = (intro) => assignEditPage(intro, editor: editor);
+        await _site.open();
+        await _site.wait('element');
+        await _site.press();
+        expect(await _site.wait('element', count: 2), _load(_a, canSubmit: true), reason: 'the restarted element');
+        expect(await _site.wait('alert alert-info'), contains('noch nicht gespeichert'));
+        const content = '(window.tinyMCE ? window.tinyMCE.get("id_onlinetext_editor").getContent() : $_field)';
+        await _site.until('$content === ${jsonEncode(_saved(_a))}');
+        expect(await _site.value('document.querySelector("[name=submissionstatement]").checked'), isFalse,
+            reason: 'never ticks the submission statement');
+        await _pause(6000);
+        expect(await _site.value(content), _saved(_a));
+        expect(_site.all('sent'), isEmpty);
+        expect(_site.all('alert alert-warning'), isEmpty);
+      });
+    }
+
+    test('does nothing without a click', () async {
+      _site.onLoad = _handIn(_b);
+      await _site.open();
+      await _site.wait('element');
+      await _pause(1500);
+      expect(await _site.value('location.search'), isNot(contains('editsubmission')));
+      expect(await _site.value('Object.keys(sessionStorage).length'), 0);
+    });
+
+    test('takes one state while it opens the form', () async {
+      _site.onClick = '${_handIn(_a)}; ${_handIn(_b)}';
+      await _site.open();
+      await _site.wait('element');
+      await _site.press();
+      expect(await _site.wait('element', count: 2), _load(_a, canSubmit: true));
+    });
+
+    test('on the edit page the last state counts, without a false alarm and without a question after a reload', () async {
+      _site
+        ..before = 'window.confirm = function (t) { report("asked", t); return false; };'
+        ..onClick = 'window.n = (window.n || 0) + 1; n === 1 ? handIn("eins") : handIn("zwei")'
+        ..edit = (intro) => assignEditPage(intro, field: _saved(_a));
+      await _site.open(query: '&action=editsubmission');
+      expect(await _site.wait('element'), _load(_a, canSubmit: true));
+      await _site.press();
+      await _site.until('$_field === ${jsonEncode(_saved('eins'))}');
+      await _pause(2000);
+      await _site.press();
+      await _site.until('$_field === ${jsonEncode(_saved('zwei'))}');
+      await _pause(5000);
+      expect(_site.all('alert alert-warning'), isEmpty);
+      await _site.reload();
+      expect(await _site.wait('element', count: 2), _load('zwei', canSubmit: true));
+      expect(await _site.value(_field), _saved('zwei'));
+      expect(_site.all('asked'), isEmpty);
+    });
+
+    test('asks once for the same state', () async {
+      _site
+        ..before = 'window.confirm = function (t) { report("asked", t); return false; };'
+        ..edit = (intro) => assignEditPage(intro, field: '<p>Mein Text</p>');
+      await _site.open(query: '&action=editsubmission');
+      await _site.wait('element');
+      await _site.press();
+      await _site.wait('asked');
+      expect(await _site.wait('alert alert-info'), contains('nicht verändert'));
+      await _pause(800);
+      await _site.press();
+      await _pause(500);
+      expect(_site.all('asked'), hasLength(1));
+      expect(await _site.value(_field), '<p>Mein Text</p>');
+      await _site.value('$_field = ""');
+      await _site.press();
+      await _site.until('$_field === ${jsonEncode(_saved(_a))}');
+    });
+
+    test('a refusal at the start also holds when the field has another valid state', () async {
+      _site
+        ..before = '${_keep(_b, before: _a)} window.confirm = function (t) { report("asked", t); return false; };'
+        ..onClick = _handIn(_b)
+        ..edit = (intro) => assignEditPage(intro, field: _saved('anderer'));
+      await _site.open(query: '&action=editsubmission');
+      await _site.wait('asked');
+      expect(await _site.wait('element'), _load(_b, canSubmit: true));
+      await _pause(800);
+      await _site.press();
+      await _pause(500);
+      expect(await _site.value(_field), _saved('anderer'));
+      expect(_site.all('asked'), hasLength(1));
+      await _site.value('$_field = ""');
+      await _site.press();
+      await _site.until('$_field === ${jsonEncode(_saved(_b))}');
+    });
+
+    test('shows its hint above the element, even before the element has registered', () async {
+      final element = Completer<void>();
+      _site
+        ..elementAfter = element.future
+        ..before = _keep(_a);
+      await _site.open(query: '&action=editsubmission');
+      expect(await _site.wait('alert alert-info'), contains('noch nicht gespeichert'));
+      expect(_site.all('element'), isEmpty);
+      expect(await _site.value('document.querySelector(".alert").nextElementSibling.tagName'), 'IFRAME');
+      element.complete();
+      expect(await _site.wait('element'), _load(_a, canSubmit: true));
+    });
+
+    test('answers a frame whose sandbox differs only in white space, as the app does', () async {
+      _site.frames = elementFrame.replaceFirst('"allow-scripts"', '" allow-scripts "');
+      await _site.open();
+      expect(await _site.wait('element'), _load(null, canSubmit: true));
+    });
+
+    for (final yes in [true, false]) {
+      test('asks before it replaces foreign text: ${yes ? 'yes' : 'no'}', () async {
+        _site
+          ..before = '${_keep(_a)} window.confirm = function (t) { report("asked", t); return $yes; };'
+          ..edit = (intro) => assignEditPage(intro, field: '<p>Mein Text</p>');
+        await _site.open(query: '&action=editsubmission');
+        expect(await _site.wait('asked'), contains('ersetzen'));
+        expect((await _page())['field'], yes ? _saved(_a) : '<p>Mein Text</p>');
+        expect(await _site.wait('element'), _load(_a, canSubmit: true), reason: 'the work stays in the element');
+      });
+    }
+
+    test('does not ask when the field holds what was saved before', () async {
+      _site
+        ..before = '${_keep(_b, before: _a)} window.confirm = function (t) { report("asked", t); return false; };'
+        ..edit = (intro) => assignEditPage(intro, field: _saved(_a));
+      await _site.open(query: '&action=editsubmission');
+      expect((await _page())['field'], _saved(_b));
+      expect(_site.all('asked'), isEmpty);
+    });
+
+    test('forgets the kept state once it is saved, and what others left in the tab', () async {
+      _site
+        ..before = '${_keep(_a)} sessionStorage.setItem("moocp-abgabe-$assignCmid-7", "x");'
+        ..view = (intro) => assignViewPage(intro, saved: _saved(_a));
+      await _site.open();
+      expect(await _site.wait('element'), _load(_a, canSubmit: true));
+      expect((await _page())['kept'], isEmpty);
+    });
+
+    test('the assignment page shows the saved state only and drops one that was never saved', () async {
+      _site
+        ..before = 'if (!sessionStorage.length) { ${_keep(_b, before: _a)} }'
+        ..view = (intro) => assignViewPage(intro, saved: _saved(_a));
+      await _site.open();
+      expect(await _site.wait('element'), _load(_a, canSubmit: true));
+      expect((await _page())['kept'], isEmpty);
+    });
+
+    test('reads the state from the online text only', () async {
+      _site.view = (intro) => assignViewPage(intro,
+          saved: _saved(_a),
+          otherCells: '<tr><th>Kommentare</th><td><div class="summary_assignsubmission_comments_7">${_saved(_b)}</div></td></tr>');
+      await _site.open();
+      expect(await _site.wait('element'), _load(_a, canSubmit: true));
+    });
+
+    group('warns once and changes nothing', () {
+      Future<void> warned() async {
+        expect(await _site.wait('alert alert-warning'), contains('funktioniert hier nicht'));
+        expect(_site.all('alert alert-warning'), hasLength(1));
+        expect(_site.all('sent'), isEmpty);
+      }
+
+      test('when the table is missing', () async {
+        _site.view = (intro) => assignViewPage(intro, table: false);
+        await _site.open();
+        expect(await _site.wait('element'), _load(null, canSubmit: false));
+        await warned();
+      });
+
+      test('when the edit button is not recognised', () async {
+        _site.view = (intro) => assignViewPage(intro, canEdit: false, canSubmit: true);
+        await _site.open();
+        expect(await _site.wait('element'), _load(null, canSubmit: false));
+        await warned();
+      });
+
+      test('when the field is missing, also after opening the form with the button of Moodle', () async {
+        _site.edit = (intro) => assignEditPage(intro, withField: false);
+        await _site.open(query: '&action=editsubmission');
+        await warned();
+      });
+
+      test('when the form does not say whose submission it is', () async {
+        _site.edit = (intro) => assignEditPage(intro, person: null);
+        await _site.open(query: '&action=editsubmission');
+        await warned();
+        expect(_site.all('element'), isEmpty);
+      });
+
+      test('when the page does not say who is there', () async {
+        _site.view = (intro) => assignViewPage(intro, ids: false);
+        await _site.open();
+        await warned();
+        expect(_site.all('element'), isEmpty);
+      });
+
+      test('when the editor loses the state', () async {
+        _site
+          ..before = _keep(_a)
+          ..edit = (intro) => assignEditPage(intro, editor: EditorKind.forgetful);
+        await _site.open(query: '&action=editsubmission');
+        await warned();
+      });
+    });
+
+    test('stays silent where there is no form and no submission, as for a teacher', () async {
+      _site.view = (intro) => assignViewPage(intro, canEdit: false, table: false);
+      await _site.open();
+      await _page();
+      expect(_site.all('element'), isEmpty);
+      expect(_site.all('alert alert-warning'), isEmpty);
+    });
+
+    for (final (where, query, person) in [('address', '&userid=7', 7), ('form', '', 7)]) {
+      test('does not touch the submission of another person ($where)', () async {
+        _site
+          ..before = _keep(_b)
+          ..edit = (intro) => assignEditPage(intro, field: _saved(_a), person: person);
+        await _site.open(query: '&action=editsubmission$query');
+        expect((await _page())['field'], _saved(_a));
+        await _site.press();
+        await _pause(500);
+        expect(await _site.value(_field), _saved(_a));
+        expect(_site.all('element'), isEmpty);
+        expect(_site.all('alert alert-warning'), isEmpty);
+      });
+    }
+
+    test('answers sandboxed frames of its description only', () async {
+      final foreign = elementFrame.replaceAll('@@PLUGINFILE@@/', '/pluginfile.php/');
+      _site
+        ..frames = '${elementFrame.replaceFirst(' sandbox="allow-scripts"', '')}$elementFrame'
+        ..edit = (intro) => assignEditPage(intro, instructions: foreign);
+      await _site.open(query: '&action=editsubmission');
+      await _site.wait('element');
+      await _page();
+      await _pause(1000);
+      expect(_site.all('element'), hasLength(1));
+      expect(_site.all('alert alert-warning'), isEmpty);
+    });
+
+    test('takes nothing when two elements of the description want to hand in', () async {
+      _site.frames = '$elementFrame$elementFrame';
+      await _site.open();
+      expect(await _site.wait('alert alert-warning'), contains('mehrere Elemente'));
+      for (final index in [0, 1]) {
+        await _site.press(index: index);
+      }
+      await _pause(1000);
+      expect(await _site.value('location.search'), isNot(contains('editsubmission')));
+      expect(_site.all('element').last, _load(null, canSubmit: false));
+    });
+  }, skip: browser == null ? 'MOOCP_BROWSER_PIPE nicht gesetzt' : false);
+}

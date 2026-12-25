@@ -8,7 +8,7 @@
 
 ### 🚀 Neu
 - Abstimmungen: Die KI legt sie an und ändert sie, mit Antwortoptionen, Obergrenzen und Zeitraum. Antworten liest moocp nie; sobald jemand abgestimmt hat, entfernt oder leert es keine Option mehr.
-- Feedback (die Moodle-Aktivität): Die KI legt es an und ändert seine Einstellungen, auch die Seite nach der Abgabe. Die Fragen legen Sie vorerst in Moodle an; Antworten liest moocp nie.
+- Feedback (die Moodle-Aktivität): Die KI legt es an und ändert seine Einstellungen, auch die Seite nach der Abgabe. Sie liest die Fragen, legt neue an, ändert, ordnet und löscht sie. Eine Frage löschen oder ihre Auswahl ändern geht nur ohne Abgabe und ohne Seitenumbruch; sonst tun Sie das in Moodle. Antworten liest moocp nie.
 - Foren: Die KI legt sie an und ändert ihre Einstellungen. Bei verbindlichem oder automatischem Abonnement sagt moocp, dass Moodle die Teilnehmenden abonniert; Beiträge liest es dabei nicht.
 - Glossare: Die KI legt sie an und ändert ihre Einstellungen. Die Freigabe sagt etwa, dass beim sofortigen Freigeben auch wartende Einträge sichtbar werden; Einträge liest moocp nie.
 - Die KI setzt jetzt auch die Zahl in Abschlussbedingungen wie „nach 5 Einträgen“, „nach 2 Beiträgen“ oder „nach 3 Versuchen“; bisher konnte sie dort nur den Haken setzen.
@@ -48,6 +48,7 @@
 - Tests: Überschreibungen für Gruppen lassen sich lesen, anlegen, ändern und löschen (etwa mehr Zeit oder eigene Zeiten für eine Gruppe), mit Freigabe und Rückleseprobe. Überschreibungen für einzelne Personen bleiben aus Datenschutzgründen gesperrt.
 - Planungsgespräch: Vor Vorschlägen für einen neuen Kurs, eine neue Lernsituation oder einen größeren Umbau klärt die KI kurz die offenen Punkte, auf „grill mich“ gründlich; Ziel, Gründe und Begriffe bleiben auf Wunsch im Kurs stehen.
 - Fragen: Widersprechen sich Antworten und Rückmeldungen (etwa eine falsche Antwort mit „Richtig!“), nennt die KI die Stellen vor dem Schreiben im Plan.
+- Interaktive Elemente (zur Erprobung, noch an keiner Moodle-Instanz ausprobiert): Lernende geben ihren Stand direkt aus dem Element in der Aufgabe ab und arbeiten später daran weiter.
 
 ### 🐛 Fehlerbehebungen
 - Board und Kanban-Board: Ändert ein Auftrag dasselbe mehrmals, prüft moocp den Endstand. Eine fehlende frühere Änderung an einer Karte wird genannt, und mehrfaches Verschieben gilt nicht mehr als Abweichung.

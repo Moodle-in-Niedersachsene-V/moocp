@@ -9,6 +9,7 @@ und erzeugt zusätzlich einen vollständigen deterministischen Markdown-Fallback
 import argparse
 from datetime import datetime, timedelta, timezone
 from email.message import EmailMessage
+from html.parser import HTMLParser
 import json
 import os
 from pathlib import Path
@@ -487,6 +488,59 @@ def send_report_email(env, report_file, period_label, run_url='', artifact_url='
     return True
 
 
+FORBIDDEN_REPORT_TAGS = frozenset({'script', 'style', 'button', 'details', 'iframe'})
+STYLE_DISPLAY_RE = re.compile(r'(?:^|;)\s*display\s*:', re.IGNORECASE)
+
+
+class _ReportHtmlChecker(HTMLParser):
+    """Prüft einen HTML-Projektbericht auf Moodle-Verträglichkeit und Sprungmarken."""
+
+    def __init__(self):
+        super().__init__(convert_charrefs=True)
+        self.errors = []
+        self.ids = set()
+        self.anchor_hrefs = []
+
+    def handle_starttag(self, tag, attrs):
+        tag_lower = tag.lower()
+        if tag_lower in FORBIDDEN_REPORT_TAGS:
+            self.errors.append(f'Verbotenes Tag <{tag_lower}> gefunden.')
+        attr_map = {}
+        for name, value in attrs:
+            attr_lower = name.lower()
+            attr_map[attr_lower] = value
+            if attr_lower.startswith('data-'):
+                self.errors.append(f'Verbotenes Attribut {attr_lower} gefunden.')
+            if attr_lower == 'style' and value and STYLE_DISPLAY_RE.search(value):
+                self.errors.append(
+                    'Verbotenes display: im style-Attribut gefunden (wird von Moodle gestrichen).'
+                )
+            if attr_lower == 'id' and value:
+                self.ids.add(value)
+        href = attr_map.get('href') or ''
+        if tag_lower == 'a' and href:
+            if href.startswith('#') and len(href) > 1:
+                self.anchor_hrefs.append(href[1:])
+            elif not href.startswith('#'):
+                if (attr_map.get('target') or '').lower() != '_blank':
+                    self.errors.append(
+                        f'Externer Link {href} braucht target="_blank".'
+                    )
+
+
+def check_report_html(html_text):
+    """Gibt eine Liste gefundener HTML-Verstöße zurück (leer = gültig)."""
+    if not html_text or not html_text.strip():
+        return ['Berichtsdatei ist leer.']
+    checker = _ReportHtmlChecker()
+    checker.feed(html_text)
+    checker.close()
+    for target in checker.anchor_hrefs:
+        if target not in checker.ids:
+            checker.errors.append(f'Sprungmarke #{target} hat kein passendes id-Attribut.')
+    return list(dict.fromkeys(checker.errors))
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description='Projektdaten für den regelmäßigen moocp-Bericht sammeln.')
     sub = parser.add_subparsers(dest='command', required=True)
@@ -505,6 +559,9 @@ def main(argv=None):
     mail.add_argument('--period-label', required=True)
     mail.add_argument('--run-url', default='')
     mail.add_argument('--artifact-url', default='')
+
+    check = sub.add_parser('check', help='Fertigen HTML-Projektbericht auf verbotene Tags, Styles und Sprungmarken prüfen.')
+    check.add_argument('--report-file', required=True)
 
     args = parser.parse_args(argv)
     if args.command == 'collect':
@@ -536,6 +593,15 @@ def main(argv=None):
             artifact_url=args.artifact_url,
         )
         print('Projektbericht per E-Mail versendet.' if sent else 'SMTP-Secrets nicht gesetzt – E-Mail übersprungen.')
+        return 0
+    if args.command == 'check':
+        html_text = Path(args.report_file).read_text(encoding='utf-8')
+        errors = check_report_html(html_text)
+        if errors:
+            for err in errors:
+                print(err, file=sys.stderr)
+            return 1
+        print('HTML-Prüfung bestanden.')
         return 0
     return 1
 

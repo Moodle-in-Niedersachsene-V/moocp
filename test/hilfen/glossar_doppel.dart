@@ -16,7 +16,8 @@ class GlossarDoppel extends MoodleDoppel {
   GlossarDoppel() {
     aktivitaet(glossarCmid, 'glossary', glossarName);
     modeditZusatz[glossarCmid] = () =>
-        '<input name="allowduplicatedentries" value="${doppelteErlaubt ? 1 : 0}"><input name="visible" value="0">';
+        '<input name="allowduplicatedentries" value="${doppelteErlaubt ? 1 : 0}">'
+        '<input name="usedynalink" value="${verlinkt ? 1 : 0}"><input name="visible" value="0">';
     seiten['/mod/glossary/import.php'] = (q) => q.isEmpty && ergebnis != null ? ergebnis! : _formularSeite();
     formulare['/mod/glossary/import.php'] = SeitenFormular((_, felder) {
       gesendet.add({for (final e in felder.entries) e.key: e.value.last});
@@ -25,6 +26,9 @@ class GlossarDoppel extends MoodleDoppel {
   }
 
   bool doppelteErlaubt = false;
+  bool verlinkt = false;
+  /// Moodle names fewer rejected concepts than it counts.
+  bool verschweigt = false;
   /// Concepts already in the glossary.
   final vorhanden = <String>{'ZZ Alt'};
   final gesendet = <Map<String, String>>[];
@@ -53,13 +57,13 @@ class GlossarDoppel extends MoodleDoppel {
     ];
     final neu = begriffe.length - abgelehnt.length;
     vorhanden.addAll(begriffe);
-    const h = HtmlEscape(HtmlEscapeMode.element);
     ergebnis = '<p>$fremd</p><table class="glossaryimportexport">'
         '<tr><td>Einträge insgesamt:</td><td>${begriffe.length}</td></tr>'
         '<tr><td>Eingespielte Einträge:</td><td>$neu'
         '${abgelehnt.isEmpty ? '' : ' <small>(Abgelehnt: ${abgelehnt.length})</small>'}</td></tr></table>'
         '${abgelehnt.isEmpty ? '' : '<table class="glossaryimportexport">${[
-            for (final b in abgelehnt) '<tr><td>${h.convert(b)}</td><td>$fremd</td></tr>'
+            // import.php prints the concept without escaping it.
+            for (final b in abgelehnt.skip(verschweigt ? 1 : 0)) '<tr><td>$b</td><td>$fremd</td></tr>'
           ].join()}</table>'}';
   }
 

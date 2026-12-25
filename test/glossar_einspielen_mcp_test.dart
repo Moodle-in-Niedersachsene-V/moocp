@@ -67,7 +67,7 @@ void main() {
     expect(
       a.antwort,
       allOf(contains('Angenommen'), contains('1 von 2'), contains('„Ohm & Volt“: eingespielt'),
-          contains('„zz alt“: abgelehnt'), contains('verified: false'), contains('Inhalt nicht geprüft')),
+          contains('„zz alt“: abgelehnt'), contains('verified: false'), contains('Nicht geprüft: Inhalt')),
     );
     expect(a.antwort, isNot(contains(fremd)));
     expect(_stand.protokoll.eintraege.map((e) => e.text).join('\n'), isNot(contains(fremd)));
@@ -82,6 +82,27 @@ void main() {
       expect(a.antwort, contains('„ZZ Alt“: eingespielt'));
     }
     expect(_doppel.gesendet.last, isNot(contains('catsincl')));
+  });
+
+  test('entries are linked if the glossary links', () async {
+    for (final on in [false, true]) {
+      _doppel.verlinkt = on;
+      final a = await _stand.mitFreigabe('glossar_einspielen', _args([_entry('ZZ Link $on')]), ja: true);
+      expect(_doppel.datei!.findAllElements('USEDYNALINK').first.innerText, on ? '1' : '0');
+      expect(a.anfrage.punkte.join('\n').contains('verlinkt sie in den Texten'), on);
+    }
+  });
+
+  test('rejected concept with a raw ampersand is recognised', () async {
+    _doppel.vorhanden.add('ZZ R&D');
+    final a = await _stand.mitFreigabe('glossar_einspielen', _args([_entry('ZZ R&D'), _entry('ZZ Neu')]), ja: true);
+    expect(a.antwort, allOf(contains('„ZZ R&D“: abgelehnt'), contains('„ZZ Neu“: eingespielt')));
+  });
+
+  test('counts and names do not fit: no concept is called imported', () async {
+    _doppel.verschweigt = true;
+    final a = await _stand.mitFreigabe('glossar_einspielen', _args([_entry('ZZ Alt'), _entry('ZZ Neu')]), ja: true);
+    expect(a.antwort, allOf(contains('1 von 2'), contains('nicht eindeutig'), isNot(contains('“: eingespielt'))));
   });
 
   test('refused before sending: duplicate, code, frame, file, wrong name', () async {

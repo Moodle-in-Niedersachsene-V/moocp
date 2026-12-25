@@ -390,6 +390,10 @@ void main() {
       expect(refused.asked.single.codewarnung, isNotNull);
       expect(refused.answer, allOf(contains('ZZ Alt'), contains('Nichts geschrieben')));
       expect(_double.schreibversuche, isEmpty);
+
+      // What the refused run left in its folders does not stand in the way of the next one.
+      await run();
+      expect(version(103), currentSubmissionBlockVersion);
     });
   });
 

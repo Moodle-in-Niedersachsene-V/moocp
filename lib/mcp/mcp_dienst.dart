@@ -20,6 +20,7 @@ import 'package:flutter/foundation.dart' show Listenable;
 import 'package:mcp_dart/mcp_dart.dart';
 import 'package:path/path.dart' as p;
 
+import '../avatar/avatar_store.dart';
 import '../einstellungen.dart';
 import '../einstellungen_ort.dart';
 import '../freigabe.dart';
@@ -43,6 +44,7 @@ import 'bereiche/lernlandkarten.dart';
 import 'bereiche/letter_steps.dart';
 import 'bereiche/sicherung_wiederherstellung.dart';
 import 'bereiche/status_lesen.dart';
+import 'bereiche/submission_block.dart';
 import 'bereiche/tests.dart';
 import 'bereiche/uebertragen.dart';
 import 'werkzeug_aufrufe.dart';
@@ -82,10 +84,14 @@ class McpDienst implements AufrufKontext {
     this.version = 'unbekannt',
     this.angebotsFrist = const Duration(seconds: 4),
     this.scriptOffers,
+    this.avatars,
   });
 
   /// The script templates of a profile's plugins (E51); without it none.
   final List<ScriptOffer> Function(String profilKennung)? scriptOffers;
+
+  /// The pictures of the teacher for script templates; null: none.
+  final AvatarStore? avatars;
 
   /// How long a new session waits for the instance offer (E47) before it gets
   /// its tool list. Shorter than the bridge waits for tools/list; an offer that
@@ -874,11 +880,12 @@ class McpDienst implements AufrufKontext {
     bildschirmfotoRegistrieren(bereich);
 
     aktivitaetsinhalteRegistrieren(bereich);
+    registerSubmissionBlockTool(bereich);
     registerForumTools(bereich);
 
     testsRegistrieren(bereich);
 
-    registerScriptTools(bereich, offers: () => scriptOffers?.call(profil.kennung) ?? const []);
+    registerScriptTools(bereich, offers: () => scriptOffers?.call(profil.kennung) ?? const [], avatars: avatars);
 
     for (final name in offer.hiddenTools) {
       _aufrufe.abmelden(server, name);

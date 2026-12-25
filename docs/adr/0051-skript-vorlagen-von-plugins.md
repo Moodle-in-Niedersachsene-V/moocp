@@ -10,6 +10,8 @@ Status: gilt. Ausnahme von [E43](0043-codeausnahme-im-einzelfall.md) und [E22](0
 
 **Beim Einbau liefert die KI nur Vorlagenname und Werte** (`skript_einbauen`). Die App setzt sie ein: Platzhalter stehen nur in Attributwerten in Anführungszeichen (sonst lädt das Plugin nicht), jeder Wert wird maskiert, eine Adresse ist `https:` und liegt auf einem Server der Vorlage. Die KI liefert nie Code, und nur der eben gebaute Block kommt an der Code-Schranke vorbei; dieselben Zeilen über `aendern` sind ein Befund wie jeder neue Code. Zu einem Skript gehören seine Attribute: Ändert ein Schreibvorgang den Link oder einen Wert darin, ist das neuer Code. Ein früherer Block derselben Vorlage wird ersetzt.
 
+**Bilder kommen aus moocp.** Ein Platzhalter vom Typ `avatar` nimmt nur den Namen eines Bildes, das die Lehrkraft in moocp abgelegt hat; die App setzt es als `data:`-Adresse in ein `data-`Attribut. So läuft kein Bild durch die KI: In den gelesenen Dateien steht dafür ein Kurzzeichen, das die App beim Schreiben wieder durch das Bild ersetzt. Der Hinweis nennt den Avatar.
+
 **Keine zusätzliche Rückfrage, aber bei jedem Einbau ein Hinweis**, auf jeder Stufe: in der App, in der Antwort an die KI und im Protokoll. Er nennt Plugin, Vorlage, Aktivität, was das Skript laut Plugin tut, die Server und dass deren Betreiber das Geladene später ändern kann. Die Freigabe nach der Stufe (E20) gilt für die Änderung wie bei `aendern`; sie zeigt statt des Programmcodes, welche Vorlage mit welchen Werten hineinkommt.
 
 **Rücklesen und Filter.** Gelesen, geschrieben und geprüft wird wie mit `aktivitaet_lesen` und `aendern` (A3). Weist ein Filter vor der Instanz das Formular mit dem Skript ab, sagt die App das und umgeht ihn nicht.

@@ -27,6 +27,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:moocp/avatar/avatar_store.dart';
 import 'package:moocp/einstellungen.dart';
 import 'package:moocp/freigabe.dart';
 import 'package:moocp/mcp/mcp_dienst.dart';
@@ -89,7 +90,7 @@ class SchreibPruefstand {
   /// Startet das Doppel [doppel] und die App davor.
   static Future<SchreibPruefstand> starten(MoodleDoppel doppel,
       {Bestaetigungen stufe = Bestaetigungen.mittel, Duration? angebotsFrist, String mcpName = 'test',
-      List<ScriptOffer> Function(String profil)? scriptOffers}) async {
+      List<ScriptOffer> Function(String profil)? scriptOffers, AvatarStore? avatars}) async {
     await doppel.starten();
     final ordner = Directory.systemTemp.createTempSync('schreib-pruefstand-');
     final socket = await ServerSocket.bind(InternetAddress.loopbackIPv4, 0);
@@ -111,6 +112,7 @@ class SchreibPruefstand {
       sicherungsordner: '${ordner.path}/mbz',
       angebotsFrist: angebotsFrist ?? const Duration(seconds: 30),
       scriptOffers: scriptOffers,
+      avatars: avatars,
     );
     await dienst.starten();
     final client = McpTestClient(port);

@@ -34,8 +34,8 @@ void kursAenderungenRegistrieren(
           '(wirksam mit limitanswers); Zeitraum timeopen und timeclose. ';
   final feedbackHint = missing.contains('feedback')
       ? ''
-      : 'Feedback: die Seite nach der Abgabe als page_after_submit_editor.html; die Fragen legt die Lehrkraft in '
-          'Moodle an. ';
+      : 'Feedback: die Seite nach der Abgabe als page_after_submit_editor.html; die Fragen danach mit '
+          'feedback_aendern. ';
   final learningmapHint = missing.contains('learningmap')
       ? ''
       : 'Lernlandkarten werden aus dem nativen Formular angelegt. Ein Ordner kann dafür zusätzlich lernlandkarte.json mit orte (id p1–p64, x 0–1000, y 0–560, optional titel) und wege (von/nach) enthalten; SVG und placestore erzeugt die App, Ziele bleiben leer. Das Hintergrundbild liegt in bereiche/backgroundfile/. Ortsziele ändert lernlandkarte_verknuepfungen_setzen nach Freigabe. ';

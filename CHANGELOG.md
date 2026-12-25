@@ -8,7 +8,7 @@
 
 ### 🚀 Neu
 - Abstimmungen: Die KI legt sie an und ändert sie, mit Antwortoptionen, Obergrenzen und Zeitraum. Antworten liest moocp nie; sobald jemand abgestimmt hat, entfernt oder leert es keine Option mehr.
-- Feedback (die Moodle-Aktivität): Die KI legt es an und ändert seine Einstellungen, auch die Seite nach der Abgabe. Die Fragen legen Sie vorerst in Moodle an; Antworten liest moocp nie.
+- Feedback (die Moodle-Aktivität): Die KI legt es an und ändert seine Einstellungen, auch die Seite nach der Abgabe. Sie liest die Fragen, legt neue an, ändert, ordnet und löscht sie. Eine Frage löschen oder ihre Auswahl ändern geht nur ohne Abgabe und ohne Seitenumbruch; sonst tun Sie das in Moodle. Antworten liest moocp nie.
 - Foren: Die KI legt sie an und ändert ihre Einstellungen. Bei verbindlichem oder automatischem Abonnement sagt moocp, dass Moodle die Teilnehmenden abonniert; Beiträge liest es dabei nicht.
 - H5P: Die KI legt die Aktivität mit einer .h5p-Datei aus dem Arbeitsordner an, tauscht die Datei aus und ändert die Einstellungen. Versuche bleiben stehen und werden nie gelesen.
 - Glossare: Die KI legt sie an und ändert ihre Einstellungen. Die Freigabe sagt etwa, dass beim sofortigen Freigeben auch wartende Einträge sichtbar werden; Einträge liest moocp nie.
@@ -17,6 +17,7 @@
 - Die KI kennt die Einstellungen der unterstützten Aktivitäten besser und kann Sie dazu beraten. Hat noch niemand nachgesehen, was eine Einstellung bewirkt, sagen Freigabe und Antwort „Wirkung nicht geprüft“; von nicht nachgesehenen Auswahllisten und Freitexten erfährt die KI nur die Beschriftung.
 - Die KI kann jede Aktivität umbenennen und ihren Gruppenmodus ändern, auch Forum, externes Tool und andere Arten, die moocp nicht kennt. Von deren übrigen Einstellungen, Texten und Dateien erfährt sie nur noch die Beschriftung; ändern tun Sie diese in Moodle.
 - Plugins: Ein Plugin kann feste Skripte mitbringen (etwa ein Chatfenster), die die KI nach Ihrer einmaligen Zustimmung ohne Codewarnung in eine Aktivität setzt; bei jedem Einbau sehen Sie einen Hinweis. Nach dem Update „KI-Werkzeuge einrichten“ bestätigen.
+- Avatare: In den Einstellungen legen Sie Bilder mit Namen an (moocp verkleinert sie). Skripte von Plugins können eines davon zeigen; die KI nennt nur den Namen und sieht das Bild nicht.
 - Anmeldung über einen Anbieter: Mit dem Haken „Anmeldung aufrechterhalten“ bleiben Sie auch nach Neustart und Update angemeldet, solange Moodle die Sitzung gelten lässt. Gespeichert werden nur die Sitzungscookies, verschlüsselt im Speicher des Systems; Abmelden oder Haken weg löscht sie.
 - Aktivitäten: Gespeichert wird nur, was Sie freigegeben haben. Weicht unmittelbar vor dem Absenden mehr vom Formular in Moodle ab, sendet moocp nichts. Nach dem Speichern prüft moocp bei jeder Aktivitätsart auch alle übrigen Einstellungen und nennt, was sich mitgeändert hat.
 - Forenbeiträge: Nach einem neuen Thema liest moocp Ihren eigenen Beitrag zurück und meldet, ob Betreff und Text so gespeichert sind oder was abweicht (etwa verlorene Sprungmarken); die KI erhält keine Forumsinhalte. Antworten werden weiterhin nicht zurückgelesen.
@@ -49,6 +50,7 @@
 - Tests: Überschreibungen für Gruppen lassen sich lesen, anlegen, ändern und löschen (etwa mehr Zeit oder eigene Zeiten für eine Gruppe), mit Freigabe und Rückleseprobe. Überschreibungen für einzelne Personen bleiben aus Datenschutzgründen gesperrt.
 - Planungsgespräch: Vor Vorschlägen für einen neuen Kurs, eine neue Lernsituation oder einen größeren Umbau klärt die KI kurz die offenen Punkte, auf „grill mich“ gründlich; Ziel, Gründe und Begriffe bleiben auf Wunsch im Kurs stehen.
 - Fragen: Widersprechen sich Antworten und Rückmeldungen (etwa eine falsche Antwort mit „Richtig!“), nennt die KI die Stellen vor dem Schreiben im Plan.
+- Interaktive Elemente (zur Erprobung, noch an keiner Moodle-Instanz ausprobiert): Lernende geben ihren Stand direkt aus dem Element in der Aufgabe ab und arbeiten später daran weiter.
 
 ### 🐛 Fehlerbehebungen
 - Board und Kanban-Board: Ändert ein Auftrag dasselbe mehrmals, prüft moocp den Endstand. Eine fehlende frühere Änderung an einer Karte wird genannt, und mehrfaches Verschieben gilt nicht mehr als Abweichung.

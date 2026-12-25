@@ -256,6 +256,7 @@ void main() {
   test('Austauschen: Freigabe zu Versuchen und Bibliotheken, Rückleseprobe', () async {
     final folder = await _withFiles(['ZZ-neu.h5p']);
     final a = await _stand.mitFreigabe('aendern', {'ordner': folder}, ja: true);
+    expect(a.anfrage.ab, Bestaetigungen.keine, reason: 'Zwischenstände können verloren gehen');
     expect(a.anfrage.punkte.join('\n'),
         allOf(contains(_libraries), contains('Versuche und Bewertungen bleiben'), contains('Zwischenstände')));
     expect(a.antwort, allOf(contains('verified: true'), contains(_notChecked)), reason: a.antwort);

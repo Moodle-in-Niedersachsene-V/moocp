@@ -668,7 +668,7 @@ Textseite (`page`), Textfeld (`label`), Aufgabe (`assign`), Verzeichnis
 Buch (`book`), Test (`quiz`), Fragensammlung (`qbank`), Fortschrittsliste
 (`checklist`), Befragung (`questionnaire`), Abstimmung (`choice`,
 `references/bearbeiten.md`), Feedback
-(`feedback`, ohne seine Fragen), Forum (`forum`),
+(`feedback`, seine Fragen mit `feedback_aendern`), Forum (`forum`),
 Glossar (`glossary`, `references/bearbeiten.md`), Wiki (`wiki`), Board (`board`), Kanban-Board (`kanban`), Unterkurs
 (`subcourse`, Zielkurs mit Nummer und Name, `references/bearbeiten.md`) und
 Lernlandkarte (`learningmap`), die du anlegst und deren Ziele du setzt, deren
@@ -877,6 +877,7 @@ Diese Typen haben eigene Werkzeuge, weil ihr Inhalt nicht im Formular steht. **L
 | Board | `board_lesen`, `board_aendern` | Spalten und **eigene** Notizen; Notizen anderer werden nur gezählt |
 | Kanban | `kanban_lesen`, `kanban_aendern` | nur das Kursboard, ohne Ersteller und Zuweisung |
 | Bewertungsschema einer Aufgabe | `bewertungsschema_lesen`, `bewertungsschema_setzen` | nur die Definition, nie ausgefüllte Raster |
+| Abgeben aus einem interaktiven Element einer Aufgabe | `abgabebaustein_setzen` | nur auf ausdrücklichen Wunsch; erst die Aufgabe mit dem Element anlegen, dann `einfuegen`; das Skript nie selbst schreiben oder ändern (`references/elemente.md`, „Abgeben in der Aufgabe“) |
 | Kursbadges eines Kurses ansehen | `kursbadges_lesen` | Nur lesen: ohne `badge` die Liste (Status, Kurzkriterien), mit `badge` einer mit Beschreibung, Ablauf, Kriterien, Benachrichtigung, Empfehlung, Ausrichtungen und verwandten Badges. Nicht je Badge einzeln nachladen, wenn die Liste reicht. Zu Verleihungen nur ja oder nein; nie nach Empfängern suchen. Archivieren und Löschen: siehe unten |
 | Kursbadges ein- oder ausschalten | `kursbadge_schalten` | Im Plan je Badge Name, Nummer und Richtung. Beim Einschalten verleiht Moodle sofort an alle, die die Kriterien schon erfüllen, und kann Nachrichten auslösen: Sag das der Lehrkraft im Plan, auch auf der Stufe „keine“. Ein Badge ohne Kriterium wird nicht eingeschaltet, ein archivierter nicht geschaltet. Die Antwort nennt nur „schon_verliehen: ja/nein“ |
 | Kursbadges anlegen | `kursbadge_anlegen` | Ein Aufruf für alle gleichartigen Badges (etwa je Abschnittstest einer). Im Plan je Badge Name, Beschreibung, Bilddatei, Ablauf und Kriterien; die Bilder liegen als PNG, JPG oder GIF (≤ 256 KB) im Arbeitsordner. Kriterien: `aktivitaetsabschluss` (nur Aktivitäten mit eingeschalteter Abschlussverfolgung), `kursabschluss` (Abschlussverfolgung im Kurs; Mindestbewertung und Frist optional), `andere_badges` (nur eingeschaltete Badges desselben Kurses), `vergabe_von_hand` (Rollen; verliehen wird nur in Moodle), bei mehreren `gesamt_verknuepfung`. Kompetenzen gibt es nicht. Neue Badges sind ausgeschaltet; eingeschaltet werden sie mit `kursbadge_schalten`. Nach unklarem Ausgang nicht wiederholen, mit `kursbadges_lesen` nachsehen |

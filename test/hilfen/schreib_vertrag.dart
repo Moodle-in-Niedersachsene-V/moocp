@@ -54,6 +54,7 @@ class Vertrag {
     required this.mehrfach,
     this.ohne = const {},
     this.auftrag,
+    this.ab = Bestaetigungen.mittel,
   });
 
   final String werkzeug;
@@ -74,6 +75,8 @@ class Vertrag {
 
   /// The arguments for the actions; by default `{cmid, name, aktionen}`.
   final Map<String, Object?> Function(List<Aktion> aktionen)? auftrag;
+  /// The level of the approval for [zwei].
+  final Bestaetigungen ab;
 }
 
 void pruefeVertrag(Vertrag v) {
@@ -136,7 +139,7 @@ void pruefeVertrag(Vertrag v) {
 
     fall(Fall.freigabeAbgelehnt, 'Freigabe abgelehnt: nichts gesendet, nichts gesperrt', () async {
       final f = await stand.mitFreigabe(v.werkzeug, auftrag(v.zwei), ja: false);
-      expect(f.anfrage.ab, Bestaetigungen.mittel);
+      expect(f.anfrage.ab, v.ab);
       expect(f.anfrage.punkte, hasLength(1 + v.zwei.length), reason: 'Objekt und je Aktion ein Punkt');
       expect(f.anfrage.punkte.first, contains(v.name));
       expect(f.antwort, abgelehnt);

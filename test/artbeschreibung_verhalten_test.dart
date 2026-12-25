@@ -9,11 +9,13 @@ import 'package:moocp/moodle/wiederherstellung_texte.dart' show quelltexteAus;
 void main() {
   test('mit einer fehlenden Art verschwinden genau ihre eigenen Werkzeuge', () {
     const erwartet = {
+      'assign': {'abgabebaustein_setzen'},
       'learningmap': {'lernlandkarte_zielkontext', 'lernlandkarte_verknuepfungen_setzen'},
       'board': {'board_lesen', 'board_aendern'},
       'kanban': {'kanban_lesen', 'kanban_aendern'},
       'checklist': {'fortschrittsliste_lesen', 'fortschrittsliste_aendern'},
       'questionnaire': {'befragung_lesen', 'befragung_aendern'},
+      'feedback': {'feedback_lesen', 'feedback_aendern'},
       'book': {
         'buch_lesen', 'buch_ordnen', 'buchkapitel_anlegen', 'buchkapitel_loeschen', 'buchkapitel_verschieben',
         'buchkapitel_sichtbarkeit_setzen',
@@ -28,7 +30,7 @@ void main() {
     };
     for (final m in [
       ...erwartet.keys,
-      'page', 'label', 'assign', 'folder', 'subsection', 'qbank', 'url', 'resource', 'subcourse', 'choicegroup',
+      'page', 'label', 'folder', 'subsection', 'qbank', 'url', 'resource', 'subcourse', 'choicegroup',
       'collabora', 'lightboxgallery',
     ]) {
       expect(InstanceOffer(missingModules: {m}).hiddenTools, erwartet[m] ?? <String>{}, reason: m);

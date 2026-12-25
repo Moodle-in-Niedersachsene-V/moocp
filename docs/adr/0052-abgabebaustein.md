@@ -1,0 +1,78 @@
+# E52 Abgabebaustein für Elemente in der Aktivität Aufgabe
+
+Status: zur Erprobung eingebaut, die Entscheidung steht noch aus. Die Zustimmung des zweiten Maintainers (#670) fehlt; sie kann die Regel ändern oder zurücknehmen. Bis dahin gilt für den Abgabebaustein, was hier steht, sonst bleiben [E22](0022-interaktive-elemente.md) und [E43](0043-codeausnahme-im-einzelfall.md) unverändert. Grundlage ist der Quelltext von Moodle 4.5 und 5.1; an einer Moodle-Instanz ist nichts davon ausprobiert.
+
+## Worum es geht
+
+Wer in einem Element der Aufgabenbeschreibung arbeitet, soll genau diesen Stand abgeben und beim nächsten Besuch dort weiterarbeiten können, ohne eine Datei zu speichern, wiederzufinden und hochzuladen. Der Rahmen eines Elements kommt nicht an die Moodle-Seite, und das bleibt so. Moodle bietet einer Seite auch keine Schnittstelle zum Abgeben an; es gibt nur das Formular „Abgabe bearbeiten“. Etwas auf der Seite selbst muss also zwischen Element und Formular vermitteln.
+
+## Entscheidung
+
+**Ein einziges, festes Skript darf in der Beschreibung einer Aufgabe stehen: der Abgabebaustein, den moocp liefert.** Der Wortlaut jeder gelieferten Version steht in `lib/moodle/submission_block_script.dart`. Der Baustein antwortet dem Element, dass es ihn gibt, trägt dessen Stand ins Online-Text-Feld ein und gibt ihm den gespeicherten Stand der angemeldeten Person zurück. Sonst kann er nichts.
+
+**Die Abschottung des Elements ändert sich nicht.** Es bleibt bei genau `sandbox="allow-scripts"`, beim Kopf der App und bei allen Regeln für den Inhalt.
+
+**Die Lehrkraft entscheidet jedes Mal.** Jeder Schreibvorgang, der den Baustein in eine Beschreibung bringt, einfügt oder tauscht, geht durch die Codewarnung aus E43, auf jeder Stufe, und danach durch die gewöhnliche Freigabe. Neu ist nur, dass die Warnung ihn beim Namen nennt: „Abgabebaustein von moocp, Version n, unverändert: trägt den Stand des Elements ins Abgabefeld ein und liest den gespeicherten Stand der angemeldeten Person“. So nennt sie ihn nur, wenn
+
+- das Feld die Beschreibung (`introeditor`) einer Aufgabe ist,
+- darin genau ein Baustein steht,
+- sein `<script>` kein Attribut trägt und
+- sein Text Zeichen für Zeichen eine gelieferte Version ist, abgesehen von Leerraum am Rand.
+
+Alles andere ist freier Code und fällt unter E22 und E43, auch ein Baustein mit einem geänderten Zeichen, ein zweiter Baustein oder derselbe Text in einer Textseite, Frage oder Wikiseite.
+
+**Auflagen an den Baustein:**
+
+- Er sendet kein Formular, stellt keine Anfrage, setzt keine Erklärung zur Eigenständigkeit und rührt den Sitzungsschlüssel nicht an. Gespeichert und abgegeben wird mit den Knöpfen von Moodle.
+- Er hat keine Parameter. Die Nummern von Aufgabe und Person nimmt er aus der Seite, damit er Kurskopie, Sicherung und Übertragen übersteht.
+- Er trägt nur unmittelbar nach einem Klick oder Tastendruck der Person etwas ein (`navigator.userActivation`). Ein Klick im abgeschotteten Rahmen zählt nach dem HTML-Standard auch für die Seite darüber; ein eigener Knopf auf der Seite ist deshalb nicht nötig. Ein Element allein löst nichts aus. Kennt ein Browser die Abfrage nicht, meldet der Baustein, dass Abgeben nicht geht.
+- Er hört nur auf Rahmen in derselben Beschreibung, deren `sandbox` wie bei der Prüfung durch moocp genau `allow-scripts` enthält. Melden sich dort zwei, trägt er aus keinem etwas ein und warnt sichtbar. Er begrenzt die Größe, prüft Marke und Prüfsumme und behandelt den Stand als reinen Text; in der Statustabelle liest er nur den Online-Text.
+- Auf der Aufgabenseite gibt er nur den gespeicherten Stand zurück, nie einen eingetragenen und nicht gespeicherten. Sonst zeigte das Element etwas anderes, als Moodle beim Abgeben nimmt.
+- Gehört das Formular einer anderen Person, tut er nichts. Er liest das an der Adresse und am Formular selbst ab.
+- Steht im Feld etwas anderes, fragt er, bevor er es ersetzt. Ein Nein gilt für diesen Stand, solange etwas im Feld steht und die Seite nicht neu geladen wird.
+- Erkennt er Feld, Tabelle, Bearbeiten-Knopf oder Person nicht oder steht der Stand nach wenigen Sekunden nicht mehr im Feld, sagt er das einmal deutlich und nennt den Weg von Hand. Er erkennt Moodle an Feldnamen und Klassen, nie an Texten oder der Version.
+- Einen Stand auf dem Weg zum Formular merkt er sich nur im Tab, gebunden an Aufgabe und Person, und löscht ihn auf der Aufgabenseite.
+- Er enthält keine Zeichenfolge, auf die Textfilter reagieren.
+
+**Ein Nachrichtenkanal, offen im Code.** Die Prüfung eines Elements lässt genau zwei Nachrichten an die Seite zu, Anmelden und Stand senden, im Wortlaut der [Beschreibung des Kanals](../plugins/abgabe-aus-elementen.md). Für alles andere gilt die Prüfung aus E22 unverändert. Sie ist hier nicht vollständig: Über Umwege wie `self.parent`, einen Zweitnamen oder `window['parent']` kommt ein Element auch heute an der Prüfung vorbei zu einer Nachricht. Mehr als Nachrichten erreicht es damit nicht, weil die Abschottung den Zugriff auf die Seite verhindert. Eine Nachricht verlässt die Abschottung nicht: Der Browser stellt sie zu, und ohne Baustein hört auf diesen Kanal niemand.
+
+**Der Stand steht als Online-Text in der Abgabe**, ein lesbarer Satz und darunter `<pre>MOOCP-STAND:1:Prüfsumme:Base64</pre>`. Base64 übersteht Moodles Bereinigung und Textfilter. Die Prüfsumme (CRC-32) erkennt einen beschädigten Stand; vor absichtlichem Ändern schützt sie nicht, und das könnte auch keine andere, weil Skript und Verfahren für alle lesbar sind.
+
+**Einfügen und Tauschen ist ein Werkzeug ohne Code in der Hand der KI.** `abgabebaustein_setzen` bekommt nur die Aufgabe. Es liest die Beschreibung selbst, findet den Baustein an seinen Marken und schreibt die aktuelle Version. Findet es beim Tauschen keinen, mehrere oder unvollständige Marken, ändert es nichts. Die feste Begründung in der Codewarnung kann keinen anderen Code tragen: Bringt der neue Text irgendeinen weiteren Befund mit, bricht das Werkzeug ab.
+
+**Die Einstellungen der Aufgabe gehören dazu.** Ohne die Abgabetaste wäre Speichern schon die endgültige Abgabe; Gruppenabgabe, Zeitbegrenzung und Wortgrenze passen nicht zum Ablauf. Das Werkzeug setzt sie im selben Schreibvorgang oder lehnt mit Grund ab. Moodle schreibt Abgabetaste und Gruppenabgabe nach den ersten Abgaben fest; das Formular zeigt ihren Wert weiter, aber ändern lässt er sich nicht mehr. Passt er nicht, nennt die Ablehnung diese Ursache.
+
+**Dieselbe Regel gilt für jedes Schreiben an einer Aufgabe mit Baustein**, auch für `aendern` und `aktivitaet_anlegen`: Wird die Beschreibung oder eine Einstellung geschrieben, müssen die Einstellungen passen, und genau ein Element der Beschreibung gibt ab. Sonst lehnt moocp ab. Wer den Baustein herausnimmt, ist frei.
+
+## Risiken
+
+- **Ein Skript in der Sitzung aller Besucher** ist der Kern der Entscheidung, siehe die Auflagen. Lehrkräften zeigt Moodle weder das Formular noch die eigene Statustabelle; dort tut der Baustein nichts.
+- **Das Element kennt den Stand der angemeldeten Person.** Es bekommt nur diesen einen Text, könnte ihn aber hinausschicken, indem es seinen eigenen Rahmen auf eine fremde Adresse lenkt. Dagegen stehen die Prüfung fremder Adressen und die Freigabe der Elementdatei, nicht die Abschottung.
+- **Gemeinsam benutzte Rechner.** Ein eingetragener, nicht gespeicherter Stand bleibt im Tab, bis die Person die Aufgabenseite öffnet oder den Tab schließt. Meldet sich im selben Tab jemand anderes an, löscht ihn der Baustein beim nächsten Besuch einer Aufgabe mit Baustein; bis dahin liegt er lesbar im Tab.
+- **Nicht gespeichert ist verloren.** Wer die Seite „Abgabe bearbeiten“ verlässt, ohne zu speichern, und zur Aufgabe zurückkehrt, findet dort den zuletzt gespeicherten Stand. Der Hinweis über dem Element sagt, dass noch nicht gespeichert ist.
+- **Entwurfsspeicher von TinyMCE.** Der Editor stellt eigene Entwürfe wieder her und könnte den eingetragenen Stand ersetzen. Das ist bei der Abnahme auszuprobieren; bis dahin fängt es nur die Prüfung nach wenigen Sekunden ab.
+- **Kein Vertrag mit Moodle.** Feldnamen und Klassen können sich ändern. Der schlimmste Fall ist der Weg von Hand, mit einer sichtbaren Warnung.
+- **Das Rücklesen sieht nur den gespeicherten Text.** Entfernt eine Instanz Skripte erst beim Anzeigen, bestätigt das Werkzeug den Baustein, und im Unterricht fehlt der Knopf. moocp ruft die Aufgabenseite dafür nicht auf, weil dort Abgaben stehen können (A1).
+- **Der Moodle-Editor** kann das Skript beim Speichern einfassen oder verändern. Dann ist es freier Code; der Tausch stellt es wieder her.
+- **Filter vor manchen Instanzen** weisen Formulare mit `<script>` ab. Diese Schutzmaßnahme umgeht moocp nie (E22).
+
+## Nicht enthalten
+
+- Den Baustein in allen Aufgaben eines Kurses auf einmal tauschen: Jede Aufgabe hat ihr eigenes Formular, ihre Einstellungen und ihre Zustimmung.
+- Den Baustein in den Warnungen beim Wiederherstellen und Übertragen beim Namen nennen. Dort ist er weiter Code im Text und braucht eine Codeausnahme.
+- Die Browsertests des Skripts laufen nicht in der automatischen Prüfung, weil dort kein Browser angegeben ist (`MOOCP_BROWSER_PIPE`). Wer das Skript ändert, lässt sie von Hand laufen.
+
+## Verworfen
+
+- **Den Stand in der Einzelansicht einer Abgabe für Lehrkräfte ins Element laden:** Dort stünden Abgaben anderer Personen in einem Element, und der Baustein läse mehr als den eigenen Stand. Lehrkräfte kopieren den Text und laden ihn im Element.
+- **Ein eigener Abgeben-Knopf des Bausteins auf der Seite:** nicht nötig, weil ein Klick im Rahmen für die Seite mitzählt. Er stünde getrennt vom Element und bräuchte dessen Stand auf Nachfrage.
+- **Den nicht gespeicherten Stand auch auf der Aufgabenseite zeigen:** Dann stünde im Element ein anderer Stand, als Moodle abgibt.
+- **`allow-same-origin` für den Rahmen:** gäbe der ganzen Elementdatei die Sitzung.
+- **Das Formular im Hintergrund senden:** umginge, was die Lernenden sehen, und hinge an weiteren Interna.
+- **Abgabe als Datei:** bräuchte mehr Interna und zum Wiederherstellen eine zweite Anfrage.
+- **Ein Moodle-Plugin** auf dem Server ([E23](0023-kein-moodle-plugin.md)).
+- **Der Baustein ohne Codewarnung**, weil moocp ihn liefert: Er läuft in der Sitzung anderer, und das entscheidet die Lehrkraft.
+- **Den Baustein am Marker allein erkennen:** Dann trüge der Name fremden Code.
+- **Bausteine von Plugins:** Welcher Code so heißen darf, muss in moocp selbst stehen.
+- **Beliebige Nachrichten an die Seite zulassen:** Die Prüfung könnte dann nicht mehr sagen, was ein Element mit der Seite austauscht.
+- **SHA-256 statt CRC-32:** legte einen Schutz nahe, den es nicht gibt, und der Browser bietet es nur in gesicherten Seiten und nur asynchron.

@@ -10,8 +10,8 @@ const _zeit = Einstellung.personen('Ändert, wann ausgefüllt werden kann.');
 const feedback = Artbeschreibung(
   modul: 'feedback',
   bezeichnung: 'Feedback',
-  lesen: {'aktivitaet_lesen'},
-  eigeneWerkzeuge: {},
+  lesen: {'aktivitaet_lesen', 'feedback_lesen'},
+  eigeneWerkzeuge: {'feedback_lesen', 'feedback_aendern'},
   anlegen: Anlegen.aktivitaetAnlegen,
   aendern: Aendern.alleEinstellungen,
   einstellungen: {

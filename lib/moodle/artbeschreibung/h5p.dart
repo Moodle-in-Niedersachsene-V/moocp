@@ -13,9 +13,6 @@
 import 'artbeschreibung.dart';
 import 'gemeinsam.dart';
 
-const _bewertung = Einstellung.personen(
-    'Moodle rechnet die Bewertungen aus den Versuchen neu; ohne Aufzeichnung oder ohne Berechnung verschwinden '
-    'die berechneten aus der Bewertungsübersicht.');
 
 const h5p = Artbeschreibung(
   modul: 'h5pactivity',
@@ -27,12 +24,16 @@ const h5p = Artbeschreibung(
   einstellungen: {
     ...gemeinsam,
     'grade': Einstellung.personen('Ändert Höchstpunktzahl oder Skala; vergebene Noten können umgerechnet werden.'),
-    'enabletracking': _bewertung,
-    'grademethod': _bewertung,
+    'enabletracking': Einstellung.personen(
+        'Ändert, ob Moodle Versuche speichert; bei „Nein“ gehen Ergebnisse ab jetzt verloren, Lernende sehen ihre '
+        'Versuche nicht mehr, und die berechneten Bewertungen verschwinden aus der Bewertungsübersicht.'),
+    'grademethod': Einstellung.personen(
+        'Ändert, welcher Versuch zählt; bei einer Punktzahl rechnet Moodle die Bewertungen neu, ohne Berechnung '
+        'verschwinden die berechneten aus der Bewertungsübersicht.'),
     'reviewmode': Einstellung.personen('Ändert, ob Lernende eigene Versuche ansehen können.'),
-    'displayopt_export': Einstellung.personen('Ändert, ob Lernende das Paket herunterladen können.'),
-    'displayopt_embed': Einstellung.personen('Ändert, ob Lernende den Inhalt anderswo einbetten können.'),
-    'displayopt_copyright': Einstellung.frei(),
+    'displayopt[export]': Einstellung.personen('Ändert, ob Lernende das Paket herunterladen können.'),
+    'displayopt[embed]': Einstellung.personen('Ändert, ob Lernende den Inhalt anderswo einbetten können.'),
+    'displayopt[copyright]': Einstellung.frei(),
   },
   muster: gemeinsameMuster,
   inhaltsfelder: {'introeditor', 'packagefile'},

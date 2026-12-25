@@ -374,7 +374,7 @@ Ein Austausch lässt Versuche und Bewertungen stehen; angefangene Zwischenständ
 | `grademethod` | welcher Versuch zählt (bester, Durchschnitt, letzter, erster oder keine Berechnung); Moodle rechnet die Bewertungen neu |
 | `reviewmode` | `1`: Lernende sehen eigene Versuche nach Abschluss, `0` nie |
 | `grade` | Höchstpunktzahl oder Skala |
-| `displayopt_export`, `displayopt_embed`, `displayopt_copyright` | Schaltflächen unter dem Inhalt: Herunterladen, Einbetten, Urheberrecht. Sind alle abgewählt, setzt Moodle die Vorgabe |
+| `displayopt[export]`, `displayopt[embed]`, `displayopt[copyright]` | Schaltflächen unter dem Inhalt: Herunterladen, Einbetten, Urheberrecht. Sind alle abgewählt, setzt Moodle die Vorgabe |
 
 ### Lernpaket (`scorm`)
 

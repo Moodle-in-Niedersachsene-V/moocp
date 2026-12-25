@@ -123,7 +123,7 @@ class _H5pDoppel extends MoodleDoppel {
   String _form(String item, {required bool neu}) {
     const attr = HtmlEscape(HtmlEscapeMode.attribute);
     String row(String id, String label, String type, String inner) =>
-        '<div class="fitem row" id="fitem_id_$id"><label class="col-form-label">$label</label>'
+        '<div class="fitem row"${id.isEmpty ? '' : ' id="fitem_id_$id"'}><label class="col-form-label">$label</label>'
         '<div class="felement" data-fieldtype="$type">$inner</div></div>';
     String select(String name, String label, Map<String, String> choices, String now) =>
         row(name, label, 'select', '<select name="$name">${[
@@ -152,7 +152,8 @@ class _H5pDoppel extends MoodleDoppel {
         '${row('visible', 'Sichtbarkeit', 'select', '<select name="visible"><option value="1">Anzeigen</option><option value="0" selected>Verbergen</option></select>')}'
         '${row('packagefile', 'Paketdatei', 'filemanager', '<input type="hidden" name="packagefile" value="$item">')}'
         '<script>M.form_filemanager.init(Y, ${jsonEncode({'target': 'id_packagefile', 'itemid': int.parse(item), 'client_id': 'c', 'list': list})});</script>'
-        '${[for (final o in _options) row('displayopt_$o', 'Schaltfläche $o', 'checkbox', '<input type="checkbox" name="displayopt[$o]" value="1"${options.contains(o) ? ' checked' : ''}>')].join()}'
+        '${[for (final o in _options) row('', // Moodle gives these rows no id, so the field name is the key.
+                 'Schaltfläche $o', 'checkbox', '<input type="checkbox" name="displayopt[$o]" value="1"${options.contains(o) ? ' checked' : ''}>')].join()}'
         '${select('enabletracking', 'Versuche aufzeichnen', const {'1': 'Ja', '0': 'Nein'}, values['enabletracking']!)}'
         '${select('grademethod', 'Bewertungsmethode', const {'1': 'Bester Versuch', '3': 'Letzter Versuch', '0': 'Keine Berechnung'}, values['grademethod']!)}'
         '${select('reviewmode', 'Überprüfung', const {'1': 'Nach Abschluss', '0': 'Gar nicht'}, values['reviewmode']!)}'
@@ -273,10 +274,10 @@ void main() {
   });
 
   for (final (key, value, sentence) in [
-    ('grademethod', 'Letzter Versuch', 'rechnet die Bewertungen'),
-    ('enabletracking', 'Nein', 'rechnet die Bewertungen'),
+    ('grademethod', 'Letzter Versuch', 'rechnet Moodle die Bewertungen neu'),
+    ('enabletracking', 'Nein', 'gehen Ergebnisse ab jetzt verloren'),
     ('reviewmode', 'Gar nicht', 'eigene Versuche ansehen'),
-    ('displayopt_export', 'ja', 'herunterladen'),
+    ('displayopt[export]', 'ja', 'herunterladen'),
   ]) {
     test('Ändern $key: die Freigabe sagt die Wirkung', () async {
       final folder = await _read();

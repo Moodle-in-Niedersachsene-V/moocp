@@ -1,5 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:moocp/anmeldung.dart';
+import 'package:moocp/profil_sitzungen.dart';
 
 void main() {
   test('gebundenes Debug-Testprofil meldet sich vor wartender Einrichtung an', () async {

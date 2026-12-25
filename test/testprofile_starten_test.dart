@@ -1,15 +1,15 @@
-// Der Start im Testbetrieb (testprofileStarten, anmeldung.dart): Ein SSO-Profil
+// Der Start im Testbetrieb (ProfilSitzungen.testprofileStarten): Ein SSO-Profil
 // meldet auch mit gebundenem Testzugang nie mit dem Passwort aus der
 // Zugangsdatei an (E41). Alle Angaben sind erfunden.
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:moocp/anmeldedaten.dart';
-import 'package:moocp/anmeldung.dart' show Instanz, testanmeldungBeimStart, testprofileStarten;
 import 'package:moocp/einstellungen.dart';
 import 'package:moocp/freigabe.dart';
 import 'package:moocp/mcp/mcp_dienst.dart';
 import 'package:moocp/moodle/moodle_zugang.dart';
 import 'package:moocp/profil.dart';
+import 'package:moocp/profil_sitzungen.dart';
 import 'package:moocp/protokoll.dart';
 import 'package:moocp/testzugang.dart';
 
@@ -20,36 +20,55 @@ Profil _profil(String kennung, Anmeldeart art) =>
 
 Testzugang _zugang(Profil p) => Testzugang(kennung: p.kennung, datei: 'unused.env', adresse: _adresse);
 
+class _TestZugang extends MoodleZugang {
+  _TestZugang(super.protokoll, this.gesendet, this.kennung);
+  final List<String> gesendet;
+  final String kennung;
+
+  @override
+  Future<void> anmelden(String adresse, String benutzer, String passwort, {String? erwarteteInstanzadresse}) async {
+    gesendet.add(kennung);
+    // Hält vor dem Start des MCP-Servers an, den dieser Test nicht braucht.
+    throw MoodleNichtErreichbar('erfunden');
+  }
+}
+
+class _TestSpeicher extends StandardAnmeldedatenSpeicher {
+  _TestSpeicher(this.gelesen);
+  final List<String> gelesen;
+
+  @override
+  Future<Anmeldedaten> laden({required String kennung, required String adresse}) async {
+    gelesen.add(kennung);
+    return const Anmeldedaten(true, 'e.mustermann', 'erfunden');
+  }
+}
+
 void main() {
   test('der Testbetrieb meldet ein SSO-Profil nie an und sagt es im Protokoll', () async {
+    final gelesen = <String>[];
+    final gesendet = <String>[];
+    final protokoll = Protokoll();
+    final einstellungen = Einstellungen();
     Instanz instanz(String kennung, Anmeldeart art) {
-      final protokoll = Protokoll();
       final freigaben = Freigaben(protokoll);
-      final moodle = MoodleZugang(protokoll);
+      final moodle = _TestZugang(protokoll, gesendet, kennung);
       return Instanz(
         moodle,
         freigaben,
-        McpDienst(Einstellungen(), moodle, protokoll, freigaben, 'test-arbeitsordner', profil: _profil(kennung, art)),
+        McpDienst(einstellungen, moodle, protokoll, freigaben, 'test-arbeitsordner', profil: _profil(kennung, art)),
       );
     }
 
-    final protokoll = Protokoll();
-    final gelesen = <String>[];
-    final gesendet = <String>[];
-    await testprofileStarten(
-      [instanz('p', Anmeldeart.sso), instanz('q', Anmeldeart.passwort)],
-      protokoll,
-      testzugang: _zugang,
-      laden: (p) async {
-        gelesen.add(p.kennung);
-        return const Anmeldedaten(true, 'e.mustermann', 'erfunden');
-      },
-      anmelden: (i, adresse, benutzer, passwort) async {
-        gesendet.add(i.dienst.profil.kennung);
-        // Hält vor dem Start des MCP-Servers an, den dieser Test nicht braucht.
-        throw MoodleNichtErreichbar('erfunden');
-      },
+    final sitzungen = ProfilSitzungen(
+      einstellungen: einstellungen,
+      protokoll: protokoll,
+      instanzen: [instanz('p', Anmeldeart.sso), instanz('q', Anmeldeart.passwort)],
+      speicher: _TestSpeicher(gelesen),
+      rueckfragen: const SitzungsRueckfragen(testzugang: _zugang),
     );
+    addTearDown(sitzungen.dispose);
+    await sitzungen.testprofileStarten();
 
     expect(gelesen, ['q'], reason: 'die Zugangsdatei eines SSO-Profils wird nicht einmal gelesen');
     expect(gesendet, ['q']);

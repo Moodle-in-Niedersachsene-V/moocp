@@ -6,7 +6,8 @@ import 'package:flutter_secure_storage/test/test_flutter_secure_storage_platform
 import 'package:flutter_secure_storage_platform_interface/flutter_secure_storage_platform_interface.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:moocp/anmeldedaten.dart';
-import 'package:moocp/anmeldung.dart' show Instanz, anmeldenUndSpeichern, gespeicherteAnmeldedatenFuerSsoLoeschen, weitereProfileAnmelden;
+import 'package:moocp/moodle/instanzadresse.dart';
+import 'package:moocp/profil_sitzungen.dart' show Instanz, ProfilSitzungen, StandardAnmeldedatenSpeicher;
 import 'package:moocp/einstellungen.dart';
 import 'package:moocp/freigabe.dart';
 import 'package:moocp/mcp/mcp_dienst.dart';
@@ -184,14 +185,6 @@ void main() {
         Anmeldedaten.laden(kennung: kennung, adresse: adresse);
 
     Future<SharedPreferences> prefs() => SharedPreferences.getInstance();
-
-    Instanz instanz(String kennung, String adresse, {Anmeldeart art = Anmeldeart.passwort}) {
-      final protokoll = Protokoll();
-      final freigaben = Freigaben(protokoll);
-      final moodle = MoodleZugang(protokoll);
-      final profil = Profil(kennung: kennung, name: kennung, adresse: adresse, port: 47811, mcpName: kennung, anmeldeart: art);
-      return Instanz(moodle, freigaben, McpDienst(Einstellungen(), moodle, protokoll, freigaben, 'test-arbeitsordner', profil: profil));
-    }
 
     test('ein Format für alle Profile: anmeldung.instanzadresse und anmeldung.passwort, an der Wurzel ohne Pfad', () async {
       for (final (gespeichert, erwartet) in [
@@ -609,14 +602,31 @@ void main() {
       await gespeichertBei(wurzel, 'geheim-w', kennung: 'w1');
       await gespeichertBei(schule2, 'geheim-z', kennung: 'z1');
       await gespeichertBei(wurzel, 'geheim-a', kennung: 'a1');
-      final sichtbar = instanz('sichtbar', wurzel);
       final gesendet = <String>[];
-      await weitereProfileAnmelden(
-        [sichtbar, instanz('s1', '$schule/'), instanz('w1', wurzel), instanz('z1', schule), instanz('a1', andere)],
-        sichtbar: sichtbar,
-        anmelden: (i, adresse, benutzer, passwort, instanzadresse) async =>
-            gesendet.add('${i.dienst.profil.kennung}|$passwort|$instanzadresse'),
+      Instanz mitAufzeichnung(String kennung, String adresse, {Anmeldeart art = Anmeldeart.passwort}) {
+        final protokoll = Protokoll();
+        final freigaben = Freigaben(protokoll);
+        final moodle = _AufzeichnenderZugang(
+          protokoll,
+          (a, b, pw, instanzadresse) async => gesendet.add('$kennung|$pw|$instanzadresse'),
+        );
+        final profil = Profil(kennung: kennung, name: kennung, adresse: adresse, port: 47811, mcpName: kennung, anmeldeart: art);
+        return Instanz(moodle, freigaben, McpDienst(_EinstellungenOhneDatei(), moodle, protokoll, freigaben, 'test-arbeitsordner', profil: profil));
+      }
+
+      final s = ProfilSitzungen(
+        einstellungen: _EinstellungenOhneDatei(),
+        protokoll: Protokoll(),
+        instanzen: [
+          mitAufzeichnung('sichtbar', wurzel),
+          mitAufzeichnung('s1', '$schule/'),
+          mitAufzeichnung('w1', wurzel),
+          mitAufzeichnung('z1', schule),
+          mitAufzeichnung('a1', andere),
+        ],
       );
+      addTearDown(s.dispose);
+      await s.startAnmeldung();
       // z1 gehört zu /schule2, seine Adresse zeigt auf /schule; a1s Adresse ist
       // ein anderer Rechner: beide nichts.
       expect(gesendet, ['s1|geheim-s|$schule', 'w1|geheim-w|$wurzel']);
@@ -627,15 +637,26 @@ void main() {
       await gespeichertBei(wurzel, 'geheim-q', kennung: 'q');
       final gelesen = <String>[];
       final gesendet = <String>[];
-      await weitereProfileAnmelden(
-        [instanz('s', wurzel), instanz('p', wurzel, art: Anmeldeart.sso), instanz('q', wurzel)],
-        sichtbar: instanz('s', wurzel),
-        laden: (profil) {
-          gelesen.add(profil.kennung);
-          return Anmeldedaten.laden(kennung: profil.kennung, adresse: profil.adresse);
-        },
-        anmelden: (i, adresse, benutzer, passwort, instanzadresse) async => gesendet.add(i.dienst.profil.kennung),
+      Instanz mitAufzeichnung(String kennung, String adresse, {Anmeldeart art = Anmeldeart.passwort}) {
+        final protokoll = Protokoll();
+        final freigaben = Freigaben(protokoll);
+        final moodle = _AufzeichnenderZugang(protokoll, (a, b, pw, instanzadresse) async => gesendet.add(kennung));
+        final profil = Profil(kennung: kennung, name: kennung, adresse: adresse, port: 47811, mcpName: kennung, anmeldeart: art);
+        return Instanz(moodle, freigaben, McpDienst(_EinstellungenOhneDatei(), moodle, protokoll, freigaben, 'test-arbeitsordner', profil: profil));
+      }
+
+      final s = ProfilSitzungen(
+        einstellungen: _EinstellungenOhneDatei(),
+        protokoll: Protokoll(),
+        instanzen: [
+          mitAufzeichnung('s', wurzel),
+          mitAufzeichnung('p', wurzel, art: Anmeldeart.sso),
+          mitAufzeichnung('q', wurzel),
+        ],
+        speicher: _LeseProtokollSpeicher(gelesen),
       );
+      addTearDown(s.dispose);
+      await s.startAnmeldung();
       expect(gelesen, isNot(contains('p')), reason: 'das Passwort eines SSO-Profils wird nicht einmal gelesen');
       expect(gesendet, ['q']);
     });
@@ -650,9 +671,15 @@ void main() {
         await gespeichertBei(schule2, 'geheim-q', kennung: 'q');
         expect((await prefs()).getString('anmeldung.instanzadresse.p'), adresse);
 
-        final profil = Profil(kennung: 'p', name: 'p', adresse: adresse, port: 47811, mcpName: 'p', anmeldeart: Anmeldeart.sso);
+        final profil = Profil(kennung: 'p', name: 'p', adresse: adresse, port: 47811, mcpName: 'p');
         final protokoll = Protokoll();
-        await gespeicherteAnmeldedatenFuerSsoLoeschen(profil, protokoll);
+        final einstellungen = _EinstellungenOhneDatei(profile: [profil]);
+        final moodle = MoodleZugang(protokoll);
+        final freigaben = Freigaben(protokoll);
+        final instanz = Instanz(moodle, freigaben, McpDienst(einstellungen, moodle, protokoll, freigaben, 'test-arbeitsordner', profil: profil));
+        final s = ProfilSitzungen(einstellungen: einstellungen, protokoll: protokoll, instanzen: [instanz]);
+        await s.anmeldeartWechseln(Anmeldeart.sso);
+        s.dispose();
 
         final p = await prefs();
         expect(p.getKeys().where((k) => k.endsWith('.p') && k != 'anmeldung.merken.p'), isEmpty, reason: adresse);
@@ -684,20 +711,33 @@ void main() {
       };
     }
 
-    /// Eine Anmeldung, bei der Moodle [instanzadresse] bestätigt; mit [fehler]
-    /// scheitert sie stattdessen so, wie MoodleZugang.anmelden scheitert.
+    /// Eine Anmeldung über [ProfilSitzungen], bei der Moodle [instanzadresse]
+    /// bestätigt; mit [fehler] scheitert sie.
     Future<void> versuch(String adresse, String instanzadresse,
         {Object? fehler, bool merken = true, bool gespeichert = false, String passwort = 'neu'}) async {
-      final nachher = await anmeldenUndSpeichern(
-        anmelden: () async => fehler == null ? instanzadresse : throw fehler,
-        merken: merken,
-        gespeichert: gespeichert,
-        benutzer: 'e.mustermann',
-        passwort: passwort,
-        kennung: Profil.standardKennung,
-        adresse: adresse,
+      final profil = Profil(kennung: Profil.standardKennung, name: 'Moodle', adresse: adresse, port: 47811, mcpName: 'moodle');
+      final einstellungen = _EinstellungenOhneDatei(profile: [profil]);
+      final protokoll = Protokoll();
+      final moodle = _AufzeichnenderZugang(
+        protokoll,
+        (a, b, pw, erwartet) async {
+          if (fehler != null) throw fehler;
+        },
+        bestaetigteInstanz: Instanzadresse.ausEingabe(instanzadresse),
       );
-      await nachher?.call();
+      final freigaben = Freigaben(protokoll);
+      final instanz = Instanz(moodle, freigaben, McpDienst(einstellungen, moodle, protokoll, freigaben, 'test-arbeitsordner', profil: profil));
+      final s = ProfilSitzungen(einstellungen: einstellungen, protokoll: protokoll, instanzen: [instanz]);
+      addTearDown(s.dispose);
+      if (gespeichert) {
+        await s.startAnmeldung();
+        return;
+      }
+      await s.merkenAendern(merken);
+      s.adresseGeaendert(adresse);
+      s.benutzerGeaendert('e.mustermann');
+      s.passwortGeaendert(passwort);
+      await s.anmelden();
     }
 
     final fehlversuche = <String, Object>{
@@ -718,7 +758,7 @@ void main() {
 
       test('$name: ein Fehlversuch speichert nichts', () async {
         for (final f in fehlversuche.entries) {
-          await expectLater(versuch(adresse, adresse, fehler: f.value), throwsA(same(f.value)), reason: f.key);
+          await versuch(adresse, adresse, fehler: f.value);
           expect(await stand(), {'instanzadresse': null, 'passwort': null}, reason: f.key);
         }
       });
@@ -733,6 +773,39 @@ void main() {
       });
     }
   });
+}
+
+class _EinstellungenOhneDatei extends Einstellungen {
+  _EinstellungenOhneDatei({super.profile});
+  @override
+  Future<void> speichern() async {}
+}
+
+class _AufzeichnenderZugang extends MoodleZugang {
+  _AufzeichnenderZugang(super.protokoll, this._beiAnmelden, {this.bestaetigteInstanz});
+  final Future<void> Function(String adresse, String benutzer, String passwort, String? instanzadresse) _beiAnmelden;
+  final Instanzadresse? bestaetigteInstanz;
+  Instanzadresse? _instanz;
+
+  @override
+  Instanzadresse? get instanz => _instanz ?? bestaetigteInstanz;
+
+  @override
+  Future<void> anmelden(String adresse, String benutzer, String passwort, {String? erwarteteInstanzadresse}) async {
+    await _beiAnmelden(adresse, benutzer, passwort, erwarteteInstanzadresse);
+    _instanz = bestaetigteInstanz ?? Instanzadresse.ausEingabe(adresse);
+  }
+}
+
+class _LeseProtokollSpeicher extends StandardAnmeldedatenSpeicher {
+  _LeseProtokollSpeicher(this.gelesen);
+  final List<String> gelesen;
+
+  @override
+  Future<Anmeldedaten> laden({required String kennung, required String adresse}) {
+    gelesen.add(kennung);
+    return super.laden(kennung: kennung, adresse: adresse);
+  }
 }
 
 class _EinstellungenMitFehler extends InMemorySharedPreferencesStore {

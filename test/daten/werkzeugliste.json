@@ -4618,7 +4618,7 @@
               "type": "string"
             },
             "werte": {
-              "description": "Platzhalter der Vorlage als {Name: Text}; Adressen nur https auf einem Server der Vorlage.",
+              "description": "Platzhalter der Vorlage als {Name: Text}; Adressen nur https auf einem Server der Vorlage, Bilder als Dateipfad im Arbeitsordner (PNG, JPEG oder WebP, bei optionalem Platzhalter leer oder weglassen).",
               "type": "object",
               "additionalProperties": true
             },

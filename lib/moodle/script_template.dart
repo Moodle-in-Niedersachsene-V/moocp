@@ -15,7 +15,7 @@ import 'package:html/parser.dart' as html_parser;
 
 import 'moodle_antwort.dart';
 
-enum PlaceholderType { text, url }
+enum PlaceholderType { text, url, image }
 
 class ScriptPlaceholder {
   const ScriptPlaceholder(this.name, this.type, {this.label, this.optional = false});
@@ -63,19 +63,36 @@ class ScriptTemplate {
 
   /// The finished block with the markers by which a later insertion replaces it.
   /// Throws [MoodleFehler] for missing, unknown or inadmissible values; the
-  /// message does not repeat the value.
-  String render(String plugin, Map<String, Object?> values) {
+  /// message does not repeat the value. Prepared PNG data URIs for
+  /// [PlaceholderType.image] placeholders are passed in [images].
+  String render(String plugin, Map<String, Object?> values, {Map<String, String> images = const {}}) {
     final unknown = values.keys.where((k) => !placeholders.any((p) => p.name == k)).toList();
     if (unknown.isNotEmpty) {
       throw MoodleFehler('werte: ${unknown.join(", ")} gibt es in der Vorlage nicht '
           '(Platzhalter: ${placeholders.map((p) => p.name).join(", ")}). Nichts geschrieben.');
     }
     final escaped = <String, String>{
-      for (final p in placeholders) p.name: _escape.convert(_value(p, values[p.name])),
+      for (final p in placeholders)
+        p.name: p.type == PlaceholderType.image
+            ? _imageValue(p, values[p.name], images[p.name])
+            : _escape.convert(_value(p, values[p.name])),
     };
     final body = template.replaceAllMapped(_placeholder, (m) => escaped[m.group(1)]!);
     final block = '$plugin/$id';
     return '<!-- moocp-skript $block -->\n$body\n<!-- /moocp-skript $block -->';
+  }
+
+  String _imageValue(ScriptPlaceholder p, Object? raw, String? dataUri) {
+    if (raw != null && raw is! String) throw MoodleFehler('werte.${p.name} muss ein Text sein. Nichts geschrieben.');
+    final value = (raw as String? ?? '').trim();
+    if (value.isEmpty) {
+      if (p.optional) return '';
+      throw MoodleFehler('werte.${p.name} fehlt. Nichts geschrieben.');
+    }
+    if (dataUri == null || !_imageDataUri.hasMatch(dataUri)) {
+      throw MoodleFehler('werte.${p.name}: Kein gültiges Bild. Nichts geschrieben.');
+    }
+    return dataUri;
   }
 
   String _value(ScriptPlaceholder p, Object? raw) {
@@ -104,6 +121,7 @@ const int maxTemplateLength = 100000;
 
 const _escape = HtmlEscape(HtmlEscapeMode(escapeLtGt: true, escapeQuot: true, escapeApos: true));
 final _placeholder = RegExp(r'\{\{([a-z][a-z0-9_]*)\}\}');
+final _imageDataUri = RegExp(r'^data:image/png;base64,[A-Za-z0-9+/]+={0,2}$');
 final _controlCharacters =
     RegExp('[\\x00-\\x1f\\x7f-\\x9f\\u200b-\\u200f\\u2028-\\u202e\\u2060\\u2066-\\u2069\\ufeff]');
 
@@ -148,6 +166,9 @@ String? scriptTemplateError(String template, List<ScriptPlaceholder> placeholder
         found++;
         if (attribute.startsWith('on') || attribute == 'style' || attribute == 'srcdoc') {
           return 'setzt einen Platzhalter in ein Attribut mit Code';
+        }
+        if (byName[name]!.type == PlaceholderType.image && (!attribute.startsWith('data-') || a.value != marker)) {
+          return 'setzt einen image-Platzhalter nicht als ganzen Wert in ein data-Attribut';
         }
         if (_addressAttributes.contains(attribute) &&
             (byName[name]!.type != PlaceholderType.url || element.localName == 'script' || !a.value.startsWith(marker))) {

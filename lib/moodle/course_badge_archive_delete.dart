@@ -10,12 +10,12 @@
 import '../freigabe.dart';
 import 'course_badge_pages.dart';
 import 'course_badges.dart';
-import 'formular_lesen.dart';
-import 'formular_schreiben.dart';
 import 'kurs.dart';
 import 'course_badge_client.dart';
 import 'moodle_zugang.dart';
 import 'schreiben.dart';
+import 'schreibdatensatz.dart';
+import 'formular_transport.dart';
 
 /// The checks both tools share before anything else: a course, a badge of it
 /// and the name Moodle shows.

@@ -12,6 +12,8 @@ import '../../moodle/formular_schreiben.dart';
 import '../../moodle/moodle_antwort.dart';
 import '../../moodle/script_template.dart';
 import '../werkzeug_bereich.dart';
+import '../../moodle/schreibdatensatz.dart';
+import '../../moodle/formular_transport.dart';
 
 /// Its own subfolder of the work folder: a folder `cm-<cmid>` the AI is editing
 /// stays untouched.

@@ -41,6 +41,8 @@ import 'instanzadresse.dart';
 import 'kurs.dart';
 import 'moodle_zugang.dart';
 import 'schreiben.dart';
+import 'schreibdatensatz.dart';
+import 'formular_transport.dart';
 
 /// Eine Aktivität des Abschnitts.
 class LinkZiel {

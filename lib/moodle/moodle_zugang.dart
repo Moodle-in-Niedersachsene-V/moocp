@@ -1764,7 +1764,7 @@ class MoodleZugang implements PositivStand {
   }
 
   Future<void> _vorDemSpeichern(String pfad, Felder formular, Set<String>? aendert) async {
-    if (pfad.split('?').first.endsWith('/course/modedit.php')) await letzteKontrolle(this, formular, aendert);
+    if (pfad.split('?').first.endsWith('/course/modedit.php')) await letzteKontrolle(lesen, formular, aendert);
   }
 
   /// Ruft eine Adresse per GET auf, ohne Umleitungen zu folgen: für Aktionen,

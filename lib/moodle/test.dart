@@ -46,12 +46,12 @@ import 'dart:io';
 import 'package:html/parser.dart' as html_parser;
 
 import '../freigabe.dart';
-import 'formular_lesen.dart';
-import 'formular_schreiben.dart';
 import 'kurs.dart';
 import 'moodle_zugang.dart';
 import 'schreiben.dart';
-import 'senden.dart';
+import 'schreibdatensatz.dart';
+import 'formular.dart';
+import 'formular_transport.dart';
 
 class Platz {
   Platz(this.slotid, this.frage, this.typ, this.name, this.punkte, this.seite,

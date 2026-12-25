@@ -20,13 +20,13 @@ import 'course_badge_criteria.dart';
 import 'course_badge_pages.dart';
 import 'course_badges.dart';
 import 'formular.dart';
-import 'formular_lesen.dart';
-import 'formular_schreiben.dart';
 import 'kurs.dart';
 import 'course_badge_client.dart';
 import 'moodle_zugang.dart';
 import 'schreiben.dart';
 import 'zeilenvergleich.dart';
+import 'schreibdatensatz.dart';
+import 'formular_transport.dart';
 
 /// Moodle's values of the field "notification" (badgeslib.php).
 const _frequencies = {'nie': '0', 'immer': '1', 'taeglich': '2', 'woechentlich': '3', 'monatlich': '4'};

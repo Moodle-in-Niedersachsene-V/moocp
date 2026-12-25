@@ -10,9 +10,7 @@ import 'package:html/parser.dart' as html_parser;
 
 import 'artbeschreibung/arten.dart' show artbeschreibung;
 import 'formular.dart';
-import 'formular_lesen.dart' show dateibereiche, hauptformular;
-import 'formular_schreiben.dart' show FormularAbgelehnt, istEntwurfsId;
-import 'moodle_zugang.dart';
+import 'moodle_antwort.dart';
 
 /// Was Moodle bei jedem Laden oder Speichern selbst vergibt.
 bool _vonMoodleVergeben(String feld) =>
@@ -136,7 +134,11 @@ String abweichungsText(dom.Element form, List<String> felder, {List<Einstellung>
 /// Die letzte Kontrolle: Lädt das Formular, das [formular] speichern will,
 /// frisch und bricht ab, wenn mehr abweicht als [aendert]. Alles, was hier
 /// wirft, heißt: nichts gesendet.
-Future<void> letzteKontrolle(MoodleZugang moodle, Felder formular, Set<String>? aendert) async {
+Future<void> letzteKontrolle(
+  Future<Antwort> Function(String pfad) lesen,
+  Felder formular,
+  Set<String>? aendert,
+) async {
   Never ablehnen(String grund) => throw FormularAbgelehnt('Nichts gesendet: $grund');
   if (aendert == null) ablehnen('Für dieses Speichern fehlt die Angabe, welche Einstellungen sich ändern sollen.');
   final w = {for (final e in formular) e.key: e.value};
@@ -151,7 +153,7 @@ Future<void> letzteKontrolle(MoodleZugang moodle, Felder formular, Set<String>? 
   }
   final Antwort r;
   try {
-    r = await moodle.lesen(adresse);
+    r = await lesen(adresse);
   } on SitzungAbgelaufen {
     rethrow;
   } on SsoSitzungAbgelaufen {

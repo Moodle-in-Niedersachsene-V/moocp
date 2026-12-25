@@ -47,7 +47,6 @@ import '../protokoll.dart';
 import 'auswertung.dart' show kurz;
 import 'browser_adapter.dart';
 import 'browser_entscheidung.dart';
-import 'formular_schreiben.dart';
 import 'gesteuerter_browser.dart';
 import 'instanzadresse.dart';
 import 'kurs.dart';
@@ -56,6 +55,7 @@ import '../plattform/browser_art.dart';
 import '../plattform/browser_start.dart';
 import '../plattform/browser_suche.dart';
 import 'wiki.dart';
+import 'formular_transport.dart';
 
 /// Höchste Höhe eines Bilds. Längere Inhalte werden geteilt ([teilen]):
 /// Claude verkleinert hohe Bilder, und Schrift wird dann unlesbar.

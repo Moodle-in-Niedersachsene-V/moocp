@@ -8,7 +8,6 @@ import 'package:path/path.dart' as p;
 import '../datenschutzwarnung.dart';
 import '../freigabe.dart';
 import '../moodle/formular_lesen.dart';
-import '../moodle/formular_schreiben.dart';
 import '../moodle/kurs.dart';
 import '../moodle/lernlandkarte.dart';
 import '../moodle/moodle_zugang.dart';
@@ -17,6 +16,8 @@ import '../moodle/sicherung_regeln.dart';
 import '../moodle/wiederherstellung_regeln.dart';
 import '../profil.dart';
 import '../testzugang.dart';
+import '../moodle/schreibdatensatz.dart';
+import '../moodle/formular_transport.dart';
 
 typedef _Probe = ({int kurs, String name, String modul, String hash});
 

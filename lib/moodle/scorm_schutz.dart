@@ -10,7 +10,6 @@
 // Speichern neu; die App speichert deren Formular nicht.
 import 'package:html/dom.dart' as dom;
 
-import 'formular_schreiben.dart' show FormularAbgelehnt;
 import 'moodle_zugang.dart';
 
 /// Vor dem Absenden eines Einstellungsformulars: Wirft, wenn Moodle beim

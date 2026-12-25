@@ -8,8 +8,6 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:moocp/freigabe.dart';
 import 'package:moocp/moodle/instanzadresse.dart';
-import 'package:moocp/moodle/formular_lesen.dart';
-import 'package:moocp/moodle/formular_schreiben.dart';
 import 'package:moocp/moodle/fragen_kategorie.dart';
 import 'package:moocp/moodle/moodle_zugang.dart';
 import 'package:moocp/moodle/schreibdatensatz.dart';

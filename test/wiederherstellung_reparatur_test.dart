@@ -25,6 +25,7 @@ import 'package:moocp/moodle/wiederherstellung_regeln.dart';
 import 'package:moocp/moodle/wiederherstellung_reparatur.dart';
 import 'package:moocp/protokoll.dart';
 import 'package:path/path.dart' as p;
+import 'package:moocp/moodle/schreibdatensatz.dart';
 
 String _sha(List<int> bytes) => sha1.convert(bytes).toString();
 

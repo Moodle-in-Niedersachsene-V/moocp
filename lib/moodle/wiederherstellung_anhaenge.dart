@@ -27,13 +27,12 @@ import 'package:crypto/crypto.dart';
 import 'package:html/parser.dart' as html_parser;
 import 'package:path/path.dart' as p;
 
-import 'formular_lesen.dart' show hauptformular, dateibereiche;
-import 'formular_schreiben.dart' show linkPfad;
 import 'instanzadresse.dart';
 import 'mbz_archiv.dart';
 import 'moodle_zugang.dart';
 import 'sicherung.dart';
 import 'wiederherstellung_regeln.dart' show WiederhergestellteAktivitaet;
+import 'formular.dart';
 
 /// Eine Datei der Quellaufnahme.
 ///

@@ -18,6 +18,8 @@ import 'lokale_datei.dart';
 import 'moodle_zugang.dart';
 import 'submission_block.dart';
 import 'submission_block_script.dart';
+import 'schreibdatensatz.dart';
+import 'formular_transport.dart';
 
 /// The names of the tools, also in the code warning.
 const String submissionBlockTool = 'abgabebaustein_setzen';

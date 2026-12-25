@@ -31,8 +31,6 @@ import 'package:xml/xml.dart';
 
 import '../freigabe.dart';
 import 'formular.dart';
-import 'formular_lesen.dart';
-import 'formular_schreiben.dart';
 import 'fragen.dart';
 import 'fragen_vergleich.dart';
 import 'codeausnahme.dart';
@@ -44,6 +42,7 @@ import 'schreibdatensatz.dart';
 import 'schreiben.dart';
 import 'stack.dart';
 import 'zeilenvergleich.dart';
+import 'formular_transport.dart';
 
 /// Der feste Satz, wenn die Instanz keine neue Version aus XML kann. Die KI
 /// gibt ihn weiter und improvisiert nichts (A6).

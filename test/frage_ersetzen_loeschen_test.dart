@@ -9,7 +9,6 @@ import 'package:moocp/moodle/fragen_xml.dart';
 import 'package:moocp/moodle/frage_ersetzen.dart';
 import 'package:moocp/protokoll.dart';
 import 'package:moocp/moodle/moodle_zugang.dart';
-import 'package:moocp/moodle/formular_lesen.dart';
 import 'package:moocp/moodle/schreibdatensatz.dart';
 import 'package:path/path.dart' as p;
 

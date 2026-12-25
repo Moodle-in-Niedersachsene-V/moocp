@@ -25,7 +25,6 @@ import 'package:crypto/crypto.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:moocp/freigabe.dart';
 import 'package:moocp/moodle/formular_lesen.dart';
-import 'package:moocp/moodle/formular_schreiben.dart' show linkPfad;
 import 'package:moocp/moodle/fragen.dart';
 import 'package:moocp/moodle/instanzadresse.dart';
 import 'package:moocp/moodle/kurs.dart';
@@ -40,6 +39,7 @@ import 'package:path/path.dart' as p;
 
 import 'hilfen/basispfad.dart';
 import 'hilfen/nur_code.dart';
+import 'package:moocp/moodle/schreibdatensatz.dart';
 
 final _gesperrt = throwsA(isA<AnfrageGesperrt>());
 
@@ -323,6 +323,7 @@ const _dateien2a = [
   'fragen.dart',
   'formular_lesen.dart',
   'formular_schreiben.dart',
+  'formular_transport.dart',
   'kurshinweise.dart',
   'wiederherstellung_anhaenge.dart',
 ];
@@ -345,7 +346,7 @@ final Map<(String, String), ({int anzahl, String grund})> _gepruefteSenken = {
       (anzahl: 1, grund: 'Moodle-Pfad, den die Erkennung im Text des Editorfelds über die Instanz gebildet hat'),
   ('formular_lesen.dart', 'ziel.adresse'):
       (anzahl: 1, grund: 'Moodle-Pfad aus dem Ziel des Auftrags (Formularziel)'),
-  ('formular_schreiben.dart', 'adresse'):
+  ('formular_transport.dart', 'adresse'):
       (anzahl: 1, grund: 'Moodle-Pfad, den der Aufrufer an formularHolen übergibt'),
   ('kurshinweise.dart', 'linkPfad(antwort, d.url)'):
       (anzahl: 1, grund: 'url der CLAUDE.md aus der Dateiliste, gegen die Formularantwort abgebildet'),

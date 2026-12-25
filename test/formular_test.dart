@@ -7,6 +7,8 @@ import 'package:moocp/moodle/formular.dart';
 import 'package:moocp/moodle/formular_lesen.dart';
 import 'package:moocp/moodle/formular_schreiben.dart';
 import 'package:moocp/moodle/moodle_zugang.dart';
+import 'package:moocp/moodle/schreibdatensatz.dart';
+import 'package:moocp/moodle/formular_transport.dart';
 
 String optionen(int von, int bis, int gewaehlt) =>
     [for (var i = von; i <= bis; i++) '<option value="$i"${i == gewaehlt ? ' selected' : ''}>$i</option>'].join();

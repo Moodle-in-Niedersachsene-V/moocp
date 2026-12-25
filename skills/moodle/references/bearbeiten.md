@@ -480,11 +480,11 @@ Beispiel, Felder und Eingabevorlage in einem Aufruf (Feld-Aktionen zuerst):
 | `comments` | Kommentare zu Einträgen; ausgeschaltet bleiben vorhandene gespeichert, aber unsichtbar. Sind Kommentare auf der Website aus, ist die Einstellung gesperrt |
 | `requiredentriestoview` | so viele eigene Einträge braucht man, um die der anderen zu sehen |
 | `maxentries` | Höchstzahl je Person, `0` keine Grenze; vorhandene bleiben |
-| `requiredentries` | alte Einstellung, nur sichtbar, wo schon ein Wert steht: zeigt einen Hinweis. Für den Abschluss gilt `completionentries`. Auf `0` gesetzt verschwindet die Zeile, die App kann das dann nicht zurücklesen |
+| `requiredentries` | alte Einstellung, nur sichtbar, wo schon ein Wert steht: zeigt einen Hinweis. Für den Abschluss gilt `completionentriesgroup`. Auf `0` gesetzt verschwindet die Zeile, die App kann das dann nicht zurücklesen |
 | `timeavailablefrom`, `timeavailableto` | wann Lernende die Datenbank benutzen können; außerhalb sehen sie auch vorhandene Einträge nicht. Das Ende darf nicht vor dem Beginn liegen |
 | `timeviewfrom`, `timeviewto` | Zeitraum „nur lesen“: ansehen ja, anlegen, ändern, löschen nein. Ebenso: Ende nicht vor Beginn |
 | `assessed`, `scale`, `ratingtime`, `assesstimestart`, `assesstimefinish` | Bewertung der Einträge (Aggregationstyp und Skala oder Punkte, optional nur in einem Zeitraum). Ohne Bewertung fehlt sie in der Bewertungsübersicht, vergebene Bewertungen bleiben gespeichert; Moodle rechnet sie beim Speichern nicht neu |
-| `completionentriesenabled`, `completionentries` | Abschluss nach so vielen Einträgen |
+| `completionentriesgroup` | Abschluss erst nach so vielen Einträgen: `{"Einträge hinzufügen": "ja", "completionentries": "5"}`, dazu `completion` auf `2` |
 | `rssarticles` | Zahl der Einträge im RSS-Feed; nur wo die Website RSS anbietet |
 
 Eine Einstellung zur Benachrichtigung gibt es im Formular nicht.

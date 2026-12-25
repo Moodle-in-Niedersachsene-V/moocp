@@ -144,6 +144,20 @@ void main() {
     });
   });
 
+  // mod_data labels the checkbox and the number of its completion rule alike.
+  test('Zwei gleich beschriftete Felder einer Zeile: das zweite heißt wie sein Feld', () {
+    final form = html_parser.parse('''
+<form><div class="row fitem" id="fgroup_id_rulegroup" data-groupname="rulegroup"><div class="felement">
+<label><input type="checkbox" name="ruleenabled" value="1"> Einträge hinzufügen</label>
+<label for="n">Einträge hinzufügen</label><input type="text" id="n" name="rule" value="1">
+</div></div></form>''').querySelector('form')!;
+    expect(einstellungenLesen(form).single.wert, 'Einträge hinzufügen: nein · rule: 1');
+    final f = formularFelder(form);
+    einstellungenSetzen(form, f, {'rulegroup': {'Einträge hinzufügen': 'ja', 'rule': '5'}});
+    expect(wertIn(f, 'ruleenabled'), '1');
+    expect(wertIn(f, 'rule'), '5');
+  });
+
   test('Einstellungen setzen: wie ein Browser, mit Rückleseangaben', () {
     final form = html_parser.parse(formular).querySelector('form')!;
     final f = formularFelder(form);

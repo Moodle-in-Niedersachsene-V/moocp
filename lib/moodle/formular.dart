@@ -239,10 +239,13 @@ String beschriftung(dom.Element e, dom.Element form) {
 }
 
 /// Wie ein Steuerelement in einer Zeile mit mehreren heißt: seine Beschriftung,
-/// ohne eine sein Feldname (die Zahl neben „Einträge anlegen" hat keine).
-String _nameInZeile(dom.Element e, dom.Element form) {
+/// ohne eine sein Feldname (die Zahl neben „Einträge anlegen" hat keine),
+/// ebenso wenn ein früheres in [zeile] schon so heißt (Datenbank: Kästchen und
+/// Zahl des Abschlusses).
+String _nameInZeile(dom.Element e, dom.Element form, List<dom.Element> zeile) {
   final b = beschriftung(e, form);
-  return b.isEmpty ? e.attributes['name'] ?? '' : b;
+  final vergeben = zeile.takeWhile((s) => s != e).any((s) => _gleich(beschriftung(s, form), b));
+  return b.isEmpty || vergeben ? e.attributes['name'] ?? '' : b;
 }
 
 /// Lesbarer Wert eines einzelnen Steuerelements: Text der gewählten Option,
@@ -309,7 +312,7 @@ String _zeilenwert(_Zeile z, dom.Element form) {
   String wert(dom.Element s) => istGeheim(form, s) ? geheimWert(s) : steuerWert(s);
   if (z.steuer.length == 1) return wert(z.steuer.single);
   return [
-    for (final s in z.steuer) '${_nameInZeile(s, form)}: ${wert(s)}'
+    for (final s in z.steuer) '${_nameInZeile(s, form, z.steuer)}: ${wert(s)}'
   ].join(' · ');
 }
 
@@ -810,17 +813,17 @@ List<Gesetzt> einstellungenSetzen(dom.Element form, Felder f, Map<String, Object
     } else {
       final werte = a.value;
       if (werte is! Map) {
-        final moeglich = z.steuer.map((s) => _nameInZeile(s, form)).join(', ');
+        final moeglich = z.steuer.map((s) => _nameInZeile(s, form, z.steuer)).join(', ');
         throw MoodleFehler('${z.label}: mehrere Angaben -- als {Beschriftung: Wert} übergeben ($moeglich).');
       }
       final teile = <String>[];
       for (final w in werte.entries) {
-        final s = z.steuer.where((s) => _gleich(_nameInZeile(s, form), '${w.key}')).firstOrNull;
+        final s = z.steuer.where((s) => _gleich(_nameInZeile(s, form, z.steuer), '${w.key}')).firstOrNull;
         if (s == null) {
-          final moeglich = z.steuer.map((s) => _nameInZeile(s, form)).join(', ');
+          final moeglich = z.steuer.map((s) => _nameInZeile(s, form, z.steuer)).join(', ');
           throw MoodleFehler('${z.label}: „${w.key}" gibt es nicht ($moeglich).');
         }
-        teile.add('${_nameInZeile(s, form)}: ${steuerSetzen(form, f, s, w.value, '${z.label}/${w.key}')}');
+        teile.add('${_nameInZeile(s, form, z.steuer)}: ${steuerSetzen(form, f, s, w.value, '${z.label}/${w.key}')}');
       }
       aus.add(Gesetzt(z.schluessel, z.label, vorher, teile.join(' · '), teile));
     }
@@ -837,7 +840,7 @@ List<Gesetzt> einstellungenSetzen(dom.Element form, Felder f, Map<String, Object
   for (final z in _zeilen(form)) {
     for (final s in z.steuer) {
       if (s.attributes['name'] != name) continue;
-      return (key: z.schluessel, value: z.steuer.length == 1 ? value : {beschriftung(s, form): value});
+      return (key: z.schluessel, value: z.steuer.length == 1 ? value : {_nameInZeile(s, form, z.steuer): value});
     }
   }
   return null;

@@ -14,7 +14,7 @@ Für alle, die interaktive Elemente bauen, von Hand, mit der KI oder in einem Pl
 1. Das Element meldet sich beim Laden an und wiederholt das, bis es eine Antwort bekommt (etwa alle 500 ms, höchstens zehnmal).
 2. Der Baustein antwortet mit dem Stand und damit, ob die Person gerade abgeben kann. Erst dann zeigt das Element „Abgeben“. Ohne Antwort bleibt es beim Weg von Hand, ohne Fehlermeldung.
 3. Nach „Abgeben“ schickt das Element seinen Stand. Der Baustein nimmt ihn nur unmittelbar nach einem Klick oder Tastendruck im Element an, öffnet Moodles Seite „Abgabe bearbeiten“ und trägt ihn dort ein. Das Element startet dort neu und bekommt diesen Stand zurück.
-4. Der Baustein rollt zu Moodles Speichern-Knopf und sagt dort, dass er zu drücken ist. Die Lernenden speichern und geben ab, mit den Knöpfen von Moodle; der Baustein drückt nie selbst.
+4. Der Baustein rollt zu Moodles Speichern-Knopf und sagt dort, dass er zu drücken ist. Über das Element legt er denselben Hinweis, den die Lernenden mit „Weiter bearbeiten“ schließen; er erscheint beim nächsten Abgeben wieder. Die Lernenden speichern und geben ab, mit den Knöpfen von Moodle; der Baustein drückt nie selbst.
 
 ## Nachrichten, Version 1
 

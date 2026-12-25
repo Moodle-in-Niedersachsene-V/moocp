@@ -772,7 +772,8 @@ class MoodleZugang implements PositivStand {
   final Set<int> selbstAngelegt = {};
 
   /// Die Aktivitäten, die die App seit der Anmeldung sichtbar geschaltet hat:
-  /// Lernende konnten sie bearbeiten (scorm_schutz.dart).
+  /// Lernende konnten sie bearbeiten, auch wenn sie wieder verborgen ist
+  /// (scorm_schutz.dart, lesson_change.dart).
   final Set<int> gezeigt = {};
 
   /// Die Aktivitäten, die `sichtbarkeit_setzen` verborgen hat, während sie „verfügbar

@@ -403,7 +403,14 @@ Das Paket bringt Code mit, der in der Moodle-Sitzung der Betrachter läuft. Anle
 
 ### Lektion (`lesson`)
 
-Die App legt die Lektion an und ändert ihre Einstellungen. **Seiten legt die Lehrkraft vorerst in Moodle an** (in der Aktivität unter „Bearbeiten“); sag das im Plan. Ohne Seiten ist die Lektion leer. Versuche, Antworten und Berichte liest die App nie. Frag zuerst, ob ein Test oder ein Buch den Zweck erfüllt (`einsatz.md`, „Lektion“). Schalter stehen als `1` (Ja) und `0` (Nein).
+Die App legt die Lektion an und ändert ihre Einstellungen; die Seiten stehen nicht im Formular: `lektion_lesen` und `lektion_aendern`. Ohne Seiten ist die Lektion leer. Versuche, Antworten der Lernenden und Berichte liest die App nie.
+
+**Seiten.** Typen: `inhaltsseite` (Text mit Schaltflächen), `multiple_choice`, `wahr_falsch`, `kurzantwort`, `numerisch`, `zuordnung`, `freitext`, dazu `zweigende`, `cluster`, `clusterende`. `antworten` mit `sprung` (`nächste`, `diese`, `vorherige`, `ende`, `zufallszweig` …, eine Seiten-id oder `@verweis` auf eine neue Seite desselben Aufrufs); ohne `sprung` führen die Schaltfläche einer Inhaltsseite und die erste Antwort zur nächsten Seite, weitere Antworten bleiben auf der Seite. `punkte` nur mit `custom` = 1, sonst gilt als richtig, was zu einer späteren Seite führt. Schalter der Seiten sind `true`/`false`: `mehrere_antworten`, `regulaere_ausdruecke` (Kurzantwort; ohne ihn zählt Groß/Klein nicht, `*` ist Platzhalter), `waagerecht`, `im_menue`. Neue Seiten in einem Aufruf anlegen, die Sprünge gleich mitgeben. Im Plan stehen jede Seite mit Typ, Text, Antworten und Sprung. `zweigende` schließt einen Zweig ab und springt normalerweise zur Inhaltsseite zurück, an der er begann; `cluster` … `clusterende` fassen Fragen zusammen, aus denen Moodle per Sprung `cluster` eine zufällig zieht.
+
+Beispiel einer Verzweigung: `[{"art": "seite_neu", "typ": "inhaltsseite", "titel": "Start", "text": "…", "antworten": [{"text": "Zur Frage", "sprung": "@frage"}]}, {"art": "seite_neu", "typ": "multiple_choice", "verweis": "frage", "titel": "Frage 1", "text": "…", "antworten": [{"text": "richtig", "sprung": "ende"}, {"text": "falsch", "rueckmeldung": "…", "sprung": "@hilfe"}]}, {"art": "seite_neu", "typ": "inhaltsseite", "verweis": "hilfe", "titel": "Hilfe", "text": "…", "antworten": [{"text": "Noch einmal", "sprung": "@frage"}]}]`
+
+**Grenzen:** Seiten löschen (außer `zweigende`, `cluster`, `clusterende`), Antworten entfernen und Seiten mit `andere_antworten` ändern geht nur an einer Lektion, die du in dieser Sitzung verborgen angelegt hast und die nie sichtbar war (Moodle zeigt nicht, ob jemand geantwortet hat): **baue die Seiten fertig, bevor du sie sichtbar machst.** Bilder und Dateien auf Seiten lädt die App nicht hoch, Import und Duplizieren gibt es nicht.
+ Frag zuerst, ob ein Test oder ein Buch den Zweck erfüllt (`einsatz.md`, „Lektion“). Die Schalter der Einstellungen stehen als `1` (Ja) und `0` (Nein).
 
 | Schlüssel | Wofür, wann, was geschieht |
 |---|---|

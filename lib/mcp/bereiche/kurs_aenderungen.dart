@@ -38,8 +38,8 @@ void kursAenderungenRegistrieren(
           'feedback_aendern. ';
   final lessonHint = missing.contains('lesson')
       ? ''
-      : 'Lektion (lesson): nur die Aktivität und ihre Einstellungen, verlinkte Datei in bereiche/mediafile/; die Seiten '
-          'legt die Lehrkraft vorerst in Moodle an. ';
+      : 'Lektion (lesson): die Aktivität und ihre Einstellungen, verlinkte Datei in bereiche/mediafile/; die Seiten '
+          'danach mit lektion_aendern. ';
   final learningmapHint = missing.contains('learningmap')
       ? ''
       : 'Lernlandkarten werden aus dem nativen Formular angelegt. Ein Ordner kann dafür zusätzlich lernlandkarte.json mit orte (id p1–p64, x 0–1000, y 0–560, optional titel) und wege (von/nach) enthalten; SVG und placestore erzeugt die App, Ziele bleiben leer. Das Hintergrundbild liegt in bereiche/backgroundfile/. Ortsziele ändert lernlandkarte_verknuepfungen_setzen nach Freigabe. ';

@@ -3390,6 +3390,10 @@ typedef CourseBatch = ({
 
   /// The title of the approval, by the number of folders that are written.
   String Function(int count) title,
+
+  /// The reason in the code warning, by the folders that are about to be
+  /// written: what preparing dropped is not named.
+  String Function(List<String> folders) reason,
 });
 
 /// Whether [x] ends a batch over many activities: Moodle does not answer, the
@@ -3460,6 +3464,8 @@ Future<String> aendernMehrere(
   const nichts = 'Nichts gespeichert.';
   final alle = <Aenderung>[];
   final abdruecke = <String>[];
+  // The entries of [ordner] behind [alle].
+  final prepared = <String>[];
   final freigegebeneStaende = <Map<String, String>>[];
   final unveraendert = <String>[];
   // Only with [course]: what failed on its own, one line each.
@@ -3527,11 +3533,12 @@ Future<String> aendernMehrere(
         unveraendert.add(o);
       } else {
         alle.add(a);
+        prepared.add(o);
         abdruecke.add(abdruck);
         freigegebeneStaende.add(vorherStand);
       }
     }
-  });
+  }, reason: course == null ? null : () => course.reason(prepared));
   try {
     await prepare();
   } on _BatchStopped {

@@ -28,8 +28,13 @@ import 'stack_skripte.dart';
 import 'submission_block.dart';
 
 String kurz(String s, [int max = 160]) {
-  final t = s.replaceAll(RegExp(r'\s+'), ' ').trim();
-  return t.length <= max ? t : '${t.substring(0, max - 1)}…';
+  // Half a surrogate pair, from the text or from the cut, would spoil the whole
+  // line it is shown in.
+  final whole = String.fromCharCodes([for (final r in s.runes) r >= 0xd800 && r <= 0xdfff ? 0xfffd : r]);
+  final t = whole.replaceAll(RegExp(r'\s+'), ' ').trim();
+  if (t.length <= max) return t;
+  final splits = t.codeUnitAt(max - 2) & 0xfc00 == 0xd800;
+  return '${t.substring(0, splits ? max - 2 : max - 1)}…';
 }
 
 // ---------------------------------------------------------------------------

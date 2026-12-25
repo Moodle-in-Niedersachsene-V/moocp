@@ -43,14 +43,21 @@ const codeAusnahmeHinweis =
     'Eine Codeausnahme (code_ausnahme) nur, wenn die Lehrkraft genau das ausdrücklich will -- nie als Ausweg nach '
     'diesem Fehler.';
 
+/// [text] on one line, without control characters, characters that turn the
+/// reading direction and characters that cannot be seen: for text from outside
+/// that the code warning shows.
+String plainLine(String text) => text
+    .replaceAll(RegExp('[\\u061c\\u200b-\\u200f\\u2060]'), '')
+    .replaceAll(RegExp('[\\x00-\\x1f\\x7f\\u2028\\u2029\\u202a-\\u202e\\u2066-\\u2069]'), ' ')
+    .replaceAll(RegExp(r'\s+'), ' ')
+    .trim();
+
 /// Die Begründung aus einem Argument: Text, Leerraum zusammengefasst,
 /// Steuerzeichen entfernt, nicht leer und höchstens [begruendungHoechstens]
 /// Zeichen. Wirft [MoodleFehler] mit dem Grund.
 String begruendungAus(Object? wert) {
   if (wert is! String) throw MoodleFehler('code_ausnahme ist die Begründung als Text.');
-  final t = wert.replaceAll(RegExp('[\\x00-\\x1f\\x7f\\u2028\\u2029\\u202a-\\u202e\\u2066-\\u2069]'), ' ')
-      .replaceAll(RegExp(r'\s+'), ' ')
-      .trim();
+  final t = plainLine(wert);
   if (t.isEmpty) {
     throw MoodleFehler('code_ausnahme: Die Begründung fehlt. Nichts geschrieben.');
   }
@@ -157,11 +164,14 @@ class Codeausnahme {
   /// Ordner eines Aufrufs (aendern_mehrere) fragen die Lehrkraft nur einmal.
   /// [f] darf nichts an Moodle schreiben: Die Prüfung liegt hinter ihm.
   /// Ohne Codeausnahme im Aufruf bricht [codeSchranke] weiter sofort ab.
-  static Future<T> sammeln<T>(Future<T> Function() f) async {
+  /// [reason], asked after [f], replaces the reason of this exception in that
+  /// warning: for one that names what [f] has not dropped.
+  static Future<T> sammeln<T>(Future<T> Function() f, {String Function()? reason}) async {
     final sammler = _Sammler();
     final r = await runZoned(f, zoneValues: {_sammelSchluessel: sammler});
     if (sammler.befunde.isNotEmpty) {
-      await imAufruf!._pruefen(sammler.befunde, sicherung: sammler.sicherung, bindung: sammler.bindung);
+      await imAufruf!._pruefen(sammler.befunde,
+          sicherung: sammler.sicherung, bindung: sammler.bindung, reason: reason?.call());
     }
     return r;
   }
@@ -187,13 +197,13 @@ class Codeausnahme {
   static String _schluesselVon(List<CodeBefund> b, String bindung) =>
       '$bindung\u0002${([for (final x in b) '${x.regel.name}\u0000${x.ordner.isNotEmpty && x.zeile.startsWith('${x.ordner}/') ? x.zeile.substring(x.ordner.length + 1) : x.zeile}']..sort()).join('\u0001')}';
 
-  Future<void> _pruefen(List<CodeBefund> befunde, {required bool sicherung, String bindung = ''}) async {
+  Future<void> _pruefen(List<CodeBefund> befunde, {required bool sicherung, String bindung = '', String? reason}) async {
     final s = _schluesselVon(befunde, bindung);
     var ausgang = _ausgaenge[s];
     if (ausgang == null) {
       ausgang = await codewarnungFragen(
         _freigaben,
-        Codewarnung(werkzeug: werkzeug, befunde: befunde, begruendung: begruendung, sicherung: sicherung),
+        Codewarnung(werkzeug: werkzeug, befunde: befunde, begruendung: reason ?? begruendung, sicherung: sicherung),
       );
       _ausgaenge[s] = ausgang;
       if (ausgang == CodewarnungAusgang.erteilt) _befunde += befunde.length;

@@ -96,13 +96,19 @@ void main() {
   group('delivered script', () {
     // A delivered version is never edited: blocks in courses would turn into
     // free code. A change is a new version.
-    test('keeps version 1 as delivered and recognises it as unchanged but outdated', () {
-      const first = '<script>';
-      final one = '$first${submissionBlockVersions[1]!}</script>';
-      expect(_crcOf(submissionBlockVersions[1]!.replaceAll('\r\n', '\n')), 'd166d438');
-      expect(unchangedSubmissionBlock(one)?.version, 1);
-      expect(currentSubmissionBlockVersion, greaterThan(1));
-      expect(unchangedSubmissionBlock(replaceSubmissionBlock(one))?.version, currentSubmissionBlockVersion);
+    for (final (version, crc) in [(1, 'd166d438'), (2, '4def0e09')]) {
+      test('keeps version $version as delivered and recognises it as unchanged but outdated', () {
+        final block = '<script>${submissionBlockVersions[version]!}</script>';
+        expect(_crcOf(submissionBlockVersions[version]!.replaceAll('\r\n', '\n')), crc);
+        expect(unchangedSubmissionBlock(block)?.version, version);
+        expect(currentSubmissionBlockVersion, greaterThan(version));
+        expect(unchangedSubmissionBlock(replaceSubmissionBlock(block))?.version, currentSubmissionBlockVersion);
+      });
+    }
+
+    // The same for the version moocp writes, which has nothing older to exchange.
+    test('keeps version 3 as delivered', () {
+      expect(_crcOf(submissionBlockVersions[3]!.replaceAll('\r\n', '\n')), '86945655');
     });
 
     test('carries its markers and its version', () {
@@ -162,7 +168,7 @@ void main() {
       expect(found.regel, CodeRegel.submissionBlock);
       expect(
         found.zeile,
-        'cm-1/introeditor.html: Abgabebaustein von moocp, Version 2, unverändert: trägt den Stand des Elements ins '
+        'cm-1/introeditor.html: Abgabebaustein von moocp, Version 3, unverändert: trägt den Stand des Elements ins '
         'Abgabefeld ein und liest den gespeicherten Stand der angemeldeten Person',
       );
       expect(codeMeldung([found]), contains('Abgebrochen, nichts geschrieben'), reason: 'without consent it stays refused');
@@ -199,7 +205,7 @@ void main() {
 
     test('reading names the block instead of advising to remove it', () {
       final read = feldAuswerten('introeditor', '<p>a</p>$_block', instanz: _instance, modul: 'assign');
-      expect('${read.befunde.zeilen}', contains('Abgabebaustein von moocp, Version 2'));
+      expect('${read.befunde.zeilen}', contains('Abgabebaustein von moocp, Version 3'));
       expect('${read.befunde.zeilen}', isNot(contains('läuft ohne Abschottung')));
       for (final modul in ['page', null]) {
         final elsewhere = feldAuswerten('introeditor', '<p>a</p>$_block', instanz: _instance, modul: modul);
@@ -363,6 +369,25 @@ void main() {
           .parse('<form>${AssignSettings().fields((h) => h).replaceAll('assignsubmission_onlinetext_enabled', 'anderes')}</form>')
           .querySelector('form')!;
       expect(submissionBlockSettings(form).refusals, [contains('assignsubmission_onlinetext_enabled')]);
+    });
+
+    test('names the element by the title of its frame, without one by its file, as one short line', () {
+      String name(String frame) => submissionElementName(frame, (_) => channelElement());
+
+      expect(name(elementFrame), 'ZZ Element');
+      expect(name(elementFrame.replaceFirst(' title="ZZ Element"', '')), elementFile);
+      expect(name(elementFrame.replaceFirst('ZZ Element', ' &#10; ')), elementFile);
+      expect(name(elementFrame.replaceFirst('ZZ Element', '&#8238;ZZ&#10;${'x' * 200}')), 'ZZ ${'x' * 76}…');
+      expect(name(elementFrame.replaceFirst('ZZ Element', '&#8203;&#8206;&#1564;&#8288;')), elementFile);
+      expect(name(elementFrame.replaceFirst('ZZ Element', 'Z&#8203;Z&#8207;')), 'ZZ');
+    });
+
+    test('a name can neither break the line apart at the cut nor end its quotation', () {
+      // The cut falls between the two halves of the emoji.
+      expect(shownName('${'x' * 78}😀yz'), '${'x' * 78}…');
+      expect(shownName('${'x' * 77}😀yz'), '${'x' * 77}😀…');
+      expect(shownName('a\ud83db\ude00'), 'a\ufffdb\ufffd');
+      expect(shownName('A“ und „B” "C‟'), 'A‘ und ‚B‘ \'C‘');
     });
 
     test('every write to a description with a block needs fitting settings and one element', () {

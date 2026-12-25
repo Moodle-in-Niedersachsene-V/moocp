@@ -1350,6 +1350,7 @@ const weitereTypen = {
   'board', 'kanban', 'checklist', 'wiki', 'quiz', 'folder', 'resource', 'url', 'learningmap', 'subcourse', 'questionnaire', 'choice',
   'feedback',
   'forum',
+  'glossary',
 };
 // Dieselben Anführungszeichen sucht links_setzen (links.dart).
 const _zitiertMuster = r'[„“"»]([^„“”"«»\n]+?)[“”"«]';

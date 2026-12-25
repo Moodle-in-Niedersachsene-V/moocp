@@ -21,6 +21,7 @@ const Set<String> schreibbareModule = {
   'checklist', 'wiki', 'board', 'kanban', 'url', 'resource', 'subcourse', 'questionnaire', 'choice',
   'feedback',
   'forum',
+  'glossary',
 };
 
 /// Nur bestehende Formulare speichern: kein Anlegen.

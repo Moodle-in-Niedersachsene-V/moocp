@@ -42,6 +42,7 @@ neu lesen und die Änderung am neuen Stand noch einmal anbringen.
 | `learningmap` Lernlandkarte | `lernlandkarte.json` mit Orten und Wegen (`references/lernlandkarte.md`); `introeditor.html` optional | `bereiche/backgroundfile/` — das Hintergrundbild (Pflicht) |
 | `book`, `quiz`, `qbank`, `checklist`, `questionnaire`, `wiki`, `board`, `kanban` | `introeditor.html` optional | — |
 | `forum` Forum | `introeditor.html` die Beschreibung, optional | — |
+| `glossary` Glossar | `introeditor.html` die Beschreibung, optional | — |
 | `choice` Abstimmung | `introeditor.html` die Frage, optional | — (Antwortoptionen als Einstellung `antwortoptionen`) |
 | `feedback` Feedback | `introeditor.html`, `page_after_submit_editor.html` (Seite nach der Abgabe), beide optional | — |
 
@@ -332,6 +333,26 @@ Beiträge schreibt nicht `aendern`, sondern `forum_thema_anlegen` und `forum_ant
 | `assessed`, `scale`, `ratingtime`, `assesstimestart`, `assesstimefinish` | Beiträge einzeln bewerten |
 | `grade_forum`, `grade_forum_notify`, `gradecat_forum`, `gradepass_forum` | das Forum als Ganzes bewerten |
 | `displaywordcount` | Wortzahl unter Beiträgen |
+| `completionpostsgroup`, `completiondiscussionsgroup`, `completionrepliesgroup` | Abschluss nach so vielen Beiträgen, Themen oder Antworten: Kästchen mit seiner Beschriftung aus `einstellungen.json`, die Zahl als `completionposts`, `completiondiscussions`, `completionreplies`; dazu `completion` auf `2` |
+
+### Glossar (`glossary`)
+
+Die App legt das Glossar an und stellt es ein. Einträge und Kommentare liest sie nie, und Begriffe spielt sie noch nicht ein: Die tragen Lehrkraft oder Lernende in Moodle ein.
+
+| Schlüssel | Wofür, wann, was geschieht |
+|---|---|
+| `mainglossary` | `1` Hauptglossar, `0` Nebenglossar. Je Kurs gibt es höchstens ein Hauptglossar; es kann Begriffe aus den Nebenglossaren übernehmen. Gibt es schon eines, sperrt Moodle die Wahl |
+| `globalglossary` | ja: Moodle verlinkt die Begriffe auch in anderen Kursen der Website; nur mit dem Recht dazu vorhanden. Vorher ansprechen |
+| `defaultapproval` | `1`: neue Einträge sind sofort für alle sichtbar, und beim Speichern gibt Moodle auch alle wartenden frei. `0`: erst nach Freigabe durch die Lehrkraft |
+| `editalways` | ob Lernende eigene Einträge jederzeit ändern und löschen, sonst nur kurz nach dem Schreiben |
+| `allowduplicatedentries` | ob derselbe Begriff mehrfach vorkommen darf |
+| `allowcomments` | ob Lernende Einträge kommentieren |
+| `usedynalink` | Begriffe in Texten automatisch verlinken (wirkt nur mit dem Filter `glossary`) |
+| `displayformat`, `approvaldisplayformat` | Anzeige der Einträge und der Freigabeliste, etwa `dictionary`, `encyclopedia`, `faq`, `fullwithauthor`, `fullwithoutauthor`; je nach Format mit Namen der Verfasser |
+| `entbypage`, `showalphabet`, `showall`, `showspecial`, `allowprintview` | Einträge je Seite, Register zum Blättern, Druckansicht |
+| `rsstype`, `rssarticles` | RSS-Feed, wo die Instanz ihn anbietet |
+| `assessed`, `scale`, `ratingtime`, `assesstimestart`, `assesstimefinish` | Einträge bewerten |
+| `completionentriesgroup` | Abschluss erst nach so vielen Einträgen: `{"Einträge anlegen:": "ja", "completionentries": "5"}`, dazu `completion` auf `2` |
 
 ### Test (`quiz`)
 

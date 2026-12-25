@@ -133,7 +133,7 @@ void main() {
       // stünde dort etwas nicht, zeigte der Dialog den echten Pfad im Bild.
       Future<Einrichtungsstand> eingerichtet(List<Einrichtungsprofil> _) async => Einrichtungsstand(werkzeuge: [
             Werkzeugstand(
-                werkzeug: ClaudeCode(const {}),
+                werkzeug: ClaudeCode(EinrichtungsUmgebung(variablen: const {})),
                 gewaehlt: true,
                 verbindungen: [Profilverbindung(const Einrichtungsprofil('Moodle', 'moodle'), Verbindung.aktuell)],
                 skills: const [],

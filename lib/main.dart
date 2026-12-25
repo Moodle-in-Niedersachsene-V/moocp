@@ -362,7 +362,7 @@ Future<int> _claudeEntfernen() async {
     WidgetsFlutterBinding.ensureInitialized();
     final gespeichert = await _gespeicherteEinstellungen();
     return (await einrichtungEntfernen(
-      umgebung: Platform.environment,
+      umgebung: EinrichtungsUmgebung(),
       // Die Skills der App und die der Plugins, die die App installiert hat
       // (je Werkzeug); die Plugins selbst liest sie dafür nicht.
       skills: [for (final s in await _skillPakete()) s.name],
@@ -1620,7 +1620,7 @@ class _HauptseiteState extends State<Hauptseite> with WidgetsBindingObserver {
   Future<List<String>> _werkzeugEintraegeEntfernen(Profil profil) async {
     try {
       final rest = await profilEintragEntfernen(
-        umgebung: Platform.environment,
+        umgebung: EinrichtungsUmgebung(),
         name: profil.mcpName,
         werkzeuge: widget.profilWerkzeuge,
       );
@@ -1906,14 +1906,14 @@ class _HauptseiteState extends State<Hauptseite> with WidgetsBindingObserver {
             ),
     );
     final wahl = {...appWahlSkills, ...plugins.wahlSkills};
+    final umgebung = EinrichtungsUmgebung();
     final stand = await einrichtungPruefen(
-      umgebung: Platform.environment,
+      umgebung: umgebung,
       profile: profile,
       skills: [...app, ...plugins.pakete],
       wahlSkills: wahl,
       abgewaehlt: e.werkzeugeAbgewaehlt,
-      gewaehlt:
-          e.wahlSkills ?? gewaehltVorgabe(Platform.environment, wahl.keys),
+      gewaehlt: e.wahlSkills ?? gewaehltVorgabe(umgebung, wahl.keys),
       verwaist: verwaisteSkills(
         skillNamen(e.pluginSkillOrdner),
         plugins,
@@ -1946,7 +1946,7 @@ class _HauptseiteState extends State<Hauptseite> with WidgetsBindingObserver {
     final gemerkt = pluginSkillsGemerkt(
       gemerkt: e.pluginSkillOrdner,
       stand: stand,
-      werkzeuge: alleWerkzeuge(Platform.environment),
+      werkzeuge: alleWerkzeuge(umgebung),
     );
     if (gemerkt.length != e.pluginSkillOrdner.length ||
         !gemerkt.containsAll(e.pluginSkillOrdner)) {

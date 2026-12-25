@@ -16,7 +16,6 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:moocp/einrichtung.dart';
 import 'package:moocp/freigabe.dart';
 import 'package:moocp/mcp/bruecke.dart' show moocpDatei;
-import 'package:moocp/plattform/signatur_windows.dart';
 import 'package:path/path.dart' as p;
 
 late Directory tmp;
@@ -45,28 +44,43 @@ Map<String, String> _ownAppImage(String file) =>
     {'APPIMAGE': file, 'APPDIR': p.dirname(Platform.resolvedExecutable)};
 
 void main() {
+  late String testBruecke;
+
+  /// Erzeugt eine isolierte [EinrichtungsUmgebung] ohne Programme außerhalb des
+  /// Testordners und ohne echte Signaturprüfung für leere Testdateien.
+  EinrichtungsUmgebung testUmgebung(
+    Map<String, String> variablen, {
+    List<String> programmOrdner = const [],
+    List<String> appOrdner = const [],
+    String? bruecke,
+    bool brueckeLeeren = false,
+    bool Function(String exe)? claudeSigniert,
+    Future<int> Function(String programm, List<String> argumente)? prozessAusfuehren,
+  }) =>
+      EinrichtungsUmgebung(
+        variablen: variablen,
+        programmOrdner: programmOrdner,
+        appOrdner: appOrdner,
+        bruecke: brueckeLeeren ? null : (bruecke ?? testBruecke),
+        claudeSigniert: claudeSigniert ?? (_) => true,
+        prozessAusfuehren: prozessAusfuehren ?? (_, _) async => 0,
+      );
+
   // Die Dateien hier sind leer und unsigniert; die echte Signaturprüfung
   // (vonAnthropic) braucht eine echte claude.exe und wird von Hand geprüft.
   setUp(() {
     tmp = Directory.systemTemp.createTempSync('einrichtung_test');
-    claudeSigniert = (_) => true;
-    // Kein Programm außerhalb des Testordners: unabhängig vom Bestand des Rechners.
-    festeProgrammOrdner = const [];
-    festeAppOrdner = const [];
-    festeBruecke = datei('app/$brueckeExe').path;
+    testBruecke = datei('app/$brueckeExe').path;
   });
   tearDown(() {
-    claudeSigniert = vonAnthropic;
-    festeProgrammOrdner = null;
-    festeAppOrdner = null;
-    festeBruecke = null;
     tmp.deleteSync(recursive: true);
   });
 
   group('claude.exe finden', () {
     const desktop = 'lokal/Packages/Claude_pzs8sxrjxfjjc/LocalCache/Roaming/Claude/claude-code';
     const daten = 'lokal/Claude-Data/claude_pzs8sxrjxfjjc/claude-code';
-    Map<String, String> lokal() => {'LOCALAPPDATA': p.join(tmp.path, 'lokal')};
+    EinrichtungsUmgebung lokal({bool Function(String exe)? signiert}) =>
+        testUmgebung({'LOCALAPPDATA': p.join(tmp.path, 'lokal')}, claudeSigniert: signiert);
 
     test('neue Ablage von Claude Desktop: Prüfsummenordner, höchste Version, vor der alten', () {
       datei('$desktop/2.1.400/claude.exe');
@@ -76,13 +90,16 @@ void main() {
     });
 
     test('unsignierte exe an bekanntem Ort und im Suchpfad wird verworfen, die signierte genommen', () {
-      claudeSigniert = (exe) => !exe.contains('unsigniert');
+      bool signiert(String exe) => !exe.contains('unsigniert');
       datei('$daten/2.1.400/unsigniert/claude.exe');
       datei('$daten/2.1.309/gut/claude.exe');
-      expect(claudeFinden(lokal()), contains(p.join('2.1.309', 'gut')));
+      expect(claudeFinden(lokal(signiert: signiert)), contains(p.join('2.1.309', 'gut')));
       datei('unsigniert/claude.exe');
       final bericht = <String>[];
-      expect(claudeFinden({'PATH': p.join(tmp.path, 'unsigniert')}, bericht: bericht), isNull);
+      expect(
+        claudeFinden(testUmgebung({'PATH': p.join(tmp.path, 'unsigniert')}, claudeSigniert: signiert), bericht: bericht),
+        isNull,
+      );
       expect(bericht.join(), contains('keine Signatur von Anthropic'));
     });
 
@@ -90,11 +107,9 @@ void main() {
       datei('lokal/Claude-Data/claude_anders/x/9.9.9/y/claude.exe');
       datei('lokal/Claude-Data/claude_anders/x/9.9.10/y/claude.exe');
       expect(claudeFinden(lokal()), contains('9.9.10'));
-      claudeSigniert = (exe) => !exe.contains('9.9.10');
-      expect(claudeFinden(lokal()), contains('9.9.9'));
-      claudeSigniert = (_) => false;
+      expect(claudeFinden(lokal(signiert: (exe) => !exe.contains('9.9.10'))), contains('9.9.9'));
       final bericht = <String>[];
-      expect(claudeFinden(lokal(), bericht: bericht), isNull);
+      expect(claudeFinden(lokal(signiert: (_) => false), bericht: bericht), isNull);
       expect(bericht.first, contains('Claude-Data'));
       expect(bericht.last, contains('9.9.10'));
     });
@@ -107,7 +122,7 @@ void main() {
       // Ein anderes Paket mit höherer Version: Der bekannte Ort geht vor, die
       // breite Suche kommt erst, wenn dort nichts ist.
       datei('lokal/Packages/Claude_fremd/LocalCache/Roaming/Claude/claude-code/9.9.9/claude.exe');
-      final gefunden = claudeFinden({'LOCALAPPDATA': p.join(tmp.path, 'lokal')});
+      final gefunden = claudeFinden(testUmgebung({'LOCALAPPDATA': p.join(tmp.path, 'lokal')}));
       expect(gefunden, p.join(tmp.path, 'lokal', 'Packages', 'Claude_pzs8sxrjxfjjc', 'LocalCache', 'Roaming',
           'Claude', 'claude-code', '2.1.10', 'claude.exe'));
     }, skip: Platform.isWindows ? null : 'Windows-Annahme: claude.exe, MSIX, VS Code, Bionic gibt es nur unter Windows');
@@ -115,11 +130,11 @@ void main() {
     test('Reihenfolge: Claude Desktop vor klassischem Installer vor VS Code', () {
       datei('roaming/Claude/claude-code/3.0.0/claude.exe');
       datei('heim/.vscode/extensions/anthropic.claude-code-2.1.282-win32-x64/resources/native-binary/claude.exe');
-      final u = {
+      final u = testUmgebung({
         'LOCALAPPDATA': p.join(tmp.path, 'lokal'),
         'APPDATA': p.join(tmp.path, 'roaming'),
         'USERPROFILE': p.join(tmp.path, 'heim'),
-      };
+      });
       expect(claudeFinden(u), endsWith(p.join('3.0.0', 'claude.exe')));
       datei('$desktop/2.1.281/claude.exe');
       expect(claudeFinden(u), endsWith(p.join('2.1.281', 'claude.exe')));
@@ -128,10 +143,19 @@ void main() {
     test('VS-Code-Erweiterung und Suchpfad', () {
       datei('heim/.vscode/extensions/anthropic.claude-code-2.1.9-win32-x64/resources/native-binary/claude.exe');
       datei('heim/.vscode/extensions/anthropic.claude-code-2.1.10-win32-x64/resources/native-binary/claude.exe');
-      expect(claudeFinden({'USERPROFILE': p.join(tmp.path, 'heim'), 'HOME': p.join(tmp.path, 'heim')}), contains('2.1.10'));
+      expect(
+        claudeFinden(testUmgebung({'USERPROFILE': p.join(tmp.path, 'heim'), 'HOME': p.join(tmp.path, 'heim')})),
+        contains('2.1.10'),
+      );
       datei('bin/claude.exe');
-      expect(claudeFinden({'USERPROFILE': p.join(tmp.path, 'heim'), 'HOME': p.join(tmp.path, 'heim'), 'PATH': 'C:\\gibtsnicht;${p.join(tmp.path, 'bin')}'}),
-          p.join(tmp.path, 'bin', 'claude.exe'));
+      expect(
+        claudeFinden(testUmgebung({
+          'USERPROFILE': p.join(tmp.path, 'heim'),
+          'HOME': p.join(tmp.path, 'heim'),
+          'PATH': 'C:\\gibtsnicht;${p.join(tmp.path, 'bin')}',
+        })),
+        p.join(tmp.path, 'bin', 'claude.exe'),
+      );
     }, skip: Platform.isWindows ? null : 'Windows-Annahme: claude.exe, MSIX, VS Code, Bionic gibt es nur unter Windows');
 
   }, skip: Platform.isWindows ? null : 'Windows-Annahme: claude.exe, MSIX, VS Code, Bionic gibt es nur unter Windows');
@@ -142,7 +166,7 @@ void main() {
         'mcpServers': {
           name: {
             'type': ?typ,
-            'command': befehl ?? festeBruecke,
+            'command': befehl ?? testBruecke,
             'args': ['--profil', name],
             'env': {},
             if (timeout != null) 'timeout': timeout == 'wie eingetragen' ? clientZeitlimit.inMilliseconds : timeout,
@@ -163,7 +187,7 @@ void main() {
       };
 
   group('Claude Code: MCP-Eintrag', () {
-    ClaudeCode claude() => ClaudeCode({'USERPROFILE': tmp.path, 'HOME': tmp.path});
+    ClaudeCode claude() => ClaudeCode(testUmgebung({'USERPROFILE': tmp.path, 'HOME': tmp.path}));
     File konfig(Object inhalt) => datei('.claude.json', inhalt is String ? inhalt : jsonEncode(inhalt));
 
     test('aktuell, veraltet, fehlt, unlesbar', () {
@@ -235,7 +259,6 @@ void main() {
 
     test('Umstellung: nur der eigene Eintrag wird ersetzt, die Konfiguration schreibt allein claude', () async {
       final heim = p.join(tmp.path, 'heim');
-      final umgebung = {'USERPROFILE': heim, 'HOME': heim, 'LOCALAPPDATA': p.join(tmp.path, 'lokal')};
       datei(claudeOrt);
       final fremd = {'type': 'stdio', 'command': 'npx', 'args': ['-y', 'foo']};
       final alt = alterEintrag();
@@ -243,11 +266,13 @@ void main() {
       final f = datei('heim/.claude.json', jsonEncode(alt));
       final vorher = f.readAsStringSync();
       final aufrufe = <List<String>>[];
-      final c = ClaudeCode(umgebung)
-        ..ausfuehren = (programm, argumente) async {
+      final c = ClaudeCode(testUmgebung(
+        {'USERPROFILE': heim, 'HOME': heim, 'LOCALAPPDATA': p.join(tmp.path, 'lokal')},
+        prozessAusfuehren: (programm, argumente) async {
           aufrufe.add(argumente);
           return 0;
-        };
+        },
+      ));
       expect(c.verbindung(), Verbindung.veraltet);
       expect(await c.eintragen(), isNull);
       expect(aufrufe, [
@@ -262,11 +287,16 @@ void main() {
       datei(claudeOrt);
       final aufrufe = <List<String>>[];
       // LOCALAPPDATA: Unter Windows liegt claudeOrt in der Ablage von Claude Desktop.
-      final c = ClaudeCode({'USERPROFILE': heim, 'HOME': heim, 'LOCALAPPDATA': p.join(tmp.path, 'lokal')}, bruecke: p.join(tmp.path, 'weg', brueckeExe))
-        ..ausfuehren = (_, a) async {
-          aufrufe.add(a);
-          return 0;
-        };
+      final c = ClaudeCode(
+        testUmgebung(
+          {'USERPROFILE': heim, 'HOME': heim, 'LOCALAPPDATA': p.join(tmp.path, 'lokal')},
+          prozessAusfuehren: (_, a) async {
+            aufrufe.add(a);
+            return 0;
+          },
+        ),
+        bruecke: p.join(tmp.path, 'weg', brueckeExe),
+      );
       expect(await c.eintragen(), contains('$brueckeExe fehlt'));
       expect(aufrufe, isEmpty);
     });
@@ -277,17 +307,18 @@ void main() {
     });
 
     test('CLAUDE_CONFIG_DIR verlegt Einstellungen und Skills', () {
-      final o = ClaudeCode({'USERPROFILE': 'C:\\Users\\x', 'HOME': 'C:\\Users\\x', 'CLAUDE_CONFIG_DIR': 'D:\\claude'});
+      final o = ClaudeCode(
+          testUmgebung({'USERPROFILE': 'C:\\Users\\x', 'HOME': 'C:\\Users\\x', 'CLAUDE_CONFIG_DIR': 'D:\\claude'}));
       expect(o.konfiguration.path, p.join('D:\\claude', '.claude.json'));
       expect(o.skillOrdner.path, p.join('D:\\claude', 'skills'));
-      final n = ClaudeCode({'USERPROFILE': 'C:\\Users\\x', 'HOME': 'C:\\Users\\x'});
+      final n = ClaudeCode(testUmgebung({'USERPROFILE': 'C:\\Users\\x', 'HOME': 'C:\\Users\\x'}));
       expect(n.konfiguration.path, p.join('C:\\Users\\x', '.claude.json'));
       expect(n.skillOrdner.path, p.join('C:\\Users\\x', '.claude', 'skills'));
     });
   });
 
   group('Codex CLI: der Block in config.toml', () {
-    String bruecke() => festeBruecke!;
+    String bruecke() => testBruecke;
     String unser([String name = 'moodle']) =>
         "[mcp_servers.$name]\ncommand = '${bruecke()}'\nargs = ['--profil', '$name']\ntool_timeout_sec = ${clientZeitlimit.inSeconds}\n";
     const alterBlock =
@@ -330,7 +361,7 @@ void main() {
         // Schreiben und Lesen sind Gegenstücke: Die Verbindung erkennt den Befehl wieder.
         final dir = Directory(p.join(tmp.path, 'x'))..createSync();
         final bin = File(p.join(dir.path, brueckeExe))..writeAsStringSync('x');
-        final codex = CodexCli({'USERPROFILE': tmp.path, 'HOME': tmp.path}, bruecke: bin.path);
+        final codex = CodexCli(testUmgebung({'USERPROFILE': tmp.path, 'HOME': tmp.path}), bruecke: bin.path);
         expect(await codex.eintragen(), isNull);
         expect(codex.verbindung(), Verbindung.aktuell);
         dir.deleteSync(recursive: true);
@@ -339,7 +370,7 @@ void main() {
     });
 
     test('Verbindung: fehlt, aktuell, veraltet, Adresse und Kopf, Profil, Zeitlimit', () async {
-      final codex = CodexCli({'USERPROFILE': tmp.path, 'HOME': tmp.path});
+      final codex = CodexCli(testUmgebung({'USERPROFILE': tmp.path, 'HOME': tmp.path}));
       expect(codex.verbindung(), Verbindung.fehlt);
       expect(await codex.eintragen(), isNull);
       expect(codex.verbindung(), Verbindung.aktuell);
@@ -378,7 +409,7 @@ void main() {
     });
 
     test('je Profil ein eigener Block mit seinem Profil als Argument; der des Standardprofils bleibt', () async {
-      final codex = CodexCli({'USERPROFILE': tmp.path, 'HOME': tmp.path});
+      final codex = CodexCli(testUmgebung({'USERPROFILE': tmp.path, 'HOME': tmp.path}));
       expect(await codex.eintragen(), isNull);
       expect(await codex.eintragen(name: 'moodle-test'), isNull);
       expect(codex.verbindung(), Verbindung.aktuell);
@@ -389,7 +420,8 @@ void main() {
     });
 
     test('ohne Brücke neben der App: nichts eintragen, sondern es sagen', () async {
-      final codex = CodexCli({'USERPROFILE': tmp.path, 'HOME': tmp.path}, bruecke: p.join(tmp.path, 'weg', brueckeExe));
+      final codex = CodexCli(testUmgebung({'USERPROFILE': tmp.path, 'HOME': tmp.path}),
+          bruecke: p.join(tmp.path, 'weg', brueckeExe));
       expect(await codex.eintragen(), contains('$brueckeExe fehlt'));
       expect(codex.konfiguration.existsSync(), isFalse);
     });
@@ -417,7 +449,7 @@ void main() {
           },
         };
     List gelesen() => (jsonDecode(File(p.join(tmp.path, pfad)).readAsStringSync()) as Map)['servers'] as List;
-    LmStudio lm() => LmStudio({'USERPROFILE': tmp.path, 'HOME': tmp.path}, bruecke: exe);
+    LmStudio lm() => LmStudio(testUmgebung({'USERPROFILE': tmp.path, 'HOME': tmp.path}), bruecke: exe);
 
     test('fehlt, aktuell, veraltet, unlesbar', () {
       expect(lm().verbindung(), Verbindung.fehlt);
@@ -497,10 +529,24 @@ void main() {
       heim = p.join(tmp.path, 'heim');
     });
     const pfad = 'heim/.gemini/config/mcp_config.json';
-    Map<String, String> env([Map<String, String> mehr = const {}]) =>
-        {'USERPROFILE': heim, 'HOME': heim, 'PATH': '', ...mehr};
-    Antigravity ag([Map<String, String> mehr = const {}, String? bruecke]) =>
-        Antigravity(env(mehr), bruecke: bruecke ?? exe);
+    EinrichtungsUmgebung env([
+      Map<String, String> mehr = const {},
+      List<String> programmOrdner = const [],
+      List<String> appOrdner = const [],
+    ]) =>
+        testUmgebung(
+          {'USERPROFILE': heim, 'HOME': heim, 'PATH': '', ...mehr},
+          programmOrdner: programmOrdner,
+          appOrdner: appOrdner,
+          bruecke: exe,
+        );
+    Antigravity ag([
+      Map<String, String> mehr = const {},
+      String? bruecke,
+      List<String> programmOrdner = const [],
+      List<String> appOrdner = const [],
+    ]) =>
+        Antigravity(env(mehr, programmOrdner, appOrdner), bruecke: bruecke ?? exe);
     File konfig(Object inhalt) => datei(pfad, inhalt is String ? inhalt : jsonEncode(inhalt));
     Map<String, dynamic> gelesen() =>
         jsonDecode(File(p.join(tmp.path, pfad)).readAsStringSync()) as Map<String, dynamic>;
@@ -528,7 +574,7 @@ void main() {
       }
     });
 
-    test('Erkennung über CLI agy (Unix: PATH, ~/.local/bin, festeProgrammOrdner) und Hinweis', () {
+    test('Erkennung über CLI agy (Unix: PATH, ~/.local/bin, programmOrdner) und Hinweis', () {
       datei('bin/agy');
       final ausPath = ag({'PATH': p.join(tmp.path, 'bin')});
       expect(ausPath.exe, p.join(tmp.path, 'bin', 'agy'));
@@ -546,12 +592,11 @@ void main() {
       expect(ag().gefunden, isTrue);
       File(p.join(heim, '.local', 'bin', 'agy')).deleteSync();
 
-      // festeProgrammOrdner (Homebrew / Systemordner).
+      // programmOrdner (Homebrew / Systemordner).
       final prog = p.join(tmp.path, 'prog');
       datei('prog/agy');
-      festeProgrammOrdner = [prog];
-      expect(ag().exe, p.join(prog, 'agy'));
-      expect(ag().gefunden, isTrue);
+      expect(ag(const {}, null, [prog]).exe, p.join(prog, 'agy'));
+      expect(ag(const {}, null, [prog]).gefunden, isTrue);
     }, skip: Platform.isWindows ? 'Unix-Annahme: agy ohne Endung' : null);
 
     test('Erkennung über CLI agy und Desktop-App unter Windows', () {
@@ -586,28 +631,28 @@ void main() {
       }
     }, skip: Platform.isWindows ? null : 'Windows-Annahme: agy.exe/.cmd und Antigravity.exe');
 
-    test('Erkennung über Desktop-App / IDE: Antigravity.app (macOS via festeAppOrdner)', () {
-      festeAppOrdner = [p.join(tmp.path, 'Applications'), p.join(heim, 'Applications')];
+    test('Erkennung über Desktop-App / IDE: Antigravity.app (macOS via appOrdner)', () {
+      final appOrte = [p.join(tmp.path, 'Applications'), p.join(heim, 'Applications')];
       Directory(p.join(tmp.path, 'Applications', 'Antigravity.app')).createSync(recursive: true);
-      final a = ag();
+      final a = ag(const {}, null, const [], appOrte);
       expect(a.desktopApp, p.join(tmp.path, 'Applications', 'Antigravity.app'));
       expect(a.gefunden, isTrue);
       expect(a.hinweis, contains('noch nicht angelegt'));
       Directory(p.join(tmp.path, 'Applications', 'Antigravity.app')).deleteSync(recursive: true);
 
       Directory(p.join(heim, 'Applications', 'Antigravity.app')).createSync(recursive: true);
-      expect(ag().gefunden, isTrue);
+      expect(ag(const {}, null, const [], appOrte).gefunden, isTrue);
     });
 
-    test('Erkennung über Desktop-App unter Linux (PATH und festeProgrammOrdner)', () {
+    test('Erkennung über Desktop-App unter Linux (PATH und programmOrdner)', () {
       datei('bin/antigravity');
       expect(ag({'PATH': p.join(tmp.path, 'bin')}).desktopApp, p.join(tmp.path, 'bin', 'antigravity'));
       expect(ag({'PATH': p.join(tmp.path, 'bin')}).gefunden, isTrue);
 
       datei('opt/antigravity/antigravity');
-      festeProgrammOrdner = [p.join(tmp.path, 'opt', 'antigravity')];
-      expect(ag().desktopApp, p.join(tmp.path, 'opt', 'antigravity', 'antigravity'));
-      expect(ag().gefunden, isTrue);
+      final progOrte = [p.join(tmp.path, 'opt', 'antigravity')];
+      expect(ag(const {}, null, progOrte).desktopApp, p.join(tmp.path, 'opt', 'antigravity', 'antigravity'));
+      expect(ag(const {}, null, progOrte).gefunden, isTrue);
     }, skip: Platform.isLinux ? null : 'Linux-Annahme: antigravity Binary');
 
     test('verbindung: fehlt, aktuell, veraltet, unlesbar', () {
@@ -746,11 +791,17 @@ void main() {
 
     test('bereitstellen kopiert die Brücke aus dem Einhängepunkt, ausführbar, und ersetzt eine ältere', () {
       if (!Platform.isLinux) return;
-      festeBruecke = null; // setUp setzt sie für die übrigen Tests
       final quelle = datei('mount/usr/bin/$brueckeExe', 'neu');
       final ziel = p.join(tmp.path, 'einstellungen', 'bruecke', brueckeExe);
       datei('einstellungen/bruecke/$brueckeExe', 'alt');
-      expect(brueckeBereitstellen(ziel, umgebung: _ownAppImage('/home/erika/moocp.AppImage'), quelle: quelle.path), isNull);
+      expect(
+        brueckeBereitstellen(
+          ziel,
+          umgebung: EinrichtungsUmgebung(variablen: _ownAppImage('/home/erika/moocp.AppImage')),
+          quelle: quelle.path,
+        ),
+        isNull,
+      );
       final hinweis = File(p.join(p.dirname(ziel), appImageHinweis));
       expect(hinweis.readAsStringSync(), '/home/erika/moocp.AppImage');
       expect(FileStat.statSync(hinweis.path).mode & 0x1ff, 0x180);
@@ -761,37 +812,46 @@ void main() {
 
     test('Größe und Inhalt der Kopie entscheiden, nicht ihr Vorhandensein', () {
       if (!Platform.isLinux) return;
-      festeBruecke = null;
       final u = _ownAppImage('/x.AppImage');
+      final eu = EinrichtungsUmgebung(variablen: u);
       final einst = p.join(tmp.path, 'einstellungen');
       final ziel = brueckenOrt(umgebung: u, einstellungen: einst);
       final quelle = datei('mount/usr/bin/$brueckeExe', 'neue Brücke');
       final kopie = datei(p.relative(ziel, from: tmp.path), 'neue Brücke');
       File(p.join(p.dirname(ziel), appImageHinweis)).writeAsStringSync('/x.AppImage');
-      bool aktuell() => brueckeAktuell(ziel, umgebung: u, quelle: quelle.path, einstellungen: einst);
+      bool aktuell() => brueckeAktuell(ziel, umgebung: eu, quelle: quelle.path, einstellungen: einst);
       expect(aktuell(), isTrue);
       kopie.writeAsStringSync('alte Brücke');
       expect(aktuell(), isFalse, reason: 'gleiche Größe, anderer Inhalt');
       kopie.writeAsStringSync('neue Brücke und mehr');
       expect(aktuell(), isFalse, reason: 'andere Größe');
-      expect(brueckeAktuell('/anderer/Ort/$brueckeExe', umgebung: u, quelle: quelle.path, einstellungen: einst), isTrue,
+      expect(brueckeAktuell('/anderer/Ort/$brueckeExe', umgebung: eu, quelle: quelle.path, einstellungen: einst), isTrue,
           reason: 'nur die Kopie der Einrichtung wird verglichen');
-      expect(brueckeAktuell(ziel, umgebung: const {}, quelle: quelle.path, einstellungen: einst), isTrue, reason: 'ohne AppImage');
+      expect(
+        brueckeAktuell(
+          ziel,
+          umgebung: EinrichtungsUmgebung(variablen: const {}),
+          quelle: quelle.path,
+          einstellungen: einst,
+        ),
+        isTrue,
+        reason: 'ohne AppImage',
+      );
     });
 
     test('der Start im AppImage schreibt den Hinweis neu, ohne die Brücke zu kopieren', () {
       if (!Platform.isLinux) return;
-      festeBruecke = null;
       final u = _ownAppImage('/neu/moocp-2.AppImage');
+      final eu = EinrichtungsUmgebung(variablen: u);
       final einst = p.join(tmp.path, 'einstellungen');
       final ziel = brueckenOrt(umgebung: u, einstellungen: einst);
       // Ohne Kopie der Brücke gibt es nichts, worauf der Hinweis zeigen könnte.
-      expect(appImageHinweisAktualisieren(umgebung: u, einstellungen: einst), isNull);
+      expect(appImageHinweisAktualisieren(umgebung: eu, einstellungen: einst), isNull);
       expect(File(p.join(p.dirname(ziel), appImageHinweis)).existsSync(), isFalse);
 
       final kopie = datei(p.relative(ziel, from: tmp.path), 'alte Brücke');
       File(p.join(p.dirname(ziel), appImageHinweis)).writeAsStringSync('/alt/moocp-1.AppImage');
-      expect(appImageHinweisAktualisieren(umgebung: u, einstellungen: einst), isNull);
+      expect(appImageHinweisAktualisieren(umgebung: eu, einstellungen: einst), isNull);
       final hinweis = File(p.join(p.dirname(ziel), appImageHinweis));
       expect(hinweis.readAsStringSync(), '/neu/moocp-2.AppImage');
       expect(FileStat.statSync(hinweis.path).mode & 0x1ff, 0x180);
@@ -799,7 +859,10 @@ void main() {
 
       // Außerhalb eines AppImage geschieht nichts.
       hinweis.writeAsStringSync('unberührt');
-      expect(appImageHinweisAktualisieren(umgebung: const {}, einstellungen: einst), isNull);
+      expect(
+        appImageHinweisAktualisieren(umgebung: EinrichtungsUmgebung(variablen: const {}), einstellungen: einst),
+        isNull,
+      );
       expect(hinweis.readAsStringSync(), 'unberührt');
     });
 
@@ -824,13 +887,14 @@ void main() {
 
   group('Codex in der ChatGPT-App', () {
     late String heim;
-    late Map<String, String> u;
+    late EinrichtungsUmgebung u;
     setUp(() {
       heim = p.join(tmp.path, 'heim');
-      u = {'USERPROFILE': heim, 'HOME': heim, 'PATH': ''};
-      festeAppOrdner = [p.join(tmp.path, 'Applications'), p.join(heim, 'Applications')];
+      u = testUmgebung(
+        {'USERPROFILE': heim, 'HOME': heim, 'PATH': ''},
+        appOrdner: [p.join(tmp.path, 'Applications'), p.join(heim, 'Applications')],
+      );
     });
-    tearDown(() => festeAppOrdner = null);
     void app(String ort, {bool codex = true}) {
       if (codex) {
         datei('$ort/ChatGPT.app/Contents/Resources/codex-cli/bin/codex');
@@ -850,7 +914,7 @@ void main() {
 
     test('nur die CLI: wie bisher, kein Hinweis', () {
       datei('bin/codex');
-      final c = CodexCli({...u, 'PATH': p.join(tmp.path, 'bin')});
+      final c = CodexCli(u.mit(variablen: {...u.variablen, 'PATH': p.join(tmp.path, 'bin')}));
       expect(c.gefunden, isTrue);
       expect(c.hinweis, isNull);
     }, skip: Platform.isWindows ? 'Windows sucht codex.exe, .cmd und .bat' : null);
@@ -865,7 +929,11 @@ void main() {
 
   group('gefunden', () {
     test('an Konfigurationsordnern oder Programmen', () {
-      final u = {'USERPROFILE': p.join(tmp.path, 'heim'), 'HOME': p.join(tmp.path, 'heim'), 'LOCALAPPDATA': p.join(tmp.path, 'lokal')};
+      final u = testUmgebung({
+        'USERPROFILE': p.join(tmp.path, 'heim'),
+        'HOME': p.join(tmp.path, 'heim'),
+        'LOCALAPPDATA': p.join(tmp.path, 'lokal'),
+      });
       expect(gefundeneWerkzeuge(u), isEmpty);
       Directory(p.join(tmp.path, 'heim', '.codex')).createSync(recursive: true);
       expect(gefundeneWerkzeuge(u).map((w) => w.id), ['codex']);
@@ -941,10 +1009,10 @@ void main() {
   group('Einrichtungsstand', () {
     final paket = SkillPaket('moodle', {'SKILL.md': utf8.encode('Skill')}, herkunft: SkillHerkunft.app);
     late String heim;
-    late Map<String, String> u;
+    late EinrichtungsUmgebung u;
     setUp(() {
       heim = p.join(tmp.path, 'heim');
-      u = {'USERPROFILE': heim, 'HOME': heim, 'LOCALAPPDATA': p.join(tmp.path, 'lokal')};
+      u = testUmgebung({'USERPROFILE': heim, 'HOME': heim, 'LOCALAPPDATA': p.join(tmp.path, 'lokal')});
     });
     void claudeEintrag() => datei('heim/.claude.json', jsonEncode(eintrag()));
     Directory skills(String werkzeug, String name) => Directory(p.join(heim, werkzeug, 'skills', name));
@@ -1060,7 +1128,7 @@ void main() {
   test('Wählbare Skills: nur gewählt installiert, abgewählt entfernt, Vorgabe aus dem Bestand', () async {
     final heim = p.join(tmp.path, 'heim');
     datei('heim/.claude.json', jsonEncode(eintrag()));
-    final u = {'USERPROFILE': heim, 'HOME': heim};
+    final u = testUmgebung({'USERPROFILE': heim, 'HOME': heim});
     final claude = ClaudeCode(u);
     final moodle = SkillPaket('moodle', {'SKILL.md': utf8.encode('Kurs')}, herkunft: SkillHerkunft.app);
     final ls = SkillPaket('lernsituation', {'SKILL.md': utf8.encode('Lernsituation')}, herkunft: SkillHerkunft.app);
@@ -1104,11 +1172,11 @@ void main() {
     final fest = SkillPaket('lernsituation', {'SKILL.md': utf8.encode('Lernsituation')}, herkunft: SkillHerkunft.app);
     final zusatz = SkillPaket('zusatz', {'SKILL.md': utf8.encode('Zusatz')}, herkunft: SkillHerkunft.app);
     const wahl = {'zusatz': 'Ein Zusatz, der nicht jeder braucht.'};
-    late Map<String, String> u;
+    late EinrichtungsUmgebung u;
     late CodexCli codex;
     setUp(() {
       final heim = p.join(tmp.path, 'heim');
-      u = {'USERPROFILE': heim, 'HOME': heim};
+      u = testUmgebung({'USERPROFILE': heim, 'HOME': heim});
       codex = CodexCli(u);
     });
 
@@ -1137,15 +1205,15 @@ void main() {
 
   group('Entfernen beim Deinstallieren', () {
     const fremd = {'type': 'http', 'url': 'http://127.0.0.1:2/mcp'};
-    late Map<String, String> umgebung;
+    late EinrichtungsUmgebung umgebung;
     late File konfig;
     setUp(() {
-      umgebung = {
+      umgebung = testUmgebung({
         'CLAUDE_CONFIG_DIR': p.join(tmp.path, 'cfg'),
         'LOCALAPPDATA': p.join(tmp.path, 'lokal'),
         'USERPROFILE': p.join(tmp.path, 'heim'),
         'HOME': p.join(tmp.path, 'heim'),
-      };
+      });
       konfig = datei(
           'cfg/.claude.json',
           jsonEncode({
@@ -1173,7 +1241,7 @@ void main() {
     setUp(aufrufe.clear);
 
     List<KiWerkzeug> werkzeuge({Future<int> Function(String, List<String>)? ausfuehren}) => [
-          ClaudeCode(umgebung)..ausfuehren = ausfuehren ?? claudeAttrappe,
+          ClaudeCode(umgebung.mit(prozessAusfuehren: ausfuehren ?? claudeAttrappe)),
           CodexCli(umgebung),
           LmStudio(umgebung),
           Antigravity(umgebung),
@@ -1254,19 +1322,19 @@ void main() {
   });
 
   group('Profil löschen: Einträge in den Werkzeugen', () {
-        late Map<String, String> umgebung;
+    late EinrichtungsUmgebung umgebung;
     late File konfig;
     late File toml;
     final aufrufe = <List<String>>[];
 
     setUp(() async {
       aufrufe.clear();
-      umgebung = {
+      umgebung = testUmgebung({
         'CLAUDE_CONFIG_DIR': p.join(tmp.path, 'cfg'),
         'LOCALAPPDATA': p.join(tmp.path, 'lokal'),
         'USERPROFILE': p.join(tmp.path, 'heim'),
         'HOME': p.join(tmp.path, 'heim'),
-      };
+      });
       konfig = datei(
           'cfg/.claude.json',
           jsonEncode({
@@ -1290,7 +1358,7 @@ void main() {
     }
 
     List<KiWerkzeug> werkzeuge(Future<int> Function(String, List<String>) ausfuehren) =>
-        [ClaudeCode(umgebung)..ausfuehren = ausfuehren, CodexCli(umgebung)];
+        [ClaudeCode(umgebung.mit(prozessAusfuehren: ausfuehren)), CodexCli(umgebung)];
 
     test('nimmt nur den Eintrag des gelöschten Profils heraus', () async {
       datei(claudeOrt);

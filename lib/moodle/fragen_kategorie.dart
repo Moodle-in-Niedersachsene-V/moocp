@@ -30,10 +30,8 @@
 //    Unterkategorien im Zielkontext prüft: die App prüft sie vorab selbst
 //    (nur lesbar über das Formular jeder Kategorie).
 
-import 'dart:convert';
 import 'dart:typed_data';
 
-import 'package:archive/archive.dart';
 import 'package:html/parser.dart' as html_parser;
 import 'package:xml/xml.dart';
 
@@ -43,6 +41,7 @@ import 'formular_lesen.dart';
 import 'formular_schreiben.dart' show FormularAbgelehnt;
 import 'fragen.dart';
 import 'kurs.dart';
+import 'mbz_archiv.dart';
 import 'moodle_zugang.dart';
 import 'schreiben.dart';
 import 'senden.dart';
@@ -653,15 +652,17 @@ Future<String> _keineFrageLautSicherung(MoodleZugang moodle, Vorgaenge vorgaenge
   final kopie = 'Die Prüfsicherung liegt noch im Sicherungsbereich in Moodle: ${s.dateiname} '
       '(sicherung_loeschen ${s.id}).';
   try {
-    final datei = TarDecoder()
-        .decodeBytes(const GZipDecoder().decodeBytes(s.archiv))
-        .files
-        .where((f) => f.name == 'questions.xml')
-        .firstOrNull;
-    if (datei == null) {
+    final MbzArchiv archiv;
+    try {
+      archiv = MbzArchiv.oeffnen(s.archiv);
+    } on MbzArchivFehler catch (x) {
+      throw MoodleFehler('Abgebrochen, nichts gelöscht: Die Sicherung ließ sich nicht lesen (${x.meldung}).');
+    }
+    final questionsXml = archiv.questionsXml;
+    if (questionsXml == null) {
       throw MoodleFehler('Abgebrochen, nichts gelöscht: In der Sicherung fehlt questions.xml.');
     }
-    final fragen = _fragenInSicherung(utf8.decode(datei.content as List<int>, allowMalformed: true), k.id);
+    final fragen = _fragenInSicherung(questionsXml, k.id);
     if (fragen.isNotEmpty) {
       const wort = {'hidden': 'verborgen', 'draft': 'Entwurf', 'ready': 'bereit'};
       throw MoodleFehler('Abgebrochen, nichts gelöscht: Kategorie „${k.name}" (id ${k.id}) ist nicht leer. Laut '

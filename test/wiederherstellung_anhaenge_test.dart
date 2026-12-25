@@ -85,13 +85,14 @@ Uint8List _seitenArchiv(String text, List<(int, String, List<int>)> dateien) {
 
 /// Moodle-Doppel: Fortschritt, Kursstruktur, Formulare und Dateiadressen.
 class _Moodle extends MoodleZugang {
-  _Moodle(this.seiten, {required this.neueCmids}) : super(Protokoll());
+  _Moodle(this.seiten, {required this.neueCmids, this.beiLesen}) : super(Protokoll());
 
   /// Pfad (mit Query) -> Antwort. Fehlt ein Pfad, antwortet der Server mit 404.
   final Map<String, Antwort> seiten;
 
   /// Zusätzliche neue Aktivitäten im Kurs (cmid, modul, titel).
   final List<(int, String, String)> neueCmids;
+  final void Function(String pfad)? beiLesen;
   final List<String> abrufe = [];
 
   /// Adresse der Zielinstanz, wie sie die angemeldete Sitzung kennt.
@@ -143,6 +144,7 @@ class _Moodle extends MoodleZugang {
   @override
   Future<Antwort> lesen(String pfadMitQuery, {Future<void>? abbruch}) async {
     abrufe.add(pfadMitQuery);
+    beiLesen?.call(pfadMitQuery);
     return seiten[pfadMitQuery] ?? _antwort(404, utf8.encode('nicht gefunden'));
   }
 }
@@ -674,6 +676,58 @@ void main() {
       expect(nachher.text, isNot(contains('verglichen')));
       expect(moodle.sichtbar[2], isTrue);
       expect(moodle.sichtbar[3], isTrue);
+    });
+
+    test('Gegenlesen liest und entpackt die .mbz-Datei genau einmal für alle Aktivitäten und Prüfungen', () async {
+      final mbz = _mbz({
+        'moodle_backup.xml': utf8.encode('<moodle_backup><activities>'
+            '<activity><modulename>page</modulename><title>Infoblatt 1</title><directory>activities/page_1</directory></activity>'
+            '<activity><modulename>page</modulename><title>Infoblatt 2</title><directory>activities/page_2</directory></activity>'
+            '</activities></moodle_backup>'),
+        'activities/page_1/page.xml': utf8.encode(
+            r'<page><content><![CDATA[<img src="$@FILEPHP@$/bild.png">]]></content></page>'),
+        'activities/page_1/inforef.xml': utf8.encode('<inforef><fileref><file><id>1</id></file></fileref></inforef>'),
+        'activities/page_2/page.xml': utf8.encode('<page><content><![CDATA[<p>Zweiter Text</p>]]></content></page>'),
+        'activities/page_2/inforef.xml': utf8.encode('<inforef><fileref></fileref></inforef>'),
+        'files.xml': utf8.encode('<files><file id="1"><contenthash>${_sha(bild)}</contenthash>'
+            '<filename>bild.png</filename><filepath>/</filepath><component>mod_page</component>'
+            '<filearea>content</filearea></file></files>'),
+      });
+      final vg = Vorgaenge(ordner.path);
+      final v = await fertigerVorgang(vg, archiv: mbz);
+      await vg.aktualisieren(v, wiederherstellungAktivitaeten: [
+        (modul: 'page', titel: 'Infoblatt 1'),
+        (modul: 'page', titel: 'Infoblatt 2'),
+      ]);
+      final datei = File('${ordner.path}/b.mbz');
+      var geloescht = false;
+      final moodle = _Moodle(
+        {
+          '/course/modedit.php?update=2': formular(2),
+          '/course/modedit.php?update=3': _formularAntwort(
+            '/course/modedit.php?update=3',
+            '<form class="mform"><textarea name="page[text]">&lt;p&gt;Zweiter Text&lt;/p&gt;</textarea></form>',
+          ),
+          '/draftfile.php/12/user/draft/77/bild.png': _antwort(200, bild),
+        },
+        neueCmids: [(2, 'page', 'Infoblatt 1'), (3, 'page', 'Infoblatt 2')],
+        // Delete the .mbz on the first Moodle read: any second disk read or unpack
+        // (for the 2nd activity or for textePruefen) would fail with "Quellaufnahme fehlt".
+        beiLesen: (_) {
+          if (!geloescht && datei.existsSync()) {
+            datei.deleteSync();
+            geloescht = true;
+          }
+        },
+      );
+
+      await wiederherstellungStatus(moodle, vg, id: v.id);
+      final nachher = await vg.finde(v.id);
+
+      expect(geloescht, isTrue);
+      expect(nachher!.verified, isTrue, reason: nachher.text);
+      expect(nachher.text, contains('Anhänge und Bilder: verglichen, übereinstimmend.'));
+      expect(nachher.text, contains('Texte: verglichen, übereinstimmend.'));
     });
   });
 }

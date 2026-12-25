@@ -54,7 +54,7 @@ void main() {
     tearDown(() => umgebungFuerOrte = {...umgebungFuerOrte!}..remove(instanzVariable));
 
     test('gibt es keine KI-Werkzeuge zum Einrichten oder Austragen', () {
-      expect(alleWerkzeuge({'HOME': '/home/e', instanzVariable: 'test'}), isEmpty);
+      expect(alleWerkzeuge(EinrichtungsUmgebung(variablen: {'HOME': '/home/e', instanzVariable: 'test'})), isEmpty);
     });
 
     test('speichert die App keine Anmeldung', () async {

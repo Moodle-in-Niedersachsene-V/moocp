@@ -28,10 +28,7 @@
 // Rückgabe: true, wenn mindestens ein Werkzeug eingerichtet ist; sonst
 // beendet der Aufrufer die App.
 
-import 'dart:io';
-
 import 'package:material_ui/material_ui.dart';
-import 'package:path/path.dart' as p;
 
 import 'einrichtung.dart';
 import 'einstellungen.dart';
@@ -97,10 +94,9 @@ class _EinrichtungDialogState extends State<EinrichtungDialog> {
   /// Sitzung im KI-Werkzeug.
   bool _installiert = false;
 
-  /// Ergebnis je Zeile nach dem letzten Installieren; steht dort statt des
-  /// Stands. Schlüssel: `<werkzeug>/verbindung/<MCP-Name>` und
-  /// `<werkzeug>/skills`.
-  Map<String, String> _ergebnis = {};
+  /// Strukturiertes Ergebnis des letzten Anwendens; seine Diff-Texte stehen in
+  /// den Zeilen statt des vorigen Stands.
+  EinrichtungsErgebnis? _ergebnis;
 
   /// Der gezeigte Schritt: 0 KI-Werkzeuge, 1 Skills und Plugins. Fehlt nur
   /// etwas an den Skills, beginnt der Dialog dort.
@@ -173,7 +169,7 @@ class _EinrichtungDialogState extends State<EinrichtungDialog> {
     if (!mounted) return;
     setState(() {
       _s = neu;
-      _ergebnis = {};
+      _ergebnis = null;
       _laeuft = false;
     });
   }
@@ -215,130 +211,48 @@ class _EinrichtungDialogState extends State<EinrichtungDialog> {
     }
   }
 
+  Future<Einrichtungsstand> _nachpruefenFuerAnwenden() {
+    final lauf = _pruefenMitRueckruf();
+    widget.onChecking?.call(lauf.then((_) {}, onError: (_, _) {}));
+    return lauf;
+  }
+
+  Future<Einrichtungsstand> _pruefenMitRueckruf() async {
+    try {
+      final neu = await widget.pruefen();
+      widget.onChecked?.call(neu);
+      return neu;
+    } catch (_) {
+      widget.onChecked?.call(null);
+      rethrow;
+    }
+  }
+
   Future<void> _installierenOhneMeldung() async {
     final s = _s!;
     setState(() => _laeuft = true);
-    final fehler = <String, String>{};
-    final geblieben = <String, List<String>>{};
-
-    for (final ws in s.werkzeuge) {
-      if (!ws.brauchtEtwas) continue;
-      final w = ws.werkzeug;
-      final soll = ws.gewaehlt;
-      // Die Verbindung je Profil: eintragen, wenn gewählt, sonst austragen --
-      // beides nur, wenn das Werkzeug es zulässt (Claude Code ohne claude.exe
-      // nicht). Was bei einem Profil scheitert, hält die anderen nicht auf.
-      for (final v in ws.verbindungen) {
-        final noetig = soll
-            ? w.bedienbar && v.verbindung != Verbindung.aktuell
-            : ws.austragbar && v.verbindung != Verbindung.fehlt;
-        if (!noetig) continue;
-        final schluessel = _verbindungSchluessel(w, v.profil);
-        try {
-          final f = soll
-              ? await w.eintragen(name: v.profil.mcpName)
-              : await w.austragen(name: v.profil.mcpName);
-          if (f != null) fehler[schluessel] = f;
-        } catch (x, st) {
-          fehler[schluessel] = 'Fehler (${x.runtimeType})';
-          _protokoll(Art.fehler, '${w.name}, Verbindung ${v.profil.mcpName}: ${fehlerBeschreibung(x, st)}');
-        }
-      }
-      final rest = <String>[];
-      for (final paket in ws.skills) {
-        if (ws.stand[paket.name]!.aktuell) continue;
-        try {
-          rest.addAll(skillInstallieren(paket, Directory(p.join(w.skillOrdner.path, paket.name))));
-        } catch (x, st) {
-          fehler['${w.id}/skills'] = 'Skill ${paket.name}: Fehler (${x.runtimeType})';
-          _protokoll(Art.fehler, '${w.name}, Skill ${paket.name}: ${fehlerBeschreibung(x, st)}');
-        }
-      }
-      for (final name in ws.entfernen) {
-        try {
-          rest.addAll(skillEntfernen(Directory(p.join(w.skillOrdner.path, name))).map((f) => '$name/$f'));
-        } catch (x, st) {
-          fehler['${w.id}/skills'] = 'Skill $name entfernen: Fehler (${x.runtimeType})';
-          _protokoll(Art.fehler, '${w.name}, Skill $name entfernen: ${fehlerBeschreibung(x, st)}');
-        }
-      }
-      geblieben[w.id] = rest;
+    final ergebnis = await einrichtungAnwenden(
+      vorher: s,
+      nachpruefen: _nachpruefenFuerAnwenden,
+    );
+    if (ergebnis.nachpruefungFehler != null) {
+      _protokoll(
+        Art.fehler,
+        'Prüfung fehlgeschlagen: ${fehlerBeschreibung(ergebnis.nachpruefungFehler!, ergebnis.nachpruefungStack ?? StackTrace.empty)}',
+      );
     }
-
-    // Ob es angekommen ist, sagt dieselbe Prüfung wie beim Start, nicht der
-    // Rückgabewert eines Programms oder Schreibvorgangs.
-    final neu = await _neuPruefen();
-    final ergebnis = <String, String>{};
-    if (neu != null) {
-      for (final vorher in s.werkzeuge) {
-        if (!vorher.brauchtEtwas) continue;
-        final w = vorher.werkzeug;
-        final jetzt = neu.werkzeuge.where((x) => x.werkzeug.id == w.id).firstOrNull;
-        if (jetzt == null) continue;
-        final verbindungSoll = vorher.gewaehlt ? Verbindung.aktuell : Verbindung.fehlt;
-        for (final v in vorher.verbindungen) {
-          // Nur, was die App versucht hat; was von Hand geht, steht als Hinweis
-          // in der Zeile.
-          if (v.verbindung == verbindungSoll || !(vorher.gewaehlt ? w.bedienbar : vorher.austragbar)) continue;
-          final nachher = jetzt.verbindungen.where((x) => x.profil.mcpName == v.profil.mcpName).firstOrNull;
-          if (nachher == null) continue;
-          final vk = _verbindungSchluessel(w, v.profil);
-          final wo = '${w.name}${s.profile.length > 1 ? ', ${v.profil.anzeige}' : ''}: Verbindung';
-          if (nachher.verbindung == verbindungSoll) {
-            ergebnis[vk] = vorher.gewaehlt ? 'eingetragen' : 'ausgetragen';
-            _protokoll(Art.info, '$wo ${ergebnis[vk]}');
-          } else {
-            final f = fehler[vk] ?? w.hindernis;
-            ergebnis[vk] = 'nicht angekommen${f == null ? '' : ' ($f)'}';
-            _protokoll(Art.fehler, '$wo ${ergebnis[vk]}');
-          }
-        }
-        final sk = '${w.id}/skills';
-        final skillsVorher = vorher.skills.any((x) => !vorher.stand[x.name]!.aktuell) || vorher.entfernen.isNotEmpty;
-        if (skillsVorher) {
-          final offen = [
-            for (final x in jetzt.skills)
-              if (!jetzt.stand[x.name]!.aktuell) x.name,
-            ...jetzt.entfernen,
-          ];
-          if (offen.isEmpty) {
-            // Was geschehen ist, nicht nur „erledigt": Vorher stand in der
-            // Zeile, was fehlt, abweicht oder weg soll; danach steht dort,
-            // was daraus geworden ist.
-            final neuDa = [
-              for (final x in vorher.skills)
-                if (vorher.stand[x.name]!.ordnerFehlt) x.name,
-            ];
-            final erneuert = [
-              for (final x in vorher.skills)
-                if (!vorher.stand[x.name]!.aktuell && !vorher.stand[x.name]!.ordnerFehlt) x.name,
-            ];
-            final getan = [
-              if (neuDa.isNotEmpty) 'installiert: ${neuDa.join(', ')}',
-              if (erneuert.isNotEmpty) 'aktualisiert: ${erneuert.join(', ')}',
-              if (vorher.entfernen.isNotEmpty) 'entfernt: ${vorher.entfernen.join(', ')}',
-            ];
-            ergebnis[sk] = getan.isEmpty ? 'erledigt' : 'erledigt – ${getan.join('; ')}';
-            _protokoll(Art.info, '${w.name}: Skills ${ergebnis[sk]}');
-          } else {
-            final weg = geblieben[w.id] ?? const <String>[];
-            ergebnis[sk] = fehler[sk] ??
-                'weicht noch ab: ${offen.join(', ')}${weg.isEmpty ? '' : '; nicht entfernbar: ${weg.join(', ')}'}';
-            _protokoll(Art.fehler, '${w.name}: Skills ${ergebnis[sk]}');
-          }
-        }
-      }
+    for (final m in ergebnis.meldungen) {
+      if (ergebnis.nachpruefungFehler != null && m.text.startsWith('Prüfung fehlgeschlagen')) continue;
+      _protokoll(m.istFehler ? Art.fehler : Art.info, m.text);
     }
     if (!mounted) return;
     setState(() {
-      _s = neu;
+      _s = ergebnis.nachher;
       _ergebnis = ergebnis;
       _installiert = true;
       _laeuft = false;
     });
   }
-
-  String _verbindungSchluessel(KiWerkzeug w, Einrichtungsprofil profil) => '${w.id}/verbindung/${profil.mcpName}';
 
   String _verbindungText(Werkzeugstand ws, Profilverbindung v) {
     if (!ws.gewaehlt) {
@@ -354,12 +268,11 @@ class _EinrichtungDialogState extends State<EinrichtungDialog> {
   List<_Status> _verbindungen(Werkzeugstand ws) {
     final gruppen = <(String, bool, bool, bool), List<String>>{};
     for (final v in ws.verbindungen) {
-      final schluessel = _verbindungSchluessel(ws.werkzeug, v.profil);
+      final diff = _ergebnis?.verbindung(ws.werkzeug.id, v.profil.mcpName);
       final aktuell = v.verbindung == (ws.gewaehlt ? Verbindung.aktuell : Verbindung.fehlt);
-      final gescheitert = !aktuell && _ergebnis.containsKey(schluessel);
-      final ergebnis = _ergebnis[schluessel];
+      final gescheitert = !aktuell && diff != null;
       gruppen
-          .putIfAbsent((ergebnis ?? _verbindungText(ws, v), aktuell, gescheitert, ergebnis != null), () => [])
+          .putIfAbsent((diff?.text ?? _verbindungText(ws, v), aktuell, gescheitert, diff != null), () => [])
           .add(v.profil.anzeige);
     }
     return [
@@ -422,13 +335,13 @@ class _EinrichtungDialogState extends State<EinrichtungDialog> {
   /// hier.
   List<Widget> _skills(Werkzeugstand ws) {
     final aktuell = _skillsAktuell(ws);
-    final schluessel = '${ws.werkzeug.id}/skills';
+    final skillDiff = _ergebnis?.werkzeug(ws.werkzeug.id)?.skills;
     return [
       _Status(
         vorne: '${ws.werkzeug.name}:',
-        text: _ergebnis[schluessel] ?? _skillText(ws),
+        text: skillDiff?.text ?? _skillText(ws),
         aktuell: aktuell,
-        gescheitert: !aktuell && _ergebnis.containsKey(schluessel),
+        gescheitert: !aktuell && skillDiff != null,
       ),
       for (final zeile in _verbindungen(ws))
         if (zeile.ergebnis) Padding(padding: const EdgeInsets.only(left: 26), child: zeile),
@@ -519,7 +432,7 @@ class _EinrichtungDialogState extends State<EinrichtungDialog> {
   /// „Installieren“; steht schon etwas von der App in einem KI-Werkzeug,
   /// „Aktualisieren“; nach einem Fehlschlag „Nochmal versuchen“.
   String _installierenText(Einrichtungsstand? s) {
-    if (_ergebnis.isNotEmpty && !_fertig) return 'Nochmal versuchen';
+    if ((_ergebnis?.hatErgebnisse ?? false) && !_fertig) return 'Nochmal versuchen';
     return s != null && s.schonEingerichtet ? 'Aktualisieren' : 'Installieren';
   }
 

@@ -52,7 +52,7 @@ void main() {
   late Directory tmp;
   late Directory pluginsOrdner;
   late _EinstellungenOhneDatei einstellungen;
-  late Map<String, String> umgebung;
+  late EinrichtungsUmgebung umgebung;
   late CodexCli codex;
   late LmStudio lm;
 
@@ -61,14 +61,15 @@ void main() {
     pluginsOrdner = Directory(p.join(tmp.path, 'plugins'))..createSync();
     einstellungen = _EinstellungenOhneDatei();
     final heim = p.join(tmp.path, 'heim');
-    umgebung = {'USERPROFILE': heim, 'HOME': heim};
     final brueckenDatei = File(p.join(tmp.path, 'app', brueckeExe))..createSync(recursive: true);
-    festeBruecke = brueckenDatei.path;
+    umgebung = EinrichtungsUmgebung(
+      variablen: {'USERPROFILE': heim, 'HOME': heim},
+      bruecke: brueckenDatei.path,
+    );
     codex = CodexCli(umgebung);
     lm = LmStudio(umgebung, bruecke: brueckenDatei.path);
   });
   tearDown(() {
-    festeBruecke = null;
     tmp.deleteSync(recursive: true);
   });
 

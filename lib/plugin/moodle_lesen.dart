@@ -556,8 +556,11 @@ class MoodleLeser {
 /// So viele Bytes liefert die Adresse der App höchstens als Text. Größere
 /// Inhalte (Dateien, große Exporte) gehen nur als Download in den Ordner des
 /// Plugins; die Grenze hält die Antwort an das Plugin und den Speicher der App
-/// klein. Eine Seite von Moodle ist weit darunter.
-const textHoechstens = 2 * 1024 * 1024;
+/// klein. Sie gilt für die ganze Antwort von Moodle, vor dem Herausnehmen des
+/// Hauptbereichs. Eine gewöhnliche Seite ist weit darunter; eine Seite mit
+/// mehreren Fragen oder Elementen, die eigenen Code einbetten (je bis rund
+/// 1,5 MB), braucht mehrere MB und soll noch lesbar sein.
+const textHoechstens = 16 * 1024 * 1024;
 
 /// So lang darf der Pfad sein, den ein Plugin nennt.
 const pfadHoechstens = 2048;

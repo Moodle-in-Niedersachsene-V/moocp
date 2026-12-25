@@ -6,12 +6,13 @@ import 'package:moocp/freigabe.dart';
 import 'hilfen/befragung_doppel.dart';
 import 'hilfen/board_doppel.dart';
 import 'hilfen/feedback_doppel.dart';
+import 'hilfen/lesson_doppel.dart';
 import 'hilfen/fortschrittsliste_doppel.dart';
 import 'hilfen/glossar_doppel.dart';
 import 'hilfen/schreib_vertrag.dart';
 
 void main() {
-  for (final v in [_board, _kanban, _befragung, _fortschrittsliste, _feedback, _glossar]) {
+  for (final v in [_board, _kanban, _befragung, _fortschrittsliste, _feedback, _lektion, _glossar]) {
     pruefeVertrag(v);
   }
 }
@@ -196,5 +197,36 @@ final _feedback = Vertrag(
     {'art': 'frage_aendern', 'frage': 1, 'text': 'ZZ Erst'},
     {'art': 'frage_aendern', 'frage': 1, 'pflicht': false},
     {'art': 'frage_aendern', 'frage': 1, 'text': 'ZZ Zuletzt'},
+  ],
+);
+
+final _lektion = Vertrag(
+  werkzeug: 'lektion_aendern',
+  cmid: lessonCmid,
+  name: lessonName,
+  aufbau: () {
+    final d = LessonDoppel();
+    return (
+      doppel: d,
+      vonHand: () => d.page(2).title = 'ZZ Von Hand',
+      mehrfachStand: () {
+        expect(d.page(2).title, 'ZZ Zuletzt');
+        expect(d.page(2).answers.first.score, 4);
+      },
+    );
+  },
+  wege: {
+    'Formular': {'art': 'seite_aendern', 'seite': 2, 'titel': 'ZZ Neu'},
+    'Anlege-Formular': {'art': 'seite_neu', 'typ': 'freitext', 'titel': 'ZZ Neu', 'text': 'x'},
+    'Ohne Formular': {'art': 'seite_neu', 'typ': 'cluster'},
+    'Verschieben': {'art': 'ordnen', 'reihenfolge': [2, 1]},
+  },
+  zwei: [
+    {'art': 'seite_aendern', 'seite': 1, 'titel': 'ZZ Eins'},
+    {'art': 'seite_aendern', 'seite': 2, 'titel': 'ZZ Zwei'},
+  ],
+  mehrfach: [
+    {'art': 'seite_neu', 'typ': 'freitext', 'titel': 'ZZ Erst', 'text': 'x'},
+    {'art': 'seite_aendern', 'seite': 2, 'titel': 'ZZ Zuletzt', 'antworten': [{'nr': 1, 'punkte': 4}]},
   ],
 );

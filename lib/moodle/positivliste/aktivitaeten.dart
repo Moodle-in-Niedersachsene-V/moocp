@@ -25,6 +25,7 @@ const Set<String> schreibbareModule = {
   'h5pactivity',
   'scorm',
   'lesson',
+  'workshop',
   'data',
 };
 

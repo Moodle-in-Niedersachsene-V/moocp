@@ -38,8 +38,12 @@ void kursAenderungenRegistrieren(
           'feedback_aendern. ';
   final lessonHint = missing.contains('lesson')
       ? ''
-      : 'Lektion (lesson): nur die Aktivität und ihre Einstellungen, verlinkte Datei in bereiche/mediafile/; die Seiten '
-          'legt die Lehrkraft vorerst in Moodle an. ';
+      : 'Lektion (lesson): die Aktivität und ihre Einstellungen, verlinkte Datei in bereiche/mediafile/; die Seiten '
+          'danach mit lektion_aendern. ';
+  final workshopHint = missing.contains('workshop')
+      ? ''
+      : 'Workshop: Anweisungen als instructauthorseditor.html, instructreviewerseditor.html und conclusioneditor.html; '
+          'Phase wechseln und Beurteilungsbogen einrichten bleiben in Moodle, auf der Seite des Workshops. ';
   final databaseHint = missing.contains('data')
       ? ''
       : 'Datenbank (data): nur die Aktivität und ihre Einstellungen; Felder und Vorlagen legt die Lehrkraft vorerst in '
@@ -336,7 +340,7 @@ void kursAenderungenRegistrieren(
         'Anlegen in einstellungen.json; Pflichtangaben eines Typs meldet Moodle). Legt '
         'verborgen an; sichtbar nur nach Freigabe in der App. '
         '${missing.contains('questionnaire') ? '' : 'Eine Befragung wird anonym angelegt (respondenttype: anonymous), wenn einstellungen nichts anderes sagt; Fragen: befragung_aendern. '}'
-        'Mit einrueckung (0 oder 1) rückt es die neue Aktivität direkt danach ein (ohne eigene Freigabe). $quizHint$choiceHint$feedbackHint$lessonHint$databaseHint${learningmapHint}Liest danach Name, Kurs, Sichtbarkeit und Kartendaten zurück.',
+        'Mit einrueckung (0 oder 1) rückt es die neue Aktivität direkt danach ein (ohne eigene Freigabe). $quizHint$choiceHint$feedbackHint$lessonHint$workshopHint$databaseHint${learningmapHint}Liest danach Name, Kurs, Sichtbarkeit und Kartendaten zurück.',
     parameter: {
       'kurs': kursSchema,
       'abschnitt_id': JsonSchema.integer(

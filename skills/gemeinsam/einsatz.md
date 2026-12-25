@@ -121,7 +121,11 @@ Wofür welcher Test und welcher Fragetyp taugt, steht im Skill `moodle-fragen` (
 
 ### Lektion (`lesson`)
 
-**Bewährt für** einen Lernweg in Schritten, der je nach Antwort verzweigt: Erklärung, Frage, bei Fehlern ein Umweg. **Denkbar auch** als Fallbeispiel mit Entscheidungen. **Grenzen:** Die Seiten legt die Lehrkraft vorerst in Moodle an; die App liest keine Versuche und Berichte. Eine Lektion aufzubauen kostet viel Zeit. **Test oder Buch passen besser,** wenn nur Wissen mit Rückmeldung geprüft wird (Test) oder gelesen wird, ohne dass die Antwort den Weg ändert (Buch): beides kann die App vollständig. **Papier und Gerät:** Die Verzweigung lebt am Gerät; auf Papier sind es Aufgabenblätter mit „weiter bei …“. **Im Plan** stehen Zweck, Bewertung oder Übung, Versuche, Zeitraum und wer die Seiten anlegt.
+**Bewährt für** einen Lernweg in Schritten, der je nach Antwort verzweigt: Erklärung, Frage, bei Fehlern ein Umweg. **Denkbar auch** als Fallbeispiel mit Entscheidungen. **Grenzen:** Die App legt Seiten und Sprünge an, lädt aber keine Bilder darauf hoch und löscht nur, solange die Lektion nie sichtbar war; Versuche und Berichte liest sie nie. Eine Lektion zu planen kostet viel Zeit. **Test oder Buch passen besser,** wenn nur Wissen mit Rückmeldung geprüft wird (Test) oder gelesen wird, ohne dass die Antwort den Weg ändert (Buch): beides kann die App vollständig. **Papier und Gerät:** Die Verzweigung lebt am Gerät; auf Papier sind es Aufgabenblätter mit „weiter bei …“. **Im Plan** stehen Zweck, Bewertung oder Übung, Versuche, Zeitraum und die Seiten mit ihren Sprüngen.
+
+### Workshop (`workshop`)
+
+**Bewährt für** gegenseitige Rückmeldung zu einem Produkt: Alle reichen etwas ein, dann geben sie nach vorgegebenen Kriterien Rückmeldung zu den Arbeiten anderer und überarbeiten die eigene. **Denkbar auch** als Probelauf vor einer Präsentation oder mit Selbsteinschätzung allein. **Grenzen:** Er braucht zwei Zeitfenster und eine Lehrkraft, die die Phase weiterschaltet und den Beurteilungsbogen in Moodle einrichtet; die App liest keine Einreichungen und Beurteilungen. Bei einer einzelnen Stunde passt eine **Aufgabe** oder ein Board besser. **Papier und Gerät:** Auf Papier ist es das Tauschen der Blätter mit Kriterienbogen; der Workshop lohnt, wenn Zuteilung und Fristen außerhalb der Stunde laufen sollen. **Im Plan** stehen Zweck, Einreichungsart, Kriterien, Zeiträume und wer die Phasen schaltet.
 
 ### Datenbank (`data`)
 

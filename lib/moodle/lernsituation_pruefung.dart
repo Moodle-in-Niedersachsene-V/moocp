@@ -1354,6 +1354,7 @@ const weitereTypen = {
   'h5pactivity',
   'scorm',
   'lesson',
+  'workshop',
   'data',
 };
 // Dieselben Anführungszeichen sucht links_setzen (links.dart).
@@ -2362,6 +2363,12 @@ class _EntwurfLeser {
     if (fs.datei(intro)) texte.add(fs.text(intro));
     final nachAbgabe = p.join(d, 'page_after_submit_editor.html');
     if (typ == 'feedback' && fs.datei(nachAbgabe)) texte.add(fs.text(nachAbgabe));
+    if (typ == 'workshop') {
+      for (final field in ['instructauthorseditor', 'instructreviewerseditor', 'conclusioneditor']) {
+        final file = p.join(d, '$field.html');
+        if (fs.datei(file)) texte.add(fs.text(file));
+      }
+    }
     if (typ == 'board' || typ == 'kanban') {
       final j = jsonIn(d, '$typ.json', wo);
       if (j != null) {
@@ -2615,7 +2622,7 @@ class _EntwurfLeser {
           befund(wo, 'ist kein Blatt und trägt keine Kennung -- der Name sagt, wozu die Aktivität da ist');
         }
       }
-      if (const {'url', 'subcourse', 'choice', 'feedback', 'lesson', 'data'}.contains(typ) && !pyWahr(o)) {
+      if (const {'url', 'subcourse', 'choice', 'feedback', 'lesson', 'workshop', 'data'}.contains(typ) && !pyWahr(o)) {
         weitereAktivitaet(typ, null, e, wo); // Diese Arten brauchen keinen Ordner
         continue;
       }

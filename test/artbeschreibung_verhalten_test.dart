@@ -16,6 +16,7 @@ void main() {
       'checklist': {'fortschrittsliste_lesen', 'fortschrittsliste_aendern'},
       'questionnaire': {'befragung_lesen', 'befragung_aendern'},
       'feedback': {'feedback_lesen', 'feedback_aendern'},
+      'lesson': {'lektion_lesen', 'lektion_aendern'},
       'book': {
         'buch_lesen', 'buch_ordnen', 'buchkapitel_anlegen', 'buchkapitel_loeschen', 'buchkapitel_verschieben',
         'buchkapitel_sichtbarkeit_setzen',

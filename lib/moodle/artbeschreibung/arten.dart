@@ -18,6 +18,7 @@ import 'lernlandkarte.dart';
 import 'quiz.dart';
 import 'scorm.dart';
 import 'unterkurs.dart';
+import 'workshop.dart';
 import 'zusammenarbeit.dart';
 
 export 'artbeschreibung.dart';
@@ -47,6 +48,7 @@ final List<Artbeschreibung> artbeschreibungen = List.unmodifiable([
   h5p,
   scorm,
   lektion,
+  workshop,
   datenbank,
   lernlandkarte,
   gruppenwahl,

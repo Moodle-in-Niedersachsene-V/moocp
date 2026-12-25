@@ -4,6 +4,7 @@ import 'package:mcp_dart/mcp_dart.dart';
 
 import '../../moodle/befragung.dart';
 import '../../moodle/feedback_questions.dart';
+import '../../moodle/lesson_pages.dart';
 import '../../moodle/bewertung.dart';
 import '../../moodle/board.dart';
 import '../../moodle/fortschrittsliste.dart';
@@ -264,6 +265,53 @@ void aktivitaetsinhalteRegistrieren(WerkzeugBereich bereich) {
     pflicht: ['cmid', 'name', 'aktionen'],
     zerstoerend: true,
     ausfuehren: (a) => changeFeedbackQuestions(
+      moodle,
+      freigaben,
+      cmid: zahl(a, 'cmid'),
+      name: text(a, 'name'),
+      actions: objekte(a['aktionen'], 'aktionen'),
+    ),
+  );
+
+  aufrufe.registrieren(
+    server,
+    'lektion_lesen',
+    titel: 'Lektion lesen',
+    beschreibung: 'Liest die Seiten einer Lektion (mod_lesson) in ihrer Reihenfolge: id, Typ, Titel, Text, Antworten, '
+        'Rückmeldungen, Punkte und Sprungziele -- nie Versuche, Antworten der Lernenden, Berichte oder Namen. Nur lesen.',
+    parameter: {'cmid': cmidDer},
+    pflicht: ['cmid'],
+    nurLesen: true,
+    ausfuehren: (a) => readLesson(moodle, zahl(a, 'cmid')),
+  );
+
+  aufrufe.registrieren(
+    server,
+    'lektion_aendern',
+    titel: 'Lektionsseiten ändern',
+    beschreibung:
+        'Ändert die Seiten einer Lektion nach EINER Freigabe (Einstellungen: aendern). aktionen, je {art, …}: '
+        'seite_neu {typ, titel, text, nach? (Seiten-id, „@verweis" oder 0 = Anfang; ohne: Ende), verweis?, …}; '
+        'seite_aendern {seite, titel?, text?, …}; loeschen {seite}; ordnen {reihenfolge: [alle Seiten]} (zuletzt). '
+        'typ: inhaltsseite {antworten: [{text (Schaltfläche), sprung?}], waagerecht?, im_menue?}; multiple_choice '
+        '{antworten: [{text, rueckmeldung?, punkte?, sprung?}], mehrere_antworten?}; wahr_falsch {antworten: genau '
+        'richtig, dann falsch}; kurzantwort {antworten, andere_antworten? {rueckmeldung?, punkte?, sprung?}, '
+        'regulaere_ausdruecke? (sonst ohne Groß/Klein, * als Platzhalter)}; numerisch {antworten (Zahl oder Bereich '
+        'min:max), andere_antworten?}; zuordnung {antworten: '
+        '[{text, passt}], richtig?, falsch? {rueckmeldung?, punkte?, sprung?}}; freitext {punkte?, sprung?}; '
+        'zweigende, cluster, clusterende {sprung?, titel?, text?}. Bei seite_aendern nennen antworten nur, was sich '
+        'ändert: {nr, …} ändert Antwort nr, {nr, entfernen: true} entfernt sie, ohne nr kommt eine hinten dazu. '
+        'sprung: diese, nächste, vorherige, ende, ungesehene_zweigseite, zufallsseite, zufallszweig, cluster, eine '
+        'Seiten-id oder „@verweis" einer Seite desselben Aufrufs. Ohne sprung: Schaltfläche und erste (richtige) '
+        'Antwort nächste, weitere diese. punkte nur mit der Einstellung custom; sonst gilt als richtig, was '
+        'weiterführt. Texte sind '
+        'Text oder HTML; Bilder und Dateien lädt die App hier nicht hoch. Löschen, Antworten entfernen '
+        'und jedes Speichern einer Seite mit „andere Antworten" geht nur an einer Lektion, die die App in '
+        'dieser Sitzung verborgen angelegt hat und die noch verborgen ist. Import, Seite duplizieren kann die App nicht.',
+    parameter: {'cmid': cmidDer, 'name': nameSchema, 'aktionen': aktionenSchema},
+    pflicht: ['cmid', 'name', 'aktionen'],
+    zerstoerend: true,
+    ausfuehren: (a) => changeLesson(
       moodle,
       freigaben,
       cmid: zahl(a, 'cmid'),

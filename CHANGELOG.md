@@ -12,6 +12,7 @@
 - Foren: Die KI legt sie an und ändert ihre Einstellungen. Bei verbindlichem oder automatischem Abonnement sagt moocp, dass Moodle die Teilnehmenden abonniert; Beiträge liest es dabei nicht.
 - H5P: Die KI legt die Aktivität mit einer .h5p-Datei aus dem Arbeitsordner an, tauscht die Datei aus und ändert die Einstellungen. Versuche bleiben stehen und werden nie gelesen.
 - Glossare: Die KI legt sie an und ändert ihre Einstellungen. Die Freigabe sagt etwa, dass beim sofortigen Freigeben auch wartende Einträge sichtbar werden; Einträge liest moocp nie.
+- Glossare: Die KI spielt Ihre Begriffe mit Erklärung, Kategorien, Synonymen, Bildern und Dateien in ein vorhandenes Glossar ein.
 - Die KI setzt jetzt auch die Zahl in Abschlussbedingungen wie „nach 5 Einträgen“, „nach 2 Beiträgen“ oder „nach 3 Versuchen“; bisher konnte sie dort nur den Haken setzen.
 - Betrifft eine Einstellung Personen (etwa Fristen, Gruppenmodus, wer Ergebnisse sieht), sagt die Freigabe in einem Satz, was geschieht. Kann eine Änderung Daten von Lernenden löschen, fragt moocp auf jeder Freigabestufe.
 - Die KI kennt die Einstellungen der unterstützten Aktivitäten besser und kann Sie dazu beraten. Hat noch niemand nachgesehen, was eine Einstellung bewirkt, sagen Freigabe und Antwort „Wirkung nicht geprüft“; von nicht nachgesehenen Auswahllisten und Freitexten erfährt die KI nur die Beschriftung.

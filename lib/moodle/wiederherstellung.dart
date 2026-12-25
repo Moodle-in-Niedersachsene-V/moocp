@@ -1192,18 +1192,17 @@ Future<String> _gegenlesen(
       ? const <int>[]
       : [for (final cmid in bestaetigt) if (artenMit(Aendern.alleEinstellungen).contains(jetzt.nachCmid[cmid]!.modul)) cmid];
   vorgaenge.pruefeBindung(vg);
+  final quelle = lesbar.isEmpty ? null : await sicherungsArchivOeffnen(vorgaenge, vg);
+  final zuPruefen = [
+    for (final cmid in lesbar)
+      (cmid: cmid, modul: jetzt.nachCmid[cmid]!.modul, titel: jetzt.nachCmid[cmid]!.name),
+  ];
   final anhang = lesbar.isEmpty
       ? null
-      : await anhaengePruefen(moodle, vorgaenge, vg, [
-          for (final cmid in lesbar)
-            (cmid: cmid, modul: jetzt.nachCmid[cmid]!.modul, titel: jetzt.nachCmid[cmid]!.name),
-        ]);
+      : await anhaengePruefen(moodle, vorgaenge, vg, zuPruefen, quelle: quelle);
   final texte = lesbar.isEmpty
       ? null
-      : await textePruefen(moodle, vorgaenge, vg, [
-          for (final cmid in lesbar)
-            (cmid: cmid, modul: jetzt.nachCmid[cmid]!.modul, titel: jetzt.nachCmid[cmid]!.name),
-        ]);
+      : await textePruefen(moodle, vorgaenge, vg, zuPruefen, quelle: quelle);
   final basis = zugeordnet == null
       ? 'Importierte Aktivitäten konnten nicht eindeutig von anderen neuen Aktivitäten unterschieden werden. Keine Aktivität wurde verborgen; bitte prüfen.'
       : !zuordnungUnveraendert

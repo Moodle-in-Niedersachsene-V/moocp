@@ -35,9 +35,7 @@
 // und /draftfile.php eingebunden sind. Das bleibt eine Prüflücke und wird genannt.
 
 import 'dart:io';
-import 'dart:typed_data';
 
-import 'package:archive/archive.dart';
 import 'package:crypto/crypto.dart';
 
 import '../freigabe.dart';
@@ -45,6 +43,7 @@ import 'formular_lesen.dart' show Formularziel, Zielart, ordnerSperre, ordnerSch
 import 'formular_schreiben.dart';
 import 'kurs.dart';
 import 'lokale_datei.dart';
+import 'mbz_archiv.dart';
 import 'moodle_zugang.dart';
 import 'sicherung.dart';
 import 'wiederherstellung_anhaenge.dart';
@@ -292,7 +291,7 @@ String _sha1(List<int> bytes) => sha1.convert(bytes).toString();
 /// [_dateienPruefen] nennt, was nicht passt. Auch eine vorhandene, andere Datei ersetzt
 /// die App: Beim Ersetzen liegt nach dem Lesen die jetzige Datei aus Moodle im Ordner,
 /// also gerade die abweichende. Der Plan und die Freigabe nennen, was am Ende dort liegt.
-void _ausSicherungLegen(Uint8List mbz, String quelle, ReparaturPlan plan) {
+void _ausSicherungLegen(MbzArchiv archiv, String quelle, ReparaturPlan plan) {
   bool passt(ReparaturEintrag e) {
     final datei = File(lokalerPfad(quelle, e.lokal));
     return datei.existsSync() && _sha1(datei.readAsBytesSync()) == e.sha1;
@@ -300,18 +299,8 @@ void _ausSicherungLegen(Uint8List mbz, String quelle, ReparaturPlan plan) {
 
   final fehlend = [for (final e in plan.eintraege) if (!passt(e)) e];
   if (fehlend.isEmpty) return;
-  final Map<String, List<int>> inhalte;
-  try {
-    final tar = TarDecoder().decodeBytes(const GZipDecoder().decodeBytes(mbz));
-    inhalte = {
-      for (final f in tar.files)
-        if (f.isFile) f.name.replaceFirst(RegExp(r'^\./'), ''): f.content as List<int>,
-    };
-  } catch (_) {
-    return; // Die Prüfung nennt, was fehlt.
-  }
   for (final e in fehlend) {
-    final inhalt = e.sha1.length < 3 ? null : inhalte['files/${e.sha1.substring(0, 2)}/${e.sha1}'];
+    final inhalt = archiv.inhaltsDatei(e.sha1);
     if (inhalt == null || _sha1(inhalt) != e.sha1) continue;
     final datei = File(lokalerPfad(quelle, e.lokal));
     datei.parent.createSync(recursive: true);
@@ -511,11 +500,11 @@ Future<String> _reparieren(
 
   // 2. Quellaufnahme und Plan.
   final geladen = await quelleLaden(vorgaenge, vg);
-  final mbz = geladen.mbz;
-  if (mbz == null) {
+  final archiv = geladen.archiv;
+  if (archiv == null) {
     throw MoodleFehler('${geladen.luecke} Nichts geschrieben.');
   }
-  final quelleDateien = quelldateienMitOrt(mbz, modul: ziel0.modul ?? '', titel: name);
+  final quelleDateien = quelldateienMitOrtAusArchiv(archiv, modul: ziel0.modul ?? '', titel: name);
   if (quelleDateien == null) {
     throw MoodleFehler('Die Quellaufnahme der Wiederherstellung ${vg.id} enthält „$name" nicht eindeutig oder ihre '
         'Dateiliste fehlt: Prüflücke, keine Reparatur. Nichts geschrieben.');
@@ -532,7 +521,7 @@ Future<String> _reparieren(
   }
 
   // 3. Reparaturdateien und Änderung: nur die Reparatur.
-  _ausSicherungLegen(mbz, quelle, plan);
+  _ausSicherungLegen(archiv, quelle, plan);
   _dateienPruefen(quelle, plan);
   final a = await aenderungVorbereiten(moodle, ordner: ordner, arbeitsordner: arbeitsordner);
   if (a == null) {
@@ -591,7 +580,7 @@ Future<String> _reparieren(
     throw MoodleFehler('Moodle hat sich seit dem Planen geändert (Dateien der Aktivität sind anders als bei der Freigabe). '
         'Nichts geschrieben; erneut prüfen und den Ordner neu lesen.');
   }
-  _ausSicherungLegen(mbz, quelle, plan1);
+  _ausSicherungLegen(archiv, quelle, plan1);
   _dateienPruefen(quelle, plan1);
   final b = await aenderungVorbereiten(moodle, ordner: ordner, arbeitsordner: arbeitsordner);
   if (b == null) {

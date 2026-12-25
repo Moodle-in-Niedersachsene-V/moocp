@@ -4203,7 +4203,7 @@
       },
       {
         "name": "abgabebaustein_setzen",
-        "description": "Fügt den Abgabebaustein von moocp in die Beschreibung einer Aufgabe ein oder tauscht ihn gegen die aktuelle Version. Mit ihm trägt ein interaktives Element der Beschreibung seinen Stand ins Abgabefeld der Aufgabe ein und bekommt den gespeicherten Stand beim nächsten Besuch zurück; gespeichert und abgegeben wird mit Moodles Knöpfen. Das Werkzeug liest die Beschreibung selbst frisch und schreibt nur den Baustein und die nötigen Einstellungen (Abgabetaste, Online-Text ohne Wortgrenze, Beschreibung immer anzeigen, keine Gruppenabgabe, keine Zeitbegrenzung); Skript weder lesen noch mitgeben. einfuegen braucht genau ein Element, das den Nachrichtenkanal benutzt (Skill moodle: references/elemente.md), tauschen ebenso; tauschen ist das Mittel, wenn die Lehrkraft meldet, dass das Abgeben aus dem Element nicht mehr geht. Fehlt der Baustein beim Tauschen, gibt es mehrere oder lässt sich eine Einstellung nicht setzen, ändert es nichts und nennt den Grund. Wird der Baustein eingefügt oder ersetzt, stimmt die Lehrkraft jedes Mal in der roten Codewarnung zu; sind nur Einstellungen zu ändern, entfällt sie. Danach kommt die Freigabe. Nur mit ausdrücklichem Wunsch der Lehrkraft. Ungeschriebene Änderungen im Ordner cm-<cmid> vorher mit aendern speichern, danach neu lesen.",
+        "description": "Fügt den Abgabebaustein von moocp in die Beschreibung einer Aufgabe ein oder tauscht ihn gegen die aktuelle Version. Mit ihm trägt ein interaktives Element der Beschreibung seinen Stand ins Abgabefeld der Aufgabe ein und bekommt den gespeicherten Stand beim nächsten Besuch zurück; gespeichert und abgegeben wird mit Moodles Knöpfen. Das Werkzeug liest die Beschreibung selbst frisch und schreibt nur den Baustein und die nötigen Einstellungen (Abgabetaste, Online-Text ohne Wortgrenze, Beschreibung immer anzeigen, keine Zeitbegrenzung); Gruppenabgabe ist erlaubt, die Antwort weist darauf hin, dass dabei der zuletzt gespeicherte Stand gilt. Skript weder lesen noch mitgeben. einfuegen braucht genau ein Element, das den Nachrichtenkanal benutzt (Skill moodle: references/elemente.md), tauschen ebenso; tauschen ist das Mittel, wenn die Lehrkraft meldet, dass das Abgeben aus dem Element nicht mehr geht. Fehlt der Baustein beim Tauschen, gibt es mehrere oder lässt sich eine Einstellung nicht setzen, ändert es nichts und nennt den Grund. Wird der Baustein eingefügt oder ersetzt, stimmt die Lehrkraft jedes Mal in der roten Codewarnung zu; sind nur Einstellungen zu ändern, entfällt sie. Danach kommt die Freigabe. Nur mit ausdrücklichem Wunsch der Lehrkraft. Ungeschriebene Änderungen im Ordner cm-<cmid> vorher mit aendern speichern, danach neu lesen.",
         "inputSchema": {
           "type": "object",
           "properties": {
@@ -4232,6 +4232,32 @@
         },
         "annotations": {
           "title": "Abgabebaustein setzen",
+          "readOnlyHint": false,
+          "destructiveHint": true,
+          "idempotentHint": false,
+          "openWorldHint": false
+        },
+        "execution": {
+          "taskSupport": "forbidden"
+        }
+      },
+      {
+        "name": "abgabebausteine_im_kurs_tauschen",
+        "description": "Prüft alle Aufgaben eines Kurses, die den Abgabebaustein tragen, und tauscht die veralteten gegen die aktuelle Version. Meldet je Aufgabe die Version, ob der Baustein unverändert und aktuell ist, und was an Einstellungen oder Element nicht passt. Getauscht wird mit EINER roten Codewarnung und EINER Freigabe, die alle betroffenen Aufgaben nennen; ist nichts veraltet, fragt die App nicht. Jede Aufgabe wird für sich gelesen, geschrieben und zurückgelesen: Ein Fehler bei einer hält die anderen nicht auf und nimmt nichts zurück, die Antwort nennt ihn. Veränderte oder mehrfache Bausteine fasst es nicht an (abgabebaustein_setzen, aktion tauschen). Nur mit ausdrücklichem Wunsch der Lehrkraft.",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "kurs": {
+              "description": "Kurs-ID, die Zahl hinter course/view.php?id=",
+              "type": "integer"
+            }
+          },
+          "required": [
+            "kurs"
+          ]
+        },
+        "annotations": {
+          "title": "Abgabebausteine im Kurs prüfen und tauschen",
           "readOnlyHint": false,
           "destructiveHint": true,
           "idempotentHint": false,

@@ -9,6 +9,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:moocp/codewarnung.dart';
 import 'package:moocp/freigabe.dart';
 import 'package:moocp/moodle/submission_block.dart';
+import 'package:moocp/moodle/submission_block_script.dart';
 
 import 'hilfen/assign_pages.dart';
 import 'hilfen/moodle_doppel.dart';
@@ -18,29 +19,35 @@ const _older = '<script>/* moocp:abgabebaustein:0:anfang */ alt(); /* moocp:abga
 
 class _AssignDouble extends MoodleDoppel {
   _AssignDouble() {
-    seiten['/course/modedit.php'] = (q) => '<form class="mform" method="post" action="$basis/course/modedit.php">'
-        '<input type="hidden" name="sesskey" value="${MoodleDoppel.sesskey}">'
-        '<input type="hidden" name="course" value="${MoodleDoppel.kurs}">'
-        '<input type="hidden" name="update" value="$assignCmid">'
-        '${module == 'assign' ? settings.fields(_forEditor) : settings.fields(_forEditor).replaceFirst('value="assign"', 'value="page"')}'
-        '<input type="submit" name="submitbutton2" value="Speichern und zum Kurs"></form>$assignEditCfg$docsLink';
+    seiten['/course/modedit.php'] = (q) {
+      final cmid = int.tryParse(q['update'] ?? '') ?? assignCmid;
+      final shown = assignments[cmid]!;
+      final fields = shown.fields(_forEditor);
+      return '<form class="mform" method="post" action="$basis/course/modedit.php">'
+          '<input type="hidden" name="sesskey" value="${MoodleDoppel.sesskey}">'
+          '<input type="hidden" name="course" value="${MoodleDoppel.kurs}">'
+          '<input type="hidden" name="update" value="$cmid">'
+          '${module == 'assign' ? fields : fields.replaceFirst('value="assign"', 'value="page"')}'
+          '<input type="submit" name="submitbutton2" value="Speichern und zum Kurs"></form>$assignEditCfg$assignDocsLink';
+    };
     formulare['/course/modedit.php'] = SeitenFormular(
       (_, sent) {
-        settings.store(sent);
-        settings.intro = settings.intro.replaceAll(_drafts, '@@PLUGINFILE@@/');
-        if (stripsScripts) settings.intro = settings.intro.replaceAll(RegExp(r'<script>[\s\S]*?</script>'), '');
+        final cmid = int.parse(sent['update']!.last);
+        final saved = assignments[cmid]!..store(sent);
+        saved.intro = saved.intro.replaceAll(_drafts, '@@PLUGINFILE@@/');
+        if (stripsScripts.contains(cmid)) saved.intro = saved.intro.replaceAll(RegExp(r'<script>[\s\S]*?</script>'), '');
       },
       ziel: (_) => '/course/view.php?id=${MoodleDoppel.kurs}',
     );
   }
 
-  final settings = AssignSettings();
+  final assignments = {assignCmid: AssignSettings()};
+  AssignSettings get settings => assignments[assignCmid]!;
   final files = {elementFile: channelElement()};
   String module = 'assign';
-  String docsLink = assignDocsLink;
 
-  /// An instance that takes scripts out when it saves.
-  bool stripsScripts = false;
+  /// Assignments whose saved text loses its scripts.
+  final stripsScripts = <int>{};
 
   String get _drafts => '$basis/draftfile.php/5/user/draft/777/';
   String _forEditor(String html) => html.replaceAll('@@PLUGINFILE@@/', _drafts);
@@ -63,10 +70,11 @@ class _AssignDouble extends MoodleDoppel {
             'sectionlist': ['1']
           },
           'section': [
-            {'id': 1, 'number': 1, 'title': 'ZZ Abschnitt', 'visible': 1, 'cmlist': [assignCmid]}
+            {'id': 1, 'number': 1, 'title': 'ZZ Abschnitt', 'visible': 1, 'cmlist': [...assignments.keys]}
           ],
           'cm': [
-            {'id': assignCmid, 'module': module, 'name': settings.name, 'visible': 1, 'sectionid': 1}
+            for (final MapEntry(:key, :value) in assignments.entries)
+              {'id': key, 'module': module, 'name': value.name, 'visible': 1, 'sectionid': 1}
           ],
         });
   }
@@ -249,7 +257,7 @@ void main() {
   });
 
   test('an instance that removes scripts is reported', () async {
-    _double.stripsScripts = true;
+    _double.stripsScripts.add(assignCmid);
     final r = await _call(_args('einfuegen'));
     expect(r.answer, contains('steht jetzt nicht in der aktuellen Version in der Beschreibung'));
     expect(r.answer, contains('Weg von Hand'));
@@ -292,6 +300,96 @@ void main() {
     test('another activity type', () {
       _double.module = 'page';
       return refused(_args('tauschen'), 'keine Aufgabe');
+    });
+  });
+
+  group('the whole course', () {
+    final first = '<script>${submissionBlockVersions[1]!}</script>';
+
+    /// A further assignment with a block; [change] adjusts its settings.
+    AssignSettings add(int cmid, String name, String block, [void Function(AssignSettings s)? change]) {
+      final s = _double.assignments[cmid] = AssignSettings()
+        ..name = name
+        ..intro = '$elementFrame\n$block'
+        ..drafts = true
+        ..onlineText = true
+        ..wordLimit = false
+        ..alwaysShow = true;
+      change?.call(s);
+      return s;
+    }
+
+    Future<({String answer, List<FreigabeAnfrage> asked})> run({List<bool> answers = const [true, true]}) =>
+        _call({'kurs': MoodleDoppel.kurs}, answers: answers, tool: 'abgabebausteine_im_kurs_tauschen');
+
+    int? version(int cmid) => unchangedSubmissionBlock(_double.assignments[cmid]!.intro)?.version;
+
+    setUp(() => _double.settings.intro = '<p>ZZ ohne Baustein</p>');
+
+    test('replaces the outdated blocks after one code warning and one approval that name them all', () async {
+      add(102, 'ZZ Alt eins', first);
+      add(103, 'ZZ Alt zwei', first, (s) => s.team = true);
+      add(104, 'ZZ Neu', '<script>${submissionBlockVersions[currentSubmissionBlockVersion]!}</script>');
+      add(105, 'ZZ Eigen', first.replaceFirst('var PROTOCOL = 1', 'var PROTOCOL = 1;'));
+      final changed = _double.assignments[105]!.intro;
+
+      final r = await run();
+
+      expect(r.asked, hasLength(2));
+      expect([for (final b in r.asked.first.codewarnung!.befunde) b.zeile],
+          [contains('ZZ Alt eins'), contains('ZZ Alt zwei')]);
+      expect('${r.asked.last.punkte}', allOf(contains('ZZ Alt eins'), contains('ZZ Alt zwei'), isNot(contains('ZZ Neu'))));
+      expect([version(102), version(103), version(104)], List.filled(3, currentSubmissionBlockVersion));
+      expect(_double.assignments[105]!.intro, changed);
+      expect(_double.schreibversuche, hasLength(2));
+      expect(
+        r.answer,
+        allOf([
+          contains('5 Aufgaben, davon 4 mit Abgabebaustein'),
+          contains('„ZZ Alt eins“ (cmid 102): Version 1, unverändert, veraltet: wird getauscht'),
+          contains('„ZZ Neu“ (cmid 104): Version 2, unverändert, aktuell'),
+          contains('verändert oder mehrfach'),
+          contains('zuletzt gespeicherte Stand'),
+          contains('nicht geprüft, bitte einmal mit einem Testkonto'),
+          contains('Gespeichert: 2 Seiten im Kurs'),
+        ]),
+      );
+    });
+
+    test('a failure in one assignment neither stops the others nor hides them', () async {
+      add(102, 'ZZ Scheitert', first);
+      add(103, 'ZZ Festgeschrieben', first, (s) => s
+        ..drafts = false
+        ..frozen = true);
+      add(104, 'ZZ Gut', first);
+      _double.stripsScripts.add(102);
+
+      final r = await run();
+
+      expect([version(103), version(104)], [1, currentSubmissionBlockVersion]);
+      expect(
+        r.answer,
+        allOf([
+          contains('„ZZ Festgeschrieben“ (cmid 103): Version 1, unverändert, veraltet: wird nicht getauscht'),
+          contains('festgeschrieben'),
+          contains('Gespeichert: 1 von 2 Seiten'),
+          matches(RegExp(r'ZZ Scheitert[^\n]*NICHT bestätigt')),
+          matches(RegExp(r'ZZ Gut[^\n]*verified: true')),
+        ]),
+      );
+    });
+
+    test('asks nothing where nothing is outdated, and writes nothing after a refusal', () async {
+      add(102, 'ZZ Neu', '<script>${submissionBlockVersions[currentSubmissionBlockVersion]!}</script>');
+      final current = await run();
+      expect(current.asked, isEmpty);
+      expect(current.answer, contains('Nichts zu tauschen'));
+
+      add(103, 'ZZ Alt', first);
+      final refused = await run(answers: [false]);
+      expect(refused.asked.single.codewarnung, isNotNull);
+      expect(refused.answer, allOf(contains('ZZ Alt'), contains('Nichts geschrieben')));
+      expect(_double.schreibversuche, isEmpty);
     });
   });
 

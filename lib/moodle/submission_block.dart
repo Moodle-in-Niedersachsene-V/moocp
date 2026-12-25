@@ -44,6 +44,11 @@ int? _versionOf(String code) {
   return version == null ? null : (version: version, script: '<script>${marked.single.text}</script>');
 }
 
+/// The version numbers the start markers in [html] name, changed or not.
+List<int> markedBlockVersions(String html) => [
+      for (final m in _startMark.allMatches(html)) int.parse(RegExp(r'\d+').firstMatch(m[0]!)![0]!),
+    ];
+
 /// The places in [html] where a submission block stands, found by its markers
 /// alone: whichever version, changed or not.
 List<({int start, int end})> submissionBlockPlaces(String html) => [
@@ -267,6 +272,12 @@ String? submissionElementRefusal(String html, String? Function(String file) read
 /// Whether [html] carries a submission block, whichever version, changed or not.
 bool carriesSubmissionBlock(String html) => _startMark.hasMatch(html);
 
+/// What [fields] of the edit form [form] do not give the block, as sentences.
+List<String> unmetSubmissionBlockSettings(dom.Element form, Felder fields) => [
+      for (final r in _requirements)
+        if (!r.metBy(fields)) _reason(form, r),
+    ];
+
 /// The rule for every write to an assignment whose description [html] carries a
 /// block: [fields], as they would be sent from [form], meet what it needs, and
 /// one element hands in. Throws [MoodleFehler] with the reasons. Does nothing for
@@ -279,8 +290,7 @@ void checkSubmissionBlockSetup(
 ) {
   if (!carriesSubmissionBlock(html)) return;
   final reasons = [
-    for (final r in _requirements)
-      if (!r.metBy(fields)) _reason(form, r),
+    ...unmetSubmissionBlockSettings(form, fields),
     ?submissionElementRefusal(html, read),
   ];
   if (reasons.isEmpty) return;

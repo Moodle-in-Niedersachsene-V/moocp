@@ -9,7 +9,7 @@ import 'package:moocp/moodle/wiederherstellung_texte.dart' show quelltexteAus;
 void main() {
   test('mit einer fehlenden Art verschwinden genau ihre eigenen Werkzeuge', () {
     const erwartet = {
-      'assign': {'abgabebaustein_setzen'},
+      'assign': {'abgabebaustein_setzen', 'abgabebausteine_im_kurs_tauschen'},
       'learningmap': {'lernlandkarte_zielkontext', 'lernlandkarte_verknuepfungen_setzen'},
       'board': {'board_lesen', 'board_aendern'},
       'kanban': {'kanban_lesen', 'kanban_aendern'},

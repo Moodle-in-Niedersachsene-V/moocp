@@ -4,7 +4,7 @@ import 'package:mcp_dart/mcp_dart.dart';
 import '../../moodle/submission_block_write.dart';
 import '../werkzeug_bereich.dart';
 
-/// Registers `abgabebaustein_setzen`.
+/// Registers `abgabebaustein_setzen` and `abgabebausteine_im_kurs_tauschen`.
 void registerSubmissionBlockTool(WerkzeugBereich bereich) {
   final WerkzeugBereich(:server, :aufrufe, :moodle, :freigaben, :arbeitsordner) = bereich;
 
@@ -41,6 +41,29 @@ void registerSubmissionBlockTool(WerkzeugBereich bereich) {
       cmid: zahl(a, 'cmid'),
       name: text(a, 'name'),
       action: text(a, 'aktion') == 'tauschen' ? SubmissionBlockAction.replace : SubmissionBlockAction.insert,
+      arbeitsordner: arbeitsordner,
+    ),
+  );
+
+  aufrufe.registrieren(
+    server,
+    courseSubmissionBlockTool,
+    titel: 'Abgabebausteine im Kurs prüfen und tauschen',
+    beschreibung:
+        'Prüft alle Aufgaben eines Kurses, die den Abgabebaustein tragen, und tauscht die veralteten gegen die aktuelle '
+        'Version. Meldet je Aufgabe die Version, ob der Baustein unverändert und aktuell ist, und was an Einstellungen '
+        'oder Element nicht passt. Getauscht wird mit EINER roten Codewarnung und EINER Freigabe, die alle betroffenen '
+        'Aufgaben nennen; ist nichts veraltet, fragt die App nicht. Jede Aufgabe wird für sich gelesen, geschrieben und '
+        'zurückgelesen: Ein Fehler bei einer hält die anderen nicht auf und nimmt nichts zurück, die Antwort nennt ihn. '
+        'Veränderte oder mehrfache Bausteine fasst es nicht an ($submissionBlockTool, aktion tauschen). Nur mit '
+        'ausdrücklichem Wunsch der Lehrkraft.',
+    parameter: {'kurs': kursSchema},
+    pflicht: ['kurs'],
+    zerstoerend: true,
+    ausfuehren: (a) => replaceSubmissionBlocksInCourse(
+      moodle,
+      freigaben,
+      kurs: zahl(a, 'kurs'),
       arbeitsordner: arbeitsordner,
     ),
   );

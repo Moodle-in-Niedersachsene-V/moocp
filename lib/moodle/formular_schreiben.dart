@@ -1677,6 +1677,10 @@ void _pruefeStand(
       '${ziel.bezeichnung} ist ${typName(f.modul)}.',
     );
   }
+  if (fieldKind(ziel, wertIn(werte, 'qtype')) == Feldart.stackQuestion &&
+      fieldKind(ziel, wertIn(f.felder, 'qtype')) != Feldart.stackQuestion) {
+    throw MoodleFehler('${ziel.bezeichnung} ist in Moodle keine STACK-Frage. Neu lesen; nichts gespeichert.');
+  }
   final nurOptionen = artenMit(Aendern.nurOptionen);
   if (nurOptionen.contains(f.modul) || nurOptionen.contains(vorherModul)) {
     if (f.modul != vorherModul || vorher == null ||
@@ -1897,8 +1901,8 @@ Future<Aenderung?> _vorbereiten(
   if (vorgang.offen) throw MoodleFehler(vorgang.hinweis);
   final stand = p.join(quelle, '.stand');
   final gespeichert = gespeichertesFormular(stand);
-  final gespeicherteArt = gespeichert == null ? null :
-      wertIn(formularFelder(gespeichert), 'modulename');
+  final gespeicherteFelder = gespeichert == null ? null : formularFelder(gespeichert);
+  final gespeicherteArt = gespeicherteFelder == null ? null : wertIn(gespeicherteFelder, 'modulename');
   if (artenMit(Aendern.nurOptionen).contains(gespeicherteArt) &&
       _dateienGeaendert(quelle, stand)) {
     throw MoodleFehler('${typName(gespeicherteArt)}: Bilder und Dateien ändern wird nicht unterstützt. Nichts gespeichert.');
@@ -1954,19 +1958,22 @@ Future<Aenderung?> _vorbereiten(
   // dem Kopf der App -- eingesetzt, bevor verglichen wird (elemente.dart).
   // In einer Frage gibt es keine Elemente; dort zeichnet STACK.
   final istFrage = ziel.art == Zielart.frage;
+  // The type in the folder is only a claim; [_pruefeStand] holds it against the
+  // form in Moodle.
+  final feldart = fieldKind(ziel, gespeicherteFelder == null ? null : wertIn(gespeicherteFelder, 'qtype'));
   final ordnerName = p.basename(quelle);
   // A block the app has just built itself from a script template (E51) is not
   // code of the AI.
   final text = codeImTextBefunde(
     {for (final e in lokal.entries) e.key: ScriptBlocks.without(e.value)},
     alt: alt,
-    feldart: istFrage ? Feldart.frage : Feldart.kursinhalt,
+    feldart: feldart,
     ort: (k) => '$ordnerName/$k.html',
     ordner: ordnerName,
     modul: ziel.art == Zielart.aktivitaet ? gespeicherteArt : null,
   );
   final codeBefunde = [...text];
-  codeBefunde.addAll(elementeVorbereiten(quelle, lokal, elementKopfFuer(moodle), stand: stand));
+  codeBefunde.addAll(elementeVorbereiten(quelle, lokal, elementKopfFuer(moodle), stand: stand, feldart: feldart));
   final neu = <String>{}, geaendert = <String>{};
   final dateien = <String, List<int>>{};
   for (final n in namen) {
@@ -2014,7 +2021,7 @@ Future<Aenderung?> _vorbereiten(
   // was schon in Moodle stand, bleibt (elemente.dart).
   final elemente = {
     for (final h in lokal.values)
-      for (final r in elementRahmen(h)) r.datei,
+      for (final r in elementRahmen(h, feldart: feldart)) r.datei,
   };
   codeBefunde.addAll(dateienBefunde({
     for (final n in [...neu, ...geaendert])
@@ -2030,7 +2037,7 @@ Future<Aenderung?> _vorbereiten(
     lokal,
     {...neu, ...geaendert},
     alt: alt,
-    frage: istFrage,
+    feldart: feldart,
     ordner: ordnerName,
   ));
 

@@ -19,10 +19,12 @@ const _sammlungCmid = 201;
 const _frageStartId = 301;
 const _alterText = '<p>ZZ alter Text</p>';
 const _neuerText = '<p>ZZ neuer Text</p>';
+const _drawing = '<p>ZZ</p>[[jsxgraph]]<b onclick="x()">ZZ</b>[[/jsxgraph]]';
 
 class _AendernDoppel extends MoodleDoppel {
   String seiteName = _seiteName;
   String seiteHtml = _alterText;
+  String questionType = 'shortanswer';
 
   final List<({int id, String name, String html})> frageVersionen = [
     (id: _frageStartId, name: 'ZZ Frage', html: _alterText),
@@ -56,7 +58,7 @@ class _AendernDoppel extends MoodleDoppel {
       final neueste = frageVersionen.last;
       return '<?xml version="1.0" encoding="UTF-8"?>\n<quiz>\n'
           '<!-- question: ${neueste.id}  -->\n'
-          '<question type="shortanswer"><name><text>${const HtmlEscape().convert(neueste.name)}</text></name>'
+          '<question type="$questionType"><name><text>${const HtmlEscape().convert(neueste.name)}</text></name>'
           '<questiontext format="html"><text><![CDATA[${neueste.html}]]></text></questiontext>'
           '<idnumber>zz-1</idnumber></question>\n</quiz>';
     };
@@ -65,7 +67,7 @@ class _AendernDoppel extends MoodleDoppel {
       final v = frageVersionen.firstWhere((x) => x.id == id);
       return '<?xml version="1.0" encoding="UTF-8"?>\n<quiz>\n'
           '<!-- question: ${v.id}  -->\n'
-          '<question type="shortanswer"><name><text>${const HtmlEscape().convert(v.name)}</text></name>'
+          '<question type="$questionType"><name><text>${const HtmlEscape().convert(v.name)}</text></name>'
           '<questiontext format="html"><text><![CDATA[${v.html}]]></text></questiontext>'
           '<idnumber>zz-1</idnumber></question>\n</quiz>';
     };
@@ -76,9 +78,9 @@ class _AendernDoppel extends MoodleDoppel {
           '<input type="hidden" name="sesskey" value="${MoodleDoppel.sesskey}">'
           '<input type="hidden" name="id" value="${v.id}">'
           '<input type="hidden" name="cmid" value="$_sammlungCmid">'
-          '<input type="hidden" name="qtype" value="shortanswer">'
+          '<input type="hidden" name="qtype" value="$questionType">'
           '<input type="hidden" name="category" value="1,55">'
-          '<input type="hidden" name="_qf__qtype_shortanswer_edit_form" value="1">'
+          '<input type="hidden" name="_qf__qtype_${questionType}_edit_form" value="1">'
           '<div class="fitem row"><label class="col-form-label">Fragetitel</label>'
           '<div class="felement" data-fieldtype="text"><input type="text" name="name" value="${const HtmlEscape(HtmlEscapeMode.attribute).convert(v.name)}"></div></div>'
           '<div class="fitem row"><label class="col-form-label">Fragetext</label>'
@@ -192,6 +194,14 @@ void _aktivitaet() {
     expect(_doppel.gelesenNach(1), contains('/course/modedit.php'));
     expect(_doppel.seiteHtml, _neuerText);
     expect(_stand.sperren, isEmpty);
+  });
+
+  test('course content is read as HTML, a drawing included: stopped before anything is sent', () async {
+    final args = await _seiteVorbereiten(text: _drawing);
+    final antwort = await _stand.ohneFreigabe('aendern', args);
+    expect(antwort, contains('Code ohne Abschottung'));
+    expect(_doppel.schreibversuche, isEmpty);
+    expect(_doppel.seiteHtml, _alterText);
   });
 
   test('Eingebundener Name mit ..%2F: Abbruch, bevor etwas gesendet wird', () async {
@@ -332,6 +342,69 @@ void _aktivitaet() {
 }
 
 void _frage() {
+  test('STACK question: the code of a drawing is not read as HTML', () async {
+    _doppel.questionType = 'stack';
+    final a = await _stand.mitFreigabe('aendern', await _frageVorbereiten(text: _drawing), ja: true);
+    expect(a.antwort, contains('verified: true'));
+    expect(_doppel.frageVersionen.last.html, _drawing);
+  });
+
+  for (final type in ['shortanswer', 'multichoice']) {
+    test('$type question: a drawing is read as HTML, stopped before anything is sent', () async {
+      _doppel.questionType = type;
+      final antwort = await _stand.ohneFreigabe('aendern', await _frageVorbereiten(text: _drawing));
+      expect(antwort, contains('Code ohne Abschottung'));
+      expect(_doppel.schreibversuche, isEmpty);
+    });
+  }
+
+  test('STACK question: a file named only in a drawing is checked as a file, not as an element', () async {
+    const drawing = '[[jsxgraph]]<iframe src="@@PLUGINFILE@@/w.html"></iframe>[[/jsxgraph]]';
+    const file = '<!DOCTYPE html><html><head><title>ZZ</title></head><body><script>x()</script></body></html>';
+    _doppel.questionType = 'stack';
+    _doppel.frageVersionen[0] = (id: _frageStartId, name: 'ZZ Frage', html: drawing);
+    final args = await _frageVorbereiten(text: '<p>ZZ neu</p>$drawing');
+    final path = '${args['ordner']}/dateien/w.html';
+    File(path)
+      ..parent.createSync(recursive: true)
+      ..writeAsStringSync(file);
+    final antwort = await _stand.ohneFreigabe('aendern', args);
+    expect(antwort, contains('Code in einer Datei, die kein Element ist'));
+    expect(antwort, isNot(contains('nicht abgeschotteten Rahmen')));
+    expect(File(path).readAsStringSync(), file);
+    expect(_doppel.schreibversuche, isEmpty);
+  });
+
+  test('the type in the folder has to be the one in Moodle', () async {
+    _doppel.questionType = 'stack';
+    final args = await _frageVorbereiten(text: _drawing);
+    _doppel.questionType = 'shortanswer';
+    final antwort = await _stand.ohneFreigabe('aendern', args);
+    expect(antwort, contains('keine STACK-Frage'));
+    expect(_doppel.schreibversuche, isEmpty);
+  });
+
+  test('Reading collects the files of a drawing except in a STACK question', () async {
+    const path = '/pluginfile.php/9/zz/zz/1/zz-punkt.svg';
+    _doppel.seiten[path] = (_) => '<svg xmlns="http://www.w3.org/2000/svg"></svg>';
+    final html = '[[jsxgraph]]<img src="${_doppel.basis}$path" alt="ZZ" onclick="x()">[[/jsxgraph]]';
+    _doppel.seiteHtml = html;
+    _doppel.frageVersionen.add((id: _frageStartId, name: 'ZZ Frage', html: html));
+    _doppel.frageVersionen.removeAt(0);
+    Future<(bool, bool)> read(String tool, Map<String, Object?> args) async {
+      final answer = await _stand.ohneFreigabe(tool, args);
+      final folder = RegExp(r'Ordner: (.+?(?:cm|frage)-\d+)').firstMatch(answer)![1]!;
+      return (File('$folder/dateien/zz-punkt.svg').existsSync(), answer.contains('ohne Abschottung'));
+    }
+
+    const question = {'sammlung': _sammlungCmid, 'frage': _frageStartId};
+    expect(await read('aktivitaet_lesen', {'cmid': _seiteCmid}), (true, true));
+    expect(await read('frage_lesen', question), (true, true));
+    _doppel.questionType = 'stack';
+    Directory(_stand.arbeitsordner).listSync(recursive: true).whereType<File>()
+        .where((f) => f.path.endsWith('.svg')).forEach((f) => f.deleteSync());
+    expect(await read('frage_lesen', question), (false, false));
+  });
 
   test('Freigegeben: neue Version mit abschließendem Zeilenumbruch verified', () async {
     final a = await _stand.mitFreigabe('aendern', await _frageVorbereiten(), ja: true);

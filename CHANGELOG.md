@@ -49,6 +49,7 @@
 - Interaktive Elemente (zur Erprobung, noch an keiner Moodle-Instanz ausprobiert): Lernende geben ihren Stand direkt aus dem Element in der Aufgabe ab und arbeiten später daran weiter.
 
 ### 🐛 Fehlerbehebungen
+- Code in Texten: Vor dem Schreiben, Wiederherstellen und Übertragen prüft moocp jeden Text nach der Art seines Felds; STACK-Fragen, die etwas von außen laden, nennt die Prüfung einer Sicherung.
 - Board und Kanban-Board: Ändert ein Auftrag dasselbe mehrmals, prüft moocp den Endstand. Eine fehlende frühere Änderung an einer Karte wird genannt, und mehrfaches Verschieben gilt nicht mehr als Abweichung.
 - Lehnt Moodle (oder ein Filter davor) eine Änderung mit HTTP 403 ab, meldet moocp „abgelehnt“ statt „Ausgang unklar“ und sperrt nichts, etwa bei Befragungen, Boards, Kanban-Boards, Kursblöcken, beim Sichern und beim Wiederherstellen. Bei einem Test mit Versuchen nennt die Meldung zum Entfernen einer Frage Moodles Grund als lesbaren Text.
 - Linux: Wird moocp aus einem anderen AppImage heraus gestartet, hält es sich nicht mehr selbst für ein AppImage; die KI-Werkzeuge zeigen auf die richtige Brücke.

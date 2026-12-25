@@ -50,6 +50,7 @@ import 'package:path/path.dart' as p;
 import 'artbeschreibung/arten.dart'
     show Aendern, artbeschreibung, gemeinsam, gemeinsameMuster, offeneInhaltsfelder, wirkungVon;
 import 'auswertung.dart';
+import 'elemente.dart' show Feldart, textToCheck;
 import 'formular.dart';
 import 'formular_schreiben.dart' show linkPfad;
 import 'geheimfelder.dart';
@@ -60,7 +61,6 @@ import 'lokale_datei.dart';
 import 'moodle_zugang.dart';
 import 'profilfeld_werte.dart';
 import 'sperrliste.dart';
-import 'stack_skripte.dart' show ohneJsxgraphCode;
 
 /// Welche Art Objekt ein [Formularziel] benennt. [inhalt], [gruppierungen],
 /// [stackVarianten], [kurs], [notenstufen], [kursbadges] und [kursblock] haben kein Formular, das sich zurücklesen ließe:
@@ -68,6 +68,10 @@ import 'stack_skripte.dart' show ohneJsxgraphCode;
 /// Version kennt sie nicht und übergeht solche Datensätze als beschädigt, die
 /// Sperre wirkt und erscheint dort also nicht (nach E39 hinnehmbar).
 enum Zielart { aktivitaet, abschnitt, buchkapitel, frage, kategorie, inhalt, gruppierungen, stackVarianten, kurs, forumAntwort, filter, notenstufen, kursbadges, kursblock }
+
+/// The kind of the fields in the form of [ziel]; [questionType]: its `qtype`.
+Feldart fieldKind(Formularziel ziel, String? questionType) =>
+    ziel.art == Zielart.frage ? Feldart.ofQuestion(questionType) : Feldart.kursinhalt;
 
 /// Ein Moodle-Formular, das die App lesen und zurückschreiben kann, oder ein
 /// anderes Objekt, an dem ein Schreibvorgang steht.
@@ -1026,8 +1030,9 @@ Future<FormularGelesen> _formularInStandLesen(
   // zuordnet; gelesen wird der Moodle-Pfad, sonst setzte lesen den Basispfad
   // vor eine wurzelrelative Adresse, die ihn schon trägt.
   final adressen = <String, ({String pfad, Set<String> felder})>{};
+  final feldart = fieldKind(ziel, wert('qtype'));
   for (final f in felder) {
-    for (final e in html_parser.parseFragment(ohneJsxgraphCode(f.html)).querySelectorAll('*')) {
+    for (final e in html_parser.parseFragment(textToCheck(f.html, feldart)).querySelectorAll('*')) {
       for (final roh in [e.attributes['src'], e.attributes['href']]) {
         if (roh == null) continue;
         final pfad = instanz.relativImInhalt(roh);
@@ -1103,7 +1108,7 @@ Future<FormularGelesen> _formularInStandLesen(
   final modul = wert('modulename') ?? wert('qtype');
   final auswertungen = [
     for (final f in felder)
-      feldAuswerten(f.feld, f.html, instanz: instanz, lokalerName: namenFuer, modul: modul),
+      feldAuswerten(f.feld, f.html, instanz: instanz, lokalerName: namenFuer, modul: modul, feldart: feldart),
   ];
   final hinweise = <String>[];
   final eigene = ziel.art == Zielart.aktivitaet ? ziel.id : ziel.cmid;

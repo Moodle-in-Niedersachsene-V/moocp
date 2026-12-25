@@ -1151,10 +1151,7 @@ Future<String> _geladenePruefen(Vorgaenge vorgaenge, Vorgang vg, File ziel) asyn
     if (vg.dateiname != null) 'Name der Datei in Moodle (für sicherung_loeschen): ${vg.dateiname}',
     ?awards,
     archivPruefbericht(befund.ungeprueft),
-    if (befund.code.isNotEmpty)
-      'Achtung: Die Datei enthält Code im Text oder in Dateien (${befund.code.length} '
-          '${befund.code.length == 1 ? 'Stelle' : 'Stellen'}), der im Kurs schon stand. Beim Wiederherstellen weist '
-          'moocp sie deshalb ab: Code am Rahmen vorbei legt die App nicht an.',
+    if (befund.codeBefunde.isNotEmpty) archivCodeHinweis(befund.codeBefunde),
     gruppierungsHinweis,
   ].join('\n');
 }

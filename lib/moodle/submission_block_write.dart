@@ -10,6 +10,7 @@ import '../codewarnung.dart';
 import '../freigabe.dart';
 import 'codeausnahme.dart';
 import 'elemente.dart';
+import 'formular.dart';
 import 'formular_lesen.dart';
 import 'formular_schreiben.dart';
 import 'lokale_datei.dart';
@@ -68,8 +69,9 @@ Future<String> setSubmissionBlock(
         '${refusals.map((r) => '  - $r.').join('\n')}\n'
         'Nichts geändert. Der Weg von Hand bleibt: den Stand als Datei oder als Text abgeben.');
   }
+  final note = handsInAsTeam(formularFelder(form)) ? '\n$teamSubmissionNote' : '';
   if (text == old && settings.changes.isEmpty) {
-    return 'Der Abgabebaustein ist schon in der aktuellen Version $currentSubmissionBlockVersion; nichts geschrieben.';
+    return 'Der Abgabebaustein ist schon in der aktuellen Version $currentSubmissionBlockVersion; nichts geschrieben.$note';
   }
 
   // The fixed reason below may carry the delivered block and nothing else.
@@ -98,7 +100,7 @@ Future<String> setSubmissionBlock(
   if (!outcome.verified) return '${outcome.text}\n${await _storedState(moodle, cmid, own)}';
   return '${outcome.text}\nAbgabebaustein Version $currentSubmissionBlockVersion steht in der gespeicherten Beschreibung. '
       'Geprüft ist nur der gespeicherte Text, nicht die Anzeige: Manche Instanzen entfernen Skripte erst dort. Bitte die '
-      'Lehrkraft, die Aufgabe einmal als Testlernende oder Testlernender zu öffnen und aus dem Element abzugeben.';
+      'Lehrkraft, die Aufgabe einmal als Testlernende oder Testlernender zu öffnen und aus dem Element abzugeben.$note';
 }
 
 /// The text of the element [file] in the read [folder]; null if it is not there.

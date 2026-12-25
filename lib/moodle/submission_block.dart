@@ -134,15 +134,13 @@ const _requirements = [
       'die Wortgrenze (assignsubmission_onlinetext_wordlimit_enabled) muss aus sein'),
   _Requirement('alwaysshowdescription', true,
       '„Beschreibung immer anzeigen“ (alwaysshowdescription) muss an sein, sonst fehlt das Element vor dem Abgabebeginn'),
-  _Requirement('teamsubmission', false,
-      'Gruppenabgabe (teamsubmission) muss aus sein, sonst würde die gemeinsame Abgabe überschrieben'),
   _Requirement('timelimit[enabled]', false,
       'die Zeitbegrenzung (timelimit) muss aus sein, sonst zeigt Moodle vor dem Formular erst einen Startknopf'),
 ];
 
 /// Fields Moodle freezes once there are submissions or grades. The form then
 /// shows the value as text and sends it in a hidden field.
-const _freezable = {'submissiondrafts', 'teamsubmission'};
+const _freezable = {'submissiondrafts'};
 
 /// What an assignment needs changed for the block.
 typedef BlockSettings = ({
@@ -179,6 +177,15 @@ BlockSettings submissionBlockSettings(dom.Element form) {
   refusals.addAll([for (final r in toSet) if (!r.metBy(after)) r.reason]);
   return (changes: changes, refusals: refusals);
 }
+
+/// What the teacher is told if the assignment is handed in by groups: The block
+/// takes it, but with several members at work one state overwrites the other.
+const String teamSubmissionNote =
+    'Hinweis: Die Gruppenabgabe (teamsubmission) ist an. Arbeiten mehrere einer Gruppe gleichzeitig, gilt der zuletzt '
+    'gespeicherte Stand.';
+
+/// Whether the assignment with the form [fields] is handed in by groups.
+bool handsInAsTeam(Felder fields) => const _Requirement('teamsubmission', true, '').metBy(fields);
 
 /// Why [r] is not met, with the cause if Moodle has frozen the setting in [form].
 String _reason(dom.Element form, _Requirement r) {

@@ -122,6 +122,13 @@ void main() {
     expect([s.drafts, s.onlineText, s.wordLimit, s.alwaysShow, s.team], [true, true, false, true, false]);
   });
 
+  test('allows group submission and tells the teacher that the state saved last wins', () async {
+    _double.settings.team = true;
+    final r = await _call(_args('einfuegen'));
+    expect(r.answer, allOf(contains('steht in der gespeicherten Beschreibung'), contains('zuletzt gespeicherte Stand')));
+    expect(_double.settings.team, isTrue);
+  });
+
   test('asks in the code warning even on the level without questions', () async {
     _bench.freigaben.stufe = Bestaetigungen.keine;
     final r = await _call(_args('einfuegen'));
@@ -194,8 +201,8 @@ void main() {
     }
 
     test('refuses a setting that does not fit', () async {
-      expect(await change({'teamsubmission': '1'}), allOf(contains('teamsubmission'), contains('passt die Aufgabe so nicht')));
-      expect(_double.settings.team, isFalse);
+      expect(await change({'submissiondrafts': '0'}), allOf(contains('submissiondrafts'), contains('passt die Aufgabe so nicht')));
+      expect(_double.settings.drafts, isTrue);
     });
 
     test('refuses a text without the element', () async {
@@ -213,8 +220,8 @@ void main() {
 
     test('takes the block out together with a setting', () async {
       File('$folder/introeditor.html').writeAsStringSync('<p>ZZ ohne</p>');
-      expect(await change({'teamsubmission': '1'}), contains('verified: true'));
-      expect(_double.settings.team, isTrue);
+      expect(await change({'submissiondrafts': '0'}), contains('verified: true'));
+      expect(_double.settings.drafts, isFalse);
     });
   });
 

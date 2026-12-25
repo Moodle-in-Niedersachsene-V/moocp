@@ -261,8 +261,10 @@ void main() {
       expect(s.refusals, isEmpty);
     });
 
-    test('switches the group submission off', () {
-      expect(_settings((s) => s.team = true).changes, containsPair('teamsubmission', '0'));
+    test('leaves the group submission as it is', () {
+      final s = _settings((s) => s.team = true);
+      expect(s.changes.keys, isNot(contains('teamsubmission')));
+      expect(s.refusals, isEmpty);
     });
 
     test('reads frozen settings and says why they cannot be set', () {
@@ -272,10 +274,7 @@ void main() {
       final s = _settings((s) => s
         ..team = true
         ..frozen = true);
-      expect(s.refusals, [
-        allOf(contains('submissiondrafts'), contains('festgeschrieben, weil schon Abgaben')),
-        allOf(contains('teamsubmission'), contains('festgeschrieben, weil schon Abgaben')),
-      ]);
+      expect(s.refusals, [allOf(contains('submissiondrafts'), contains('festgeschrieben, weil schon Abgaben'))]);
       expect(s.changes.keys, isNot(contains('submissiondrafts')));
     });
 

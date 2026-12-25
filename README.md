@@ -465,7 +465,7 @@ Eine Ausnahme: Was die KI gerade selbst verborgen angelegt hat, ist noch nichts 
 | `kursbadge_extras_aendern` | Trägt bei einem ausgeschalteten, nicht gesperrten Badge die Empfehlung ein oder ändert sie (Moodle kann sie nicht entfernen), fügt Ausrichtungen hinzu, ändert oder entfernt sie, und verknüpft oder löst verwandte Badges desselben Kurses. Alle Werte kommen aus Ihrem Auftrag. Namensprüfung, Stand-Prüfung und Rückleseprobe (`verified`). | ab „mittel" |
 | `kursbadge_archivieren` | Archiviert einen Badge eines Kurses: Er wird nicht mehr verliehen, bisherige Verleihungen bleiben. Moodle hat keinen Knopf zurück. Namensprüfung; ein schon archivierter Badge wird nur gemeldet; der Stand wird zurückgelesen (`verified`). | ab „mittel" |
 | `kursbadge_loeschen` | Löscht einen Badge eines Kurses unwiderruflich, nur wenn er ausgeschaltet, nicht archiviert und nie verliehen ist; sonst bricht das Werkzeug vor und nach der Freigabe ab, ohne etwas zu senden. Verleihungen werden nie entfernt. Namensprüfung, Rückleseprobe (`verified`). | **immer**, auch auf „keine“ |
-| `skript_einbauen` | Setzt die feste Skript-Vorlage eines zugelassenen [Plugins](#plugins) mit Werten der KI an den Anfang eines Textfelds einer Aktivität oder ersetzt dort die frühere Fassung; den Programmcode liefert allein das Plugin, Adressen nur `https:` auf dessen Servern. Zurückgelesen wie bei `aendern`; bei jedem Einbau ein Hinweis in App, Antwort und Protokoll. | wie bei `aendern`, keine Codewarnung |
+| `skript_einbauen` | Setzt die feste Skript-Vorlage eines zugelassenen [Plugins](#plugins) mit Werten der KI an den Anfang eines Textfelds einer Aktivität oder ersetzt dort die frühere Fassung; den Programmcode liefert allein das Plugin, Adressen nur `https:` auf dessen Servern, Bilder nur als Name eines in moocp angelegten Avatars. Zurückgelesen wie bei `aendern`; bei jedem Einbau ein Hinweis in App, Antwort und Protokoll. | wie bei `aendern`, keine Codewarnung |
 | `aendern_status` | Prüft nach einem unklaren Schreibausgang mit der Vorgangsnummer den aktuellen Stand gegen Ausgangs- und Zielstand. Schreibt nicht nach Moodle. Nur ein eindeutig bestätigter Zielstand schließt den Vorgang ab; ein unveränderter Ausgangsstand erlaubt keine Wiederholung. Erneutes Lesen und ein App-Neustart heben die Sperre nicht auf. In den Einstellungen unter „Offene Sperren“ kann die Lehrkraft nach Wartezeit und ausdrücklichem Abhaken die Sperre selbst aufheben. Mit `sperre_aufheben` fragt die App die Lehrkraft, ob die Sperre fällt – etwa weil die Anfrage nie ankam oder sie das Objekt in Moodle selbst in Ordnung gebracht hat; die Frage kommt auf jeder Stufe, wenn der Ausgang nicht bestätigt ist. Solche Sperren setzen auch die Schreibwerkzeuge für Wikis, Bücher, Boards, Kanban-Boards, Tests, Fortschrittslisten, Befragungen, Bewertungsschemata, Gruppierungen, STACK-Varianten, Textfilter (`filter_setzen`), Notenstufen (`notenstufen_setzen`), Kursblöcke (`kursblock_setzen`, `kursblock_entfernen`) und Kursbadges (`kursbadge_anlegen`, `kursbadge_aendern`, `kursbadge_kopieren`, `kursbadge_schalten`, `kursbadge_extras_aendern`, `kursbadge_archivieren`, `kursbadge_loeschen`). Deren Stand prüft `aendern_status` nicht: Die Lehrkraft sieht in Moodle nach und hebt die Sperre auf; ebenso bei Fragen, deren neuer Stand sich nicht prüfen lässt. | nein, außer die Frage zur Sperre (immer) |
 | `lernlandkarte_verknuepfungen_setzen` | Ändert ausdrücklich entschiedene Ortsziele. Für KI-Kandidaten bindet der gelesene Zielkontext Quelle, Karte und Kandidateninhalt; zwischenzeitliche Änderungen stoppen das Schreiben. Rücklesen gilt nur für die beauftragten Orte und die Antwort nennt jede Teilprüfung einzeln, andere offene Ziele und Import-Prüflücken bleiben bestehen. Kopiert nichts zusätzlich. | **ja, auf jeder Stufe** |
 | `aendern_mehrere` | Wie `aendern` für mehrere Seiten eines Abschnitts, mit einer Freigabe. Hält ein Schutzdienst das Speichern einer Seite an, bittet die App Sie für genau diese Seite, selbst im Browser zu speichern; danach geht es mit den übrigen Seiten weiter. | **ja**, außer bei gerade verborgen Angelegtem; die Bitte, selbst zu speichern, immer; Codeausnahme: Codewarnung **auf jeder Stufe** |
@@ -1166,7 +1166,7 @@ Die Datei ist UTF-8; eine Byte-Order-Mark stört nicht. Unbekannte Felder überl
 
 #### Skript-Vorlagen
 
-Jede Vorlage in `scriptTemplates` hat `id` (Kleinbuchstaben, Ziffern, `_`), `name`, `description` (was das Skript tut, höchstens 300 Zeichen), `servers` (Rechnernamen, von denen es lädt), `placeholders` (je `name`, `type` `text` oder `url`, wahlweise `label` und `optional`) und `template` (der Programmcode, höchstens 100 000 Zeichen):
+Jede Vorlage in `scriptTemplates` hat `id` (Kleinbuchstaben, Ziffern, `_`), `name`, `description` (was das Skript tut, höchstens 300 Zeichen), `servers` (Rechnernamen, von denen es lädt), `placeholders` (je `name`, `type` `text`, `url` oder `avatar`, wahlweise `label` und `optional`) und `template` (der Programmcode, höchstens 100 000 Zeichen):
 
 ```json
 "scriptTemplates": [{
@@ -1174,12 +1174,22 @@ Jede Vorlage in `scriptTemplates` hat `id` (Kleinbuchstaben, Ziffern, `_`), `nam
   "name": "Chatfenster",
   "description": "Blendet unten rechts einen Chat ein.",
   "servers": ["chat.example.org"],
-  "placeholders": [{ "name": "titel", "type": "text" }, { "name": "link", "type": "url" }],
-  "template": "<script data-titel=\"{{titel}}\" data-link=\"{{link}}\">…</script>"
+  "placeholders": [
+    { "name": "titel", "type": "text" },
+    { "name": "link", "type": "url" },
+    { "name": "avatar", "type": "avatar", "label": "Bild des Chats" }
+  ],
+  "template": "<script data-titel=\"{{titel}}\" data-link=\"{{link}}\" data-avatar=\"{{avatar}}\">…</script>"
 }]
 ```
 
 `{{name}}` steht nur in einem Attributwert in Anführungszeichen, nie im Skriptcode, in Ereignis- oder `style`-Attributen; in Adressattributen nur als ganzer `url`-Wert und nie als Adresse des Skripts selbst. Das Skript liest seine Werte also aus `data-`Attributen. Eine Vorlage, die das nicht einhält, lässt das Plugin nicht laden. Die KI nennt die Vorlage als `<shortName>/<id>`; das sagt ihr der Skill des Plugins.
+
+**Avatare (`type` `avatar`).** Die Lehrkraft legt in den Einstellungen unter „Avatare“ Bilder mit Namen an (JPEG, PNG oder WebP, höchstens 5 MB, am besten quadratisch). Als Wert nennt die KI nur den Namen; moocp setzt das Bild ein, sodass die Bilddaten weder durch die KI noch in Antwort oder Protokoll gehen. Die Vorlage darf erwarten:
+
+- Der Platzhalter ist der ganze Wert eines `data-`Attributs, etwa `data-avatar="{{avatar}}"`; anderswo lädt das Plugin nicht.
+- Der Wert ist `data:image/png;base64,…` oder leer. Leer ist er immer, wenn die KI keinen Avatar nennt (`optional` ist deshalb ohne Bedeutung); dann zeigt das Skript selbst ein neutrales Symbol.
+- Das Bild ist ein PNG, quadratisch, höchstens 192 × 192 Pixel und 100 KB (als Attributwert höchstens rund 137 000 Zeichen). Ein nicht quadratisches Bild ist mit durchsichtigem Rand eingepasst, nicht beschnitten.
 
 #### Adressmuster
 

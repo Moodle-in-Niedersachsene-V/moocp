@@ -61,6 +61,7 @@
 // ohne SafeIframe), ein Element dort liefe also nie; wikiseite_schreiben weist
 // jeden <iframe> ab (wiki.dart, [wikiRahmenMeldung]), auch mit Codeausnahme.
 
+import '../avatar/avatar_data.dart';
 import 'dart:convert';
 import 'dart:io';
 
@@ -426,7 +427,8 @@ List<CodeBefund> codeImTextBefunde(
     final wo = ort == null ? '${e.key}.html' : ort(e.key);
     final vorher = alt[e.key] ?? '';
     final block = modul == 'assign' && e.key == 'introeditor' ? unchangedSubmissionBlock(e.value) : null;
-    for (final s in _dazu(skriptstellen(e.value), skriptstellen(vorher))) {
+    // The quoted places must not carry the picture of an avatar.
+    for (final s in _dazu(skriptstellen(AvatarData.collapse(e.value)), skriptstellen(AvatarData.collapse(vorher)))) {
       if (block != null && s == block.script) {
         befunde.add(CodeBefund(
           CodeRegel.submissionBlock,

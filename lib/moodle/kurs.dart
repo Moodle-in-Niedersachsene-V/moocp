@@ -328,6 +328,13 @@ Future<Bestaetigungen> fuellenAb(MoodleZugang moodle, int? kurs, Iterable<int?> 
   return fuellenAbIn(await kursLesen(moodle, kurs), moodle.selbstAngelegt, cmids);
 }
 
+/// An activity the app created hidden in this session and never showed since:
+/// nobody but the app has seen it, so it holds nothing of learners. Only such
+/// an activity gets changes that can destroy what Moodle does not show (lesson
+/// pages, database fields).
+Future<bool> untouchedSinceCreated(MoodleZugang moodle, int cmid, int? course) async =>
+    !moodle.gezeigt.contains(cmid) && await fuellenAb(moodle, course, [cmid]) == Bestaetigungen.alle;
+
 /// [fuellenAb] an einer gelesenen Kursstruktur.
 Bestaetigungen fuellenAbIn(KursStruktur s, Set<int> selbstAngelegt, Iterable<int?> cmids) =>
     cmids.isNotEmpty && cmids.every((c) => c != null && selbstAngelegt.contains(c) && s.nachCmid[c]?.sichtbar == false)

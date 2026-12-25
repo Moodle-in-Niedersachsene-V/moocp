@@ -29,24 +29,6 @@ class _Step {
   bool incomplete = false;
 }
 
-/// The app refuses code in texts (A8) and uploads no files here.
-void _checkText(String text, String old) {
-  final before = skriptstellen(old).toSet();
-  if (skriptstellen(text).any((s) => !before.contains(s))) {
-    throw MoodleFehler('Der Text enthält Code; den nimmt die App hier nicht an. Nichts geändert.');
-  }
-  formelnPruefen({'text': text});
-  Set<String> files(String html) => {
-        for (final e in html_parser.parseFragment(html).querySelectorAll('img, [src], [href]'))
-          if (e.localName == 'img') 'img:${e.attributes['src']}',
-        for (final m in RegExp(r'''@@PLUGINFILE@@/[^"'\s<>?#]+''').allMatches(html)) m.group(0)!,
-      };
-  if (files(_withoutDraft(text)).difference(files(_withoutDraft(old))).isNotEmpty) {
-    throw MoodleFehler('Bilder und Dateien lädt die App in Lektionsseiten nicht hoch; das erledigt die Lehrkraft in '
-        'Moodle. Nichts geändert.');
-  }
-}
-
 /// Text for an editor field: plain text becomes a paragraph.
 String _asHtml(String s) =>
     s.isEmpty || s.startsWith('<') ? s : '<p>${const HtmlEscape(HtmlEscapeMode.element).convert(s)}</p>';
@@ -291,7 +273,7 @@ void _checkTexts(List<_Step> plan) {
     for (final a in s.answers) {
       collect(a.values);
     }
-    if (texts.isNotEmpty) _checkText(texts.join('\n'), old);
+    if (texts.isNotEmpty) checkEditorText(texts.join('\n'), old, where: 'Lektionsseiten');
   }
 }
 
@@ -317,13 +299,8 @@ String? _danger(_Step s) {
   return null;
 }
 
-/// A lesson the app created hidden in this session, never shown since: nobody
-/// but the app has seen it.
-Future<bool> _untouched(MoodleZugang moodle, int cmid, int? course) async =>
-    !moodle.gezeigt.contains(cmid) && await fuellenAb(moodle, course, [cmid]) == Bestaetigungen.alle;
-
 Future<void> _requireUntouched(MoodleZugang moodle, int cmid, int? course, String what) async {
-  if (await _untouched(moodle, cmid, course)) return;
+  if (await untouchedSinceCreated(moodle, cmid, course)) return;
   throw MoodleFehler('Abgebrochen, nichts geändert: $what kann Antworten von Lernenden zerstören, und ob es welche '
       'gibt, zeigt Moodle nicht. Das geht nur an einer Lektion, die die App in dieser Sitzung selbst verborgen '
       'angelegt hat und die noch verborgen ist. Titel, Texte, Punkte, Sprünge, neue Seiten und Antworten und die '
@@ -414,7 +391,7 @@ void _fill(_Step s, dom.Element form, Felder fields, _Page? page, Map<String, in
 
   void html(String name, String value) {
     final old = wertIn(fields, name) ?? '';
-    final prefix = _draftUrl.firstMatch(old)?.group(0);
+    final prefix = draftFileUrl.firstMatch(old)?.group(0);
     set(name, prefix == null ? value : value.replaceAll('@@PLUGINFILE@@/', prefix));
   }
 
@@ -775,7 +752,7 @@ Future<String> changeLesson(MoodleZugang moodle, Freigaben approvals,
       zielstand: (_) => {'aktionen': jsonEncode(actions)},
       anfrage: (s) async {
         final form = s.settings;
-        final untouched = await _untouched(moodle, cmid, form.kurs);
+        final untouched = await untouchedSinceCreated(moodle, cmid, form.kurs);
         return FreigabeAnfrage(
           testziel: Testziel(kurse: [form.kurs], loescht: [
             for (final x in plan)

@@ -108,6 +108,8 @@ const _eingebaut = [
   'befragung_aendern',
   'feedback_lesen',
   'feedback_aendern',
+  'datenbank_lesen',
+  'datenbank_aendern',
   'lektion_lesen',
   'lektion_aendern',
   'bewertungsschema_lesen',

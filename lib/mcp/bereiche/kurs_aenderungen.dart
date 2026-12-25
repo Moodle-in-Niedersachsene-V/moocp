@@ -46,8 +46,7 @@ void kursAenderungenRegistrieren(
           'Phase wechseln und Beurteilungsbogen einrichten bleiben in Moodle, auf der Seite des Workshops. ';
   final databaseHint = missing.contains('data')
       ? ''
-      : 'Datenbank (data): nur die Aktivität und ihre Einstellungen; Felder und Vorlagen legt die Lehrkraft vorerst in '
-          'Moodle an. ';
+      : 'Datenbank (data): die Aktivität und ihre Einstellungen; Felder und Vorlagen danach mit datenbank_aendern. ';
   final learningmapHint = missing.contains('learningmap')
       ? ''
       : 'Lernlandkarten werden aus dem nativen Formular angelegt. Ein Ordner kann dafür zusätzlich lernlandkarte.json mit orte (id p1–p64, x 0–1000, y 0–560, optional titel) und wege (von/nach) enthalten; SVG und placestore erzeugt die App, Ziele bleiben leer. Das Hintergrundbild liegt in bereiche/backgroundfile/. Ortsziele ändert lernlandkarte_verknuepfungen_setzen nach Freigabe. ';

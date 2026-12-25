@@ -673,7 +673,7 @@ Glossar (`glossary`, `references/bearbeiten.md`), H5P (`h5pactivity`,
 `references/bearbeiten.md`), Lernpaket (`scorm`, `references/bearbeiten.md`),
 Lektion (`lesson`, ihre Seiten mit `lektion_aendern`, `references/bearbeiten.md`), Workshop
 („Gegenseitige Beurteilung“, `workshop`, `references/bearbeiten.md`), Datenbank
-(`data`, ohne Felder und Vorlagen, `references/bearbeiten.md`), Wiki (`wiki`), Board (`board`), Kanban-Board (`kanban`), Unterkurs
+(`data`, Felder und Vorlagen mit `datenbank_aendern`, `references/bearbeiten.md`), Wiki (`wiki`), Board (`board`), Kanban-Board (`kanban`), Unterkurs
 (`subcourse`, Zielkurs mit Nummer und Name, `references/bearbeiten.md`) und
 Lernlandkarte (`learningmap`), die du anlegst und deren Ziele du setzt, deren
 Karte du aber nicht bearbeitest (`references/lernlandkarte.md`).

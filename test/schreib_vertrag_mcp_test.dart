@@ -5,6 +5,7 @@ import 'package:moocp/freigabe.dart';
 
 import 'hilfen/befragung_doppel.dart';
 import 'hilfen/board_doppel.dart';
+import 'hilfen/database_doppel.dart';
 import 'hilfen/feedback_doppel.dart';
 import 'hilfen/lesson_doppel.dart';
 import 'hilfen/fortschrittsliste_doppel.dart';
@@ -12,7 +13,7 @@ import 'hilfen/glossar_doppel.dart';
 import 'hilfen/schreib_vertrag.dart';
 
 void main() {
-  for (final v in [_board, _kanban, _befragung, _fortschrittsliste, _feedback, _lektion, _glossar]) {
+  for (final v in [_board, _kanban, _befragung, _fortschrittsliste, _feedback, _lektion, _datenbank, _glossar]) {
     pruefeVertrag(v);
   }
 }
@@ -197,6 +198,34 @@ final _feedback = Vertrag(
     {'art': 'frage_aendern', 'frage': 1, 'text': 'ZZ Erst'},
     {'art': 'frage_aendern', 'frage': 1, 'pflicht': false},
     {'art': 'frage_aendern', 'frage': 1, 'text': 'ZZ Zuletzt'},
+  ],
+);
+
+final _datenbank = Vertrag(
+  werkzeug: 'datenbank_aendern',
+  cmid: databaseCmid,
+  name: databaseName,
+  aufbau: () {
+    final d = DatabaseDoppel();
+    return (
+      doppel: d,
+      vonHand: () => d.field(1).name = 'ZZ Von Hand',
+      mehrfachStand: () => expect((d.field(1).name, d.field(1).required), ('ZZ Zuletzt', false)),
+    );
+  },
+  wege: {
+    'Formular Feld': {'art': 'feld_neu', 'typ': 'text', 'name': 'ZZ Neu'},
+    'Formular Vorlage': {'art': 'vorlage_speichern', 'vorlage': 'eingabe', 'text': '<p>[[Titel]]</p>'},
+    'Link': {'art': 'sortierung', 'feld': 1, 'absteigend': true},
+  },
+  zwei: [
+    {'art': 'feld_aendern', 'feld': 1, 'name': 'ZZ Neu'},
+    {'art': 'feld_aendern', 'feld': 2, 'beschreibung': 'ZZ Anders'},
+  ],
+  mehrfach: [
+    {'art': 'feld_aendern', 'feld': 1, 'name': 'ZZ Erst'},
+    {'art': 'feld_aendern', 'feld': 1, 'pflicht': false},
+    {'art': 'feld_aendern', 'feld': 1, 'name': 'ZZ Zuletzt'},
   ],
 );
 

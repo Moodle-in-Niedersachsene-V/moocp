@@ -451,7 +451,27 @@ In deutschem Moodle heißt er meist „Gegenseitige Beurteilung“. Die App legt
 
 ### Datenbank (`data`)
 
-Die App legt die Datenbank an und ändert ihre Einstellungen. **Felder und Vorlagen legt die Lehrkraft vorerst in Moodle an:** die Datenbank öffnen, dort „Felder“ (Feld anlegen je Angabe, die erfasst werden soll), danach bei Bedarf „Vorlagen“; sag das im Plan. Ohne Felder kann niemand etwas eintragen. Einträge liest die App nie, auch nicht über eine Ansicht oder Vorschau. Die Einstellungen ändern oder löschen keine Einträge. Schalter stehen als `1` (Ja) und `0` (Nein).
+Die App legt die Datenbank an und ändert ihre Einstellungen; Felder und Vorlagen stehen nicht im Formular: `datenbank_lesen` und `datenbank_aendern`. Ohne Felder kann niemand etwas eintragen, und erst mit dem ersten Feld gibt es Vorlagen. Einträge liest die App nie, auch nicht über eine Ansicht oder Vorschau. Schalter stehen als `1` (Ja) und `0` (Nein).
+
+**Felder.** Typen: `text`, `textarea` (mehrzeilig; `param2` Spalten, `param3` Zeilen), `number`, `date`, `menu` (Auswahlliste), `radiobutton`, `checkbox`, `multimenu` (diese vier mit `optionen`), `url`, `picture`, `file`, `latlong`; angeboten wird, was die Instanz hat (`datenbank_lesen` nennt es). `parameter` heißen wie in Moodles Formular `param1` …, ihre Werte zeigt `datenbank_lesen`. Der Typ eines Feldes lässt sich nicht ändern.
+
+**Vorlagen.** `vorlage` ist `liste` (mit `liste_kopf`, `liste_fuss`), `einzel`, `suche`, `eingabe`, `rss` (mit `rss_titel`). Platzhalter: `[[Feldname]]`, `[[Feldname#name]]`, `##user##`, `##timeadded##`, `##edit##`, `##delete##` und die übrigen, die Moodles Vorlagenseite anbietet. Ohne eigene Vorlage erzeugt Moodle eine Standardvorlage mit allen Feldern, **meist reicht sie**: schreibe nur, wenn die Anordnung etwas erklärt. In der Eingabevorlage steht jedes Feld höchstens einmal, und was dort fehlt, kann niemand ausfüllen. HTML wie in anderen Texten: kein Code, keine `style`-Attribute, Bootstrap-Klassen; Bilder und Dateien lädt die App nicht hoch. Die CSS-Vorlage liest die App nur, die JavaScript-Vorlage gar nicht; Vorlagensätze nutzt die Lehrkraft in Moodle. Legt Moodle zu einer eigenen Vorlage ein neues Feld an, hängt es dessen Platzhalter hinten an die Einzel-, Eingabe- und RSS-Vorlage.
+
+Beispiel, Felder und Eingabevorlage in einem Aufruf (Feld-Aktionen zuerst):
+
+```json
+[
+  {"art": "feld_neu", "typ": "text", "name": "Werkzeug", "beschreibung": "Bezeichnung", "pflicht": true},
+  {"art": "feld_neu", "typ": "menu", "name": "Zustand", "optionen": ["einsatzbereit", "prüfen", "defekt"]},
+  {"art": "feld_neu", "typ": "textarea", "name": "Hinweis", "parameter": {"param3": "6"}},
+  {"art": "vorlage_speichern", "vorlage": "eingabe", "text": "<h3>Werkzeug eintragen</h3>\n<p>[[Werkzeug#name]]</p>[[Werkzeug]]\n<p>[[Zustand#name]]</p>[[Zustand]]\n<p>Was ist beim Benutzen zu beachten?</p>[[Hinweis]]"},
+  {"art": "sortierung", "feld": "Werkzeug"}
+]
+```
+
+**Grenzen:** Ein Feld löschen und Optionen entfernen oder umbenennen geht nur an einer Datenbank, die du in dieser Sitzung verborgen angelegt hast und die nie sichtbar war; Moodle zeigt nicht, ob es Einträge gibt. Sonst macht das die Lehrkraft in Moodle unter „Felder“. Umbenennen ersetzt die Platzhalter in Liste, Einzel, Suche, Eingabe und RSS, nicht in Listenkopf und -fuß. Zurücksetzen ersetzt die eigene Vorlage durch Moodles Standard; sag im Plan, was dabei verloren geht.
+
+**Einstellungen.** Sie ändern oder löschen keine Einträge.
 
 | Schlüssel | Wofür, wann, was geschieht |
 |---|---|

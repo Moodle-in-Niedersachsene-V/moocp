@@ -415,7 +415,7 @@
       },
       {
         "name": "aktivitaet_anlegen",
-        "description": "Legt eine Aktivität an: page (Textseite), label (Textfeld), assign (Aufgabe), folder (Verzeichnis), subsection (Unterabschnitt), book (Buch), quiz (Test), qbank (Fragensammlung), checklist (Fortschrittsliste), wiki (Wiki), board (Board), kanban (Kanban-Board), url (Link), resource (Datei), subcourse (Unterkurs), questionnaire (Befragung), choice (Abstimmung), feedback (Feedback), forum (Forum), glossary (Glossar), h5pactivity (H5P-Aktivität), scorm (Lernpaket), lesson (Lektion), workshop (Workshop), data (Datenbank). Inhalt aus einem Ordner im Arbeitsordner (optional; Textseite und Textfeld brauchen ihn): <feld>.html (Textseite: page.html; sonst introeditor.html für die Beschreibung, Aufgabe zusätzlich activityeditor.html für die Arbeitsanweisungen), eingebundene Bilder in dateien/ als src=\"@@PLUGINFILE@@/<name>\" (interaktive Elemente als <iframe sandbox=\"allow-scripts\" src=\"@@PLUGINFILE@@/<name>.html\">, ihren Kopf setzt die App), Dateibereiche in bereiche/<feld>/ (Verzeichnis: bereiche/files/, Aufgabe: bereiche/introattachments/, Datei: bereiche/files/, H5P: genau eine .h5p in bereiche/packagefile/, Pflicht, Lernpaket (scorm): genau eine .zip in bereiche/packagefile/, Pflicht, nur mit code_ausnahme). Eine Fragensammlung (qbank) legt Moodle immer im allgemeinen Abschnitt an, einerlei welcher angegeben ist. Ein Unterkurs (subcourse) verlangt seinen Zielkurs als einstellungen {\"refcourse\": {\"kurs\": 12, \"name\": \"Kursname\"}}, Nummer und Name wie in meine_kurse. Einstellungen wie Fristen als Parameter (Schlüssel: nach dem Anlegen in einstellungen.json; Pflichtangaben eines Typs meldet Moodle). Legt verborgen an; sichtbar nur nach Freigabe in der App. Eine Befragung wird anonym angelegt (respondenttype: anonymous), wenn einstellungen nichts anderes sagt; Fragen: befragung_aendern. Mit einrueckung (0 oder 1) rückt es die neue Aktivität direkt danach ein (ohne eigene Freigabe). Test mit mehreren Stufen Gesamtfeedback: einstellungen {\"gesamtfeedback_grenzen\": [\"80%\", \"50%\"]} und im Ordner feedbacktext[0].html bis feedbacktext[2].html (siehe aendern). Abstimmung: einstellungen {\"antwortoptionen\": [\"Ja\", \"Nein\"]}, mit Obergrenze {\"text\": \"Ja\", \"obergrenze\": 5} (wirksam mit limitanswers); Zeitraum timeopen und timeclose. Feedback: die Seite nach der Abgabe als page_after_submit_editor.html; die Fragen danach mit feedback_aendern. Lektion (lesson): die Aktivität und ihre Einstellungen, verlinkte Datei in bereiche/mediafile/; die Seiten danach mit lektion_aendern. Workshop: Anweisungen als instructauthorseditor.html, instructreviewerseditor.html und conclusioneditor.html; Phase wechseln und Beurteilungsbogen einrichten bleiben in Moodle, auf der Seite des Workshops. Datenbank (data): nur die Aktivität und ihre Einstellungen; Felder und Vorlagen legt die Lehrkraft vorerst in Moodle an. Lernlandkarten werden aus dem nativen Formular angelegt. Ein Ordner kann dafür zusätzlich lernlandkarte.json mit orte (id p1–p64, x 0–1000, y 0–560, optional titel) und wege (von/nach) enthalten; SVG und placestore erzeugt die App, Ziele bleiben leer. Das Hintergrundbild liegt in bereiche/backgroundfile/. Ortsziele ändert lernlandkarte_verknuepfungen_setzen nach Freigabe. Liest danach Name, Kurs, Sichtbarkeit und Kartendaten zurück.",
+        "description": "Legt eine Aktivität an: page (Textseite), label (Textfeld), assign (Aufgabe), folder (Verzeichnis), subsection (Unterabschnitt), book (Buch), quiz (Test), qbank (Fragensammlung), checklist (Fortschrittsliste), wiki (Wiki), board (Board), kanban (Kanban-Board), url (Link), resource (Datei), subcourse (Unterkurs), questionnaire (Befragung), choice (Abstimmung), feedback (Feedback), forum (Forum), glossary (Glossar), h5pactivity (H5P-Aktivität), scorm (Lernpaket), lesson (Lektion), workshop (Workshop), data (Datenbank). Inhalt aus einem Ordner im Arbeitsordner (optional; Textseite und Textfeld brauchen ihn): <feld>.html (Textseite: page.html; sonst introeditor.html für die Beschreibung, Aufgabe zusätzlich activityeditor.html für die Arbeitsanweisungen), eingebundene Bilder in dateien/ als src=\"@@PLUGINFILE@@/<name>\" (interaktive Elemente als <iframe sandbox=\"allow-scripts\" src=\"@@PLUGINFILE@@/<name>.html\">, ihren Kopf setzt die App), Dateibereiche in bereiche/<feld>/ (Verzeichnis: bereiche/files/, Aufgabe: bereiche/introattachments/, Datei: bereiche/files/, H5P: genau eine .h5p in bereiche/packagefile/, Pflicht, Lernpaket (scorm): genau eine .zip in bereiche/packagefile/, Pflicht, nur mit code_ausnahme). Eine Fragensammlung (qbank) legt Moodle immer im allgemeinen Abschnitt an, einerlei welcher angegeben ist. Ein Unterkurs (subcourse) verlangt seinen Zielkurs als einstellungen {\"refcourse\": {\"kurs\": 12, \"name\": \"Kursname\"}}, Nummer und Name wie in meine_kurse. Einstellungen wie Fristen als Parameter (Schlüssel: nach dem Anlegen in einstellungen.json; Pflichtangaben eines Typs meldet Moodle). Legt verborgen an; sichtbar nur nach Freigabe in der App. Eine Befragung wird anonym angelegt (respondenttype: anonymous), wenn einstellungen nichts anderes sagt; Fragen: befragung_aendern. Mit einrueckung (0 oder 1) rückt es die neue Aktivität direkt danach ein (ohne eigene Freigabe). Test mit mehreren Stufen Gesamtfeedback: einstellungen {\"gesamtfeedback_grenzen\": [\"80%\", \"50%\"]} und im Ordner feedbacktext[0].html bis feedbacktext[2].html (siehe aendern). Abstimmung: einstellungen {\"antwortoptionen\": [\"Ja\", \"Nein\"]}, mit Obergrenze {\"text\": \"Ja\", \"obergrenze\": 5} (wirksam mit limitanswers); Zeitraum timeopen und timeclose. Feedback: die Seite nach der Abgabe als page_after_submit_editor.html; die Fragen danach mit feedback_aendern. Lektion (lesson): die Aktivität und ihre Einstellungen, verlinkte Datei in bereiche/mediafile/; die Seiten danach mit lektion_aendern. Workshop: Anweisungen als instructauthorseditor.html, instructreviewerseditor.html und conclusioneditor.html; Phase wechseln und Beurteilungsbogen einrichten bleiben in Moodle, auf der Seite des Workshops. Datenbank (data): die Aktivität und ihre Einstellungen; Felder und Vorlagen danach mit datenbank_aendern. Lernlandkarten werden aus dem nativen Formular angelegt. Ein Ordner kann dafür zusätzlich lernlandkarte.json mit orte (id p1–p64, x 0–1000, y 0–560, optional titel) und wege (von/nach) enthalten; SVG und placestore erzeugt die App, Ziele bleiben leer. Das Hintergrundbild liegt in bereiche/backgroundfile/. Ortsziele ändert lernlandkarte_verknuepfungen_setzen nach Freigabe. Liest danach Name, Kurs, Sichtbarkeit und Kartendaten zurück.",
         "inputSchema": {
           "type": "object",
           "properties": {
@@ -3998,6 +3998,72 @@
         },
         "annotations": {
           "title": "Feedback-Fragen ändern",
+          "readOnlyHint": false,
+          "destructiveHint": true,
+          "idempotentHint": false,
+          "openWorldHint": false
+        },
+        "execution": {
+          "taskSupport": "forbidden"
+        }
+      },
+      {
+        "name": "datenbank_lesen",
+        "description": "Liest Felder (id, Typ, Name, Beschreibung, Pflicht, Optionen, Parameter), Sortierung und Vorlagen einer Datenbank (mod_data), dazu die Feldtypen der Instanz -- nie Einträge oder Namen, nie die JavaScript-Vorlage. Nur lesen.",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "cmid": {
+              "description": "cmid der Aktivität, die Zahl hinter mod/<typ>/view.php?id=",
+              "type": "integer"
+            }
+          },
+          "required": [
+            "cmid"
+          ]
+        },
+        "annotations": {
+          "title": "Datenbank lesen",
+          "readOnlyHint": true,
+          "destructiveHint": false,
+          "idempotentHint": false,
+          "openWorldHint": false
+        },
+        "execution": {
+          "taskSupport": "forbidden"
+        }
+      },
+      {
+        "name": "datenbank_aendern",
+        "description": "Ändert Felder und Vorlagen einer Datenbank nach EINER Freigabe (Einstellungen: aendern). aktionen, je {art, …}: feld_neu {typ, name, beschreibung?, pflicht?, optionen?, parameter?}; feld_aendern {feld (id oder Name), name?, beschreibung?, pflicht?, optionen? (die ganze Liste), parameter?}; feld_loeschen {feld}; sortierung {feld (id, Name oder 0 = Zeitpunkt), absteigend?}; vorlage_speichern {vorlage, text}; vorlage_zuruecksetzen {vorlage}. typ: text, textarea, number, date, menu, radiobutton, checkbox, multimenu (diese vier mit optionen), url, picture, file, latlong -- was die Instanz anbietet. parameter wie in datenbank_lesen (param1 …). vorlage: liste, liste_kopf, liste_fuss, einzel, suche, eingabe, rss, rss_titel (zurücksetzen nur liste, einzel, suche, eingabe, rss); Platzhalter [[Feldname]] und ##…## wie in Moodle. Vorlagen-Aktionen stehen nach den Feld-Aktionen. Ein Feld löschen und Optionen entfernen oder umbenennen geht nur an einer Datenbank, die die App in dieser Sitzung verborgen angelegt hat und die noch verborgen ist. Den Typ eines Feldes ändern, CSS- und JavaScript-Vorlage, Vorlagensätze und Einträge kann die App nicht.",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "cmid": {
+              "description": "cmid der Aktivität, die Zahl hinter mod/<typ>/view.php?id=",
+              "type": "integer"
+            },
+            "name": {
+              "description": "Der Name, wie er jetzt in Moodle steht (aus kurs_uebersicht). Passt er nicht zur Nummer, bricht das Werkzeug ab, bevor etwas geschieht.",
+              "type": "string"
+            },
+            "aktionen": {
+              "description": "Aktionen",
+              "type": "array",
+              "items": {
+                "type": "object",
+                "additionalProperties": true
+              }
+            }
+          },
+          "required": [
+            "cmid",
+            "name",
+            "aktionen"
+          ]
+        },
+        "annotations": {
+          "title": "Felder und Vorlagen ändern",
           "readOnlyHint": false,
           "destructiveHint": true,
           "idempotentHint": false,

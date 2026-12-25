@@ -20,6 +20,7 @@ const _older = '<script>/* moocp:abgabebaustein:0:anfang */ alt(); /* moocp:abga
 class _AssignDouble extends MoodleDoppel {
   _AssignDouble() {
     seiten['/course/modedit.php'] = (q) {
+      if (q['add'] != null) return _createForm();
       final cmid = int.tryParse(q['update'] ?? '') ?? assignCmid;
       final shown = assignments[cmid]!;
       final fields = shown.fields(_forEditor);
@@ -28,12 +29,12 @@ class _AssignDouble extends MoodleDoppel {
           '<input type="hidden" name="course" value="${MoodleDoppel.kurs}">'
           '<input type="hidden" name="update" value="$cmid">'
           '${module == 'assign' ? fields : fields.replaceFirst('value="assign"', 'value="page"')}'
-          '<input type="submit" name="submitbutton2" value="Speichern und zum Kurs"></form>$assignEditCfg$assignDocsLink';
+          '<input type="submit" name="submitbutton2" value="Speichern und zum Kurs"></form>$_cfg$assignDocsLink';
     };
     formulare['/course/modedit.php'] = SeitenFormular(
       (_, sent) {
-        final cmid = int.parse(sent['update']!.last);
-        final saved = assignments[cmid]!..store(sent);
+        final cmid = sent['add']?.last == 'assign' ? _newCmid : int.parse(sent['update']!.last);
+        final saved = assignments.putIfAbsent(cmid, AssignSettings.new)..store(sent);
         saved.intro = saved.intro.replaceAll(_drafts, '@@PLUGINFILE@@/');
         if (stripsScripts.contains(cmid)) saved.intro = saved.intro.replaceAll(RegExp(r'<script>[\s\S]*?</script>'), '');
       },
@@ -46,6 +47,25 @@ class _AssignDouble extends MoodleDoppel {
   final files = {elementFile: channelElement()};
   String module = 'assign';
 
+  /// A theme no version will ever list, so that the tests do not depend on what
+  /// was tested.
+  String get _cfg => assignEditCfg.replaceFirst('boost', 'zz');
+
+  /// Assignments whose edit form names no course, that are hidden, and whose
+  /// edit page does not answer.
+  final noCourse = <int>{}, hidden = <int>{}, unreachable = <int>{};
+
+  static const _newCmid = 201;
+
+  String _createForm() => '<form class="mform" method="post" action="$basis/course/modedit.php">'
+      '<input type="hidden" name="sesskey" value="${MoodleDoppel.sesskey}">'
+      '<input type="hidden" name="course" value="${MoodleDoppel.kurs}">'
+      '<input type="hidden" name="add" value="assign"><input type="hidden" name="section" value="1">'
+      '${(AssignSettings()..name = ''..intro = '').fields(_forEditor)}'
+      '<input type="submit" name="submitbutton2" value="Speichern und zum Kurs"></form>'
+      '$_cfg'
+      '<script>var repositories = {"4":{"id":"4","name":"Datei hochladen","type":"upload"}};</script>';
+
   /// Assignments whose saved text loses its scripts.
   final stripsScripts = <int>{};
 
@@ -54,6 +74,27 @@ class _AssignDouble extends MoodleDoppel {
 
   @override
   Future<bool> sonderAnfrage(HttpRequest r, String pfad, Map<String, String> query) async {
+    // Without the wrapper of the double, which would name the course in `M.cfg`.
+    final update = int.tryParse(query['update'] ?? '');
+    if (pfad == '/course/modedit.php' && r.method == 'GET' && noCourse.contains(update)) {
+      r.response.headers.contentType = ContentType.html;
+      r.response.write('<html><body>${seiten[pfad]!(query).replaceFirst(RegExp('<input type="hidden" name="course"[^>]*>'), '')}</body></html>');
+      await r.response.close();
+      return true;
+    }
+    if (pfad == '/course/modedit.php' && unreachable.contains(int.tryParse(query['update'] ?? ''))) {
+      (await r.response.detachSocket(writeHeaders: false)).destroy();
+      return true;
+    }
+    if (pfad == '/repository/repository_ajax.php' || pfad == '/repository/draftfiles_ajax.php') {
+      final body = utf8.decode(await r.expand((b) => b).toList(), allowMalformed: true);
+      final name = RegExp(r'filename="([^"]+)"').firstMatch(body)?[1];
+      if (name != null) files[name] = channelElement();
+      r.response.headers.contentType = ContentType.json;
+      r.response.write(name == null ? '{}' : jsonEncode({'url': '$_drafts$name'}));
+      await r.response.close();
+      return true;
+    }
     final content = pfad.startsWith('/draftfile.php/') ? files[pfad.split('/').last] : null;
     if (content == null) return false;
     r.response.headers.contentType = ContentType.html;
@@ -74,7 +115,7 @@ class _AssignDouble extends MoodleDoppel {
           ],
           'cm': [
             for (final MapEntry(:key, :value) in assignments.entries)
-              {'id': key, 'module': module, 'name': value.name, 'visible': 1, 'sectionid': 1}
+              {'id': key, 'module': module, 'name': value.name, 'visible': hidden.contains(key) ? 0 : 1, 'sectionid': 1}
           ],
         });
   }
@@ -87,14 +128,18 @@ Map<String, Object?> _args(String action, {String name = 'ZZ Aufgabe'}) => {'cmi
 
 /// Calls the tool and answers every question with the next of [answers]; the
 /// questions come back in their order.
-Future<({String answer, List<FreigabeAnfrage> asked})> _call(Map<String, Object?> args, {List<bool> answers = const [true, true], String tool = 'abgabebaustein_setzen'}) async {
+Future<({String answer, List<FreigabeAnfrage> asked})> _call(Map<String, Object?> args,
+    {List<bool> answers = const [true, true], String tool = 'abgabebaustein_setzen', void Function(FreigabeAnfrage a)? whileAsked}) async {
   final asked = <FreigabeAnfrage>[];
   void decide() {
     final a = _bench.freigaben.aktuell;
     if (a == null || !a.offen || asked.contains(a)) return;
     asked.add(a);
     final yes = asked.length <= answers.length && answers[asked.length - 1];
-    scheduleMicrotask(() => _bench.freigaben.entscheiden(yes));
+    scheduleMicrotask(() {
+      whileAsked?.call(a);
+      _bench.freigaben.entscheiden(yes);
+    });
   }
 
   _bench.freigaben.addListener(decide);
@@ -120,13 +165,13 @@ void main() {
     final warning = r.asked.first.codewarnung!;
     expect(warning.werkzeug, 'abgabebaustein_setzen');
     expect(warning.befunde.single.regel, CodeRegel.submissionBlock);
-    expect(warning.befunde.single.zeile, contains('Abgabebaustein von moocp, Version 2, unverändert'));
+    expect(warning.befunde.single.zeile, contains('Abgabebaustein von moocp, Version $currentSubmissionBlockVersion, unverändert'));
     expect(r.asked.last.codewarnung, isNull);
 
-    expect(r.answer, allOf(contains('Abgabebaustein Version 2 steht in der gespeicherten Beschreibung'),
+    expect(r.answer, allOf(contains('Abgabebaustein Version $currentSubmissionBlockVersion steht in der gespeicherten Beschreibung'),
         contains('nicht die Anzeige'), contains('Testlernende')));
     expect(_double.settings.intro, startsWith(before));
-    expect(unchangedSubmissionBlock(_double.settings.intro)?.version, 2);
+    expect(unchangedSubmissionBlock(_double.settings.intro)?.version, currentSubmissionBlockVersion);
     final s = _double.settings;
     expect([s.drafts, s.onlineText, s.wordLimit, s.alwaysShow, s.team], [true, true, false, true, false]);
   });
@@ -140,7 +185,7 @@ void main() {
 
   test('says on which instance the version is not tested', () async {
     final r = await _call(_args('einfuegen'));
-    expect(r.answer, contains('Version 2 ist auf diesem Moodle (Moodle 5.1, Theme „boost“) nicht geprüft'));
+    expect(r.answer, contains('Version $currentSubmissionBlockVersion ist auf diesem Moodle (Moodle 5.1, Theme „zz“) nicht geprüft'));
   });
 
   test('asks in the code warning even on the level without questions', () async {
@@ -173,7 +218,7 @@ void main() {
     _double.settings.intro = '<p>vorher</p>\n$elementFrame$_older\n<p>nachher</p>';
     final r = await _call(_args('tauschen'));
     expect(r.asked, hasLength(2));
-    expect(_double.settings.intro, startsWith('<p>vorher</p>\n$elementFrame<script>/* moocp:abgabebaustein:2:anfang */'));
+    expect(_double.settings.intro, startsWith('<p>vorher</p>\n$elementFrame<script>/* moocp:abgabebaustein:$currentSubmissionBlockVersion:anfang */'));
     expect(_double.settings.intro, endsWith('</script>\n<p>nachher</p>'));
   });
 
@@ -182,7 +227,7 @@ void main() {
     final writes = _double.schreibversuche.length;
     final r = await _call(_args('tauschen'));
     expect(r.asked, isEmpty);
-    expect(r.answer, contains('schon in der aktuellen Version 2'));
+    expect(r.answer, contains('schon in der aktuellen Version $currentSubmissionBlockVersion'));
     expect(_double.schreibversuche, hasLength(writes));
   });
 
@@ -347,7 +392,7 @@ void main() {
         allOf([
           contains('5 Aufgaben, davon 4 mit Abgabebaustein'),
           contains('„ZZ Alt eins“ (cmid 102): Version 1, unverändert, veraltet: wird getauscht'),
-          contains('„ZZ Neu“ (cmid 104): Version 2, unverändert, aktuell'),
+          contains('„ZZ Neu“ (cmid 104): Version $currentSubmissionBlockVersion, unverändert, aktuell'),
           contains('verändert oder mehrfach'),
           contains('zuletzt gespeicherte Stand'),
           contains('nicht geprüft, bitte einmal mit einem Testkonto'),
@@ -373,10 +418,129 @@ void main() {
           contains('„ZZ Festgeschrieben“ (cmid 103): Version 1, unverändert, veraltet: wird nicht getauscht'),
           contains('festgeschrieben'),
           contains('Gespeichert: 1 von 2 Seiten'),
-          matches(RegExp(r'ZZ Scheitert[^\n]*NICHT bestätigt')),
+          matches(RegExp(r'ZZ Scheitert[^\n]*: gescheitert')),
           matches(RegExp(r'ZZ Gut[^\n]*verified: true')),
         ]),
       );
+    });
+
+    test('names what it sets along with the block, in the report and in the code warning', () async {
+      add(102, 'ZZ Alt', first, (s) => s.drafts = false);
+      add(103, 'ZZ Passt', first);
+      final r = await run();
+      final lines = [for (final b in r.asked.first.codewarnung!.befunde) b.zeile];
+      expect(lines.first, contains('wird mitgesetzt: Abgabetaste muss gedrückt werden: Ja'));
+      expect(lines.last, isNot(contains('mitgesetzt')));
+      expect(r.answer, contains('Element passt. Wird mitgesetzt: Abgabetaste muss gedrückt werden: Ja.'));
+      expect(_double.assignments[102]!.drafts, isTrue);
+    });
+
+    test('writes nothing if the approval after the code warning is refused', () async {
+      add(102, 'ZZ Alt', first, (s) => s.drafts = false);
+      final r = await run(answers: [true, false]);
+      expect(r.asked, hasLength(2));
+      expect(_double.schreibversuche, isEmpty);
+      expect([version(102), _double.assignments[102]!.drafts], [1, false]);
+    });
+
+    test('stops after a declined handover of the protection service', () async {
+      add(102, 'ZZ Eins', first);
+      add(103, 'ZZ Zwei', first);
+      _double.schutzBei.add(1);
+      final r = await run(answers: [true, true, false, false]);
+      expect(r.asked, hasLength(3));
+      expect(_double.schreibversuche, hasLength(1));
+      expect(r.answer, matches(RegExp(r'ZZ Zwei[^\n]*nicht versucht')));
+    });
+
+    test('stops when the session is gone', () async {
+      add(102, 'ZZ Eins', first);
+      add(103, 'ZZ Zwei', first);
+      _double.sitzungAbgelaufenBei.addAll([1, 2]);
+      final r = await run();
+      // The app signs in again once; after the second loss the batch ends.
+      expect(_double.schreibversuche, hasLength(2));
+      expect(r.answer, matches(RegExp(r'ZZ Zwei[^\n]*nicht versucht')));
+    });
+
+    test('stops reading when Moodle does not answer, and writes nothing', () async {
+      add(102, 'ZZ Eins', first);
+      add(103, 'ZZ Stumm', first);
+      add(104, 'ZZ Danach', first);
+      _double.unreachable.add(103);
+      final r = await run();
+      expect(r.asked, isEmpty);
+      expect(r.answer, allOf(contains('„ZZ Danach“ (cmid 104): nicht geprüft.'), contains('Abgebrochen, nichts geschrieben')));
+    });
+
+    test('reports a write without an answer as unclear, locks it and writes the next', () async {
+      add(102, 'ZZ Unklar', first);
+      add(103, 'ZZ Danach', first);
+      _double.ohneAntwortAb = 1;
+      final r = await run();
+      expect(r.answer, matches(RegExp(r'ZZ Unklar[^\n]*: unklar')));
+      expect(r.answer, matches(RegExp(r'ZZ Danach[^\n]*verified: true')));
+      expect(version(103), currentSubmissionBlockVersion);
+
+      final again = await run();
+      expect(again.answer, contains('aendern_status'));
+    });
+
+    test('fails only the assignment whose folder changed during the approval', () async {
+      add(102, 'ZZ Geändert', first);
+      add(103, 'ZZ Danach', first);
+      final r = await _call({'kurs': MoodleDoppel.kurs}, tool: 'abgabebausteine_im_kurs_tauschen', whileAsked: (a) {
+        if (a.codewarnung != null) return;
+        File('${_bench.arbeitsordner}/.abgabebaustein/cm-102/introeditor.html').writeAsStringSync('<p>anders</p>');
+      });
+      expect([version(102), version(103)], [1, currentSubmissionBlockVersion]);
+      expect(r.answer, matches(RegExp(r'ZZ Geändert[^\n]*nicht geschrieben')));
+    });
+
+    test('fails only the assignment whose form names no course, and leaves it out of the warning', () async {
+      add(102, 'ZZ Ohne Kurs', first);
+      add(103, 'ZZ Danach', first);
+      _double.noCourse.add(102);
+      final r = await run();
+      expect([for (final b in r.asked.first.codewarnung!.befunde) b.zeile], [contains('ZZ Danach')]);
+      expect(r.asked.last.titel, '1 Abgabebaustein tauschen?');
+      expect([version(102), version(103)], [1, currentSubmissionBlockVersion]);
+      expect(r.answer, contains('nennt nicht den Kurs'));
+    });
+
+    test('leaves newer, unreadable and several blocks alone, and takes hidden assignments', () async {
+      const newer = '<script>/* moocp:abgabebaustein:99:anfang */ neu(); /* moocp:abgabebaustein:ende */</script>';
+      add(102, 'ZZ Neuer', newer);
+      add(103, 'ZZ Riesig', newer.replaceFirst('99', '99999999999999999999'));
+      add(104, 'ZZ Doppelt', '$first$first');
+      add(105, 'ZZ Verborgen', first);
+      _double.hidden.add(105);
+      final r = await run();
+      expect(
+        r.answer,
+        allOf(
+          contains('„ZZ Neuer“ (cmid 102): Version 99, neuer als diese moocp-Version'),
+          contains('„ZZ Riesig“ (cmid 103): Version 99999999999999999999, verändert'),
+          contains('„ZZ Doppelt“ (cmid 104): Version 1 und 1, verändert oder mehrfach'),
+        ),
+      );
+      expect(_double.assignments[102]!.intro, endsWith(newer));
+      expect(version(105), currentSubmissionBlockVersion);
+    });
+
+    test('reads each edit page once where nothing is written', () async {
+      add(102, 'ZZ Neu', '<script>${submissionBlockVersions[currentSubmissionBlockVersion]!}</script>');
+      await run();
+      expect(_double.lesezugriffe.where((z) => z.was == '/course/modedit.php'), hasLength(2));
+    });
+
+    test('does not replace a newer block with the single tool either', () async {
+      _double.settings.intro = '$elementFrame<script>/* moocp:abgabebaustein:99:anfang */ /* moocp:abgabebaustein:ende */</script>';
+      for (final action in ['tauschen', 'einfuegen']) {
+        final r = await _call(_args(action));
+        expect(r.answer, contains('neuer als diese moocp-Version'), reason: action);
+        expect(r.asked, isEmpty);
+      }
     });
 
     test('asks nothing where nothing is outdated, and writes nothing after a refusal', () async {
@@ -397,27 +561,54 @@ void main() {
     });
   });
 
-  test('reading, changing and creating an assignment say that the block is missing', () async {
+  group('a missing block', () {
     const missing = 'kein Abgabebaustein';
-    final read = await _bench.ohneFreigabe('aktivitaet_lesen', {'cmid': assignCmid});
-    expect(read, contains(missing));
-    final folder = RegExp(r'Ordner: (.+?cm-\d+)').firstMatch(read)![1]!;
-    final file = File('$folder/introeditor.html');
-    file.writeAsStringSync(file.readAsStringSync().replaceFirst('ZZ Beschreibung', 'ZZ Neu'));
-    final changed = await _call({'ordner': folder}, tool: 'aendern');
-    expect(changed.answer, allOf(contains('verified: true'), contains(missing), contains('abgabebaustein_setzen')));
 
-    await _call(_args('einfuegen'));
-    expect(await _bench.ohneFreigabe('aktivitaet_lesen', {'cmid': assignCmid}), isNot(contains(missing)));
+    Future<String> readAndChange() async {
+      final read = await _bench.ohneFreigabe('aktivitaet_lesen', {'cmid': assignCmid});
+      expect(read, contains(missing));
+      final folder = RegExp(r'Ordner: (.+?cm-\d+)').firstMatch(read)![1]!;
+      final file = File('$folder/introeditor.html');
+      file.writeAsStringSync(file.readAsStringSync().replaceFirst('ZZ Beschreibung', 'ZZ Neu'));
+      return folder;
+    }
 
-    // Last: the double takes the new assignment for the existing one.
-    final draft = Directory('${_bench.arbeitsordner}/entwurf/dateien')..createSync(recursive: true);
-    File('${draft.path}/$elementFile').writeAsStringSync(channelElement());
-    File('${draft.parent.path}/introeditor.html').writeAsStringSync(elementFrame);
-    final created = await _call(
-        {'kurs': MoodleDoppel.kurs, 'abschnitt_id': 1, 'typ': 'assign', 'name': 'ZZ Neu', 'ordner': 'entwurf'},
-        answers: [false], tool: 'aktivitaet_anlegen');
-    expect(created.answer, contains(missing));
+    test('is noted on reading and after a change, not where the change was refused', () async {
+      final folder = await readAndChange();
+      final refused = await _call({'ordner': folder}, tool: 'aendern', answers: [false]);
+      expect(refused.answer, isNot(contains(missing)));
+      final changed = await _call({'ordner': folder}, tool: 'aendern');
+      expect(changed.answer, allOf(contains('verified: true'), contains(missing), contains('abgabebaustein_setzen')));
+
+      await _call(_args('einfuegen'));
+      expect(await _bench.ohneFreigabe('aktivitaet_lesen', {'cmid': assignCmid}), isNot(contains(missing)));
+    });
+
+    test('is noted by aendern_mehrere for what it saved', () async {
+      final folder = await readAndChange();
+      final refused = await _call({'ordner': [folder]}, tool: 'aendern_mehrere', answers: [false]);
+      expect(refused.answer, isNot(contains(missing)));
+      final changed = await _call({'ordner': [folder]}, tool: 'aendern_mehrere');
+      expect(changed.answer, contains('cm-$assignCmid: Hinweis'));
+    });
+
+    test('is noted on creating, not where the creation was refused', () async {
+      final draft = Directory('${_bench.arbeitsordner}/entwurf/dateien')..createSync(recursive: true);
+      File('${draft.path}/$elementFile').writeAsStringSync(channelElement());
+      File('${draft.parent.path}/introeditor.html').writeAsStringSync(elementFrame);
+      final args = {'kurs': MoodleDoppel.kurs, 'abschnitt_id': 1, 'typ': 'assign', 'name': 'ZZ Neu', 'ordner': 'entwurf', 'sichtbar': true};
+      final refused = await _call(args, tool: 'aktivitaet_anlegen', answers: [false]);
+      expect(refused.answer, isNot(contains(missing)));
+      final created = await _call(args, tool: 'aktivitaet_anlegen');
+      expect(_double.assignments, hasLength(2), reason: created.answer);
+      expect(created.answer, contains(missing));
+    });
+
+    test('never makes reading fail, whatever an element is called', () async {
+      _double.settings.intro =
+          '<iframe sandbox="allow-scripts" src="@@PLUGINFILE@@/a%3Fb.html" title="ZZ"></iframe>';
+      expect(await _bench.ohneFreigabe('aktivitaet_lesen', {'cmid': assignCmid}), startsWith('Gelesen:'));
+    });
   });
 
   test('unwritten changes in the folder of the AI neither get lost nor slip in', () async {

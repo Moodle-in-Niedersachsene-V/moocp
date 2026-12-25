@@ -32,7 +32,7 @@ const String _field = 'introeditor';
 /// Why the code warning asks; it may carry the delivered block and nothing else
 /// ([_onlyTheDeliveredBlock]).
 const String _reason = 'moocp setzt seinen eigenen Abgabebaustein ein (Version $currentSubmissionBlockVersion), damit '
-    'Lernende den Stand des Elements in das Abgabefeld der genannten Aufgabe übernehmen können.';
+    'Lernende in jeder genannten Aufgabe den Stand des Elements in das Abgabefeld übernehmen können.';
 
 /// Throws [MoodleFehler] if writing [text] instead of [old] would bring in code
 /// besides the delivered block.
@@ -85,11 +85,9 @@ Future<String> setSubmissionBlock(
         '${refusals.map((r) => '  - $r.').join('\n')}\n'
         'Nichts geändert. Der Weg von Hand bleibt: den Stand als Datei oder als Text abgeben.');
   }
-  // Read before anything is written, so that a failure here hides no result.
-  final page = (await moodle.lesen(Formularziel.aktivitaet(cmid).adresse)).text;
   final note = [
     if (handsInAsTeam(formularFelder(form))) teamSubmissionNote,
-    ?submissionBlockInstanceNote(currentSubmissionBlockVersion, instanceOfEditPage(page)),
+    ?submissionBlockInstanceNote(currentSubmissionBlockVersion, instanceOfEditPage(read.seite)),
   ].map((n) => '\n$n').join();
   if (text == old && settings.changes.isEmpty) {
     return 'Der Abgabebaustein ist schon in der aktuellen Version $currentSubmissionBlockVersion; nichts geschrieben.$note';
@@ -142,10 +140,16 @@ Future<String> replaceSubmissionBlocksInCourse(
   final report = <String>[];
   final notes = <String>{};
   final names = <String, String>{};
+  final codeNotes = <String, String>{};
   final settingsByFolder = <String, Map<String, Object?>>{};
   var withBlock = 0;
+  var stopped = false;
   for (final a in assignments) {
     final head = '„${a.name}“ (cmid ${a.cmid})';
+    if (stopped) {
+      report.add('$head: nicht geprüft.');
+      continue;
+    }
     try {
       final read = await formularLesen(moodle, Formularziel.aktivitaet(a.cmid), own);
       final html = felderIn(read.ordner)[_field] ?? '';
@@ -155,6 +159,7 @@ Future<String> replaceSubmissionBlocksInCourse(
       if (form == null) throw MoodleFehler('Das Formular der Aufgabe fehlt.');
       final fields = formularFelder(form);
       final unchanged = unchangedSubmissionBlock(html);
+      final newer = newerBlockVersion(html);
       final outdated = unchanged != null && unchanged.version < currentSubmissionBlockVersion;
       final settings = submissionBlockSettings(form);
       final findings = [
@@ -162,38 +167,44 @@ Future<String> replaceSubmissionBlocksInCourse(
         ...outdated ? settings.refusals : unmetSubmissionBlockSettings(form, fields),
         ?submissionElementRefusal(html, (file) => _readElement(read.ordner, file)),
       ];
-      final state = unchanged == null
-          ? 'Version ${markedBlockVersions(html).join(' und ')}, verändert oder mehrfach: wird nicht angefasst, einzeln '
-              'mit $submissionBlockTool (tauschen)'
-          : outdated
-              ? 'Version ${unchanged.version}, unverändert, veraltet'
-                  '${findings.isEmpty ? ': wird getauscht' : ': wird nicht getauscht'}'
-              : 'Version ${unchanged.version}, unverändert, aktuell';
-      report.add([
-        '$head: $state.',
-        findings.isEmpty ? '  Einstellungen und Element passen.' : '  Passt nicht: ${findings.join('; ')}.',
-        if (handsInAsTeam(fields)) '  $teamSubmissionNote',
-      ].join('\n'));
-      if (unchanged == null) continue;
-      final page = (await moodle.lesen(Formularziel.aktivitaet(a.cmid).adresse)).text;
       final replace = outdated && findings.isEmpty;
-      final note = submissionBlockInstanceNote(
-          replace ? currentSubmissionBlockVersion : unchanged.version, instanceOfEditPage(page));
-      if (note != null) notes.add(note);
+      final state = newer != null
+          ? 'Version $newer, neuer als diese moocp-Version: wird nicht angefasst, moocp aktualisieren'
+          : unchanged == null
+              ? 'Version ${markedBlockVersions(html).join(' und ')}, verändert oder mehrfach: wird nicht angefasst, '
+                  'einzeln mit $submissionBlockTool (tauschen)'
+              : outdated
+                  ? 'Version ${unchanged.version}, unverändert, veraltet: ${replace ? 'wird' : 'wird nicht'} getauscht'
+                  : 'Version ${unchanged.version}, unverändert, aktuell';
+      final set = replace ? settings.planned.join(', ') : '';
+      if (unchanged != null) {
+        final note = submissionBlockInstanceNote(
+            replace ? currentSubmissionBlockVersion : unchanged.version, instanceOfEditPage(read.seite));
+        if (note != null) notes.add(note);
+      }
       if (replace) {
         final text = replaceSubmissionBlock(html);
         _onlyTheDeliveredBlock(html, text);
         await File(p.join(read.ordner, '$_field.html')).writeAsString(text, encoding: utf8);
         names[read.ordner] = 'Aufgabe „${a.name}“';
+        if (set.isNotEmpty) codeNotes[read.ordner] = ' (wird mitgesetzt: $set)';
         settingsByFolder[read.ordner] = settings.changes;
       }
+      report.add([
+        '$head: $state.',
+        if (findings.isNotEmpty) '  Passt nicht: ${findings.join('; ')}.'
+        else if (set.isNotEmpty) '  Element passt. Wird mitgesetzt: $set.'
+        else '  Einstellungen und Element passen.',
+        if (handsInAsTeam(fields)) '  $teamSubmissionNote',
+      ].join('\n'));
     } on MoodleFehler catch (x) {
       report.add('$head: nicht geprüft – ${x.meldung}');
+      stopped = endsTheBatch(x);
     }
   }
 
-  var written = 'Nichts zu tauschen, nichts geschrieben.';
-  if (names.isNotEmpty) {
+  var written = stopped ? 'Abgebrochen, nichts geschrieben.' : 'Nichts zu tauschen, nichts geschrieben.';
+  if (!stopped && names.isNotEmpty) {
     try {
       written = await Codeausnahme.mit(
         _reason,
@@ -204,9 +215,13 @@ Future<String> replaceSubmissionBlocksInCourse(
           freigaben,
           ordner: [...names.keys],
           arbeitsordner: own,
-          course: names,
+          course: (
+            id: kurs,
+            names: names,
+            codeNotes: codeNotes,
+            title: (n) => n == 1 ? '1 Abgabebaustein tauschen?' : '$n Abgabebausteine tauschen?',
+          ),
           einstellungen: settingsByFolder,
-          titel: names.length == 1 ? '1 Abgabebaustein tauschen?' : '${names.length} Abgabebausteine tauschen?',
         ),
       );
     } on MoodleFehler catch (x) {
@@ -224,13 +239,22 @@ Future<String> replaceSubmissionBlocksInCourse(
 }
 
 /// [answer] of a tool about the assignment whose description and element files
-/// lie in [folder], with the note of a missing block where it applies.
-String withMissingBlockNote(String answer, String folder) {
-  final description = File(p.join(folder, '$_field.html'));
-  if (!description.existsSync()) return answer;
-  final note = missingSubmissionBlockNote(
-      utf8.decode(description.readAsBytesSync(), allowMalformed: true), (file) => _readElement(folder, file));
-  return note == null ? answer : '$answer\n$note';
+/// lie in [folder], with the note of a missing block where it applies; [label]
+/// names the assignment where an answer is about several. Never throws: the
+/// answer may report a write that is done.
+String withMissingBlockNote(String answer, String folder, {String? label}) {
+  try {
+    final description = File(p.join(folder, '$_field.html'));
+    if (!description.existsSync()) return answer;
+    final note = missingSubmissionBlockNote(
+        utf8.decode(description.readAsBytesSync(), allowMalformed: true), (file) => _readElement(folder, file));
+    if (note == null) return answer;
+    return '$answer\n${label == null ? '' : '$label: '}$note';
+  } on MoodleFehler {
+    return answer;
+  } on FileSystemException {
+    return answer;
+  }
 }
 
 /// Whether the folder [folder], read from Moodle, is that of an assignment.
@@ -241,7 +265,14 @@ bool isAssignmentFolder(String folder) {
 
 /// The text of the element [file] in the read [folder]; null if it is not there.
 String? _readElement(String folder, String file) {
-  final f = File(lokaleDatei(p.join(folder, 'dateien'), file));
+  final String path;
+  try {
+    path = lokaleDatei(p.join(folder, 'dateien'), file);
+  } on MoodleFehler {
+    // A name that no local file may carry: nothing was read under it.
+    return null;
+  }
+  final f = File(path);
   return f.existsSync() ? utf8.decode(f.readAsBytesSync(), allowMalformed: true) : null;
 }
 

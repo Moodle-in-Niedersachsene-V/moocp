@@ -303,8 +303,12 @@ class FormularGelesen {
     this.editorFormate = const {},
     this.mehrdeutigeAuswahl = const [],
     this.werte = const [],
+    this.seite = '',
   });
   final Formularziel ziel;
+
+  /// The whole edit page as answered, only in memory: it can name people.
+  final String seite;
 
   /// Die Formularwerte roh, nur im Speicher für die Rückleseprobe: In
   /// `.stand/formular.html` sind persönliche Werte verborgen (A1).
@@ -1165,6 +1169,7 @@ Future<FormularGelesen> _formularInStandLesen(
     auswertungen,
     dateiinfo,
     hinweise,
+    seite: r.text,
     einstellungen: einstellungen,
     bereiche: bereiche,
     lernlandkarte: karte,

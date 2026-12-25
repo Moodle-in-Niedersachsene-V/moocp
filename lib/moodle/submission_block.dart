@@ -44,10 +44,29 @@ int? _versionOf(String code) {
   return version == null ? null : (version: version, script: '<script>${marked.single.text}</script>');
 }
 
-/// The version numbers the start markers in [html] name, changed or not.
-List<int> markedBlockVersions(String html) => [
-      for (final m in _startMark.allMatches(html)) int.parse(RegExp(r'\d+').firstMatch(m[0]!)![0]!),
+/// The version numbers the start markers in [html] name, changed or not, as the
+/// digits stand there: a marker is text anyone can edit.
+List<String> markedBlockVersions(String html) => [
+      for (final m in _startMark.allMatches(html)) RegExp(r'\d+').firstMatch(m[0]!)![0]!,
     ];
+
+/// The version of a block in [html] that is newer than any this moocp knows;
+/// null if there is none. A number too large to read counts as a changed block.
+int? newerBlockVersion(String html) {
+  for (final digits in markedBlockVersions(html)) {
+    final version = int.tryParse(digits);
+    if (version != null && version > currentSubmissionBlockVersion) return version;
+  }
+  return null;
+}
+
+/// Replacing a newer block would turn it back into an older one.
+void _refuseNewer(String html) {
+  if (newerBlockVersion(html) case final version?) {
+    throw MoodleFehler('Der Abgabebaustein in der Beschreibung hat Version $version und ist neuer als diese '
+        'moocp-Version. Nichts geändert; moocp aktualisieren.');
+  }
+}
 
 /// The places in [html] where a submission block stands, found by its markers
 /// alone: whichever version, changed or not.
@@ -62,6 +81,7 @@ String get _currentBlock => '<script>${submissionBlockVersions[currentSubmission
 /// [MoodleFehler] if there is none, more than one, or a marker without its
 /// counterpart: Then nothing says for sure what may be replaced.
 String replaceSubmissionBlock(String html) {
+  _refuseNewer(html);
   final places = submissionBlockPlaces(html);
   final marks = _startMark.allMatches(html).length;
   final ends = _endMark.allMatches(html).length;
@@ -82,6 +102,7 @@ String replaceSubmissionBlock(String html) {
 /// [html] with the current block at its end. Throws [MoodleFehler] if a block
 /// or a part of one is already there.
 String insertSubmissionBlock(String html) {
+  _refuseNewer(html);
   if (_startMark.hasMatch(html) || html.contains(_endMark)) {
     throw MoodleFehler('In der Beschreibung steht schon ein Abgabebaustein. Nichts geändert; mit aktion „tauschen“ '
         'kommt die aktuelle Version hinein.');
@@ -121,9 +142,12 @@ bool usesSubmissionChannel(String text) => _registers.hasMatch(ohneKopf(text));
 /// What the block needs of the assignment, by the field names of Moodle's
 /// `mod_assign_mod_form`.
 class _Requirement {
-  const _Requirement(this.field, this.on, this.reason);
+  const _Requirement(this.field, this.on, this.reason, [this.change = '']);
 
   final String field;
+
+  /// What setting it changes, for the report and the code warning.
+  final String change;
 
   /// The needed state: switched on or off.
   final bool on;
@@ -137,15 +161,15 @@ class _Requirement {
 
 const _requirements = [
   _Requirement('submissiondrafts', true,
-      '„Abgabetaste muss gedrückt werden“ (submissiondrafts) muss an sein, sonst wäre Speichern schon die endgültige Abgabe'),
+      '„Abgabetaste muss gedrückt werden“ (submissiondrafts) muss an sein, sonst wäre Speichern schon die endgültige Abgabe', 'Abgabetaste muss gedrückt werden: Ja'),
   _Requirement('assignsubmission_onlinetext_enabled', true,
-      '„Texteingabe online“ (assignsubmission_onlinetext_enabled) muss an sein, dort steht der Stand'),
+      '„Texteingabe online“ (assignsubmission_onlinetext_enabled) muss an sein, dort steht der Stand', 'Texteingabe online: Ja'),
   _Requirement('assignsubmission_onlinetext_wordlimit_enabled', false,
-      'die Wortgrenze (assignsubmission_onlinetext_wordlimit_enabled) muss aus sein'),
+      'die Wortgrenze (assignsubmission_onlinetext_wordlimit_enabled) muss aus sein', 'Wortgrenze: Nein'),
   _Requirement('alwaysshowdescription', true,
-      '„Beschreibung immer anzeigen“ (alwaysshowdescription) muss an sein, sonst fehlt das Element vor dem Abgabebeginn'),
+      '„Beschreibung immer anzeigen“ (alwaysshowdescription) muss an sein, sonst fehlt das Element vor dem Abgabebeginn', 'Beschreibung immer anzeigen: Ja'),
   _Requirement('timelimit[enabled]', false,
-      'die Zeitbegrenzung (timelimit) muss aus sein, sonst zeigt Moodle vor dem Formular erst einen Startknopf'),
+      'die Zeitbegrenzung (timelimit) muss aus sein, sonst zeigt Moodle vor dem Formular erst einen Startknopf', 'Zeitbegrenzung: Nein'),
 ];
 
 /// Fields Moodle freezes once there are submissions or grades. The form then
@@ -207,6 +231,9 @@ typedef BlockSettings = ({
 
   /// Requirements that are not met and cannot be set, as sentences.
   List<String> refusals,
+
+  /// What [changes] sets, in the words of the edit form.
+  List<String> planned,
 });
 
 /// Compares the settings in the edit form [form] of an assignment with what the
@@ -233,7 +260,7 @@ BlockSettings submissionBlockSettings(dom.Element form) {
   final after = [...fields];
   einstellungenSetzen(form, after, changes);
   refusals.addAll([for (final r in toSet) if (!r.metBy(after)) r.reason]);
-  return (changes: changes, refusals: refusals);
+  return (changes: changes, refusals: refusals, planned: [for (final r in toSet) r.change]);
 }
 
 /// What the teacher is told if the assignment is handed in by groups: The block

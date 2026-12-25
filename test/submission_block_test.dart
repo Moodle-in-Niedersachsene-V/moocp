@@ -67,6 +67,22 @@ void main() {
     });
   });
 
+  group('markers', () {
+    String block(String version) => '<script>/* moocp:abgabebaustein:$version:anfang */ /* moocp:abgabebaustein:ende */</script>';
+
+    test('take a number too large to read for a changed block', () {
+      expect(markedBlockVersions(block('99999999999999999999')), ['99999999999999999999']);
+      expect(newerBlockVersion(block('99999999999999999999')), isNull);
+    });
+
+    test('never replace a newer block', () {
+      expect(newerBlockVersion(block('99')), 99);
+      expect(() => replaceSubmissionBlock(block('99')), throwsA(isA<MoodleFehler>()));
+      expect(() => insertSubmissionBlock(block('99')),
+          throwsA(isA<MoodleFehler>().having((x) => x.meldung, 'message', contains('aktualisieren'))));
+    });
+  });
+
   group('delivered script', () {
     // A delivered version is never edited: blocks in courses would turn into
     // free code. A change is a new version.
@@ -259,6 +275,13 @@ void main() {
     test('reads branch and theme of the edit page', () {
       expect(instanceOfEditPage(page()), (branch: '5.1', theme: 'boost'));
       expect(instanceOfEditPage(page(link: assignDocsLink.replaceFirst('/501/', '/405/'))), (branch: '4.5', theme: 'boost'));
+      for (final (digits, branch) in [('311', '3.11'), ('39', '3.9')]) {
+        expect(instanceOfEditPage(page(link: assignDocsLink.replaceFirst('/501/', '/$digits/'))).branch, branch);
+      }
+      expect(
+        instanceOfEditPage(page(link: '<a href="https://schule.example/hilfe/doku/405/de/mod/assign/mod">x</a>')).branch,
+        '4.5',
+      );
       // A link into the documentation of another page or in a field says nothing.
       expect(
         instanceOfEditPage(page(

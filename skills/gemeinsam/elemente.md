@@ -109,7 +109,7 @@ abgebenKnopf.addEventListener('click', function () {
 - **Der Knopf „Abgeben“ ist anfangs verborgen** und erscheint erst mit der Antwort. Ohne Baustein, in der Moodle-App oder nach der endgültigen Abgabe bleibt er weg, ohne Fehlermeldung.
 - **Der Weg von Hand bleibt:** Das Element zeigt seinen Stand auf Wunsch als Text zum Kopieren. Auf ihn verweist der Baustein, wenn das Abgeben einmal nicht geht.
 - **Einen Stand prüfst du wie eine fremde Datei**, bevor du ihn lädst: Lernende können das Feld ändern. Geladen wird nur, solange das Element unberührt ist. Der Stand ist Text, höchstens 64 KiB.
-- **`changes` meldet offene Arbeit** (`open: true`), damit der Browser vor dem Verlassen der Seite nachfragt; passt der Stand wieder zum abgegebenen, `open: false`.
+- **`changes` meldet offene Arbeit** (`open: true`), damit der Browser vor dem Verlassen der Seite nachfragt; passt der Stand wieder zum abgegebenen, geladenen oder anfänglichen, `open: false`; nicht beim Abgeben.
 - **`submit` nur direkt aus dem Klick auf „Abgeben“**; ohne frischen Klick beachtet der Baustein die Nachricht nicht.
 - **Nach dem Abgeben** öffnet sich Moodles Seite „Abgabe bearbeiten“, und das Element startet dort mit diesem Stand neu. Wer weiterarbeitet, drückt noch einmal „Abgeben“; weise darauf hin, solange sich der Stand vom geschickten unterscheidet.
 

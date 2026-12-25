@@ -30,7 +30,7 @@ typedef TestedInstance = ({String branch, String theme});
 
 /// Where each version was tested in full. A new test is one more entry here;
 /// outside the list moocp adds a note and never refuses. An untested version
-/// keeps an empty list.
+/// has no entry.
 const Map<int, List<TestedInstance>> submissionBlockTestedWith = {
   1: [(branch: '5.1', theme: 'boost')],
 };
@@ -375,14 +375,15 @@ const String _version2 = r'''/* moocp:abgabebaustein:2:anfang */
     'input[name="action"][value="editprevioussubmission"], a[href*="action=editsubmission"]';
   /* Moodle, formslib add_action_buttons: the button of the edit form that saves. */
   var SAVE = 'input[name="submitbutton"], button[name="submitbutton"]';
-  /* The first move of the person after the block has scrolled. */
-  var MOVES = ['wheel', 'touchstart', 'mousedown', 'keydown'];
+  /* The first move of the person after the block has scrolled, or leaving the window. */
+  var MOVES = ['wheel', 'touchstart', 'mousedown', 'keydown', 'blur'];
   /* Moodle, format_text: class around each formatted text, so also around the description. */
   var DESCRIPTION = '.no-overflow';
 
   var place = document.currentScript, box = place.closest(DESCRIPTION) || place.parentElement;
   var page = null, frame = null, ready = false, waiting = false, conflict = false, navigating = false, asking = false;
   var refused = null, written = null, timer = 0, hooked = false, shown = {};
+  var open = false, endReveal = null;
 
   /* CRC-32: detects damage, protects against nothing else. */
   function checksum(text) {
@@ -494,16 +495,20 @@ const String _version2 = r'''/* moocp:abgabebaustein:2:anfang */
      the first move of the person ends that. */
   function reveal(button) {
     function to() { button.scrollIntoView({ block: 'center' }); }
+    /* Only one at a time: each further state would otherwise add its own. */
+    if (endReveal) { endReveal(); }
     to();
     if (!window.ResizeObserver) { return; }
-    var observer = new ResizeObserver(to);
+    var observer = new ResizeObserver(to), end = setTimeout(stop, CHECK_AFTER);
     function stop() {
+      clearTimeout(end);
       observer.disconnect();
       MOVES.forEach(function (name) { window.removeEventListener(name, stop); });
+      endReveal = null;
     }
+    endReveal = stop;
     observer.observe(document.body);
     MOVES.forEach(function (name) { window.addEventListener(name, stop); });
-    setTimeout(stop, CHECK_AFTER);
   }
 
   /* Says where the state is saved, at that button and with its own label; the block never presses it. */
@@ -521,14 +526,16 @@ const String _version2 = r'''/* moocp:abgabebaustein:2:anfang */
 
   /* The browser asks before the page is left while the element has changes that are not handed in. */
   function ask(event) {
-    if (!page || !page.known || !page.canSubmit) { return; }
+    /* Only where the element was told it can hand in (answer). */
+    if (!page || !page.known || !page.canSubmit || !navigator.userActivation) { return; }
     event.preventDefault();
     event.returnValue = '';
   }
 
   /* A listener of its own: Moodle's check for changed forms keeps working beside it. */
-  function setOpen(open) {
-    if (open) { window.addEventListener('beforeunload', ask); }
+  function setOpen(value) {
+    open = value;
+    if (value) { window.addEventListener('beforeunload', ask); }
     else { window.removeEventListener('beforeunload', ask); }
   }
 
@@ -558,12 +565,19 @@ const String _version2 = r'''/* moocp:abgabebaustein:2:anfang */
     } catch (e) { return; }
   }
 
-  function openEditPage() {
+  function openEditPage(wasOpen) {
     var query = new URLSearchParams();
     query.set('id', page.cmid);
     query.set('action', 'editsubmission');
     navigating = true;
     location.assign(location.pathname + '?' + query.toString());
+    /* If the page is still here after a while, the way was stopped, by the person or the browser. Then the block takes
+       messages again. A page that merely loads slowly has passed the question about leaving already. */
+    setTimeout(function () {
+      if (!navigating) { return; }
+      navigating = false;
+      setOpen(wasOpen);
+    }, CHECK_AFTER);
   }
 
   /* Whether other content of the field may go. A refusal holds for this state; messages sent meanwhile are dropped. */
@@ -666,7 +680,8 @@ const String _version2 = r'''/* moocp:abgabebaustein:2:anfang */
     var token = encode(state);
     if (token === null) { warn('Der Stand des Elements ist zu groß für das Abgabefeld. Es wurde nichts eingetragen.'); return; }
     if (!page.area) {
-      if (keep(token, page.saved)) { setOpen(false); openEditPage(); } else { warn(); }
+      var wasOpen = open;
+      if (keep(token, page.saved)) { setOpen(false); openEditPage(wasOpen); } else { warn(); }
       return;
     }
     var field = inspect(readField());

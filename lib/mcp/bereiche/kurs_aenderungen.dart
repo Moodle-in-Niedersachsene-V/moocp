@@ -1,6 +1,7 @@
 // Die Werkzeuge, die Abschnitte und Aktivitäten eines Kurses ändern, mit dem
 // Lesen eines Abschnitts und der Prüfung einer Lernsituation.
 import 'package:mcp_dart/mcp_dart.dart';
+import 'package:path/path.dart' as p;
 
 import '../../moodle/artbeschreibung/arten.dart' show Aendern, anlegbareArten, artenMit;
 import '../../moodle/formular_lesen.dart';
@@ -133,7 +134,7 @@ void kursAenderungenRegistrieren(
     pflicht: ['ordner'],
     zerstoerend: true,
     ausfuehren: (a) async {
-      final answer = await aendern(
+      final outcome = await aendernMitAusgang(
         moodle,
         freigaben,
         ordner: text(a, 'ordner'),
@@ -142,7 +143,10 @@ void kursAenderungenRegistrieren(
         neuSpeichern: a['neu_speichern'] == true,
       );
       final folder = imArbeitsordner(text(a, 'ordner'), arbeitsordner);
-      return isAssignmentFolder(folder) ? withMissingBlockNote(answer, folder) : answer;
+      // Nothing written: the folder says nothing about the assignment in Moodle.
+      return outcome.executed && isAssignmentFolder(folder)
+          ? withMissingBlockNote(outcome.text, folder)
+          : outcome.text;
     },
   );
 
@@ -201,12 +205,20 @@ void kursAenderungenRegistrieren(
       if (o is! List) {
         throw MoodleFehler('ordner muss eine Liste von Ordnern sein.');
       }
-      return aendernMehrere(
+      final saved = <String>[];
+      var answer = await aendernMehrere(
         moodle,
         freigaben,
         ordner: [for (final x in o) '$x'],
         arbeitsordner: arbeitsordner,
+        onSaved: saved.add,
       );
+      for (final folder in saved) {
+        if (isAssignmentFolder(folder)) {
+          answer = withMissingBlockNote(answer, folder, label: p.basename(folder));
+        }
+      }
+      return answer;
     },
   );
 
@@ -371,7 +383,7 @@ void kursAenderungenRegistrieren(
     },
     pflicht: ['kurs', 'abschnitt_id', 'typ', 'name'],
     ausfuehren: (a) async {
-      final answer = await aktivitaetAnlegen(
+      final (answer, cmid, _) = await aktivitaetAnlegenMitErgebnis(
         moodle,
         freigaben,
         kurs: zahl(a, 'kurs'),
@@ -385,7 +397,7 @@ void kursAenderungenRegistrieren(
         einrueckung: zahlOder(a, 'einrueckung'),
       );
       final folder = a['ordner'] as String?;
-      return text(a, 'typ') == 'assign' && folder != null
+      return cmid != null && text(a, 'typ') == 'assign' && folder != null
           ? withMissingBlockNote(answer, imArbeitsordner(folder, arbeitsordner))
           : answer;
     },

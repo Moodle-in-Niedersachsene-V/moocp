@@ -26,7 +26,11 @@ parent.postMessage({ moocpSubmission: 1, type: 'submit', state: stand }, '*');
 parent.postMessage({ moocpSubmission: 1, type: 'changes', open: offen }, '*');
 ```
 
-`changes` ist freiwillig. Mit `open: true` meldet das Element Änderungen, die noch nicht abgegeben sind: Der Browser fragt dann nach, bevor die Seite verlassen wird (nur, wenn die Person abgeben kann; den Text der Rückfrage bestimmt der Browser). `open: false` nimmt das zurück. Der Baustein nimmt die Rückfrage selbst weg, sobald er den Stand ins Formular trägt; wer danach weiterarbeitet, wird wieder gemeldet. Moodles eigene Rückfrage bei geänderten Formularen bleibt davon unberührt. Ein Element, das die Nachricht nie schickt, läuft wie bisher, und ein älterer Baustein beachtet sie nicht. Die Version des Kanals bleibt 1.
+`changes` ist freiwillig. Mit `open: true` meldet das Element Änderungen, die noch nicht abgegeben sind: Der Browser fragt dann nach, bevor die Seite verlassen wird (nur, wenn die Person abgeben kann; den Text der Rückfrage bestimmt der Browser). `open: false` nimmt das zurück. Der Baustein nimmt die Rückfrage selbst weg, sobald er den Stand ins Formular trägt. Arbeitet die Person danach weiter, schickt das Element `changes` mit `open: true` erneut; der Baustein merkt sich keine Änderungen.
+
+Verglichen wird mit dem zuletzt geladenen oder abgegebenen Stand; wurde nichts geladen und nichts abgegeben, mit dem Anfangsstand des Elements. Nach `submit` schickt das Element nichts: Der Baustein nimmt die Rückfrage selbst weg, wenn er den Stand einträgt. Ein `open: false` des Elements nähme sie auch dann weg, wenn der Baustein den Stand nicht angenommen hat.
+
+ Moodles eigene Rückfrage bei geänderten Formularen bleibt davon unberührt. Ein Element, das die Nachricht nie schickt, läuft wie bisher, und ein älterer Baustein beachtet sie nicht. Die Version des Kanals bleibt 1.
 
 Der Baustein antwortet auf jede Anmeldung des Rahmens, der sich zuerst gemeldet hat. Meldet sich ein zweiter, bekommt dieser keine Antwort, und der erste erfährt mit `state: null` und `canSubmit: false`, dass nichts mehr eingetragen wird.
 
@@ -46,7 +50,7 @@ Der Baustein antwortet auf jede Anmeldung des Rahmens, der sich zuerst gemeldet 
 - `submit` direkt aus dem Klick auf „Abgeben“ schicken, nicht nach einer Wartezeit und nicht von selbst. Ohne frischen Klick beachtet der Baustein die Nachricht nicht.
 - Einen Stand nur laden, solange das Element unberührt ist.
 - Auf der Seite „Abgabe bearbeiten“ steht im Feld der zuletzt geschickte Stand. Wer danach im Element weiterarbeitet, drückt noch einmal „Abgeben“; das Element weist darauf hin, solange sich sein Stand vom geschickten unterscheidet. Wer die Seite ohne Speichern verlässt, findet auf der Aufgabenseite wieder den gespeicherten Stand.
-- Nach jeder Änderung `changes` mit `open: true` schicken; `open: false`, wenn der Stand wieder dem abgegebenen oder geladenen entspricht.
+- Nach jeder Änderung `changes` mit `open: true` schicken; `open: false`, wenn der Stand wieder dem abgegebenen, geladenen oder, ohne beides, dem anfänglichen entspricht; nicht beim Abgeben.
 - Den Weg von Hand immer anbieten: den Stand anzeigen und kopieren lassen.
 - Höchstens ein Element je Aufgabe gibt ab, und es steht in der Beschreibung selbst. Melden sich zwei an, nimmt der Baustein aus keinem etwas.
 

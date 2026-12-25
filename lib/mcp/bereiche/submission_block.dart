@@ -18,7 +18,8 @@ void registerSubmissionBlockTool(WerkzeugBereich bereich) {
         'und bekommt den gespeicherten Stand beim nächsten Besuch zurück; gespeichert und abgegeben wird mit Moodles '
         'Knöpfen. Das Werkzeug liest die Beschreibung selbst frisch und schreibt nur den Baustein und die nötigen '
         'Einstellungen (Abgabetaste, Online-Text ohne Wortgrenze, Beschreibung immer anzeigen, keine Zeitbegrenzung); '
-        'Gruppenabgabe ist erlaubt, die Antwort weist darauf hin, dass dabei der zuletzt gespeicherte Stand gilt. Skript weder lesen noch mitgeben. einfuegen braucht genau ein Element, das den '
+        'Gruppenabgabe ist erlaubt, die Antwort weist darauf hin, dass dabei der zuletzt gespeicherte Stand gilt. '
+        'Skript weder lesen noch mitgeben. einfuegen braucht genau ein Element, das den '
         'Nachrichtenkanal benutzt (Skill moodle: references/elemente.md), tauschen ebenso; tauschen ist das Mittel, wenn die Lehrkraft meldet, '
         'dass das Abgeben aus dem Element nicht mehr geht. Fehlt der Baustein beim Tauschen, gibt es mehrere oder lässt '
         'sich eine Einstellung nicht setzen, ändert es nichts und nennt den Grund. Wird der Baustein eingefügt oder '
@@ -51,10 +52,12 @@ void registerSubmissionBlockTool(WerkzeugBereich bereich) {
     titel: 'Abgabebausteine im Kurs prüfen und tauschen',
     beschreibung:
         'Prüft alle Aufgaben eines Kurses, die den Abgabebaustein tragen, und tauscht die veralteten gegen die aktuelle '
-        'Version. Meldet je Aufgabe die Version, ob der Baustein unverändert und aktuell ist, und was an Einstellungen '
-        'oder Element nicht passt. Getauscht wird mit EINER roten Codewarnung und EINER Freigabe, die alle betroffenen '
+        'Version und setzt bei diesen Aufgaben die Einstellungen, die der Baustein braucht (Abgabetaste, Online-Text ohne '
+        'Wortgrenze, Beschreibung immer anzeigen, keine Zeitbegrenzung). Meldet je Aufgabe die Version, ob der Baustein '
+        'unverändert und aktuell ist, was mitgesetzt wird und was nicht passt. Getauscht wird mit EINER roten Codewarnung und EINER Freigabe, die alle betroffenen '
         'Aufgaben nennen; ist nichts veraltet, fragt die App nicht. Jede Aufgabe wird für sich gelesen, geschrieben und '
-        'zurückgelesen: Ein Fehler bei einer hält die anderen nicht auf und nimmt nichts zurück, die Antwort nennt ihn. '
+        'zurückgelesen: Ein Fehler bei einer hält die anderen nicht auf und nimmt nichts zurück, die Antwort nennt ihn; '
+        'antwortet Moodle nicht, ist die Sitzung weg oder lehnt die Lehrkraft die Übergabe im Browser ab, hört es auf. '
         'Veränderte oder mehrfache Bausteine fasst es nicht an ($submissionBlockTool, aktion tauschen). Nur mit '
         'ausdrücklichem Wunsch der Lehrkraft.',
     parameter: {'kurs': kursSchema},

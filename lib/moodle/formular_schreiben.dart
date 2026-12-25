@@ -3378,6 +3378,30 @@ Future<String> _ordnerAbdruck(String ordner) async {
   return sha256.convert(utf8.encode(zeilen.toString())).toString();
 }
 
+/// The folders of a batch over a whole course, see [aendernMehrere].
+typedef CourseBatch = ({
+  int id,
+
+  /// folder -> name of the activity.
+  Map<String, String> names,
+
+  /// folder -> what else is written, added to the lines of the code warning.
+  Map<String, String> codeNotes,
+
+  /// The title of the approval, by the number of folders that are written.
+  String Function(int count) title,
+});
+
+/// Whether [x] ends a batch over many activities: Moodle does not answer, the
+/// protection service stands before every page, or the session is gone. Each
+/// further one would wait, ask or fail the same way.
+bool endsTheBatch(MoodleFehler x) =>
+    moodleAntwortetNicht(x) || x is SitzungAbgelaufen || x is SsoSitzungAbgelaufen || x is MoodleAnmeldungAbgelehnt;
+
+class _BatchStopped implements Exception {
+  const _BatchStopped();
+}
+
 /// Schreibt mehrere gelesene Ordner eines Abschnitts mit EINER Freigabe
 /// zurück. Gebraucht, wo eine Arbeit sich über Seiten zieht, die
 /// zusammengehören: die Links einer Lernsituation, die sich erst setzen
@@ -3400,12 +3424,13 @@ Future<String> _ordnerAbdruck(String ordner) async {
 /// und was nicht -- ein halb gespeicherter Stapel, den niemand bemerkt, wäre
 /// schlimmer als ein Abbruch.
 ///
-/// [course] (folder -> name of the activity) takes folders from the whole course
-/// instead of one section; for writes whose content moocp itself decides. Then
-/// each folder is on its own: a failure in preparing, checking or writing one
-/// is reported with its name, neither stops the others nor undoes what is
-/// saved. The code warning names each activity. [einstellungen]: settings to
-/// write along, by folder.
+/// [course] takes folders from the whole course instead of one section; for
+/// writes whose content moocp itself decides. Then each folder is on its own: a
+/// failure in preparing, checking or writing one is reported with its name,
+/// neither stops the others nor undoes what is saved; only [endsTheBatch] and a
+/// declined browser handover stop the rest. The code warning names each
+/// activity. [einstellungen]: settings to write along, by folder. [onSaved] is
+/// called with the path of each folder that was written and read back.
 ///
 /// [titel], [vorspann] und [anmerkungen] (Ordner -> Zeile) lassen einen
 /// Aufrufer wie links_setzen in der Freigabe sagen, was er tut. [knapp]: Ist
@@ -3421,8 +3446,9 @@ Future<String> aendernMehrere(
   List<String> vorspann = const [],
   Map<String, String> anmerkungen = const {},
   bool knapp = false,
-  Map<String, String>? course,
+  CourseBatch? course,
   Map<String, Map<String, Object?>> einstellungen = const {},
+  void Function(String path)? onSaved,
 }) async {
   if (ordner.isEmpty) throw MoodleFehler('Keine Ordner angegeben.');
   const nichts = 'Nichts gespeichert.';
@@ -3438,8 +3464,9 @@ Future<String> aendernMehrere(
   // legt der Lehrkraft nach dem letzten Ordner in einer einzigen Codewarnung
   // vor; ohne ihr Ja kommt der Aufruf nicht über diese Stelle. Ohne
   // Codeausnahme bricht der erste Ordner mit Befund hart ab.
-  await Codeausnahme.sammeln(() async {
-    for (final o in ordner) {
+  String nameOf(String o) => course?.names[o] ?? o;
+  Future<void> prepare() => Codeausnahme.sammeln(() async {
+    for (final (index, o) in ordner.indexed) {
       final ziel = Formularziel.ausOrdner(imArbeitsordner(o, arbeitsordner));
       if (ziel.art == Zielart.frage) {
         throw MoodleFehler(
@@ -3456,7 +3483,7 @@ Future<String> aendernMehrere(
       try {
         // Wie bei aendern: Vorbereiten und Abdruck unter der Sperre des
         // Ordners, die Freigabe danach ohne sie.
-        (a, abdruck, vorherStand) = await ordnerSperre(
+        (a, abdruck, vorherStand) = await Codeausnahme.nurBeiErfolg(() => ordnerSperre(
           ordnerSchluessel(ziel, arbeitsordner),
           () async {
             final a = await _vorbereiten(
@@ -3464,15 +3491,26 @@ Future<String> aendernMehrere(
               ordner: o,
               arbeitsordner: arbeitsordner,
               einstellungen: einstellungen[o] ?? const {},
-              label: course?[o],
+              label: course == null ? null : '${nameOf(o)}${course.codeNotes[o] ?? ''}',
             );
             if (a == null) return (null, '', const <String, String>{});
+            if (course != null && a.vorab.kurs != course.id) {
+              throw MoodleFehler('Das Formular nennt nicht den Kurs ${course.id}.');
+            }
             return (a, await _ordnerAbdruck(a.quelle), schreibStand(a.stand));
           },
-        );
+        ));
       } on MoodleFehler catch (x) {
         if (course == null) throw MoodleFehler('$o: ${x.meldung} $nichts');
-        failed.add('${course[o] ?? o}: ${x.meldung} Nicht gespeichert.');
+        failed.add('${nameOf(o)}: ${x.meldung} Nicht gespeichert.');
+        if (endsTheBatch(x)) {
+          // Nothing is written yet, so nothing is asked any more either.
+          for (final done in alle) {
+            failed.add('${done.kopf(mitKurs: false)}: nicht versucht.');
+          }
+          failed.addAll([for (final rest in ordner.skip(index + 1)) '${nameOf(rest)}: nicht versucht.']);
+          throw const _BatchStopped();
+        }
         continue;
       }
       if (a == null) {
@@ -3484,6 +3522,11 @@ Future<String> aendernMehrere(
       }
     }
   });
+  try {
+    await prepare();
+  } on _BatchStopped {
+    return ['Abgebrochen, nichts geschrieben.', ...failed].join('\n');
+  }
   if (alle.isEmpty) {
     return failed.isEmpty
         ? 'Keine Änderung gegenüber dem Stand beim Lesen -- nichts geschrieben.'
@@ -3491,7 +3534,7 @@ Future<String> aendernMehrere(
   }
 
   // Ein Kurs, ein Abschnitt. Ein Unterabschnitt gehört zu seinem Abschnitt.
-  final kurse = {for (final a in alle) a.vorab.kurs};
+  final kurse = course == null ? {for (final a in alle) a.vorab.kurs} : <int?>{course.id};
   if (kurse.length != 1 || kurse.single == null) {
     throw MoodleFehler('Die Ordner gehören nicht alle zu einem Kurs. $nichts');
   }
@@ -3531,7 +3574,7 @@ Future<String> aendernMehrere(
       ab: alle.any((a) => a.loescht)
           ? Bestaetigungen.keine
           : await fuellenAb(moodle, kurse.single, [for (final a in alle) a.cmid]),
-      titel: titel ?? '${alle.length} Änderungen speichern?',
+      titel: course?.title(alle.length) ?? titel ?? '${alle.length} Änderungen speichern?',
       knopf: 'Alle speichern',
       punkte: [
         '${alle.length} Seiten $place${alle.first.wo}:',
@@ -3557,13 +3600,21 @@ Future<String> aendernMehrere(
   // Freigabe neu gelesen, gibt es seine freigegebene Änderung nicht mehr, und
   // der Stapel schreibt gar nichts, statt auf halbem Weg zu halten.
   final neuGelesen = <String>[];
+  // Only with [course]: what is not written any more.
+  final blocked = <Aenderung>{};
   for (var i = 0; i < alle.length; i++) {
     final a = alle[i];
     final gleich = await ordnerSperre(
       ordnerSchluessel(a.ziel, arbeitsordner),
       () async => await _ordnerAbdruck(a.quelle) == abdruecke[i],
     );
-    if (!gleich) neuGelesen.add(a.ordner);
+    if (gleich) continue;
+    if (course == null) {
+      neuGelesen.add(a.ordner);
+    } else {
+      blocked.add(a);
+      failed.add('${a.kopf(mitKurs: false)}: Der Ordner wurde während der Freigabe neu gelesen oder verändert.');
+    }
   }
   if (neuGelesen.isNotEmpty) {
     return 'Nicht gespeichert: ${neuGelesen.length == 1 ? "Der Ordner ${neuGelesen.single} wurde" : "Die Ordner ${neuGelesen.join(", ")} wurden"} '
@@ -3574,8 +3625,9 @@ Future<String> aendernMehrere(
   // Eine während der Freigabe gesperrte oder geänderte spätere Seite darf auch
   // die erste Seite nicht mehr schreiben lassen. Unmittelbar vor jedem POST
   // prüft schreibvorgangNachFreigabe den Stand erneut unter der Objektsperre.
-  final blocked = <Aenderung>{};
+  var stopped = false;
   for (final a in alle) {
+    if (blocked.contains(a)) continue;
     final datensatz = Schreibdatensatz(moodle, a.ziel);
     if (datensatz.offen) {
       final line = '${a.kopf(mitKurs: false)}: ${datensatz.hinweis}';
@@ -3599,13 +3651,17 @@ Future<String> aendernMehrere(
       if (course == null) return '$line Die Ordner sind unverändert.';
       failed.add(line);
       blocked.add(a);
+      if (endsTheBatch(x)) {
+        stopped = true;
+        break;
+      }
     }
   }
 
   final berichte = <String>[];
   final status = List.filled(alle.length, Aktionsstatus.nichtVersucht);
   var erfolgreich = 0;
-  for (var i = 0; i < alle.length; i++) {
+  for (var i = 0; !stopped && i < alle.length; i++) {
     final a = alle[i];
     if (blocked.contains(a)) continue;
     final schluessel = ordnerSchluessel(a.ziel, arbeitsordner);
@@ -3658,33 +3714,45 @@ Future<String> aendernMehrere(
       // Der Schutzdienst prüft jede Anfrage für sich: Die übrigen Seiten
       // gehen meist durch, nur diese braucht die Lehrkraft. Zeigt Moodle
       // danach ihren Stand, geht es weiter, sonst Abbruch.
-      final (text, ok) = await ordnerSperre(
-        schluessel,
-        () => _uebergeben(
-          moodle,
-          freigaben,
-          a,
-          arbeitsordner,
-          e,
-          stelle: 'Seite ${i + 1} von ${alle.length}',
-        ),
-      );
-      berichte.add(text);
-      if (ok) {
-        status[i] = Aktionsstatus.ausgefuehrt;
-        erfolgreich++;
-      } else {
-        status[i] = Aktionsstatus.gescheitert;
-        abbruch = '${a.kopf(mitKurs: false)}: nicht im Browser gespeichert (oben).';
+      try {
+        final (text, ok) = await ordnerSperre(
+          schluessel,
+          () => _uebergeben(
+            moodle,
+            freigaben,
+            a,
+            arbeitsordner,
+            e,
+            stelle: 'Seite ${i + 1} von ${alle.length}',
+          ),
+        );
+        berichte.add(text);
+        if (ok) {
+          status[i] = Aktionsstatus.ausgefuehrt;
+          erfolgreich++;
+        } else {
+          status[i] = Aktionsstatus.gescheitert;
+          abbruch = '${a.kopf(mitKurs: false)}: nicht im Browser gespeichert (oben).';
+          // The next page would bring the next handover dialog.
+          stopped = course != null;
+        }
+      } on MoodleFehler catch (x) {
+        if (course == null) rethrow;
+        // The teacher may have saved it by hand before this failed.
+        status[i] = Aktionsstatus.unklar;
+        abbruch = '${a.kopf(mitKurs: false)}: ${x.meldung}';
+        stopped = true;
       }
     } on MoodleFehler catch (x) {
       status[i] = Aktionsstatus.gescheitert;
       abbruch = '${a.kopf(mitKurs: false)}: ${x.meldung}';
+      stopped = course != null && endsTheBatch(x);
     } catch (x, st) {
       status[i] = Aktionsstatus.gescheitert;
       abbruch =
           '${a.kopf(mitKurs: false)}: unerwarteter Fehler ${fehlerBeschreibung(x, st)}';
     }
+    if (status[i] == Aktionsstatus.ausgefuehrt) onSaved?.call(a.quelle);
     if (abbruch != null && course != null) {
       failed.add(abbruch);
     } else if (abbruch != null) {
@@ -3708,7 +3776,8 @@ Future<String> aendernMehrere(
     return [
       'Gespeichert: $erfolgreich von ${alle.length} Seiten $place${alle.first.wo}.',
       for (final (i, a) in alle.indexed)
-        '${a.kopf(mitKurs: false)}: ${status[i] == Aktionsstatus.ausgefuehrt ? "gespeichert, verified: true" : "NICHT bestätigt"}',
+        '${a.kopf(mitKurs: false)}: ${blocked.contains(a) ? "nicht geschrieben" : status[i].wortlaut}'
+            '${status[i] == Aktionsstatus.ausgefuehrt ? ", verified: true" : ""}',
       ...berichte,
       ...failed,
     ].join('\n\n');

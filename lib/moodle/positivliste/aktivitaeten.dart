@@ -23,6 +23,7 @@ const Set<String> schreibbareModule = {
   'forum',
   'glossary',
   'h5pactivity',
+  'scorm',
   'lesson',
   'workshop',
 };

@@ -41,6 +41,9 @@ enum CodeRegel {
   /// Eine Skriptdatei (.js) in einer Sicherung.
   skriptdatei('Skriptdatei'),
 
+  /// Ein Lernpaket (SCORM): Sein Code läuft im Player auf Moodles Herkunft.
+  lernpaket('Lernpaket mit Code'),
+
   /// Eine Datei einer Sicherung, die die App nicht lesen und deshalb nicht
   /// auf Code prüfen konnte.
   ungeprueft('nicht auf Code geprüft');
@@ -65,6 +68,8 @@ enum CodeRegel {
             'IP-Adresse der Lernenden, und das Geladene hat niemand geprüft.',
         dokumentdatei => 'Wer die Datei direkt öffnet (über einen Link oder in einem neuen Tab), führt ihren Code ohne '
             'Rahmen in seiner Moodle-Sitzung aus.',
+        lernpaket => 'Der Code des Pakets läuft im Player in der Moodle-Sitzung jedes Betrachters, auch in Ihrer. '
+            'moocp prüft das Paket nicht.',
         skriptdatei => 'Eine Skriptdatei läuft in der Sitzung des Betrachters, sobald eine Seite sie einbindet.',
         ungeprueft => 'moocp konnte diese Datei nicht lesen und weiß nicht, ob Code darin steht.',
       };

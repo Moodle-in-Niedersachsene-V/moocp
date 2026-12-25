@@ -13,6 +13,7 @@
 - Workshops: Die KI legt sie an und ändert Einstellungen, Anweisungen und Zeiträume. Phase und Beurteilungsformular bleiben in Moodle; Einreichungen und Beurteilungen liest moocp nie.
 - Lektionen: Die KI legt sie an und ändert ihre Einstellungen, auch das Kennwort. Die Seiten legen Sie vorerst in Moodle an; Versuche liest moocp nie.
 - H5P: Die KI legt die Aktivität mit einer .h5p-Datei aus dem Arbeitsordner an, tauscht die Datei aus und ändert die Einstellungen. Versuche bleiben stehen und werden nie gelesen.
+- Lernpakete (SCORM): Die KI legt sie mit einer ZIP-Datei aus dem Arbeitsordner an und ändert die Einstellungen. Weil ein Paket Code mitbringt, fragt moocp dabei mit der roten Codewarnung. Die Datei tauscht es nur an einer Aktivität aus, die es selbst seit der Anmeldung verborgen angelegt und nicht sichtbar geschaltet hat, weil Moodle beim Austausch Versuche löschen kann.
 - Glossare: Die KI legt sie an und ändert ihre Einstellungen. Die Freigabe sagt etwa, dass beim sofortigen Freigeben auch wartende Einträge sichtbar werden; Einträge liest moocp nie.
 - Glossare: Die KI spielt Ihre Begriffe mit Erklärung, Kategorien, Synonymen, Bildern und Dateien in ein vorhandenes Glossar ein.
 - Die KI setzt jetzt auch die Zahl in Abschlussbedingungen wie „nach 5 Einträgen“, „nach 2 Beiträgen“ oder „nach 3 Versuchen“; bisher konnte sie dort nur den Haken setzen.

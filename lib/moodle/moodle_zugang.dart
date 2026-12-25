@@ -771,6 +771,10 @@ class MoodleZugang implements PositivStand {
   /// Original der Sinn der Freigabe.
   final Set<int> selbstAngelegt = {};
 
+  /// Die Aktivitäten, die die App seit der Anmeldung sichtbar geschaltet hat:
+  /// Lernende konnten sie bearbeiten (scorm_schutz.dart).
+  final Set<int> gezeigt = {};
+
   /// Die Aktivitäten, die `sichtbarkeit_setzen` verborgen hat, während sie „verfügbar
   /// ohne Link" waren. Verbergen hebt den Zustand in Moodle auf, und auch das
   /// Sichtbarmachen bringt ihn nicht zurück; beim nächsten Sichtbarmachen stellt die App ihn
@@ -1901,6 +1905,7 @@ class MoodleZugang implements PositivStand {
     _eigeneId = null;
     _lehrkraft.clear();
     selbstAngelegt.clear();
+    gezeigt.clear();
     ohneLinkVorherVerborgen.clear();
     unterkapitelVorherVerborgen.clear();
     filterKontexte.clear();

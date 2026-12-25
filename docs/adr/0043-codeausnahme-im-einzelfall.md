@@ -16,6 +16,7 @@ Status: gilt. Ergänzt [E22](0022-interaktive-elemente.md), dessen Regeln der St
 - eine HTML-, SVG- oder XML-Datei mit Code, die kein Element ist;
 - eine neue oder geänderte Elementdatei hinter einem Rahmen, der schon ohne volle Abschottung in Moodle steht, und in einer Frage hinter jedem Rahmen: eine frühere Zustimmung galt der früheren Datei;
 - Elemente und Code in Fragen;
+- das Paket eines Lernpakets (SCORM), beim Anlegen und beim Austauschen: Sein Code läuft im Player auf Moodles Herkunft, und die App prüft es nicht;
 - beim Wiederherstellen und Übertragen jeder Befund der Prüfung einer Sicherung außer einer Datei, die die App nicht lesen und deshalb nicht auf Code prüfen konnte: Was sie nicht kennt, kann die Lehrkraft in der Codewarnung nicht beurteilen, also bleibt es ein harter Abbruch.
 
 Beim Schreiben über eine Zusatzadresse prüft die App die Formularwerte auf Code im Text und offene Rahmen. Andere Inhalte fremder Formulare kennt sie nicht.

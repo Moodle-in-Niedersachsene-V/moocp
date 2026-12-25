@@ -26,7 +26,8 @@
 // zweite Grenze ist die Sandbox selbst.
 //
 // Geprüft wird beim Bauen (stack_xml), vor jedem Import und vor jedem
-// Ändern einer Frage über das Formular; beim Lesen erscheint ein Verstoß als
+// Ändern einer Frage über das Formular, dazu in einer Sicherung vor dem
+// Wiederherstellen (dort ein Befund für die Codeausnahme); beim Lesen erscheint ein Verstoß als
 // Befund (auswertung.dart).
 
 import 'moodle_zugang.dart';
@@ -37,7 +38,36 @@ const Set<String> stackBloeckeGesperrt = {'iframe', 'javascript', 'script', 'sty
 /// Attribute von [[jsxgraph]], die eine Bibliothek von anderswo holen.
 const Set<String> _jsxgraphLaedt = {'version', 'overridejs', 'overridecss'};
 
-final RegExp _jsxgraphBlock = RegExp(r'\[\[\s*jsxgraph\b([^\]]*)\]\]([\s\S]*?)\[\[\s*/\s*jsxgraph\s*\]\]');
+final RegExp _blockStart = RegExp(r'\[\[\s*jsxgraph\b');
+final RegExp _blockEnd = RegExp(r'\[\[\s*/\s*jsxgraph\s*\]\]');
+
+/// The [[jsxgraph]] blocks in [text] with their place, in one pass: one pattern
+/// for a whole block would search the rest of the text again for every opening
+/// marker without a closing one.
+Iterable<({int start, int end, String attributes, String code})> _blocks(String text) sync* {
+  final ends = _blockEnd.allMatches(text).iterator;
+  if (!ends.moveNext()) return;
+  var from = 0, bracket = -1;
+  for (final start in _blockStart.allMatches(text)) {
+    if (start.start < from) continue;
+    if (bracket < start.end) bracket = text.indexOf(']', start.end);
+    if (bracket < 0) return;
+    if (!text.startsWith(']]', bracket)) continue;
+    final codeStart = bracket + 2;
+    while (ends.current.start < codeStart) {
+      if (!ends.moveNext()) return;
+    }
+    final end = ends.current;
+    yield (
+      start: start.start,
+      end: end.end,
+      attributes: text.substring(start.end, bracket),
+      code: text.substring(codeStart, end.start),
+    );
+    from = end.end;
+  }
+}
+
 final RegExp _attribut = RegExp(r'''([A-Za-z][\w-]*)\s*=\s*(?:"([^"]*)"|'([^']*)')''');
 
 /// Netzzugriffe im Code, je mit dem Wort für die Meldung. Dieselben prüft
@@ -66,12 +96,12 @@ typedef JsxgraphBlock = ({Map<String, String> attribute, String code});
 /// sie stehen: STACK vergleicht sie mit Groß und Klein (jsxgraph.block.php),
 /// und Eingabenamen sind Maxima-Namen -- input-ref-ansG bindet ansG, nicht ansg.
 List<JsxgraphBlock> jsxgraphBloecke(String text) => [
-      for (final m in _jsxgraphBlock.allMatches(text))
+      for (final m in _blocks(text))
         (
           attribute: {
-            for (final a in _attribut.allMatches(m.group(1)!)) a.group(1)!: a.group(2) ?? a.group(3)!,
+            for (final a in _attribut.allMatches(m.attributes)) a.group(1)!: a.group(2) ?? a.group(3)!,
           },
-          code: m.group(2)!,
+          code: m.code,
         )
     ];
 
@@ -85,9 +115,29 @@ Set<String> jsxgraphEingaben(String text) => {
 
 /// Der Text ohne den Code der [[jsxgraph]]-Blöcke (die Blockklammern
 /// bleiben). Für Prüfungen, die HTML und Formeln lesen: Code ist kein Text,
-/// ein „i < n" darin wäre für einen HTML-Parser der Anfang eines Tags.
-String ohneJsxgraphCode(String text) =>
-    text.replaceAllMapped(_jsxgraphBlock, (m) => '[[jsxgraph${m.group(1)}]][[/jsxgraph]]');
+/// ein „i < n" darin wäre für einen HTML-Parser der Anfang eines Tags. Which
+/// fields the checks for code and frames read this way: `textToCheck`
+/// (elemente.dart).
+String ohneJsxgraphCode(String text) {
+  final out = StringBuffer();
+  var from = 0;
+  for (final b in _blocks(text)) {
+    out
+      ..write(text.substring(from, b.start))
+      ..write('[[jsxgraph${b.attributes}]][[/jsxgraph]]');
+    from = b.end;
+  }
+  out.write(text.substring(from));
+  return out.toString();
+}
+
+/// Fields of a STACK question, in the question XML and in a backup, that hold
+/// Maxima code or plain values: `[[style, 1], [include, 2]]` there is a matrix
+/// and no block.
+const Set<String> stackMaximaFields = {
+  'questionvariables', 'feedbackvariables', 'tans', 'sans', 'testoptions', 'syntaxhint', 'options', 'value', //
+  'forbidwords', 'allowwords',
+};
 
 /// Was in einem Textfeld von außen lädt, je als Satz. Leer: in Ordnung.
 List<String> stackSkriptFehler(String text) {

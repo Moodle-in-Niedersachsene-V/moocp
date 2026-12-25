@@ -30,6 +30,10 @@ enum CodeRegel {
   /// Ein Element in einer Frage, wo moocp keine vorsieht.
   elementInFrage('Element in einer Frage'),
 
+  /// A block in a STACK question of a backup that loads something from outside
+  /// (stack_skripte.dart).
+  stackLoads('STACK-Frage lädt von außen'),
+
   /// Eine Datei, die der Browser als Dokument öffnet (HTML, SVG, XML), mit
   /// Code, und die kein Element ist.
   dokumentdatei('Datei mit Code, kein Element'),
@@ -57,6 +61,8 @@ enum CodeRegel {
             'Element aber aufrufen und dabei die IP-Adresse der Betrachter verraten; anderes scheitert still.',
         elementInFrage => 'Das Element läuft abgeschottet, aber in jedem Versuch der Frage; moocp sieht Elemente in '
             'Fragen nicht vor.',
+        stackLoads => 'Beim Öffnen der Frage lädt der Browser etwas von einem fremden Rechner. Der erfährt dabei die '
+            'IP-Adresse der Lernenden, und das Geladene hat niemand geprüft.',
         dokumentdatei => 'Wer die Datei direkt öffnet (über einen Link oder in einem neuen Tab), führt ihren Code ohne '
             'Rahmen in seiner Moodle-Sitzung aus.',
         skriptdatei => 'Eine Skriptdatei läuft in der Sitzung des Betrachters, sobald eine Seite sie einbindet.',

@@ -221,12 +221,19 @@ enum SkriptArt { skript, ereignis, srcdoc, javascriptAdresse, komprimiert }
 /// or `type` decides what runs just as the content does.
 typedef Skriptstelle = ({SkriptArt art, String tag, String attribut, String wert});
 
+final RegExp _eventAttribute = RegExp(r'^on[a-z]+$');
+
 /// Ob das Attribut [k] (klein geschrieben) mit dem Wert [w] Code auslöst:
 /// Ereignis-Attribut (auch per SVG-Animation gesetzt: attributeName="on…"),
 /// `srcdoc` oder eine `javascript:`-Adresse. Die einzige Regel dafür, für
 /// Felder ([skriptstellen]) wie für Entwürfe (`lernsituation_pruefen`).
+///
+/// An event attribute needs letters after `on` and a value: without them nothing
+/// runs, and after an unescaped `<` („für a<b, once more") the parser takes the
+/// words of the sentence for attributes.
 SkriptArt? skriptArtVonAttribut(String k, String w, {ElementMuster muster = _dartMuster}) {
-  if (k.startsWith('on') || (k == 'attributename' && w.trim().toLowerCase().startsWith('on'))) {
+  if ((_eventAttribute.hasMatch(k) && w.trim().isNotEmpty) ||
+      (k == 'attributename' && w.trim().toLowerCase().startsWith('on'))) {
     return SkriptArt.ereignis;
   }
   if (k == 'srcdoc') return SkriptArt.srcdoc;
@@ -240,17 +247,36 @@ SkriptArt? skriptArtVonAttribut(String k, String w, {ElementMuster muster = _dar
 /// bei attributeName="on…" der Wert.
 String ereignisName(String k, String w) => k.startsWith('on') ? k : w.trim();
 
+/// In welchem Feld geprüft wird: Fragen haben eigene Regeln.
+enum Feldart {
+  kursinhalt,
+  frage,
+
+  /// A question of the type STACK.
+  stackQuestion;
+
+  /// The kind for a question of [type], as Moodle names it. Unknown or missing:
+  /// like any other question.
+  static Feldart ofQuestion(String? type) => type == 'stack' ? stackQuestion : frage;
+
+  bool get isQuestion => this != kursinhalt;
+}
+
+/// The text of a field as the checks read it. In a STACK question the code of a
+/// [[jsxgraph]] drawing is no HTML (an „a<b" in it would look like a tag to the
+/// parser); it has its own check in stack_skripte.dart. Everything else, files
+/// included, is read as it stands.
+String textToCheck(String html, Feldart feldart) =>
+    feldart == Feldart.stackQuestion ? ohneJsxgraphCode(html) : html;
+
 /// Die Stellen, an denen in [html] Code läuft: `<script>`, Ereignis-Attribute,
-/// `javascript:`-Adressen und `srcdoc`.
-List<Skriptstelle> skriptstellenGenau(String html) {
-  if (!RegExp(r'''script|\bon[a-z]+\s*=|srcdoc|attributename\s*=\s*["']?\s*on''', caseSensitive: false)
-      .hasMatch(html)) {
-    return const [];
-  }
+/// `javascript:`-Adressen und `srcdoc`. [feldart]: see [textToCheck].
+List<Skriptstelle> skriptstellenGenau(String html, {Feldart feldart = Feldart.kursinhalt}) {
+  // No quick search for words: The parser resolves entities and the browser
+  // drops line breaks in an address, so the raw text need not show them.
+  if (!html.contains('<')) return const [];
   final aus = <Skriptstelle>[];
-  // Der Code einer STACK-Zeichnung ist kein HTML; ein „a<b" darin hielte der
-  // Parser für einen Tag (stack_skripte.dart prüft ihn eigens).
-  for (final e in html_parser.parseFragment(ohneJsxgraphCode(html)).querySelectorAll('*')) {
+  for (final e in html_parser.parseFragment(textToCheck(html, feldart)).querySelectorAll('*')) {
     final tag = e.localName ?? '';
     // The attributes belong to the script: a changed `src` or `data-…` changes
     // what it does without touching a line of code.
@@ -282,7 +308,8 @@ String skriptstelleText(Skriptstelle s) => switch (s.art) {
 
 /// Stellen im Text eines Editorfelds, an denen Code läuft ([skriptstellenGenau]),
 /// je als voller Text.
-List<String> skriptstellen(String html) => [for (final s in skriptstellenGenau(html)) skriptstelleText(s)];
+List<String> skriptstellen(String html, {Feldart feldart = Feldart.kursinhalt}) =>
+    [for (final s in skriptstellenGenau(html, feldart: feldart)) skriptstelleText(s)];
 
 /// Ein Rahmen, der eine HTML-Datei des Felds einbindet.
 typedef ElementRahmen = ({String datei, bool abgeschottet, String markup});
@@ -291,11 +318,12 @@ typedef ElementRahmen = ({String datei, bool abgeschottet, String markup});
 /// Abgeschottet heißt: `sandbox` mit genau `allow-scripts` -- jedes weitere
 /// Recht (allow-same-origin, allow-top-navigation …) höbe die Abschottung
 /// ganz oder teilweise auf -- und weder `allow` noch `allowfullscreen`, die
-/// dem Rahmen Vollbild, Zwischenablage oder Geräte freigeben.
-List<ElementRahmen> elementRahmen(String html) {
+/// dem Rahmen Vollbild, Zwischenablage oder Geräte freigeben. [feldart]: see
+/// [textToCheck].
+List<ElementRahmen> elementRahmen(String html, {Feldart feldart = Feldart.kursinhalt}) {
   if (!html.toLowerCase().contains('<iframe')) return const [];
   return [
-    for (final e in html_parser.parseFragment(ohneJsxgraphCode(html)).querySelectorAll('iframe'))
+    for (final e in html_parser.parseFragment(textToCheck(html, feldart)).querySelectorAll('iframe'))
       if (_feldDatei(e.attributes['src'] ?? '') case final datei? when istElementdatei(datei))
         (
           datei: datei,
@@ -338,9 +366,6 @@ List<String> _dazu(List<String> neu, List<String> alt) {
   }
   return aus;
 }
-
-/// In welchem Feld geprüft wird: Fragen haben eigene Regeln.
-enum Feldart { kursinhalt, frage }
 
 const _frageRisiko = 'In einer Frage läuft er bei jedem Versuch und beim Bewerten und kann die Antworten des '
     'Versuchs verändern.';
@@ -428,7 +453,8 @@ List<CodeBefund> codeImTextBefunde(
     final vorher = alt[e.key] ?? '';
     final block = modul == 'assign' && e.key == 'introeditor' ? unchangedSubmissionBlock(e.value) : null;
     // The quoted places must not carry the picture of an avatar.
-    for (final s in _dazu(skriptstellen(AvatarData.collapse(e.value)), skriptstellen(AvatarData.collapse(vorher)))) {
+    for (final s in _dazu(skriptstellen(AvatarData.collapse(e.value), feldart: feldart),
+        skriptstellen(AvatarData.collapse(vorher), feldart: feldart))) {
       if (block != null && s == block.script) {
         befunde.add(CodeBefund(
           CodeRegel.submissionBlock,
@@ -439,11 +465,11 @@ List<CodeBefund> codeImTextBefunde(
         continue;
       }
       befunde.add(CodeBefund(CodeRegel.codeImText, '$wo: ${kurz(s, 80)}', ordner: ordner,
-          eigeneRisiken: feldart == Feldart.frage ? [CodeRegel.codeImText.risiko, _frageRisiko] : const []));
+          eigeneRisiken: feldart.isQuestion ? [CodeRegel.codeImText.risiko, _frageRisiko] : const []));
     }
-    final rahmen = elementRahmen(e.value);
-    final altRahmen = elementRahmen(vorher);
-    if (feldart == Feldart.frage) {
+    final rahmen = elementRahmen(e.value, feldart: feldart);
+    final altRahmen = elementRahmen(vorher, feldart: feldart);
+    if (feldart.isQuestion) {
       final neu = _dazu([for (final r in rahmen) r.markup], [for (final r in altRahmen) r.markup]);
       for (final r in rahmen) {
         if (neu.remove(r.markup)) {
@@ -505,10 +531,11 @@ String codeMeldung(List<CodeBefund> befunde) {
 /// Rahmen einbinden. Für die Prüfung eines Archivs, das beim Wiederherstellen
 /// dieselben Regeln trifft wie [codeImTextBefunde] beim Schreiben, aber nichts
 /// aus dem Text in eine Meldung setzt (E11).
-({int code, int offeneRahmen, List<String> elemente}) codeImText(String html) {
-  final rahmen = elementRahmen(html);
+({int code, int offeneRahmen, List<String> elemente}) codeImText(String html,
+    {Feldart feldart = Feldart.kursinhalt}) {
+  final rahmen = elementRahmen(html, feldart: feldart);
   return (
-    code: skriptstellen(html).length,
+    code: skriptstellen(html, feldart: feldart).length,
     offeneRahmen: rahmen.where((r) => !r.abgeschottet).length,
     elemente: [for (final r in rahmen) if (r.abgeschottet) r.datei],
   );
@@ -532,11 +559,12 @@ bool _gleich(List<int> a, List<int> b) {
 /// es nur ab, wenn eine Datei kein UTF-8 ist oder keinen Kopf aufnehmen kann.
 /// Bevor etwas an Moodle geht. Die Zeilen nennen den Ordner von [quelle] vor
 /// dem Dateinamen, damit die Lehrkraft bei mehreren Ordnern sieht, wo es steht.
-List<CodeBefund> elementeVorbereiten(String quelle, Map<String, String> felder, String kopf, {String? stand}) {
+List<CodeBefund> elementeVorbereiten(String quelle, Map<String, String> felder, String kopf,
+    {String? stand, Feldart feldart = Feldart.kursinhalt}) {
   final ordner = p.basename(quelle);
   final fehler = <String>[];
   final befunde = <CodeBefund>[];
-  final namen = {for (final h in felder.values) for (final r in elementRahmen(h)) r.datei};
+  final namen = {for (final h in felder.values) for (final r in elementRahmen(h, feldart: feldart)) r.datei};
   for (final n in namen) {
     final f = File(lokaleDatei(p.join(quelle, 'dateien'), n));
     if (!f.existsSync()) continue; // meldet der Aufrufer als fehlend
@@ -616,24 +644,24 @@ List<CodeBefund> elementDateiRahmenBefunde(
   Map<String, String> felder,
   Set<String> zuPruefen, {
   Map<String, String> alt = const {},
-  bool frage = false,
+  Feldart feldart = Feldart.kursinhalt,
   required String ordner,
 }) {
   final befunde = <CodeBefund>[];
   final gemeldet = <String>{};
   for (final e in felder.entries) {
-    final rahmen = elementRahmen(e.value);
-    final altRahmen = elementRahmen(alt[e.key] ?? '');
+    final rahmen = elementRahmen(e.value, feldart: feldart);
+    final altRahmen = elementRahmen(alt[e.key] ?? '', feldart: feldart);
     // Neu gegen den Stand: schon von [codeImTextBefunde] gemeldet.
     final neu = _dazu([for (final r in rahmen) r.markup], [for (final r in altRahmen) r.markup]);
     for (final r in rahmen) {
       final istNeu = neu.remove(r.markup);
       if (!zuPruefen.contains(r.datei)) continue;
       final offen = !r.abgeschottet;
-      if (!frage && !offen) continue;
+      if (!feldart.isQuestion && !offen) continue;
       if (istNeu) continue; // der neue Rahmen steht schon in den Befunden des Texts
       if (!gemeldet.add(r.datei)) continue;
-      befunde.add(frage
+      befunde.add(feldart.isQuestion
           ? CodeBefund(CodeRegel.elementInFrage,
               '$ordner/dateien/${r.datei}: Element in einer Frage, Datei neu oder geändert -- in Fragen nicht vorgesehen',
               ordner: ordner)

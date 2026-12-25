@@ -241,7 +241,7 @@ late _Site _site;
 const _hint = 'document.querySelector(".moocp-submission-hint")';
 const _noHint = '$_hint === null';
 
-/// Whether the note of the block at Moodle's save button is gone.
+/// Whether the note that says the state is entered is gone.
 const _noNote = 'document.querySelector(".alert-info") === null';
 String _covers([int index = 0]) => '(function (p, f) { if (!p) return false; f.scrollIntoView({ block: "center" });'
     'var a = p.getBoundingClientRect(), b = f.getBoundingClientRect();'
@@ -506,16 +506,56 @@ void main() {
       expect(await _site.value(_noHint), isTrue);
     });
 
-    test('takes the note at the save button back when the state is lost after the hint was closed', () async {
+    test('takes the note at the save button back when the state is lost long after the hint was closed', () async {
       await _site.open(query: '&action=editsubmission');
       await _site.wait('element');
       await _site.press();
       await _site.until(_covers());
       await _site.choose('Weiter bearbeiten');
-      // Within the one check the block makes after entering the state.
+      // Past the one check the block makes after entering the state.
+      await _pause(5000);
+      expect(await _site.value(_noNote), isFalse);
       await _site.value('$_field = ""');
-      expect(await _site.wait('alert alert-warning'), contains('funktioniert hier nicht'));
       await _site.until(_noNote);
+      expect(await _site.wait('alert alert-warning'), contains('funktioniert hier nicht'));
+    });
+
+    test('takes the line above the element back when the state is lost and no save button is recognised', () async {
+      _site
+        ..before = _keep(_a)
+        ..edit = (intro) => assignEditPage(intro, saveButton: false);
+      await _site.open(query: '&action=editsubmission');
+      await _site.wait('element');
+      await _pause(5000);
+      expect(await _site.value(_noNote), isFalse);
+      await _site.value('$_field = ""');
+      await _site.until(_noNote);
+      expect(await _site.wait('alert alert-warning'), contains('funktioniert hier nicht'));
+    });
+
+    test('watches the field with one timer, as long as something says that the state is entered', () async {
+      const timers = 'window.timers.size';
+      _site
+        ..before = 'window.timers = new Set(); (function (set, clear) {'
+            'window.setInterval = function (f, ms) { var id = set(f, ms); window.timers.add(id); return id; };'
+            'window.clearInterval = function (id) { window.timers.delete(id); clear(id); };'
+            '})(window.setInterval.bind(window), window.clearInterval.bind(window));'
+        ..onClick = 'handIn("stand 1"); handIn("stand 2")';
+      await _site.open(query: '&action=editsubmission');
+      await _site.wait('element');
+      expect(await _site.value(timers), 0, reason: 'nothing is entered yet');
+      await _site.press();
+      await _site.until('$_field === ${jsonEncode(_saved('stand 2'))}');
+      expect(await _site.value(timers), 1);
+      await _site.choose('Weiter bearbeiten');
+      await _site.until(_noHint);
+      expect(await _site.value(timers), 1, reason: 'the note at the save button is still there');
+      // The page is left, and brought back by the browser.
+      expect(await _site.value('dispatchEvent(new PageTransitionEvent("pagehide", { persisted: true })), $timers'), 0);
+      expect(await _site.value('dispatchEvent(new PageTransitionEvent("pageshow", { persisted: true })), $timers'), 1);
+      await _site.value('$_field = ""');
+      await _site.until('$timers === 0');
+      expect(await _site.value(_noNote), isTrue);
     });
 
     /// Whether what stands after the description's element is below the hint,

@@ -768,8 +768,9 @@ const String _version3 = r'''/* moocp:abgabebaustein:3:anfang */
   var open = false, leaving = 0, endReveal = null;
   /* The save button and the note at it while the hint over the element is due, and that hint while it is on the page. */
   var unsaved = null, hint = null;
-  /* The note at the save button; it stays when that hint is closed. */
-  var atSave = null;
+  /* The note that says the state is entered, at the save button or else above the element, and the watch over the field
+     while it is on the page: it outlasts the hint over the element. */
+  var said = null, watching = 0;
 
   /* CRC-32: detects damage, protects against nothing else. */
   function checksum(text) {
@@ -853,17 +854,31 @@ const String _version3 = r'''/* moocp:abgabebaustein:3:anfang */
     }, CHECK_AFTER);
   }
 
-  /* The state is no longer in the field: nothing on the page may go on saying that it is entered. The note at the
-     button is forgotten as shown, so that the next hand-in brings it again. */
+  function unwatch() {
+    clearInterval(watching);
+    watching = 0;
+  }
+
+  /* The state is no longer in the field: nothing on the page may go on saying that it is entered. The note is forgotten
+     as shown, so that the next hand-in brings it again. */
   function lose() {
     unsaved = null;
     uncover();
-    if (atSave) {
-      delete shown[atSave.textContent];
-      atSave.remove();
-      atSave = null;
+    unwatch();
+    if (said) {
+      delete shown[said.textContent];
+      said.remove();
+      said = null;
     }
     warn();
+  }
+
+  /* Whoever empties or changes the field later must not read on that the state is entered. */
+  function watch() {
+    if (!said || watching) { return; }
+    watching = setInterval(function () {
+      if (readField().indexOf(written) < 0) { lose(); }
+    }, 1000);
   }
 
   /* The frames of this description that may talk to this block: the same strict sandbox that moocp demands, never
@@ -992,10 +1007,6 @@ const String _version3 = r'''/* moocp:abgabebaustein:3:anfang */
     /* An image that arrives late can move the frame without changing any size the observer watches. */
     window.addEventListener('resize', later);
     document.addEventListener('load', later, true);
-    /* Whoever empties or changes the field later must not read on that the state is entered. */
-    var check = setInterval(function () {
-      if (readField().indexOf(written) < 0) { lose(); }
-    }, 1000);
     lay();
     hint = {
       anchor: anchor,
@@ -1004,7 +1015,6 @@ const String _version3 = r'''/* moocp:abgabebaustein:3:anfang */
         window.removeEventListener('resize', later);
         document.removeEventListener('load', later, true);
         cancelAnimationFrame(next);
-        clearInterval(check);
       }
     };
   }
@@ -1014,14 +1024,16 @@ const String _version3 = r'''/* moocp:abgabebaustein:3:anfang */
   function entered() {
     var button = page.area.closest('form').querySelector(SAVE);
     if (!button) {
-      show('alert-info', 'Der Stand des Elements steht im Abgabefeld, ist aber noch nicht gespeichert. ' +
+      said = show('alert-info', 'Der Stand des Elements steht im Abgabefeld, ist aber noch nicht gespeichert. ' +
         'Gespeichert und abgegeben wird mit den Knöpfen von Moodle.');
+      watch();
       return;
     }
     var note = show('alert-info', 'Der Stand des Elements ist eingetragen, aber noch nicht gespeichert. Zum Speichern ' +
       'jetzt hier „' + labelOf(button) + '“ drücken.', button.closest('[data-groupname], .fitem') || button);
     note.tabIndex = -1;
-    atSave = note;
+    said = note;
+    watch();
     reveal(button);
     unsaved = { button: button, note: note };
     cover();
@@ -1234,6 +1246,8 @@ const String _version3 = r'''/* moocp:abgabebaustein:3:anfang */
     }
   });
 
+  window.addEventListener('pagehide', unwatch);
+
   /* Back from the edit form to a page the browser had set aside: as if it was loaded anew. */
   window.addEventListener('pageshow', function (event) {
     if (!event.persisted) { return; }
@@ -1242,6 +1256,7 @@ const String _version3 = r'''/* moocp:abgabebaustein:3:anfang */
     /* A page brought back after saving would still say that nothing is saved. */
     unsaved = null;
     uncover();
+    watch();
     if (ready && page.known && !page.area) { forget(); }
   });
 

@@ -296,14 +296,17 @@ void aktivitaetsinhalteRegistrieren(WerkzeugBereich bereich) {
         'typ: inhaltsseite {antworten: [{text (Schaltfläche), sprung?}], waagerecht?, im_menue?}; multiple_choice '
         '{antworten: [{text, rueckmeldung?, punkte?, sprung?}], mehrere_antworten?}; wahr_falsch {antworten: genau '
         'richtig, dann falsch}; kurzantwort {antworten, andere_antworten? {rueckmeldung?, punkte?, sprung?}, '
-        'gross_klein?}; numerisch {antworten (Zahl oder Bereich min:max), andere_antworten?}; zuordnung {antworten: '
+        'regulaere_ausdruecke? (sonst ohne Groß/Klein, * als Platzhalter)}; numerisch {antworten (Zahl oder Bereich '
+        'min:max), andere_antworten?}; zuordnung {antworten: '
         '[{text, passt}], richtig?, falsch? {rueckmeldung?, punkte?, sprung?}}; freitext {punkte?, sprung?}; '
         'zweigende, cluster, clusterende {sprung?, titel?, text?}. Bei seite_aendern nennen antworten nur, was sich '
         'ändert: {nr, …} ändert Antwort nr, {nr, entfernen: true} entfernt sie, ohne nr kommt eine hinten dazu. '
         'sprung: diese, nächste, vorherige, ende, ungesehene_zweigseite, zufallsseite, zufallszweig, cluster, eine '
-        'Seiten-id oder „@verweis" einer Seite desselben Aufrufs. punkte nur mit der Einstellung custom. Texte sind '
-        'Text oder HTML; Bilder und Dateien lädt die App hier nicht hoch. Löschen, Antworten entfernen, '
-        'mehrere_antworten, gross_klein und manches an „andere Antworten" geht nur an einer Lektion, die die App in '
+        'Seiten-id oder „@verweis" einer Seite desselben Aufrufs. Ohne sprung: Schaltfläche und erste (richtige) '
+        'Antwort nächste, weitere diese. punkte nur mit der Einstellung custom; sonst gilt als richtig, was '
+        'weiterführt. Texte sind '
+        'Text oder HTML; Bilder und Dateien lädt die App hier nicht hoch. Löschen, Antworten entfernen '
+        'und jedes Speichern einer Seite mit „andere Antworten" geht nur an einer Lektion, die die App in '
         'dieser Sitzung verborgen angelegt hat und die noch verborgen ist. Import, Seite duplizieren kann die App nicht.',
     parameter: {'cmid': cmidDer, 'name': nameSchema, 'aktionen': aktionenSchema},
     pflicht: ['cmid', 'name', 'aktionen'],

@@ -67,7 +67,11 @@ void _allowed(String action, Map a, Iterable<String> keys) {
   }
 }
 
-List<_Step> _plan(MoodleZugang moodle, int cmid, List<_Page> pages, List<Map<String, Object?>> actions) {
+/// [settings]: What Moodle's page form will refuse is refused before the first
+/// page is written; a call that stops halfway leaves pages behind.
+List<_Step> _plan(Formular settings, List<_Page> pages, List<Map<String, Object?>> actions) {
+  final custom = wertIn(settings.felder, 'custom') != '0';
+  final maxAnswers = int.tryParse(wertIn(settings.felder, 'maxanswers') ?? '');
   final references = <String>{};
   for (final a in actions) {
     if (a['art'] == 'seite_neu' && a['verweis'] != null && !references.add('@${a['verweis']}')) {
@@ -110,6 +114,7 @@ List<_Step> _plan(MoodleZugang moodle, int cmid, List<_Page> pages, List<Map<Str
       for (final e in a.entries)
         if (e.key case final String k when k != 'nr' && k != 'entfernen')
           k: switch (k) {
+            'text' when type == _Type.numerical => _number(_line(action, k, e.value)),
             'text' => type.htmlAnswers ? _asHtml(_line0(action, k, e.value)) : _line(action, k, e.value),
             'passt' => _line(action, k, e.value),
             'rueckmeldung' => _asHtml('${e.value ?? ''}'.trim()),
@@ -159,7 +164,7 @@ List<_Step> _plan(MoodleZugang moodle, int cmid, List<_Page> pages, List<Map<Str
               final s = '${w ?? ''}'.trim();
               if (s.isEmpty) throw MoodleFehler('$action: text darf nicht leer sein.');
               step.values[k] = _asHtml(s);
-            case 'mehrere_antworten' || 'gross_klein' || 'waagerecht' || 'im_menue':
+            case 'mehrere_antworten' || 'regulaere_ausdruecke' || 'waagerecht' || 'im_menue':
               if (w is! bool) throw MoodleFehler('$action: $k ist true oder false.');
               step.values[k] = w;
             case 'sprung':
@@ -200,6 +205,8 @@ List<_Step> _plan(MoodleZugang moodle, int cmid, List<_Page> pages, List<Map<Str
                   throw MoodleFehler('$action: Eine neue Antwort braucht text'
                       '${type == _Type.matching ? ' und passt' : ''}.');
                 }
+                // Moodle's own default for the first button is „this page": a dead end.
+                if (number == null && type == _Type.content) values.putIfAbsent('sprung', () => _jumps['nächste']);
                 step.answers.add((number: number, remove: remove, values: values));
               }
           }
@@ -213,6 +220,18 @@ List<_Step> _plan(MoodleZugang moodle, int cmid, List<_Page> pages, List<Map<Str
                 '${type.minAnswers} antworten${type == _Type.trueFalse ? ' (erst die richtige, dann die falsche)' : ''}.');
           }
         }
+        final capacity = page?.capacity ?? (type == _Type.trueFalse ? 2 : maxAnswers);
+        if (type.hasAnswers && step.answers.any((x) => x.number == null) && capacity != null && count > capacity) {
+          throw MoodleFehler('$action: $count Antworten, die Einstellung maxanswers der Lektion lässt $capacity zu '
+              '(erst mit aendern erhöhen). Nichts geändert.');
+        }
+        if (!custom && (step.values.containsKey('punkte') || [
+          for (final v in step.values.values) if (v is Map) v,
+          for (final x in step.answers) x.values,
+        ].any((v) => v.containsKey('punkte')))) {
+          throw MoodleFehler('$action: Punkte gibt es nur, wenn die Einstellung custom der Lektion an ist (aendern). '
+              'Nichts geändert.');
+        }
         if (isNew) {
           if (!type.isDirect && (!step.values.containsKey('titel') || !step.values.containsKey('text'))) {
             throw MoodleFehler('seite_neu braucht titel und text.');
@@ -221,6 +240,10 @@ List<_Step> _plan(MoodleZugang moodle, int cmid, List<_Page> pages, List<Map<Str
           step.after = after == null ? null : ('$after' == '0' ? 0 : target(action, after));
           if (step.after case final String r when !out.any((s) => s.reference == r)) {
             throw MoodleFehler('seite_neu: nach „$r" muss weiter vorn in diesem Aufruf angelegt werden.');
+          }
+          if (type.isDirect && type != _Type.cluster &&
+              (step.after == 0 || step.after == null && pages.isEmpty && !out.any((s) => s.action == 'seite_neu'))) {
+            throw MoodleFehler('${type.label} steht nie am Anfang. Nichts geändert.');
           }
         } else if (step.values.isEmpty && step.answers.isEmpty) {
           throw MoodleFehler('seite_aendern nennt nichts, was sich ändern soll.');
@@ -272,20 +295,24 @@ void _checkTexts(List<_Step> plan) {
   }
 }
 
-/// Why this step needs a lesson without attempts, or null.
+/// Why this step needs a lesson without attempts, or null. Structure pages have
+/// neither attempts nor answers of learners.
 String? _danger(_Step s) {
-  if (s.action == 'loeschen') return 'Eine Seite löschen';
+  if (s.action == 'loeschen') return s.type?.isDirect ?? false ? null : 'Eine Seite löschen';
   final page = s.page;
   if (s.action != 'seite_aendern' || page == null || !s.type!.isQuestion) return null;
   if (s.answers.any((a) => a.remove)) return 'Eine Antwort entfernen';
   if (s.values['andere_antworten'] == false && page.values['andere_antworten'] != false) {
     return '„andere Antworten" abschalten';
   }
-  for (final k in _switches.keys) {
-    if (s.values.containsKey(k) && s.values[k] != page.values[k]) return '$k ändern';
-  }
-  if (page.values['andere_antworten'] is Map && page.slots.length < page.capacity) {
+  // Below the maximum Moodle creates that answer anew with every save. At the
+  // maximum it goes to the next row, which holds a real answer if maxanswers
+  // was lowered; the form does not show that one.
+  if (page.values['andere_antworten'] is Map) {
     return 'Eine Seite mit „andere Antworten" speichern (Moodle legt diese Antwort dabei neu an)';
+  }
+  if (s.values['andere_antworten'] is Map && page.slots.length == page.capacity) {
+    return '„andere Antworten" einschalten, wenn alle Antwortfelder belegt sind,';
   }
   return null;
 }
@@ -339,13 +366,15 @@ String _describe(_Step s, List<_Page> pages) {
             'Antwort ${a.number} entfernen'
           else
             '${a.number == null ? 'neue Antwort' : 'Antwort ${a.number}'}: ${_shownValues(a.values, pages)}',
+        if (s.values.containsKey('mehrere_antworten') || s.values.containsKey('regulaere_ausdruecke'))
+          'ändert, wie Moodle neue Antworten auswertet; vorhandene bleiben',
       ].join('; ')}';
     case 'loeschen':
       final sources = [
         for (final p in pages)
           if (p.id != s.page!.id && _targets(p.values).contains(s.page!.id)) p.label
       ];
-      return 'Seite ${s.page!.label} löschen (endgültig, samt allen Antworten von Lernenden auf dieser Seite)'
+      return 'Seite ${s.page!.label} löschen (endgültig${s.type?.isDirect ?? false ? '' : ', samt allen Antworten von Lernenden auf dieser Seite'})'
           '${sources.isEmpty ? '' : '; Sprünge darauf von ${sources.join(', ')} laufen dann ins Leere'}';
     default:
       return 'Neue Reihenfolge: ${s.order.map(name).join(', ')}';
@@ -424,20 +453,41 @@ void _fill(_Step s, dom.Element form, Felder fields, _Page? page, Map<String, in
       if (on) fields.add(MapEntry(e.value.$2, '1'));
     }
   }
-  var next = page == null || page.slots.isEmpty ? type.firstSlot : page.slots.last + 1;
+  final capacity = page?.capacity ?? _capacity(type, names);
+  String textField(int slot) => type.htmlAnswers ? 'answer_editor[$slot][text]' : 'answer_editor[$slot]';
+  void answer(int slot, _Values v) {
+    if (v['text'] case final String t) type.htmlAnswers ? html(textField(slot), t) : set(textField(slot), t);
+    if (v['passt'] case final String t) set('response_editor[$slot]', t);
+    outcome(slot, v);
+  }
+
+  final kept = [...?page?.slots];
   for (final a in s.answers) {
-    final slot = a.number == null ? next++ : page!.slots[a.number! - 1];
-    if (slot >= type.firstSlot + (page?.capacity ?? _capacity(type, names))) {
+    if (a.number == null) continue;
+    final slot = page!.slots[a.number! - 1];
+    a.remove ? kept.remove(slot) : answer(slot, a.values);
+  }
+  // Moodle requires the first fields, so what follows a removed answer moves up.
+  if (page != null && kept.length < page.slots.length) {
+    final now = [...fields];
+    for (final (i, from) in kept.indexed) {
+      final to = type.firstSlot + i;
+      for (final e in now) {
+        if (e.key.contains('[$from]')) setze(fields, e.key.replaceFirst('[$from]', '[$to]'), e.value);
+      }
+    }
+    for (var slot = type.firstSlot + kept.length; slot <= page.slots.last; slot++) {
+      set(textField(slot), '');
+    }
+  }
+  var next = kept.isEmpty ? type.firstSlot : (kept.length < (page?.slots.length ?? 0) ? type.firstSlot + kept.length : kept.last + 1);
+  for (final a in s.answers) {
+    if (a.number != null) continue;
+    final slot = next++;
+    if (slot >= type.firstSlot + capacity) {
       throw MoodleFehler('Mehr Antworten lässt die Einstellung maxanswers der Lektion nicht zu (aendern).');
     }
-    final textField = type.htmlAnswers ? 'answer_editor[$slot][text]' : 'answer_editor[$slot]';
-    if (a.remove) {
-      set(textField, '');
-      continue;
-    }
-    if (a.values['text'] case final String v) type.htmlAnswers ? html(textField, v) : set(textField, v);
-    if (a.values['passt'] case final String v) set('response_editor[$slot]', v);
-    outcome(slot, a.values);
+    answer(slot, a.values);
   }
   for (final (k, slot) in const [('richtig', 0), ('falsch', 1)]) {
     if (values[k] case final _Values v) outcome(slot, v, feedbackField: 'answer_editor[$slot][text]');
@@ -644,7 +694,7 @@ List<String> _deviations(List<_Page> before, List<_Step> plan, List<_Page> after
     if (s.action == 'seite_neu') {
       final page = now[s.id];
       if (page == null) {
-        out.add('Die neue Seite „${s.values['titel'] ?? s.type!.label}" ist nicht da');
+        out.add('Die neue Seite „${s.values['titel'] ?? s.type!.label}" ist nicht da oder nicht zuzuordnen; vor einem neuen Versuch lektion_lesen');
       } else {
         if (page.type != s.type) out.add('Neue Seite ${page.id}: Typ ist ${page.type?.label}');
         out.addAll(_differences(_expected(s), page.values, 'Neue Seite ${page.id}', ids));
@@ -713,7 +763,7 @@ Future<String> changeLesson(MoodleZugang moodle, Freigaben approvals,
       lesen: () async {
         final state = (settings: await _settings(moodle, cmid), pages: await _pages(moodle, cmid));
         // Runs before the approval and once more right before writing.
-        plan = _plan(moodle, cmid, state.pages, actions);
+        plan = _plan(state.settings, state.pages, actions);
         for (final s in plan) {
           if (_danger(s) case final what?) await _requireUntouched(moodle, cmid, state.settings.kurs, what);
         }

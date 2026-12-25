@@ -41,6 +41,8 @@ class ZzPage {
 class LessonDoppel extends MoodleDoppel {
   LessonDoppel({super.basispfad}) {
     aktivitaet(lessonCmid, 'lesson', lessonName);
+    modeditZusatz[lessonCmid] = () => '<select name="custom"><option value="${custom ? 1 : 0}" selected>x</option></select>'
+        '<select name="maxanswers"><option value="$maxAnswers" selected>$maxAnswers</option></select>';
     seiten[_list] = (_) => _overview();
     seiten[_form] = (q) => _editForm(q);
     formulare[_form] = SeitenFormular(_save, ziel: (_) => '$_list?id=$lessonCmid');
@@ -192,6 +194,13 @@ class LessonDoppel extends MoodleDoppel {
     }
     if (const {20, 1, 2, 3, 5, 8, 10}.contains(qtype) && (f['title'] ?? '').isEmpty) {
       throw const MoodleFehlerAntwort(200, '<form><input name="_qf__lesson_add_page_form_x">Pflichtfeld</form>');
+    }
+    // The form requires the first answers (add_answer(…, true)).
+    final firstAnswer = qtype == 5 ? 2 : 0;
+    for (var i = firstAnswer; i < firstAnswer + (const {2: 2, 3: 2, 5: 2, 1: 1, 8: 1, 20: 1}[qtype] ?? 0); i++) {
+      if ((f['answer_editor[$i][text]'] ?? f['answer_editor[$i]'] ?? '').isEmpty) {
+        throw const MoodleFehlerAntwort(200, '<form><input name="_qf__lesson_add_page_form_x">Pflichtfeld</form>');
+      }
     }
     p.title = (f['title'] ?? '').replaceAll(RegExp(r'<[^>]*>'), '');
     p.contents = f['contents_editor[text]'] ?? '';

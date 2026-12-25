@@ -67,9 +67,9 @@ void _cases(String basispfad) {
         {'text': 'Wahr'},
         {'text': 'Falsch', 'sprung': '@mc'},
       ]},
-      {'art': 'seite_neu', 'typ': 'kurzantwort', 'titel': 'ZZ Kurz', 'text': 'Wort?', 'gross_klein': true,
+      {'art': 'seite_neu', 'typ': 'kurzantwort', 'titel': 'ZZ Kurz', 'text': 'Wort?', 'regulaere_ausdruecke': true,
         'antworten': [{'text': 'Haus', 'punkte': 1}], 'andere_antworten': {'rueckmeldung': 'Nein', 'sprung': 'ende'}},
-      {'art': 'seite_neu', 'typ': 'numerisch', 'titel': 'ZZ Zahl', 'text': 'Wie viel?', 'antworten': [{'text': '3:5'}]},
+      {'art': 'seite_neu', 'typ': 'numerisch', 'titel': 'ZZ Zahl', 'text': 'Wie viel?', 'antworten': [{'text': '3.5:4,5'}]},
       {'art': 'seite_neu', 'typ': 'zuordnung', 'titel': 'ZZ Paare', 'text': 'Ordne', 'antworten': [
         {'text': 'Hund', 'passt': 'bellt'},
         {'text': 'Katze', 'passt': 'miaut'},
@@ -126,7 +126,6 @@ void _cases(String basispfad) {
     for (final action in <Map<String, Object?>>[
       {'art': 'loeschen', 'seite': 2},
       {'art': 'seite_aendern', 'seite': 2, 'antworten': [{'nr': 1, 'entfernen': true}]},
-      {'art': 'seite_aendern', 'seite': 2, 'mehrere_antworten': true},
     ]) {
       final answer = await refused([action]);
       expect(answer, allOf(contains('Abgebrochen, nichts geändert'), contains('/mod/lesson/edit.php?id=401')),
@@ -174,6 +173,65 @@ void _cases(String basispfad) {
     expect(moodle.schreibversuche, isEmpty);
   });
 
+  test('a page with „other answers" at a lowered maximum: the save would hit a hidden answer', () async {
+    moodle.maxAnswers = 2;
+    moodle.pages.add(ZzPage(3, 1, 'ZZ Kurz', answers: [
+      for (final (i, a) in ['a', 'b', 'c'].indexed) ZzAnswer(31 + i, answer: a, jumpto: -1),
+      ZzAnswer(34, answer: '@#wronganswer#@', jumpto: 0),
+    ]));
+    final answer = await refused([{'art': 'seite_aendern', 'seite': 3, 'titel': 'ZZ Anders'}]);
+    expect(answer, contains('andere Antworten'), reason: answer);
+    expect([for (final a in moodle.page(3).answers) a.answer].take(3), ['a', 'b', 'c']);
+  });
+
+  test('switches and structure pages hold no answers of learners: allowed in an existing lesson', () async {
+    moodle.pages.add(ZzPage(3, 21, 'ZZ Zweigende', answers: [ZzAnswer(31, jumpto: 1)]));
+    final r = await stand.mitFreigabe(
+        'lektion_aendern',
+        order([
+          {'art': 'seite_aendern', 'seite': 2, 'mehrere_antworten': true},
+          {'art': 'loeschen', 'seite': 3},
+        ]),
+        ja: true);
+    expect(r.antwort, contains('verified: true'), reason: r.antwort);
+    expect(r.anfrage.ab, Bestaetigungen.mittel);
+    expect(r.anfrage.punkte.join('\n'), allOf(contains('neue Antworten auswertet'), isNot(contains('von Lernenden auf'))));
+  });
+
+  test('a button without a jump leads on', () async {
+    final answer = await change([
+      {'art': 'seite_neu', 'typ': 'inhaltsseite', 'titel': 'ZZ Mehr', 'text': 'x', 'antworten': [{'text': 'Weiter'}]},
+    ]);
+    expect(answer, contains('verified: true'), reason: answer);
+    expect(moodle.pages.last.answers.single.jumpto, -1);
+  });
+
+  test('what Moodle will refuse is refused before the first page is written', () async {
+    final first = {'art': 'seite_neu', 'typ': 'freitext', 'titel': 'ZZ Eins', 'text': 'x'};
+    expect(await refused([first, {'art': 'seite_neu', 'typ': 'multiple_choice', 'titel': 'a', 'text': 'b', 'antworten': [
+      for (var i = 0; i < 5; i++) {'text': '$i'}
+    ]}]), contains('maxanswers'));
+    moodle.pages.clear();
+    expect(await refused([{'art': 'seite_neu', 'typ': 'zweigende'}]), contains('nie am Anfang'));
+    expect(moodle.schreibversuche, isEmpty);
+  });
+
+  test('removing the first of all answers and adding one: the others move up with their jumps', () async {
+    created();
+    moodle.maxAnswers = 3;
+    final answer = await change([
+      {'art': 'seite_aendern', 'seite': 2, 'antworten': [
+        {'nr': 1, 'entfernen': true},
+        {'nr': 3, 'rueckmeldung': 'Nein'},
+        {'text': 'Lila', 'sprung': 'ende'},
+      ]},
+    ]);
+    expect(answer, contains('verified: true'), reason: answer);
+    final answers = moodle.page(2).answers;
+    expect([for (final a in answers) (a.answer, a.jumpto)], [('<p>Blau</p>', 0), ('<p>Grün</p>', 1), ('<p>Lila</p>', -9)]);
+    expect(answers[1].response, '<p>Nein</p>');
+  });
+
   test('a jump the form cannot show is not overwritten silently', () async {
     moodle.page(2).answers[2].jumpto = 999;
     expect(await read(), contains('Ziel, das Moodle hier nicht mehr anbietet'));
@@ -209,7 +267,7 @@ void _cases(String basispfad) {
 
   test('points need custom scoring; code, images and unknown types are refused', () async {
     moodle.custom = false;
-    expect(await change([{'art': 'seite_aendern', 'seite': 2, 'antworten': [{'nr': 1, 'punkte': 2}]}]),
+    expect(await refused([{'art': 'seite_aendern', 'seite': 2, 'antworten': [{'nr': 1, 'punkte': 2}]}]),
         contains('custom'));
     expect(await refused([{'art': 'seite_aendern', 'seite': 2, 'text': '<p onclick="x()">a</p>'}]), contains('Code'));
     expect(await refused([{'art': 'seite_aendern', 'seite': 2, 'text': '<p><img src="@@PLUGINFILE@@/a.png"></p>'}]),

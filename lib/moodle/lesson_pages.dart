@@ -69,7 +69,8 @@ enum _Type {
 /// The page switches: request key → type and checkbox.
 const _switches = <String, (_Type, String)>{
   'mehrere_antworten': (_Type.multichoice, 'qoption'),
-  'gross_klein': (_Type.shortAnswer, 'qoption'),
+  // The string is called „casesensitive", but the switch means regular expressions.
+  'regulaere_ausdruecke': (_Type.shortAnswer, 'qoption'),
   'waagerecht': (_Type.content, 'layout'),
   'im_menue': (_Type.content, 'display'),
 };
@@ -109,6 +110,9 @@ class _Page {
 
 final _draftUrl = RegExp(r'''https?://[^"'\s]*?/draftfile\.php/\d+/user/draft/\d+/''');
 String _withoutDraft(String html) => html.replaceAll(_draftUrl, '@@PLUGINFILE@@/').trim();
+
+/// Moodle stores a decimal point and shows the sign of the language.
+String _number(String s) => s.replaceAllMapped(RegExp(r'(\d),(?=\d)'), (m) => '${m[1]}.');
 String _plain(String html) => nameNormal(html_parser.parseFragment(html).text ?? '');
 String _comparableHtml(Object? html) =>
     vergleichbaresHtml(_withoutDraft('${html ?? ''}')).replaceAll(RegExp(r'\s+'), ' ').trim();
@@ -177,7 +181,7 @@ Future<_Page> _page(MoodleZugang moodle, int cmid, int id) async {
       if (raw.trim().isEmpty) continue;
       slots.add(slot);
       answers.add({
-        'text': type.htmlAnswers ? _withoutDraft(raw) : raw,
+        'text': type.htmlAnswers ? _withoutDraft(raw) : (type == _Type.numerical ? _number(raw) : raw),
         ...switch (type) {
           _Type.matching => {'passt': f['response_editor[$slot]'] ?? ''},
           _Type.content => {'sprung': _jump(form, 'jumpto[$slot]')},

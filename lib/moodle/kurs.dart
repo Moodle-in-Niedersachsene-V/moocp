@@ -29,6 +29,8 @@ import '../freigabe.dart';
 import 'formular_transport.dart' show dienstSchreiben;
 import 'moodle_zugang.dart';
 
+export 'moodle_antwort.dart' show istModulname;
+
 // Die Fragensammlungen eines Kurses. Sie stehen NICHT in der Kursstruktur
 // (core_courseformat_get_state führt sie nicht), deshalb die eigene Quelle:
 // die Übersichtsseite, die Moodle selbst dafür hat. Hier statt bei den
@@ -212,11 +214,6 @@ class KursStruktur {
     return t.toString();
   }
 }
-
-/// Ob [modul] ein schlichter Modulname ist und damit in eine Adresse darf. Der
-/// Dienst liefert ihn als beliebigen Text, und [kursAuswerten] setzt „?", wenn
-/// er fehlt.
-bool istModulname(String modul) => RegExp(r'^[a-z0-9_]{1,40}$').hasMatch(modul);
 
 String _klartext(Object? s) => html_parser.parseFragment('${s ?? ''}').text ?? '';
 int? _ganz(Object? x) => x is int ? x : int.tryParse('${x ?? ''}');

@@ -408,3 +408,6 @@ abstract class Aufrufer {
       'Gesperrt: $methode ${uri.path} steht nicht auf der Positivliste dieses Servers '
       '(oder die Werte passen nicht zu dem, was dort erlaubt ist).';
 }
+
+/// Ob [modul] ein schlichter Modulname ist und damit in eine Adresse darf.
+bool istModulname(String modul) => RegExp(r'^[a-z0-9_]{1,40}$').hasMatch(modul);

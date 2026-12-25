@@ -27,22 +27,27 @@ void main() {
     expect(src, contains('Future<Object?> dienstSchreiben('));
   });
 
-  test('formular_transport.dart has no dependency on formular_lesen, formular_schreiben, kurs, or kurs_aendern', () {
+  test('formular_transport.dart has no dependency on formular_lesen, write workflows, kurs, or kurs_aendern', () {
     final directives = _directives('lib/moodle/formular_transport.dart');
     expect(directives, isNot(anyElement(contains('formular_lesen.dart'))));
     expect(directives, isNot(anyElement(contains('formular_schreiben.dart'))));
+    expect(directives, isNot(anyElement(contains('aktivitaet_anlegen.dart'))));
+    expect(directives, isNot(anyElement(contains('ordner_aendern.dart'))));
+    expect(directives, isNot(anyElement(contains('schutzdienst_uebergabe.dart'))));
     expect(directives, isNot(anyElement(contains('kurs.dart'))));
     expect(directives, isNot(anyElement(contains('kurs_aendern.dart'))));
   });
 
-  test('import cycle between moodle_zugang, formular_kontrolle, formular_lesen, formular_schreiben, and kurs_aendern is broken', () {
+  test('import cycle between moodle_zugang, formular_kontrolle, formular_lesen, write workflows, and kurs_aendern is broken', () {
     expect(_directives('lib/moodle/formular_kontrolle.dart'), isNot(anyElement(contains('moodle_zugang.dart'))));
     expect(_directives('lib/moodle/formular_kontrolle.dart'), isNot(anyElement(contains('formular_lesen.dart'))));
-    expect(_directives('lib/moodle/formular_kontrolle.dart'), isNot(anyElement(contains('formular_schreiben.dart'))));
-    expect(_directives('lib/moodle/formular_lesen.dart'), isNot(anyElement(contains('formular_schreiben.dart'))));
-    expect(_directives('lib/moodle/formular_schreiben.dart'), isNot(anyElement(contains('kurs_aendern.dart'))));
+    expect(_directives('lib/moodle/formular_kontrolle.dart'), isNot(anyElement(contains('ordner_aendern.dart'))));
+    expect(_directives('lib/moodle/formular_lesen.dart'), isNot(anyElement(contains('ordner_aendern.dart'))));
+    expect(_directives('lib/moodle/aktivitaet_anlegen.dart'), isNot(anyElement(contains('kurs_aendern.dart'))));
+    expect(_directives('lib/moodle/ordner_aendern.dart'), isNot(anyElement(contains('kurs_aendern.dart'))));
+    expect(_directives('lib/moodle/schutzdienst_uebergabe.dart'), isNot(anyElement(contains('kurs_aendern.dart'))));
     expect(_directives('lib/moodle/schreibdatensatz.dart'), isNot(anyElement(contains('formular_lesen.dart'))));
-    expect(_directives('lib/moodle/kurs_aendern.dart'), isNot(anyElement(contains('formular_schreiben.dart'))));
+    expect(_directives('lib/moodle/kurs_aendern.dart'), isNot(anyElement(contains('ordner_aendern.dart'))));
   });
 
   test('domain modules do not import formular_schreiben.dart', () {

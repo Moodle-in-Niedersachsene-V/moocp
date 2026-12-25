@@ -322,7 +322,9 @@ String _zielFormular(List<Map<String, Object?>> liste) =>
 const _dateien2a = [
   'fragen.dart',
   'formular_lesen.dart',
-  'formular_schreiben.dart',
+  'aktivitaet_anlegen.dart',
+  'ordner_aendern.dart',
+  'schutzdienst_uebergabe.dart',
   'formular_transport.dart',
   'kurshinweise.dart',
   'wiederherstellung_anhaenge.dart',

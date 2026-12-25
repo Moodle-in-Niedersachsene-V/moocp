@@ -9,6 +9,7 @@ Regeln für Dart, Flutter und die Struktur dieser App. Sie gelten für neue und 
 
 ## Tests
 
+- **Wenige, aussagekräftige Tests:** Was automatisierte Tests prüfen und was nicht (Schutzgrenzen, Fachlogik, Regressionen, Vertragstests, Basispfad), regelt [docs/agents/testing.md](testing.md) („Was automatisierte Tests prüfen“).
 - **Feste Daten:** Nummern, Zeitpunkte und Startwerte stehen im Test fest. Ein Test hängt nicht von der Uhrzeit, der Reihenfolge anderer Tests oder dem Zustand des Rechners ab.
 
 ## Dart

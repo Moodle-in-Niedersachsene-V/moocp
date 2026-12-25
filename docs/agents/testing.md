@@ -2,6 +2,22 @@
 
 Die Grundregeln zum Testen stehen in A10 der [CLAUDE.md](../../CLAUDE.md) (Testkurs, Präfix `ZZ`, `flutter analyze` und `flutter test`, Umgang mit der Zugangsdatei). Hier stehen die Arbeitsregeln, Werkzeuge und der Ablauf.
 
+## Was automatisierte Tests prüfen (und was nicht)
+
+Lieber wenige, aussagekräftige Tests für echtes Anwendungsverhalten als erschöpfende Suiten mit geringem Nutzen. Kein Test entsteht bloß für Zeilenabdeckung.
+
+- **Immer testen:**
+  - **Schutzgrenzen:** A1 (Sperr- und Positivliste, Datenschutzwarnung und -sperre), A2 (Zugangsdaten), A3 (Freigabe, Namensprüfung, Stand-Prüfung, `verified`, Sperre nach unklarem Schreibausgang gemäß E37, Codeausnahme).
+  - **Kritische Fachlogik und wesentliche Integrationsflüsse:** Moodle-Formulare, Fragen-XML, Sicherung und Wiederherstellung, Plugin-Rechte sowie zentrale End-to-End-Abläufe über die Werkzeugschicht.
+  - **Echte Regressionen:** ein gezielter Test je behobenem Fehler.
+- **Nicht testen:**
+  - **Keine Doppelung über Ebenen:** innere Hilfsfunktionen nicht separat testen, wenn ein Werkzeug- oder Integrationstest sie bereits voll durchläuft.
+  - **Keine Varianten- und Randfall-Flut:** keine weiteren Eingabevarianten desselben Code-Zweigs ohne zusätzlichen Verhaltens- oder Schutznachweis (unterschiedliche Umgehungsversuche an Schutzgrenzen bleiben) und keine exotischen Randfälle, die im echten Kurs praktisch nicht vorkommen.
+  - **Kein Beiwerk und kein Standardverhalten:** keine Wortlaut-, Optik-, Farb-, Layout- oder Dart-/Flutter-/Typsystem-Tests. Ausnahme ist sicherheitsrelevante Dialogmechanik (Sperrzeit, Nur-Maus, Pflicht-Haken).
+- **Vertragstests und Basispfad bei neuen Werkzeugen:**
+  - Neue Schreibwerkzeuge hängen sich an den zentralen Vertragstest (`test/schreib_vertrag_mcp_test.dart`), statt Namensprüfung, Stand-Prüfung, Ablehnung und E37-Sperre erneut zu testen. Eigene Werkzeugtests prüfen nur den Hauptpfad und artspezifische Besonderheiten.
+  - Neue MCP- und Werkzeugtests laufen nur unter dem Basispfad `/schule`; die Wurzel prüfen die zentralen Basispfad-Tests.
+
 ## Arbeitsregeln für Tests und Durchspielen
 
 - **Instanzneutrale Portabilität:** Automatisierte Tests und gemeinsame Testanleitungen bleiben instanzneutral, sodass jede Entwicklerin und jeder Entwickler sie gegen eine eigene Testinstanz ausführen kann. Keine festen Instanzadressen, Schulnamen, Nutzerpfade oder Kursnummern im Repository (A11); lokale Zuordnungen liegen ausschließlich in `CLAUDE.local.md` oder außerhalb des Repositorys.

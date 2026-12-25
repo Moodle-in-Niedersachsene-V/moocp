@@ -72,6 +72,9 @@ class _Site {
   /// Holds the edit form back, so that the page before it stays for a while.
   Future<void>? editAfter;
 
+  /// Holds the image `/late.svg` back.
+  Future<void>? imageAfter;
+
   String get address => 'http://127.0.0.1:${_server.port}';
 
   static Future<_Site> start() async {
@@ -85,6 +88,13 @@ class _Site {
       final [kind, value] = jsonDecode(await utf8.decodeStream(r)) as List;
       _reports.add(('$kind', value));
       _arrived.add(null);
+      await r.response.close();
+      return;
+    }
+    if (r.uri.path == '/late.svg') {
+      await imageAfter;
+      r.response.headers.contentType = ContentType('image', 'svg+xml');
+      r.response.write('<svg xmlns="http://www.w3.org/2000/svg" width="200" height="300"/>');
       await r.response.close();
       return;
     }
@@ -228,12 +238,12 @@ late _Site _site;
 
 /// The hint of the block over the element, and whether one lies on the frame
 /// number [index] so that a click in the middle of it does not reach the element.
-const _hint = 'document.querySelector(".moocp-abgabe-hinweis")';
+const _hint = 'document.querySelector(".moocp-submission-hint")';
 const _noHint = '$_hint === null';
 String _covers([int index = 0]) => '(function (p, f) { if (!p) return false; f.scrollIntoView({ block: "center" });'
     'var a = p.getBoundingClientRect(), b = f.getBoundingClientRect();'
     'return Math.abs(a.left - b.left) < 1 && Math.abs(a.top - b.top) < 1 && Math.abs(a.width - b.width) < 1 &&'
-    'a.height >= b.height - 1 && p.contains(document.elementFromPoint(b.left + b.width / 2, b.top + b.height / 2)); })'
+    'Math.abs(a.height - b.height) < 1 && p.contains(document.elementFromPoint(b.left + b.width / 2, b.top + b.height / 2)); })'
     '($_hint, document.querySelectorAll("iframe")[$index])';
 
 Map<String, Object?> _load(String? state, {required bool canSubmit}) => {'state': state, 'canSubmit': canSubmit};
@@ -393,7 +403,7 @@ void main() {
       expect(await _site.wait('alert alert-info'),
           allOf(contains('noch nicht gespeichert'), contains('„Änderungen sichern“')));
       expect(_site.all('element'), isEmpty);
-      expect(await _site.value('document.querySelector(".alert").nextElementSibling.dataset.groupname'), 'buttonar');
+      expect(await _site.value('document.querySelector(".alert-info").nextElementSibling.dataset.groupname'), 'buttonar');
       // The only frame is the element, so the hint need not wait for it.
       expect(await _site.value('$_hint !== null'), isTrue);
       await _site.until('(function (r) { return r.top >= 0 && r.bottom <= innerHeight; })'
@@ -434,7 +444,7 @@ void main() {
       await _site.press();
       await _site.until('$_field === ${jsonEncode(_saved('stand 3'))}');
       await _site.until(_covers());
-      expect(await _site.value('document.querySelectorAll(".moocp-abgabe-hinweis").length'), 1);
+      expect(await _site.value('document.querySelectorAll(".moocp-submission-hint").length'), 1);
       expect(_site.all('sent'), isEmpty);
     });
 
@@ -452,7 +462,9 @@ void main() {
       await _site.until(inView);
       await _pause(500);
       expect(_site.all('sent'), isEmpty);
-      expect(await _site.value('document.activeElement.name'), isNot('submitbutton'));
+      // The keyboard goes along: the note in front of the button, from there one step of Tab.
+      expect(await _site.value('document.activeElement === document.querySelector(".alert-info")'), isTrue);
+      expect(await _site.value('document.activeElement.nextElementSibling.dataset.groupname'), 'buttonar');
       expect(await _site.value('$_hint !== null'), isTrue, reason: 'still due until it is saved or closed');
     });
 
@@ -488,6 +500,90 @@ void main() {
       await _site.press();
       await _site.wait('element', count: 2);
       expect(await _site.value(_noHint), isTrue);
+    });
+
+    /// Whether what stands after the description's element is below the hint,
+    /// and the description, which Moodle lets scroll, has nothing to scroll.
+    const roomMade = '(function (p, a) { if (!p) return false; var box = a.closest(".no-overflow");'
+        'return a.getBoundingClientRect().top >= p.getBoundingClientRect().bottom - 1 && '
+        'box.scrollHeight <= box.clientHeight + 1; })($_hint, document.getElementById("after"))';
+    const after = '<p id="after">ZZ danach</p><style>.no-overflow { overflow: auto; }</style>';
+
+    test('makes room for a hint that needs more than a small frame has', () async {
+      _site
+        ..before = _keep(_a)
+        ..frames = '${elementFrame.replaceFirst('height="200"', 'width="220" height="60"')}$after';
+      await _site.open(query: '&action=editsubmission');
+      await _site.wait('element');
+      await _site.until(roomMade);
+      await _site.choose('Weiter bearbeiten');
+      await _site.until('document.getElementById("after").getBoundingClientRect().top - '
+          'document.querySelector("iframe").getBoundingClientRect().bottom < 40');
+    });
+
+    test('lays the hint over a frame that stands in a paragraph', () async {
+      _site
+        ..before = _keep(_a)
+        ..frames = '<p>$elementFrame</p>$after';
+      await _site.open(query: '&action=editsubmission');
+      await _site.wait('element');
+      await _site.until(_covers());
+      expect(await _site.value(roomMade), isTrue);
+    });
+
+    test('shows no hint over a frame without a size, and shows it once it has one', () async {
+      _site
+        ..before = _keep(_a)
+        ..frames = '${elementFrame.replaceFirst('height="200"', 'style="width: 0; height: 0; border: 0"')}$after';
+      await _site.open(query: '&action=editsubmission');
+      await _site.wait('element');
+      await _pause(500);
+      expect(await _site.value('$_hint.getClientRects().length'), 0);
+      expect(await _site.value('$_hint.parentElement.offsetHeight'), 0);
+      await _site.value('var f = document.querySelector("iframe"); f.style.width = "300px"; f.style.height = "200px"');
+      await _site.until(_covers());
+    });
+
+    test('follows a frame that an image arriving late moves', () async {
+      final image = Completer<void>();
+      _site
+        ..before = _keep(_a)
+        ..imageAfter = image.future
+        ..frames = '<p><img src="/late.svg" alt="">$elementFrame</p>';
+      await _site.open(query: '&action=editsubmission');
+      await _site.wait('element');
+      await _site.until(_covers());
+      image.complete();
+      await _site.until('document.querySelector("img").width === 200');
+      await _site.until(_covers());
+    });
+
+    for (final (cause, what) in [
+      ('a second element registers', 'var f = document.querySelector("iframe"); f.after(f.cloneNode()); true'),
+      ('the browser brings the page back', 'dispatchEvent(new PageTransitionEvent("pageshow", { persisted: true }))'),
+      ('the field is emptied long after the hand-in', '$_field = ""'),
+    ]) {
+      test('takes the hint back when $cause', () async {
+        _site.before = _keep(_a);
+        await _site.open(query: '&action=editsubmission');
+        await _site.wait('element');
+        await _site.until(_covers());
+        // Past the one check the block makes after entering the state.
+        await _pause(5000);
+        await _site.value(what);
+        await _site.until(_noHint);
+      });
+    }
+
+    test('checks a state that stood in the field already, as one it entered', () async {
+      // As a browser restores a form: the field holds the state, the server sent none.
+      _site
+        ..before = '${_keep(_a)} document.addEventListener("DOMContentLoaded", function () { '
+            'document.querySelector("textarea").value = ${jsonEncode(_saved(_a))}; });'
+        ..edit = (intro) => assignEditPage(intro, editor: EditorKind.forgetful);
+      await _site.open(query: '&action=editsubmission');
+      expect(await _site.wait('alert alert-warning'), contains('funktioniert hier nicht'));
+      await _site.until(_noHint);
     });
 
     test('shows no hint over the element where nothing was entered', () async {
@@ -628,7 +724,7 @@ void main() {
       await _site.until('!$asks');
     });
 
-    test('keeps the save button in view with one watcher, until the window is left', () async {
+    test('runs one watcher for the save button beside that of the hint, and ends each with its cause', () async {
       // Those that watch: the one that keeps the button in view and the one of the hint over the element.
       const watching = 'window.watching.size';
       _site
@@ -680,6 +776,7 @@ void main() {
         expect(await _site.wait('asked'), contains('ersetzen'));
         expect((await _page())['field'], yes ? _saved(_a) : '<p>Mein Text</p>');
         expect(await _site.wait('element'), _load(_a, canSubmit: true), reason: 'the work stays in the element');
+        expect(await _site.value('$_hint !== null'), yes, reason: 'only what was entered is not saved yet');
       });
     }
 

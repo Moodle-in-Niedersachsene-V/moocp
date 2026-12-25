@@ -33,17 +33,23 @@ const String _field = 'introeditor';
 typedef _Target = ({String assignment, String element});
 
 /// Why the code warning asks, in the words of the teacher; it may carry the
-/// delivered block and nothing else ([_onlyTheDeliveredBlock]).
-String _reason(List<_Target> targets) {
-  const block = 'seinen Abgabebaustein (Version $currentSubmissionBlockVersion)';
+/// delivered block and nothing else ([_onlyTheDeliveredBlock]). [replaces]: a
+/// block is there already and gives way to the current one.
+String _reason(List<_Target> targets, {required bool replaces}) {
+  final one = targets.length == 1;
+  final does = replaces
+      ? 'Dafür ersetzt moocp seinen Abgabebaustein in ${one ? 'der Beschreibung' : 'den Beschreibungen'} durch die '
+          'aktuelle Version $currentSubmissionBlockVersion.'
+      : 'Dafür baut moocp seinen Abgabebaustein (Version $currentSubmissionBlockVersion) in '
+          '${one ? 'die Beschreibung' : 'die Beschreibungen'} ein.';
   if (targets case [final only]) {
     return 'Das Element „${only.element}“ in der Aufgabe „${only.assignment}“ soll seinen Stand als Abgabe speichern '
-        'können. Dafür baut moocp $block in die Beschreibung ein.';
+        'können. $does';
   }
   return [
     'In diesen Aufgaben sollen die Elemente ihren Stand als Abgabe speichern können:',
     for (final t in targets) '- „${t.element}“ in der Aufgabe „${t.assignment}“',
-    'Dafür baut moocp $block in die Beschreibungen ein.',
+    does,
   ].join('\n');
 }
 
@@ -112,7 +118,7 @@ Future<String> setSubmissionBlock(
   final outcome = await Codeausnahme.mit(
     _reason([
       (assignment: shownName(read.name ?? ''), element: submissionElementName(old, (file) => _readElement(read.ordner, file))),
-    ]),
+    ], replaces: action == SubmissionBlockAction.replace),
     submissionBlockTool,
     freigaben,
     (_) => aendernMitAusgang(
@@ -155,7 +161,7 @@ Future<String> replaceSubmissionBlocksInCourse(
   final report = <String>[];
   final notes = <String>{};
   final names = <String, String>{};
-  final targets = <_Target>[];
+  final targets = <String, _Target>{};
   final codeNotes = <String, String>{};
   final settingsByFolder = <String, Map<String, Object?>>{};
   var withBlock = 0;
@@ -203,10 +209,10 @@ Future<String> replaceSubmissionBlocksInCourse(
         _onlyTheDeliveredBlock(html, text);
         await File(p.join(read.ordner, '$_field.html')).writeAsString(text, encoding: utf8);
         names[read.ordner] = 'Aufgabe „${a.name}“';
-        targets.add((
+        targets[read.ordner] = (
           assignment: shownName(a.name),
           element: submissionElementName(html, (file) => _readElement(read.ordner, file)),
-        ));
+        );
         if (set.isNotEmpty) codeNotes[read.ordner] = ' (wird mitgesetzt: $set)';
         settingsByFolder[read.ordner] = settings.changes;
       }
@@ -229,7 +235,7 @@ Future<String> replaceSubmissionBlocksInCourse(
   if (!stopped && names.isNotEmpty) {
     try {
       written = await Codeausnahme.mit(
-        _reason(targets),
+        _reason([...targets.values], replaces: true),
         courseSubmissionBlockTool,
         freigaben,
         (_) => aendernMehrere(
@@ -242,6 +248,7 @@ Future<String> replaceSubmissionBlocksInCourse(
             names: names,
             codeNotes: codeNotes,
             title: (n) => n == 1 ? '1 Abgabebaustein tauschen?' : '$n Abgabebausteine tauschen?',
+            reason: (folders) => _reason([for (final f in folders) targets[f]!], replaces: true),
           ),
           einstellungen: settingsByFolder,
         ),

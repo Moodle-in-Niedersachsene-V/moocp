@@ -184,8 +184,10 @@ void main() {
     expect(r.asked, hasLength(2));
     final warning = r.asked.first.codewarnung!;
     expect(warning.werkzeug, 'abgabebaustein_setzen');
-    expect(warning.begruendung, allOf(contains('„ZZ Element“ in der Aufgabe „ZZ Aufgabe“'),
-        contains('Version $currentSubmissionBlockVersion')));
+    expect(
+        warning.begruendung,
+        'Das Element „ZZ Element“ in der Aufgabe „ZZ Aufgabe“ soll seinen Stand als Abgabe speichern können. Dafür '
+        'baut moocp seinen Abgabebaustein (Version $currentSubmissionBlockVersion) in die Beschreibung ein.');
     expect(warning.befunde.single.regel, CodeRegel.submissionBlock);
     expect(warning.befunde.single.zeile, contains('Abgabebaustein von moocp, Version $currentSubmissionBlockVersion, unverändert'));
     expect(r.asked.last.codewarnung, isNull);
@@ -242,6 +244,17 @@ void main() {
     expect(r.asked, hasLength(2));
     expect(_double.settings.intro, startsWith('<p>vorher</p>\n$elementFrame<script>/* moocp:abgabebaustein:$currentSubmissionBlockVersion:anfang */'));
     expect(_double.settings.intro, endsWith('</script>\n<p>nachher</p>'));
+  });
+
+  test('replaces a delivered version 2, and the code warning says that it replaces', () async {
+    _double.settings.intro = '$elementFrame\n<script>${submissionBlockVersions[2]!}</script>';
+    final r = await _call(_args('tauschen'));
+    expect(
+        r.asked.first.codewarnung!.begruendung,
+        'Das Element „ZZ Element“ in der Aufgabe „ZZ Aufgabe“ soll seinen Stand als Abgabe speichern können. Dafür '
+        'ersetzt moocp seinen Abgabebaustein in der Beschreibung durch die aktuelle Version '
+        '$currentSubmissionBlockVersion.');
+    expect(unchangedSubmissionBlock(_double.settings.intro)?.version, currentSubmissionBlockVersion);
   });
 
   test('the current version with fitting settings is not written again', () async {
@@ -601,10 +614,15 @@ void main() {
 
     test('fails only the assignment whose form names no course, and leaves it out of the warning', () async {
       add(102, 'ZZ Ohne Kurs', first);
-      add(103, 'ZZ Danach', first);
+      add(103, 'ZZ Danach', '<script>${submissionBlockVersions[2]!}</script>');
       _double.noCourse.add(102);
       final r = await run();
       expect([for (final b in r.asked.first.codewarnung!.befunde) b.zeile], [contains('ZZ Danach')]);
+      expect(
+          r.asked.first.codewarnung!.begruendung,
+          'Das Element „ZZ Element“ in der Aufgabe „ZZ Danach“ soll seinen Stand als Abgabe speichern können. Dafür '
+          'ersetzt moocp seinen Abgabebaustein in der Beschreibung durch die aktuelle Version '
+          '$currentSubmissionBlockVersion.');
       expect(r.asked.last.titel, '1 Abgabebaustein tauschen?');
       expect([version(102), version(103)], [1, currentSubmissionBlockVersion]);
       expect(r.answer, contains('nennt nicht den Kurs'));

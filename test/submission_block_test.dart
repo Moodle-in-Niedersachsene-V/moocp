@@ -373,6 +373,16 @@ void main() {
       expect(name(elementFrame.replaceFirst(' title="ZZ Element"', '')), elementFile);
       expect(name(elementFrame.replaceFirst('ZZ Element', ' &#10; ')), elementFile);
       expect(name(elementFrame.replaceFirst('ZZ Element', '&#8238;ZZ&#10;${'x' * 200}')), 'ZZ ${'x' * 76}…');
+      expect(name(elementFrame.replaceFirst('ZZ Element', '&#8203;&#8206;&#1564;&#8288;')), elementFile);
+      expect(name(elementFrame.replaceFirst('ZZ Element', 'Z&#8203;Z&#8207;')), 'ZZ');
+    });
+
+    test('a name can neither break the line apart at the cut nor end its quotation', () {
+      // The cut falls between the two halves of the emoji.
+      expect(shownName('${'x' * 78}😀yz'), '${'x' * 78}…');
+      expect(shownName('${'x' * 77}😀yz'), '${'x' * 77}😀…');
+      expect(shownName('a\ud83db\ude00'), 'a\ufffdb\ufffd');
+      expect(shownName('A“ und „B” "C‟'), 'A‘ und ‚B‘ \'C‘');
     });
 
     test('every write to a description with a block needs fitting settings and one element', () {

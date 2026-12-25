@@ -766,7 +766,7 @@ const String _version3 = r'''/* moocp:abgabebaustein:3:anfang */
   var page = null, frame = null, ready = false, waiting = false, conflict = false, navigating = false, asking = false;
   var refused = null, written = null, timer = 0, hooked = false, shown = {};
   var open = false, leaving = 0, endReveal = null;
-  /* The save button while the hint over the element is due, and that hint while it is on the page. */
+  /* The save button and the note at it while the hint over the element is due, and that hint while it is on the page. */
   var unsaved = null, hint = null;
 
   /* CRC-32: detects damage, protects against nothing else. */
@@ -862,13 +862,14 @@ const String _version3 = r'''/* moocp:abgabebaustein:3:anfang */
 
   /* Each text once, in front of [before], else above the element, also while it has not registered yet. */
   function show(kind, text, before) {
-    if (shown[text]) { return; }
-    shown[text] = true;
+    if (shown[text]) { return shown[text]; }
     var note = document.createElement('div'), at = before || frame || frames()[0] || place;
     note.className = 'alert ' + kind;
     note.setAttribute('role', 'alert');
     note.textContent = text;
     at.parentNode.insertBefore(note, at);
+    shown[text] = note;
+    return note;
   }
 
   function warn(text) {
@@ -900,13 +901,14 @@ const String _version3 = r'''/* moocp:abgabebaustein:3:anfang */
 
   function uncover() {
     if (!hint) { return; }
-    if (hint.observer) { hint.observer.disconnect(); }
+    hint.stop();
     hint.anchor.remove();
     hint = null;
   }
 
-  function append(parent, tag, css, text) {
+  function append(parent, tag, classes, css, text) {
     var made = document.createElement(tag);
+    made.className = classes;
     made.style.cssText = css;
     made.textContent = text;
     parent.appendChild(made);
@@ -914,49 +916,83 @@ const String _version3 = r'''/* moocp:abgabebaustein:3:anfang */
   }
 
   function offer(parent, classes, text, act) {
-    var made = append(parent, 'button', 'margin:0.25rem', text);
+    var made = append(parent, 'button', classes, '', text);
     made.type = 'button';
-    made.className = classes;
     made.addEventListener('click', act);
   }
 
   /* Lies over the element for whoever scrolls back up to it: entered is not saved. It is part of the page, next to the
-     frame and never in it. The frame is neither moved nor wrapped, which would load it anew: an empty box behind it
-     carries the hint, so that both move together when something above them changes. */
+     frame and never in it. The frame is neither moved nor wrapped, which would load it anew: a box of its own behind it
+     carries the hint, so that both move together when something above them changes. The colours are the theme's; the
+     system colours behind them only keep the text readable where the theme has none. */
   function cover() {
     /* Before the element has registered, only a single frame says which one it is. */
     var all = frames(), under = frame || (all.length === 1 ? all[0] : null);
     uncover();
     if (!unsaved || !under) { return; }
-    var button = unsaved, anchor = document.createElement('div');
+    var due = unsaved, anchor = document.createElement('div');
     anchor.style.cssText = 'position:relative;height:0';
-    var panel = append(anchor, 'div', 'position:absolute;z-index:10;box-sizing:border-box;display:flex;' +
-      'flex-direction:column;align-items:center;justify-content:center;padding:1rem;text-align:center;' +
-      'background:#fff3cd;color:#212529;border:0.3rem solid #b35c00', '');
-    panel.className = 'moocp-abgabe-hinweis';
+    var panel = append(anchor, 'div', 'moocp-submission-hint', 'position:absolute;z-index:10;box-sizing:border-box;' +
+      'display:flex;flex-direction:column;overflow-wrap:anywhere;background-color:Canvas;color:CanvasText', '');
     panel.setAttribute('role', 'group');
     panel.setAttribute('aria-label', 'Noch nicht gespeichert');
-    append(panel, 'div', 'font-size:1.5rem;font-weight:bold', 'Noch nicht gespeichert!');
-    append(panel, 'p', 'margin:0.5rem 0', 'Der Stand ist eingetragen, aber noch nicht gespeichert. Bitte weiter unten „' +
-      labelOf(button) + '“ drücken.');
-    var choices = append(panel, 'div', '', '');
-    offer(choices, 'btn btn-primary', 'Nach unten zum Speichern', function () { reveal(button); });
-    offer(choices, 'btn btn-secondary', 'Weiter bearbeiten', function () {
+    var inside = append(panel, 'div', 'alert alert-warning', 'flex:1;margin:0;display:flex;flex-direction:column;' +
+      'align-items:center;justify-content:center;text-align:center', '');
+    append(inside, 'strong', 'h4', '', 'Noch nicht gespeichert!');
+    append(inside, 'p', 'mb-2', 'margin-top:0.5rem', 'Der Stand ist eingetragen, aber noch nicht gespeichert. Bitte ' +
+      'weiter unten „' + labelOf(due.button) + '“ drücken.');
+    var choices = append(inside, 'div', '', '', '');
+    offer(choices, 'btn btn-primary m-1', 'Nach unten zum Speichern', function () {
+      reveal(due.button);
+      /* The keyboard goes along, in front of the button and never onto it: a key press must not save. */
+      due.note.focus({ preventScroll: true });
+    });
+    offer(choices, 'btn btn-secondary m-1', 'Weiter bearbeiten', function () {
       unsaved = null;
       uncover();
       under.focus({ preventScroll: true });
     });
     under.parentNode.insertBefore(anchor, under.nextSibling);
-    function place() {
-      var at = under.getBoundingClientRect(), from = anchor.getBoundingClientRect();
-      panel.style.left = (at.left - from.left) + 'px';
-      panel.style.top = (at.top - from.top) + 'px';
-      panel.style.width = at.width + 'px';
-      panel.style.minHeight = at.height + 'px';
+    /* Only over a frame that can be seen. Where the hint needs more room than the frame has, what follows moves down,
+       so that nothing is covered and the description gets no scrollbar of its own. */
+    function lay() {
+      var seen = under.clientWidth > 0 && under.clientHeight > 0, room = 0;
+      panel.style.display = seen ? 'flex' : 'none';
+      if (seen) {
+        var at = under.getBoundingClientRect(), from = anchor.getBoundingClientRect();
+        panel.style.left = (at.left - from.left) + 'px';
+        panel.style.top = (at.top - from.top) + 'px';
+        panel.style.width = at.width + 'px';
+        panel.style.minHeight = at.height + 'px';
+        room = Math.max(0, at.top + panel.getBoundingClientRect().height - from.top);
+      }
+      anchor.style.height = room + 'px';
     }
-    place();
-    hint = { anchor: anchor, observer: window.ResizeObserver ? new ResizeObserver(place) : null };
-    if (hint.observer) { hint.observer.observe(under); hint.observer.observe(anchor); }
+    var next = 0;
+    function later() {
+      cancelAnimationFrame(next);
+      next = requestAnimationFrame(lay);
+    }
+    var observer = window.ResizeObserver ? new ResizeObserver(later) : null;
+    if (observer) { observer.observe(under); observer.observe(anchor); }
+    /* An image that arrives late can move the frame without changing any size the observer watches. */
+    window.addEventListener('resize', later);
+    document.addEventListener('load', later, true);
+    /* Whoever empties or changes the field later must not read on that the state is entered. */
+    var check = setInterval(function () {
+      if (readField().indexOf(written) < 0) { unsaved = null; uncover(); }
+    }, 1000);
+    lay();
+    hint = {
+      anchor: anchor,
+      stop: function () {
+        if (observer) { observer.disconnect(); }
+        window.removeEventListener('resize', later);
+        document.removeEventListener('load', later, true);
+        cancelAnimationFrame(next);
+        clearInterval(check);
+      }
+    };
   }
 
   /* Says where the state is saved, at that button and with its own label, and over the element; the block never
@@ -968,10 +1004,11 @@ const String _version3 = r'''/* moocp:abgabebaustein:3:anfang */
         'Gespeichert und abgegeben wird mit den Knöpfen von Moodle.');
       return;
     }
-    show('alert-info', 'Der Stand des Elements ist eingetragen, aber noch nicht gespeichert. Zum Speichern jetzt hier „' +
-      labelOf(button) + '“ drücken.', button.closest('[data-groupname], .fitem') || button);
+    var note = show('alert-info', 'Der Stand des Elements ist eingetragen, aber noch nicht gespeichert. Zum Speichern ' +
+      'jetzt hier „' + labelOf(button) + '“ drücken.', button.closest('[data-groupname], .fitem') || button);
+    note.tabIndex = -1;
     reveal(button);
-    unsaved = button;
+    unsaved = { button: button, note: note };
     cover();
   }
 
@@ -1059,7 +1096,11 @@ const String _version3 = r'''/* moocp:abgabebaustein:3:anfang */
     if (entry && entry.token === page.saved) { forget(); entry = null; }
     if (entry) {
       token = entry.token;
-      if (field.token === token && !field.foreign) { entered(); }
+      if (field.token === token && !field.foreign) {
+        written = token;
+        verify();
+        entered();
+      }
       else if (field.empty || (!field.foreign && field.token === entry.before) || mayReplace(token)) {
         writeField(token);
         entered();
@@ -1156,7 +1197,12 @@ const String _version3 = r'''/* moocp:abgabebaustein:3:anfang */
     var found = frames().filter(function (f) { return f.contentWindow === source; })[0];
     if (!found) { return; }
     /* With two elements nothing is taken, so nothing can be open either. */
-    if (frame && found !== frame) { conflict = true; setOpen(false); }
+    if (frame && found !== frame) {
+      conflict = true;
+      unsaved = null;
+      uncover();
+      setOpen(false);
+    }
     frame = frame || found;
     if (unsaved && !hint) { cover(); }
     if (ready) { answer(); } else { waiting = true; }
@@ -1178,6 +1224,9 @@ const String _version3 = r'''/* moocp:abgabebaustein:3:anfang */
     if (!event.persisted) { return; }
     navigating = false;
     clearTimeout(leaving);
+    /* A page brought back after saving would still say that nothing is saved. */
+    unsaved = null;
+    uncover();
     if (ready && page.known && !page.area) { forget(); }
   });
 

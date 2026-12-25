@@ -290,8 +290,11 @@ Map<String, String> _handingIn(String html, String? Function(String file) read) 
     };
 
 /// A name from a page as the teacher reads it in the code warning: one line of
-/// text, not longer than a title needs to be.
-String shownName(String name) => kurz(plainLine(name), 80);
+/// text, not longer than a title needs to be. Its quotation marks become single
+/// ones, so that it cannot end the quotation it stands in and go on as if moocp
+/// were speaking.
+String shownName(String name) => kurz(
+    plainLine(name).replaceAll('„', '‚').replaceAll(RegExp('[“”‟]'), '‘').replaceAll('"', "'"), 80);
 
 /// What the teacher calls the element of [html] that hands in: the title of its
 /// frame, without one the name of its file. Only for a description that

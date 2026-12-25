@@ -10,6 +10,7 @@ import 'package:path/path.dart' as p;
 import '../../moodle/formular_lesen.dart';
 import '../../moodle/ordner_aendern.dart';
 import '../../moodle/moodle_antwort.dart';
+import '../../moodle/script_image.dart';
 import '../../moodle/script_template.dart';
 import '../werkzeug_bereich.dart';
 import '../../moodle/schreibdatensatz.dart';
@@ -37,7 +38,9 @@ void registerScriptTools(WerkzeugBereich bereich, {required List<ScriptOffer> Fu
       'vorlage': JsonSchema.string(description: '„plugin/kennung“ der Vorlage'),
       'werte': JsonSchema.object(
         additionalProperties: true,
-        description: 'Platzhalter der Vorlage als {Name: Text}; Adressen nur https auf einem Server der Vorlage.',
+        description:
+            'Platzhalter der Vorlage als {Name: Text}; Adressen nur https auf einem Server der Vorlage, '
+            'Bilder als Dateipfad im Arbeitsordner (PNG, JPEG oder WebP, bei optionalem Platzhalter leer oder weglassen).',
       ),
       'feld': JsonSchema.string(description: 'Optional: Editorfeld, etwa introeditor oder page.'),
     },
@@ -59,8 +62,20 @@ void registerScriptTools(WerkzeugBereich bereich, {required List<ScriptOffer> Fu
       final values = a['werte'] ?? const <String, Object?>{};
       if (values is! Map) throw MoodleFehler('werte muss ein Objekt {Name: Text} sein.');
       final (:plugin, :pluginName, :template) = offer;
-      // Before Moodle is touched: inadmissible values stop here.
-      final block = template.render(plugin, values.cast<String, Object?>());
+      final valueMap = values.cast<String, Object?>();
+      // Before Moodle is touched: inadmissible values and image files stop here.
+      final images = <String, String>{};
+      for (final placeholder in template.placeholders) {
+        if (placeholder.type != PlaceholderType.image) continue;
+        final raw = valueMap[placeholder.name];
+        if (raw != null && raw is! String) {
+          throw MoodleFehler('werte.${placeholder.name} muss ein Text sein. Nichts geschrieben.');
+        }
+        final given = (raw as String? ?? '').trim();
+        if (given.isEmpty) continue;
+        images[placeholder.name] = await loadScriptImage(given, bereich.arbeitsordner, placeholder.name);
+      }
+      final block = template.render(plugin, valueMap, images: images);
 
       final folder = p.join(bereich.arbeitsordner, _subfolder);
       await Directory(folder).create(recursive: true);

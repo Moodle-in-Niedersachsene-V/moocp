@@ -538,7 +538,7 @@ ScriptTemplate _scriptTemplate(Object? w) {
     final type = PlaceholderType.values.where((t) => t.name == p['type']).firstOrNull;
     if (!_placeholderName.hasMatch(name) || type == null) {
       throw const PluginFehler(
-        'Ein Platzhalter hat „name“ aus Kleinbuchstaben, Ziffern und „_“ und „type“ „text“ oder „url“.',
+        'Ein Platzhalter hat „name“ aus Kleinbuchstaben, Ziffern und „_“ und „type“ „text“, „url“ oder „image“.',
       );
     }
     placeholders.add(ScriptPlaceholder(

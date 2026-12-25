@@ -2,11 +2,14 @@
 // values and insertion against the Moodle double.
 import 'dart:convert';
 import 'dart:io';
+import 'dart:typed_data';
+import 'dart:ui' as ui;
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:moocp/einstellungen.dart';
 import 'package:moocp/freigabe.dart';
 import 'package:moocp/moodle/moodle_zugang.dart';
+import 'package:moocp/moodle/script_image.dart';
 import 'package:moocp/plugin/beschreibung.dart';
 import 'package:moocp/plugin/entscheidung.dart';
 import 'package:moocp/plugin/plugins.dart';
@@ -214,6 +217,7 @@ void main() {
     tearDown(() => _stand.stoppen());
     _insertion();
   });
+  group('image placeholder', _imageInsertion);
 }
 
 void _checks() {
@@ -230,6 +234,25 @@ void _checks() {
       expect(
         () => _plugin(template: template),
         throwsA(isA<PluginFehler>().having((e) => e.grund, 'grund', contains(reason))),
+      );
+    });
+  }
+
+  for (final (name, template) in [
+    ('in src attribute', '<img src="{{avatar}}" data-t="{{titel}}" data-l="{{link}}">'),
+    ('prefixed in data attribute', '<script data-avatar="x-{{avatar}}" data-t="{{titel}}" data-l="{{link}}"></script>'),
+  ]) {
+    test('image placeholder $name: plugin does not load', () {
+      expect(
+        () => PluginBeschreibung.ausJson(_json(
+          template: template,
+          placeholders: [
+            {'name': 'titel', 'type': 'text'},
+            {'name': 'link', 'type': 'url'},
+            {'name': 'avatar', 'type': 'image', 'optional': true},
+          ],
+        )),
+        throwsA(isA<PluginFehler>().having((e) => e.grund, 'grund', contains('data-Attribut'))),
       );
     });
   }
@@ -365,5 +388,118 @@ void _insertion() {
     expect(a, contains('umgeht diesen Filter nicht'));
     expect(_stand.protokoll.hinweise, isEmpty);
     expect(_doppel.seiteHtml, _alterText);
+  });
+}
+
+const _imageTemplate = '''<script id="zz-chat" data-titel="{{titel}}" data-link="{{link}}" data-avatar="{{avatar}}">
+var s = document.getElementById('zz-chat');
+</script>''';
+
+Future<Uint8List> _pngBytes(int width, int height) async {
+  final recorder = ui.PictureRecorder();
+  final canvas = ui.Canvas(recorder);
+  canvas.drawRect(
+    ui.Rect.fromLTWH(0, 0, width.toDouble(), height.toDouble()),
+    ui.Paint()..color = const ui.Color(0xFF0F6CBF),
+  );
+  final picture = recorder.endRecording();
+  final image = await picture.toImage(width, height);
+  final data = await image.toByteData(format: ui.ImageByteFormat.png);
+  image.dispose();
+  picture.dispose();
+  return data!.buffer.asUint8List();
+}
+
+void _imageInsertion() {
+  late _AendernDoppel doppel;
+  late SchreibPruefstand stand;
+
+  Future<void> start({bool optional = true}) async {
+    doppel = _AendernDoppel();
+    final template = PluginBeschreibung.ausJson(_json(
+      template: _imageTemplate,
+      placeholders: [
+        {'name': 'titel', 'type': 'text'},
+        {'name': 'link', 'type': 'url'},
+        {'name': 'avatar', 'type': 'image', 'optional': optional},
+      ],
+    )).scriptTemplates.single;
+    stand = await SchreibPruefstand.starten(
+      doppel,
+      scriptOffers: (_) => [(plugin: 'zz', pluginName: 'ZZ Plugin', template: template)],
+    );
+    Directory(stand.arbeitsordner).createSync(recursive: true);
+  }
+
+  tearDown(() => stand.stoppen());
+
+  test('image from work folder is scaled proportionally, embedded as data URI, and editable around it', () async {
+    await start();
+    final file = File('${stand.arbeitsordner}/avatar.png');
+    await file.writeAsBytes(await _pngBytes(400, 200));
+
+    final a = await stand.mitFreigabe(
+      'skript_einbauen',
+      {'cmid': _seiteCmid, 'vorlage': 'zz/chat', 'werte': {..._values, 'avatar': 'avatar.png'}},
+      ja: true,
+    );
+    expect(a.antwort, contains('verified: true'));
+    final comparison = a.anfrage.vergleich.map((z) => z.text).join('\n');
+    expect(comparison, contains('avatar = avatar.png'));
+    expect(comparison, isNot(contains('data:image/png;base64,')));
+
+    final match = RegExp(r'data-avatar="(data:image/png;base64,([A-Za-z0-9+/=]+))"').firstMatch(doppel.seiteHtml);
+    expect(match, isNotNull);
+    final embedded = base64Decode(match!.group(2)!);
+    expect(embedded.length, lessThanOrEqualTo(scriptImageMaxBytes));
+    final buffer = await ui.ImmutableBuffer.fromUint8List(embedded);
+    final descriptor = await ui.ImageDescriptor.encoded(buffer);
+    expect(descriptor.width, scriptImageMaxSide);
+    expect(descriptor.height, 96);
+    descriptor.dispose();
+    buffer.dispose();
+
+    // Subsequent aktivitaet_lesen + aendern on text outside the script block works without code warning.
+    stand.freigaben.stufe = Bestaetigungen.keine;
+    final read = await stand.ohneFreigabe('aktivitaet_lesen', {'cmid': _seiteCmid});
+    final folder = RegExp(r'Ordner: (.+?cm-\d+)').firstMatch(read)![1]!;
+    final page = File('$folder/page.html');
+    page.writeAsStringSync('${page.readAsStringSync()}<p>ZZ danach</p>');
+    expect(await stand.ohneFreigabe('aendern', {'ordner': folder}), contains('verified: true'));
+  });
+
+  test('optional image omitted or empty leaves empty attribute for fallback', () async {
+    await start(optional: true);
+    stand.freigaben.stufe = Bestaetigungen.keine;
+    final a = await stand.ohneFreigabe('skript_einbauen', {'cmid': _seiteCmid, 'vorlage': 'zz/chat', 'werte': _values});
+    expect(a, contains('verified: true'));
+    expect(doppel.seiteHtml, contains('data-avatar=""'));
+  });
+
+  test('required image missing, outside work folder or non-image (SVG) is rejected before writing', () async {
+    await start(optional: false);
+    stand.freigaben.stufe = Bestaetigungen.keine;
+
+    final missing = await stand.ohneFreigabe(
+      'skript_einbauen',
+      {'cmid': _seiteCmid, 'vorlage': 'zz/chat', 'werte': _values},
+    );
+    expect(missing, contains('werte.avatar fehlt'));
+
+    final outside = await stand.ohneFreigabe(
+      'skript_einbauen',
+      {'cmid': _seiteCmid, 'vorlage': 'zz/chat', 'werte': {..._values, 'avatar': '../aussen.png'}},
+    );
+    expect(outside, contains('Gesperrt'));
+
+    final fake = File('${stand.arbeitsordner}/fake.png');
+    fake.writeAsStringSync('<svg onload="alert(1)"></svg>');
+    final svg = await stand.ohneFreigabe(
+      'skript_einbauen',
+      {'cmid': _seiteCmid, 'vorlage': 'zz/chat', 'werte': {..._values, 'avatar': 'fake.png'}},
+    );
+    expect(svg, contains('kein JPEG, PNG oder WebP'));
+
+    expect(doppel.schreibversuche, isEmpty);
   });
 }

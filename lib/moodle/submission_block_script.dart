@@ -383,7 +383,7 @@ const String _version2 = r'''/* moocp:abgabebaustein:2:anfang */
   var place = document.currentScript, box = place.closest(DESCRIPTION) || place.parentElement;
   var page = null, frame = null, ready = false, waiting = false, conflict = false, navigating = false, asking = false;
   var refused = null, written = null, timer = 0, hooked = false, shown = {};
-  var open = false, endReveal = null;
+  var open = false, leaving = 0, endReveal = null;
 
   /* CRC-32: detects damage, protects against nothing else. */
   function checksum(text) {
@@ -533,10 +533,15 @@ const String _version2 = r'''/* moocp:abgabebaustein:2:anfang */
   }
 
   /* A listener of its own: Moodle's check for changed forms keeps working beside it. */
-  function setOpen(value) {
-    open = value;
+  function arm(value) {
     if (value) { window.addEventListener('beforeunload', ask); }
     else { window.removeEventListener('beforeunload', ask); }
+  }
+
+  /* What the element says. Not asked while the block itself leaves for the edit form: the state is on its way. */
+  function setOpen(value) {
+    open = value;
+    arm(value && !navigating);
   }
 
   /* The state on its way to the form: kept in this tab only, for this activity and person. */
@@ -565,18 +570,19 @@ const String _version2 = r'''/* moocp:abgabebaustein:2:anfang */
     } catch (e) { return; }
   }
 
-  function openEditPage(wasOpen) {
+  function openEditPage() {
     var query = new URLSearchParams();
     query.set('id', page.cmid);
     query.set('action', 'editsubmission');
     navigating = true;
+    arm(false);
+    clearTimeout(leaving);
     location.assign(location.pathname + '?' + query.toString());
     /* If the page is still here after a while, the way was stopped, by the person or the browser. Then the block takes
        messages again. A page that merely loads slowly has passed the question about leaving already. */
-    setTimeout(function () {
-      if (!navigating) { return; }
+    leaving = setTimeout(function () {
       navigating = false;
-      setOpen(wasOpen);
+      arm(open);
     }, CHECK_AFTER);
   }
 
@@ -680,8 +686,7 @@ const String _version2 = r'''/* moocp:abgabebaustein:2:anfang */
     var token = encode(state);
     if (token === null) { warn('Der Stand des Elements ist zu groß für das Abgabefeld. Es wurde nichts eingetragen.'); return; }
     if (!page.area) {
-      var wasOpen = open;
-      if (keep(token, page.saved)) { setOpen(false); openEditPage(wasOpen); } else { warn(); }
+      if (keep(token, page.saved)) { openEditPage(); } else { warn(); }
       return;
     }
     var field = inspect(readField());
@@ -712,8 +717,7 @@ const String _version2 = r'''/* moocp:abgabebaustein:2:anfang */
     else if (data.type === 'submit' && frame && frame.contentWindow === event.source) {
       if (typeof data.state === 'string' && data.state !== '') { submit(data.state); }
     } else if (data.type === 'changes' && frame && frame.contentWindow === event.source) {
-      /* Not while the block itself leaves for the edit form: the state is on its way. */
-      if (typeof data.open === 'boolean' && !conflict && !navigating) { setOpen(data.open); }
+      if (typeof data.open === 'boolean' && !conflict) { setOpen(data.open); }
     }
   });
 
@@ -721,6 +725,7 @@ const String _version2 = r'''/* moocp:abgabebaustein:2:anfang */
   window.addEventListener('pageshow', function (event) {
     if (!event.persisted) { return; }
     navigating = false;
+    clearTimeout(leaving);
     if (ready && page.known && !page.area) { forget(); }
   });
 

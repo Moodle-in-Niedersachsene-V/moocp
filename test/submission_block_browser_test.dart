@@ -435,6 +435,57 @@ void main() {
       await _site.reportsAsking(true);
     });
 
+    /// Lets the page wait through the time the block gives the way to the
+    /// form, and says whether it asks then.
+    Future<Object?> asksAfterTheWindow() async {
+      await Future<void>.delayed(const Duration(seconds: 5));
+      return _site.all('asks').last;
+    }
+
+    for (final (name, during) in [
+      ('a second element registers', 'parent.postMessage("zz-clone", "*")'),
+      ('the element says that nothing is open any more', report(false)),
+    ]) {
+      test('does not ask again after a stopped way if $name during it', () async {
+        final form = Completer<void>();
+        addTearDown(form.complete);
+        _site
+          ..before = '$_watchAsking addEventListener("message", function (e) { if (e.data !== "zz-clone") return; '
+              'var f = document.querySelector("iframe"); f.after(f.cloneNode()); });'
+          ..editAfter = form.future
+          ..onClick = 'window.n = (window.n || 0) + 1; if (n === 1) { ${report(true)}; } '
+              'else { handIn(${jsonEncode(_a)}); $during; }';
+        await _site.open();
+        await _site.wait('element');
+        await _site.press();
+        await _site.reportsAsking(true);
+        await _site.press();
+        await _site.reportsAsking(false);
+        expect(await asksAfterTheWindow(), isFalse);
+      });
+    }
+
+    test('gives a second way to the form its full time', () async {
+      final form = Completer<void>();
+      addTearDown(form.complete);
+      _site
+        ..before = '$_watchAsking addEventListener("message", function (e) { if (e.data === "zz-back") '
+            'dispatchEvent(new PageTransitionEvent("pageshow", { persisted: true })); });'
+        ..editAfter = form.future
+        // Back from the first way at once, and two seconds later the second one.
+        ..onClick = 'window.n = (window.n || 0) + 1; if (n === 1) { ${report(true)}; } else { '
+            'handIn(${jsonEncode(_a)}); parent.postMessage("zz-back", "*"); '
+            'setTimeout(function () { handIn(${jsonEncode(_b)}); }, 2000); }';
+      await _site.open();
+      await _site.wait('element');
+      await _site.press();
+      await _site.reportsAsking(true);
+      await _site.press();
+      await _site.reportsAsking(false);
+      // The first way would have ended after four seconds, the second ends after six.
+      expect(await asksAfterTheWindow(), isFalse);
+    });
+
     test('on the edit page stops asking once the state is entered', () async {
       _site.onClick = 'window.n = (window.n || 0) + 1; if (n === 1) { ${report(true)}; } else { handIn(${jsonEncode(_a)}); }';
       await _site.open(query: '&action=editsubmission');

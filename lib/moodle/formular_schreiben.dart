@@ -907,6 +907,16 @@ String wichtigeText(FormularGelesen g) {
   ].join('\n');
 }
 
+/// Die Art mit einer Paketdatei: [dateien] („/name“) ist genau eine davon.
+void _paketPruefen(String typ, Map<String, List<int>> dateien) {
+  final paket = artbeschreibung(typ)!.paket!;
+  final namen = dateien.keys.toList();
+  if (namen.length != 1 || namen.single.lastIndexOf('/') != 0 || !namen.single.toLowerCase().endsWith(paket.endung)) {
+    throw MoodleFehler('${typName(typ)}: In bereiche/${paket.feld}/ muss genau eine ${paket.endung}-Datei liegen '
+        '(dort: ${namen.isEmpty ? 'keine' : namen.join(', ')}). Nichts geschrieben.');
+  }
+}
+
 /// Liest den Inhalt eines Quellordners für ein neues Objekt und prüft, dass
 /// jede eingebundene Datei da ist. Elementdateien bekommen dabei [kopf]
 /// (elemente.dart). Code und Elemente, die gegen die Regeln für Code und
@@ -1113,6 +1123,9 @@ Future<(String, int?, bool)> aktivitaetAnlegenMitErgebnis(
     );
   }
 
+  final paket = artbeschreibung(typ)?.paket;
+  if (paket != null) _paketPruefen(typ, inhalt.bereiche[paket.feld] ?? const {});
+
   // New questionnaires are anonymous unless the request says otherwise (A1).
   if (typ == 'questionnaire') einstellungen = {'respondenttype': 'anonymous', ...einstellungen};
 
@@ -1296,6 +1309,7 @@ Future<(String, int?, bool)> aktivitaetAnlegenMitErgebnis(
                   ? 'Antworten anonym (respondenttype: anonymous).'
                   : 'Antworten NICHT anonym: Bei jeder Antwort steht, von wem sie ist.',
             ?subscribes,
+            ?paket?.hinweis,
             if (einrueckung != null) 'Einrückung: Stufe $einrueckung (gehört zum Anlegen)',
             if (kartenVorlage != null)
               'Kartenvorlage: ${(kartenVorlage['orte'] as List).length} Orte, '
@@ -1530,6 +1544,7 @@ Future<(String, int?, bool)> aktivitaetAnlegenMitErgebnis(
           ?_wirkungsHinweis(typ, gesetzt),
           ?limitHinweis,
           ?subscriptionNote,
+          ?paket?.nichtGeprueft,
           if (einrText != null) '$einrText.',
           'Einstellungen jetzt:',
           wichtigeText(gelesen!),
@@ -1864,7 +1879,13 @@ class Aenderung {
 
   /// Whether this change can delete data of learners: then approval is asked at
   /// every level (E20).
-  bool get loescht => loeschende(vorab.modul, gesetzt).isNotEmpty;
+  bool get loescht => loeschende(vorab.modul, gesetzt).isNotEmpty || tauschtPaket;
+
+  /// Moodle resets what learners have begun once the package is another one.
+  bool get tauschtPaket {
+    final feld = artbeschreibung(vorab.modul)?.paket?.feld;
+    return feld != null && bereiche.any((b) => b.feld == feld);
+  }
 
   /// What disappears in Moodle, for the test mode (E20).
   List<String> get entfernt => [...entfernteDateien, for (final g in gesetzt) ...?g.entfernt];
@@ -2010,6 +2031,14 @@ Future<Aenderung?> _vorbereiten(
         standBereiche[b] ?? const {},
       ),
   ].where((b) => !b.leer).toList();
+  // The type's package is exchanged, never removed or joined by a second file.
+  final paketAenderung = [
+    for (final b in bereiche)
+      if (b.feld == artbeschreibung(gespeicherteArt)?.paket?.feld) b,
+  ];
+  for (final b in paketAenderung) {
+    _paketPruefen(gespeicherteArt!, b.lokal);
+  }
   // Kein Code in einer neuen oder geänderten Datei, die kein Element ist;
   // was schon in Moodle stand, bleibt (elemente.dart).
   final elemente = {
@@ -2173,6 +2202,10 @@ Future<Aenderung?> _vorbereiten(
   }
   if (ziel.art == Zielart.aktivitaet) einzelheiten.addAll(folgen(vorab.modul, probeSetzen));
   if (vorab.modul == 'forum' && wertIn(probeFelder, 'type') == 'single') einzelheiten.add(singleDiscussionNote);
+  if (paketAenderung.isNotEmpty) {
+    final paket = artbeschreibung(vorab.modul)!.paket!;
+    einzelheiten.addAll([paket.hinweis, paket.austausch]);
+  }
   if (vorab.modul == 'subcourse') {
     if (targetCourseText(vorab.form, probeFelder) case final target?) einzelheiten.add('Zielkurs: $target');
   }
@@ -3120,6 +3153,8 @@ Schreibauftrag<Aenderung> _aenderungAuftrag(
           'Dateien ersetzt/neu: ${[...a.geaendert, ...a.neu].join(", ")}.',
         for (final b in a.bereiche) 'Dateibereich ${b.feld}: ${b.beschreibung()}.',
         if (gesetzt.isNotEmpty) 'Einstellungen: ${gesetzt.join("; ")}.',
+        if (artbeschreibung(a.vorab.modul)?.paket case final paket? when a.tauschtPaket)
+          paket.nichtGeprueft,
         ?_wirkungsHinweis(a.vorab.modul, gesetzt),
         ?a.limitHinweis,
         if (gelesen != null) 'Der Ordner ${gelesen!.ordner} zeigt jetzt den neuen Stand.',

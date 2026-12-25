@@ -43,6 +43,7 @@ neu lesen und die Änderung am neuen Stand noch einmal anbringen.
 | `book`, `quiz`, `qbank`, `checklist`, `questionnaire`, `wiki`, `board`, `kanban` | `introeditor.html` optional | — |
 | `forum` Forum | `introeditor.html` die Beschreibung, optional | — |
 | `glossary` Glossar | `introeditor.html` die Beschreibung, optional | — |
+| `h5pactivity` H5P | `introeditor.html` die Beschreibung, optional | `bereiche/packagefile/` — genau eine `.h5p`-Datei (Pflicht) |
 | `choice` Abstimmung | `introeditor.html` die Frage, optional | — (Antwortoptionen als Einstellung `antwortoptionen`) |
 | `feedback` Feedback | `introeditor.html`, `page_after_submit_editor.html` (Seite nach der Abgabe), beide optional | — |
 
@@ -359,6 +360,20 @@ Die App legt das Glossar an, stellt es ein und spielt Begriffe ein. Einträge un
 | `rsstype`, `rssarticles` | RSS-Feed, wo die Instanz ihn anbietet |
 | `assessed`, `scale`, `ratingtime`, `assesstimestart`, `assesstimefinish` | Einträge bewerten |
 | `completionentriesgroup` | Abschluss erst nach so vielen Einträgen: `{"Einträge anlegen:": "ja", "completionentries": "5"}`, dazu `completion` auf `2` |
+
+### H5P (`h5pactivity`)
+
+Die App legt die Aktivität mit einer `.h5p`-Datei aus dem Arbeitsordner an und tauscht sie aus, indem du die Datei in `bereiche/packagefile/` ersetzt. Versuche und Berichte liest sie nie. Das Paket bringt interaktiven Inhalt mit; Moodle installiert daraus Bibliotheken, wenn das Konto das darf. Ob Moodle den Inhalt abspielt (fehlender Inhaltstyp), sieht man erst beim Öffnen: Bitte die Lehrkraft, die Aktivität anzusehen.
+
+Ein Austausch lässt Versuche und Bewertungen stehen; angefangene Zwischenstände kann Moodle beim nächsten Öffnen zurücksetzen. Läuft die Aktivität gerade im Unterricht, sag das vorher.
+
+| Schlüssel | Wofür, wann, was geschieht |
+|---|---|
+| `enabletracking` | `1`: Moodle speichert Versuche. `0`: keine, und die berechneten Bewertungen verschwinden aus der Bewertungsübersicht |
+| `grademethod` | welcher Versuch zählt (bester, Durchschnitt, letzter, erster oder keine Berechnung); Moodle rechnet die Bewertungen neu |
+| `reviewmode` | `1`: Lernende sehen eigene Versuche nach Abschluss, `0` nie |
+| `grade` | Höchstpunktzahl oder Skala |
+| `displayopt[export]`, `displayopt[embed]`, `displayopt[copyright]` | Schaltflächen unter dem Inhalt: Herunterladen, Einbetten, Urheberrecht. Sind alle abgewählt, setzt Moodle die Vorgabe |
 
 ### Test (`quiz`)
 

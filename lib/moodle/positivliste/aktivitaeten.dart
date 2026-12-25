@@ -22,6 +22,7 @@ const Set<String> schreibbareModule = {
   'feedback',
   'forum',
   'glossary',
+  'h5pactivity',
 };
 
 /// Nur bestehende Formulare speichern: kein Anlegen.

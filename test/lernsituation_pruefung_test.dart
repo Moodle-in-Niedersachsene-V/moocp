@@ -372,6 +372,7 @@ final List<_Weitere> _alleWeiteren = [
     },
     {},
   ),
+  ('selbsttest', 'h5pactivity', 'Selbsttest zu VLANs', {'bereiche/packagefile/vlan.h5p': 'x'}, {}),
 ];
 
 /// Eine der weiteren Aktivitäten aus [_alleWeiteren], verändert.
@@ -920,6 +921,11 @@ final List<_Fall> _faelle = [
     r'genau eine Datei .*gefunden: 2',
   ),
   (
+    'H5P: zwei Dateien',
+    _eineWeitere(9, dateien: {'bereiche/packagefile/zweite.h5p': 'y'}),
+    r'genau eine \.h5p-Datei .*gefunden: 2',
+  ),
+  (
     'Lernlandkarte: Ort ohne Ziel',
     _eineWeitere(
       7,
@@ -1166,7 +1172,7 @@ final List<_Fall> _gute = [
     (o) => _weitere(o, [('zz-feedback', 'feedback', 'Rückmeldung zum Versuch', {}, {})]),
     r'OK --',
   ),
-  ('alle weiteren Aktivitäten', (o) => _weitere(o, _alleWeiteren), r'OK -- 21 Aktivitäten, 21 davon'),
+  ('alle weiteren Aktivitäten', (o) => _weitere(o, _alleWeiteren), r'OK -- 22 Aktivitäten, 22 davon'),
 ];
 
 // ---- Der Stand in Moodle ---------------------------------------------------

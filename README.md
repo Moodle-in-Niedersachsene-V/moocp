@@ -757,7 +757,7 @@ skills/  (Wissen: Didaktik, Regeln,        moocp (Flutter, Windows)
 - **Die Brücke** `moocp-bruecke` (unter Windows `moocp-bruecke.exe`) verbindet jedes KI-Werkzeug mit der App, auf jedem System: ein eigenes kleines Dart-Programm, das ein KI-Werkzeug als lokalen Befehl mit `--profil <MCP-Name>` startet. Im Eintrag des KI-Werkzeugs stehen nur ihr Pfad und der Profilname, kein Geheimnis. Sie spricht über den Kanal des Profils mit der App (`lib/mcp/kanal.dart`): zeilenweises JSON-RPC, eine Verbindung ist eine MCP-Sitzung. Bevor sie etwas sendet, prüft sie den Endpunkt und die Gegenseite (siehe „Sicherheit“ im Benutzerhandbuch). `initialize` beantwortet sie selbst aus der Werkzeugliste: unter Windows aus `moocp.exe --werkzeugliste`, auf Linux und dem Mac aus der Datei, die die App im Ordner des Kanals ablegt. Für `tools/list` fragt sie den laufenden Server des Profils und nimmt nur ohne brauchbare Antwort (binnen fünf Sekunden) die Werkzeugliste; die App startet sie dafür nicht. Werkzeugaufrufe reicht sie an die App weiter und startet sie dafür bei Bedarf. Reißt die Verbindung mitten in einem Aufruf ab, bekommt das KI-Werkzeug eine Fehlerantwort; ein Aufruf wird nie wiederholt, denn ob die App ihn schon ausgeführt hat, ist offen.
 - **Werkzeuge** sind die einzige Schnittstelle. Schreibende Werkzeuge
   lesen zurück und melden `verified`; beim Forumsschreiben liest die App nur den
-  eigenen neuen Beitrag zurück, Antworten bleiben bei `verified: false`.
+  eigenen neuen Beitrag zurück; Antworten und eingespielte Glossarbegriffe bleiben bei `verified: false`.
   Ändern, Verschieben, Sichtbarkeit und
   Löschen fragen vorher die Freigabe in der App an. Wie viele Freigaben die
   Lehrkraft bekommt, entscheidet eine Stelle: `Freigaben.anfragen`, anhand der

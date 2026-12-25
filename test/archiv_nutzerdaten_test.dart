@@ -275,6 +275,67 @@ void main() {
       expect({for (final x in b.codeBefunde) x.regel}, {CodeRegel.ungeprueft, CodeRegel.elementInFrage});
     });
 
+    group('questions by type', () {
+      Future<List<String>> found(String qtype, String html) async => (await pruefe({
+            'questions.xml': '<question_categories><question_category><info>ZZ</info><questions><question>$qtype'
+                '<questiontext>${_esc(html)}</questiontext></question></questions></question_category></question_categories>',
+          }, ablehnen: false))
+              .code;
+
+      const drawing = '[[jsxgraph]]<script>x()</script>[[/jsxgraph]]';
+      const one = ['questions.xml: Code im Text (1 Stelle)'];
+
+      test('program code and Maxima code with a comparison or a matrix are clean', () async {
+        final b = await pruefe({
+          'questions.xml': '<questions><question><qtype>coderunner</qtype><coderunner_testcases><coderunner_testcase>'
+              '<testcode>${_esc('if (i<n && once) p->x = 1;')}</testcode>'
+              '</coderunner_testcase></coderunner_testcases></question><question><qtype>stack</qtype>'
+              '<questionvariables>${_esc('/* n<m, so only one root */ m: [[style, 1], [include, 2]]; ta: x>1;')}'
+              '</questionvariables></question></questions>',
+        });
+        expect(b.ok, isTrue, reason: b.grund);
+      });
+
+      test('the note under a backup names what is in it', () {
+        const loads = CodeBefund(CodeRegel.stackLoads, 'questions.xml: x'), code = CodeBefund(CodeRegel.codeImText, 'y');
+        expect(archivCodeHinweis([loads]), allOf(contains('STACK-Fragen'), isNot(contains('Code'))));
+        expect(archivCodeHinweis([code]), allOf(contains('Code im Text'), isNot(contains('STACK'))));
+        expect(archivCodeHinweis([loads, code]), allOf(contains('STACK-Fragen'), contains('Code im Text')));
+      });
+
+      test('the code of a drawing is not read as HTML in a STACK question only', () async {
+        expect(await found('<qtype>stack</qtype>', drawing), isEmpty);
+        for (final qtype in ['<qtype>shortanswer</qtype>', '<qtype>multichoice</qtype>', '']) {
+          expect(await found(qtype, drawing), one, reason: qtype);
+        }
+        expect(await found('<qtype>stack</qtype>', '<script>x()</script>'), one);
+      });
+
+      test('course content and the description of a category are read as HTML', () async {
+        final page = await pruefe({'activities/page_1/page.xml': _seite(drawing)}, ablehnen: false);
+        expect(page.code, ['activities/page_1/page.xml: Code im Text (1 Stelle)']);
+        final category = await pruefe({
+          'questions.xml': '<question_categories><question_category><info>${_esc(drawing)}</info></question_category>'
+              '</question_categories>',
+        }, ablehnen: false);
+        expect(category.code, one);
+      });
+
+      test('a block that loads from outside is a finding in a STACK question, without its content', () async {
+        for (final html in ['[[geogebra]][[/geogebra]]', '[[jsxgraph version="cdn"]]var a;[[/jsxgraph]]']) {
+          expect(await found('<qtype>stack</qtype>', html), ['questions.xml: STACK-Frage lädt von außen (1)']);
+          expect(await found('<qtype>essay</qtype>', html), isEmpty, reason: 'only STACK runs the block');
+        }
+      });
+    });
+
+    test('an address is checked as the browser reads it', () async {
+      for (final address in ['&#106;avascript:x()', 'javas&#10;cript:x()']) {
+        final b = await pruefe({'activities/page_1/page.xml': _seite('<a href="$address">a</a>')}, ablehnen: false);
+        expect(b.code, ['activities/page_1/page.xml: Code im Text (1 Stelle)'], reason: address);
+      }
+    });
+
     test('codeAblehnen: true lehnt ab, mit dem Text aus archivCodeGrund', () async {
       final b = await pruefe({'activities/page_1/page.xml': _seite('<script>x()</script>')});
       expect(b.ok, isFalse);

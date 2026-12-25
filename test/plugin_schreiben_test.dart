@@ -355,6 +355,14 @@ void main() {
       expect(posts(), isEmpty);
     });
 
+    test('a drawing in a form value is read as HTML', () async {
+      final f = await freigabe(aufruf().token, anfrage('/mod/beispiel/speichern.php?id=7',
+          felder: {'notiz': '[[jsxgraph]]<b onclick="x()">ZZ</b>[[/jsxgraph]]'}));
+      expect(f.status, 403);
+      expect(f.json['fehler'], contains('Feld notiz'));
+      expect(posts(), isEmpty);
+    });
+
     test('mit Begründung: Codewarnung vor der Freigabe; Ablehnen ergibt „abgelehnt“, nichts gefragt, nichts gesendet', () async {
       final a = aufruf();
       final f = await freigabe(a.token, {...code, 'code_ausnahme': grund});

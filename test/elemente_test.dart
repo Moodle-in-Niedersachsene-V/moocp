@@ -102,7 +102,7 @@ void main() {
           '<iframe srcdoc="&lt;p&gt;c&lt;/p&gt;"></iframe><p>onclick= ist hier nur Text</p>');
       expect(s, hasLength(4));
       expect(skriptstellen('<p>Ein Skript über JavaScript</p><img src="a.png" alt="">'), isEmpty);
-      expect(skriptstellen('[[jsxgraph]]if (a<b && onclick=1) {}[[/jsxgraph]]'), isEmpty,
+      expect(skriptstellen('[[jsxgraph]]if (a<b && onclick=1) {}[[/jsxgraph]]', feldart: Feldart.stackQuestion), isEmpty,
           reason: 'Code einer STACK-Zeichnung ist kein HTML');
       expect(skriptstellen('<svg><set attributeName="onmouseover" to="x()"/></svg>'), hasLength(1),
           reason: 'eine SVG-Animation, die ein Ereignis-Attribut setzt');
@@ -150,6 +150,73 @@ void main() {
           .datei, 'wuerfel.html');
     });
 
+    test('only in a STACK question the code of a drawing is not read as HTML', () {
+      const script = '<p>a</p>[[jsxgraph]]<script>x()</script>[[/jsxgraph]]';
+      const frame = '[[jsxgraph]]<iframe src="@@PLUGINFILE@@/w.html"></iframe>[[/jsxgraph]]';
+      List<CodeRegel> rules(String html, Feldart kind, {String old = ''}) =>
+          [for (final b in befunde({'q': html}, alt: {'q': old}, feldart: kind)) b.regel];
+
+      expect(rules('$script$frame', Feldart.stackQuestion), isEmpty);
+      expect(rules('$script$frame', Feldart.kursinhalt), [CodeRegel.codeImText, CodeRegel.rahmen]);
+      expect(rules('$script$frame', Feldart.frage), [CodeRegel.codeImText, CodeRegel.elementInFrage, CodeRegel.rahmen]);
+      for (final kind in [Feldart.kursinhalt, Feldart.frage]) {
+        expect(rules('<p>neu</p>$script$frame', kind, old: '$script$frame'), isEmpty, reason: 'was there before');
+      }
+      final counted = codeImText('$script$frame');
+      expect((counted.code, counted.offeneRahmen), (1, 1));
+      final drawing = codeImText('$script$frame', feldart: Feldart.stackQuestion);
+      expect((drawing.code, drawing.offeneRahmen), (0, 0));
+    });
+
+    test('a STACK question follows the other rules for questions, and its old text is read the same way', () {
+      const script = '<script>x()</script>';
+      const frame = '<iframe sandbox="allow-scripts" src="@@PLUGINFILE@@/w.html"></iframe>';
+      final b = befunde({'q': '$script$frame'}, feldart: Feldart.stackQuestion);
+      expect(b.map((x) => x.regel), [CodeRegel.codeImText, CodeRegel.elementInFrage]);
+      expect(b.first.risiken.join(' '), contains('bei jedem Versuch'));
+      final moved = befunde({'q': '$script$frame'},
+          alt: {'q': '[[jsxgraph]]$script$frame[[/jsxgraph]]'}, feldart: Feldart.stackQuestion);
+      expect(moved.map((x) => x.regel), [CodeRegel.codeImText, CodeRegel.elementInFrage]);
+    });
+
+    test('the kind of a question follows its type; unknown or missing is no STACK question', () {
+      expect(Feldart.ofQuestion('stack'), Feldart.stackQuestion);
+      for (final type in ['shortanswer', 'multichoice', '', null]) {
+        expect(Feldart.ofQuestion(type), Feldart.frage, reason: '$type');
+      }
+    });
+
+    test('an unescaped less-than sign before ordinary words is no code', () {
+      for (final text in [
+        '<p>Für a<b, once more, only x>0</p>',
+        'if a<b then one: 1 else two: 2; if c>d then three: 3;',
+        'if (i<n && once) p->x = 1;',
+        'Is a<b on the interval if c>d?',
+        'x<y on= z>1',
+        'if (a<b) on=1; else if (c>d) off=1;',
+      ]) {
+        for (final kind in Feldart.values) {
+          expect(skriptstellen(text, feldart: kind), isEmpty, reason: text);
+        }
+      }
+    });
+
+    test('an event attribute counts with a value only', () {
+      for (final html in ['<b onclick>a</b>', '<b onclick="">a</b>', '<b onclick=" ">a</b>', '<b on="x">a</b>']) {
+        expect(skriptstellen(html), isEmpty, reason: html);
+      }
+      for (final html in ['<b onclick=x()>a</b>', '<b ONCLICK="x()">a</b>', '<svg/onload=x()>', '<b onclick="&#120;()">a</b>']) {
+        expect(skriptstellen(html), hasLength(1), reason: html);
+      }
+    });
+
+    test('an address is checked as the browser reads it', () {
+      for (final address in ['&#106;avascript:x()', 'javas&#10;cript:x()', 'javas\ncript:x()']) {
+        expect(befunde({'page': '<a href="$address">a</a>'}).single.regel, CodeRegel.codeImText, reason: address);
+      }
+      expect(befunde({'page': '<a href="https://moodle.schule.example/?a=1&amp;b=2">a &amp; b</a>'}), isEmpty);
+    });
+
     test('Frage: Element ist ein Befund, Code im Text trägt das Frage-Risiko', () {
       const gut = '<iframe sandbox="allow-scripts" src="@@PLUGINFILE@@/wuerfel.html"></iframe>';
       final b = befunde({'questiontext': '$gut<script>x()</script>'}, feldart: Feldart.frage);
@@ -180,8 +247,8 @@ void main() {
       const offen = '<iframe sandbox="allow-scripts allow-same-origin" src="@@PLUGINFILE@@/w.html"></iframe>';
       const zu = '<iframe sandbox="allow-scripts" src="@@PLUGINFILE@@/w.html"></iframe>';
 
-      List<CodeBefund> befunde(String text, String alt, {bool frage = false, Set<String> geaendert = const {'w.html'}}) =>
-          elementDateiRahmenBefunde({'page': text}, geaendert, alt: {'page': alt}, frage: frage, ordner: 'cm-1');
+      List<CodeBefund> befunde(String text, String alt, {Feldart feldart = Feldart.kursinhalt, Set<String> geaendert = const {'w.html'}}) =>
+          elementDateiRahmenBefunde({'page': text}, geaendert, alt: {'page': alt}, feldart: feldart, ordner: 'cm-1');
 
       test('geänderte Datei hinter einem offenen Rahmen: Befund rahmen mit den Rechten des Rahmens', () {
         final b = befunde('<p>a</p>$offen', '<p>a</p>$offen').single;
@@ -192,9 +259,20 @@ void main() {
       });
 
       test('in einer Frage: geänderte Datei hinter jedem Rahmen ist ein Befund elementInFrage', () {
-        expect(befunde(zu, zu, frage: true).single.regel, CodeRegel.elementInFrage);
-        expect(befunde(offen, offen, frage: true).single.regel, CodeRegel.elementInFrage);
-        expect(befunde('<p>neu</p>$zu', '', frage: true), isEmpty, reason: 'meldet schon codeImTextBefunde');
+        expect(befunde(zu, zu, feldart: Feldart.frage).single.regel, CodeRegel.elementInFrage);
+        expect(befunde(offen, offen, feldart: Feldart.frage).single.regel, CodeRegel.elementInFrage);
+        expect(befunde('<p>neu</p>$zu', '', feldart: Feldart.frage), isEmpty, reason: 'meldet schon codeImTextBefunde');
+        expect(befunde(zu, zu, feldart: Feldart.stackQuestion).single.regel, CodeRegel.elementInFrage);
+      });
+
+      test('a frame inside a drawing counts unless the question is a STACK question', () {
+        const drawing = '[[jsxgraph]]$offen[[/jsxgraph]]';
+        expect(befunde(drawing, drawing).single.regel, CodeRegel.rahmen);
+        expect(befunde(drawing, drawing, feldart: Feldart.frage).single.regel, CodeRegel.elementInFrage);
+        expect(befunde(drawing, drawing, feldart: Feldart.stackQuestion), isEmpty);
+        expect(befunde(drawing, offen, feldart: Feldart.stackQuestion), isEmpty, reason: 'moved into the drawing');
+        // Moved out of the drawing the frame is new, and codeImTextBefunde reports it.
+        expect(befunde(offen, drawing, feldart: Feldart.stackQuestion), isEmpty);
       });
     });
   });
@@ -216,6 +294,15 @@ void main() {
     test('setzt den Kopf in neue Dateien', () {
       datei('dateien/w.html', _element);
       expect(elementeVorbereiten(ordner.path, feld, _kopf), isEmpty);
+      expect(lies('dateien/w.html'), mitKopf(_element, _kopf));
+    });
+
+    test('a file named only in the drawing of a STACK question is no element', () {
+      final fields = {'q': '[[jsxgraph]]${feld['page']}[[/jsxgraph]]'};
+      datei('dateien/w.html', _element);
+      elementeVorbereiten(ordner.path, fields, _kopf, feldart: Feldart.stackQuestion);
+      expect(lies('dateien/w.html'), _element);
+      elementeVorbereiten(ordner.path, fields, _kopf, feldart: Feldart.frage);
       expect(lies('dateien/w.html'), mitKopf(_element, _kopf));
     });
 

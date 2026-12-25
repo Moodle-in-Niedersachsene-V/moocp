@@ -667,7 +667,7 @@ Textseite (`page`), Textfeld (`label`), Aufgabe (`assign`), Verzeichnis
 Buch (`book`), Test (`quiz`), Fragensammlung (`qbank`), Fortschrittsliste
 (`checklist`), Befragung (`questionnaire`), Abstimmung (`choice`,
 `references/bearbeiten.md`), Feedback
-(`feedback`, ohne seine Fragen), Forum (`forum`), Wiki (`wiki`), Board (`board`), Kanban-Board (`kanban`), Unterkurs
+(`feedback`, seine Fragen mit `feedback_aendern`), Forum (`forum`), Wiki (`wiki`), Board (`board`), Kanban-Board (`kanban`), Unterkurs
 (`subcourse`, Zielkurs mit Nummer und Name, `references/bearbeiten.md`) und
 Lernlandkarte (`learningmap`), die du anlegst und deren Ziele du setzt, deren
 Karte du aber nicht bearbeitest (`references/lernlandkarte.md`).

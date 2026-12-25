@@ -671,8 +671,8 @@ Buch (`book`), Test (`quiz`), Fragensammlung (`qbank`), Fortschrittsliste
 (`feedback`, seine Fragen mit `feedback_aendern`), Forum (`forum`),
 Glossar (`glossary`, `references/bearbeiten.md`), H5P (`h5pactivity`,
 `references/bearbeiten.md`), Lernpaket (`scorm`, `references/bearbeiten.md`),
-Lektion (`lesson`, ohne ihre Seiten, `references/bearbeiten.md`), Workshop
-(`workshop`, `references/bearbeiten.md`), Wiki (`wiki`), Board (`board`), Kanban-Board (`kanban`), Unterkurs
+Lektion (`lesson`, ihre Seiten mit `lektion_aendern`, `references/bearbeiten.md`), Workshop
+(„Gegenseitige Beurteilung“, `workshop`, `references/bearbeiten.md`), Wiki (`wiki`), Board (`board`), Kanban-Board (`kanban`), Unterkurs
 (`subcourse`, Zielkurs mit Nummer und Name, `references/bearbeiten.md`) und
 Lernlandkarte (`learningmap`), die du anlegst und deren Ziele du setzt, deren
 Karte du aber nicht bearbeitest (`references/lernlandkarte.md`).

@@ -38,8 +38,8 @@ void kursAenderungenRegistrieren(
           'feedback_aendern. ';
   final lessonHint = missing.contains('lesson')
       ? ''
-      : 'Lektion (lesson): nur die Aktivität und ihre Einstellungen, verlinkte Datei in bereiche/mediafile/; die Seiten '
-          'legt die Lehrkraft vorerst in Moodle an. ';
+      : 'Lektion (lesson): die Aktivität und ihre Einstellungen, verlinkte Datei in bereiche/mediafile/; die Seiten '
+          'danach mit lektion_aendern. ';
   final workshopHint = missing.contains('workshop')
       ? ''
       : 'Workshop: Anweisungen als instructauthorseditor.html, instructreviewerseditor.html und conclusioneditor.html; '

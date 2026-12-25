@@ -1,11 +1,11 @@
 // Lektion: die Aktivität und ihre Einstellungen; Seiten und Sprünge stehen in
-// keinem Formular von modedit. lesson_update_instance löscht keine Daten von
+// keinem Formular von modedit, sondern in lesson_pages.dart. lesson_update_instance löscht keine Daten von
 // Lernenden: Es speichert die Einstellungen, ersetzt die verlinkte Datei und die
 // Kalendereinträge und rechnet die Bewertungen aus den abgeschlossenen
 // Versuchen neu (lesson_update_grades). Als Übungslektion oder ohne Bewertung
 // verschwinden sie aus der Bewertungsübersicht, die Versuche bleiben. Weniger
 // Antwortfelder (maxanswers) entfernen nichts; das Formular einer Seite zeigt
-// dann nur weniger. Die Voraussetzung einer anderen Lektion bietet Moodle nur
+// dann nur weniger (Folge für „andere Antworten“: lesson_change.dart). Die Voraussetzung einer anderen Lektion bietet Moodle nur
 // noch an, wo schon eine eingetragen ist. Ein leeres Kennwort speichert Moodle
 // nicht (lesson_process_pre_save).
 import 'artbeschreibung.dart';
@@ -22,8 +22,8 @@ const _menue = Einstellung.personen('Ändert, ob Lernende über ein Menü zwisch
 const lektion = Artbeschreibung(
   modul: 'lesson',
   bezeichnung: 'Lektion',
-  lesen: {'aktivitaet_lesen'},
-  eigeneWerkzeuge: {},
+  lesen: {'aktivitaet_lesen', 'lektion_lesen'},
+  eigeneWerkzeuge: {'lektion_lesen', 'lektion_aendern'},
   anlegen: Anlegen.aktivitaetAnlegen,
   aendern: Aendern.alleEinstellungen,
   einstellungen: {

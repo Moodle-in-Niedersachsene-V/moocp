@@ -2127,8 +2127,11 @@ Future<Aenderung?> _vorbereiten(
   if (vorab.modul == 'scorm' && ziel.art == Zielart.aktivitaet) {
     scormSpeichernPruefen(vorab.felder);
     if (mitCode) scormAustauschPruefen(moodle, ziel.id, vorab.form, vorab.felder);
-    // Visible once means learners may have attempted it.
-    if (wertIn(vorab.felder, 'visible') != '0' || einstellungen.containsKey('visible')) moodle.gezeigt.add(ziel.id);
+  }
+  // Visible once means learners may have worked with it.
+  if (ziel.art == Zielart.aktivitaet &&
+      (wertIn(vorab.felder, 'visible') != '0' || einstellungen.containsKey('visible'))) {
+    moodle.gezeigt.add(ziel.id);
   }
   await _pruefeNeuesteVersion(moodle, ziel, vorab);
   // Fehlt ein Gruppenfeld im Formular (Upstream-choicegroup ohne FEATURE_GROUPS /

@@ -337,7 +337,13 @@ Beiträge schreibt nicht `aendern`, sondern `forum_thema_anlegen` und `forum_ant
 
 ### Glossar (`glossary`)
 
-Die App legt das Glossar an und stellt es ein. Einträge und Kommentare liest sie nie, und Begriffe spielt sie noch nicht ein: Die tragen Lehrkraft oder Lernende in Moodle ein.
+Die App legt das Glossar an, stellt es ein und spielt Begriffe ein. Einträge und Kommentare liest sie nie; vorhandene Einträge ändert oder löscht sie nicht.
+
+**Einträge:** `glossar_einspielen` mit `cmid`, `name` und `eintraege`, je `{"begriff": "…", "erklaerung": "<p>…</p>", "synonyme": […], "kategorien": […], "anhaenge": […]}` (nur `begriff` und `erklaerung` sind Pflicht; die Erklärung ist HTML oder reiner Text). Bilder stehen als `@@PLUGINFILE@@/<name>` in der Erklärung und liegen wie Anhänge in `<ordner>/dateien/`; `ordner` nennt den Ordner im Arbeitsordner. Die App baut die Importdatei selbst, liefere keine XML. Kein Code, keine interaktiven Elemente. Ein neues Glossar entsteht vorher mit `aktivitaet_anlegen`.
+
+- Der Plan nennt Glossar und Begriffe mit Erklärung. Alle eingespielten Einträge sind **sofort freigegeben**, auch wenn `defaultapproval` aus ist: in einem sichtbaren Glossar sehen Lernende sie gleich.
+- Ob Moodle gleichnamige vorhandene Begriffe ablehnt oder doppelt anlegt, hängt an `allowduplicatedentries`; die Freigabe sagt es. Zweimal derselbe Begriff in einem Aufruf ist nicht erlaubt.
+- Die Antwort heißt „Angenommen“ mit Moodles Zahlen und je Begriff „eingespielt“ oder „abgelehnt“, `verified: false`: Der Inhalt ist nicht geprüft, sag das und bitte die Lehrkraft, im Glossar nachzusehen. Nicht deshalb erneut einspielen; bei unklarem Ausgang hält E37 weitere Einträge in diesem Glossar an.
 
 | Schlüssel | Wofür, wann, was geschieht |
 |---|---|

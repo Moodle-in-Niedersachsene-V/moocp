@@ -100,7 +100,7 @@ Wofür welcher Test und welcher Fragetyp taugt, steht im Skill `moodle-fragen` (
 
 ### Glossar (`glossary`)
 
-**Bewährt für** Fachbegriffe, die die Klasse über Wochen sammelt und nachschlägt; mit der Verlinkung stehen die Erklärungen direkt an den Texten des Kurses. **Denkbar auch** als Sammlung von Fragen mit Antworten (Format „FAQ“) oder als Werkzeug- und Materialkartei. **Grenzen:** Einträge und Kommentare sind Personendaten; die App liest sie nie, und Begriffe spielt sie noch nicht ein. Wer Einträge ohne Prüfung sofort freigibt, veröffentlicht auch Fehler; das gehört in den Plan. **Papier und Gerät:** Auf Papier ist es das Glossar im Heft; das Glossar in Moodle lohnt, wenn die Klasse gemeinsam sammelt und später nachschlägt. **Im Plan** stehen Zweck, wer einträgt, Freigabe, Kommentare und Verlinkung.
+**Bewährt für** Fachbegriffe, die die Klasse über Wochen sammelt und nachschlägt; mit der Verlinkung stehen die Erklärungen direkt an den Texten des Kurses. **Denkbar auch** als Sammlung von Fragen mit Antworten (Format „FAQ“) oder als Werkzeug- und Materialkartei. **Grenzen:** Einträge und Kommentare sind Personendaten; die App liest sie nie. Fertige Begriffe der Lehrkraft spielt sie ein, sie sind dann sofort freigegeben. Wer Einträge ohne Prüfung sofort freigibt, veröffentlicht auch Fehler; das gehört in den Plan. **Papier und Gerät:** Auf Papier ist es das Glossar im Heft; das Glossar in Moodle lohnt, wenn die Klasse gemeinsam sammelt und später nachschlägt. **Im Plan** stehen Zweck, wer einträgt, Freigabe, Kommentare und Verlinkung.
 
 ### Wiki (`wiki`)
 

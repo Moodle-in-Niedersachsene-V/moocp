@@ -4182,6 +4182,81 @@
         }
       },
       {
+        "name": "glossar_einspielen",
+        "description": "Spielt eigene Begriffe in ein vorhandenes Glossar ein (neues vorher mit aktivitaet_anlegen). Die App baut die Importdatei selbst. Freigabe ab „mittel“ nennt Kurs, Glossar, Begriffe, ob Moodle Doppelte ablehnt, und dass die Einträge sofort freigegeben sind. Liest keine Einträge des Glossars: meldet „Angenommen“ mit den Zahlen aus Moodles Antwort und je Begriff eingespielt/abgelehnt, verified: false, Inhalt nicht geprüft. Nicht deshalb wiederholen; unklarer Ausgang sperrt E37. Kein Code, keine Elemente. Vorhandene Einträge lassen sich nicht ändern oder löschen.",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "cmid": {
+              "description": "Aktivität: cmid, die Zahl hinter mod/<typ>/view.php?id= (oder aus kurs_uebersicht)",
+              "type": "integer"
+            },
+            "name": {
+              "description": "Der Name, wie er jetzt in Moodle steht (aus kurs_uebersicht). Passt er nicht zur Nummer, bricht das Werkzeug ab, bevor etwas geschieht.",
+              "type": "string"
+            },
+            "eintraege": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "begriff": {
+                    "description": "eine Zeile Text",
+                    "type": "string"
+                  },
+                  "erklaerung": {
+                    "description": "HTML oder reiner Text; Bilder als @@PLUGINFILE@@/<name> aus <ordner>/dateien/",
+                    "type": "string"
+                  },
+                  "synonyme": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  },
+                  "kategorien": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  },
+                  "anhaenge": {
+                    "description": "Dateinamen aus <ordner>/dateien/",
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  }
+                },
+                "required": [
+                  "begriff",
+                  "erklaerung"
+                ]
+              }
+            },
+            "ordner": {
+              "description": "Ordner im Arbeitsordner mit dateien/, nur nötig für Bilder und Anhänge",
+              "type": "string"
+            }
+          },
+          "required": [
+            "cmid",
+            "name",
+            "eintraege"
+          ]
+        },
+        "annotations": {
+          "title": "Begriffe in ein Glossar einspielen",
+          "readOnlyHint": false,
+          "destructiveHint": false,
+          "idempotentHint": false,
+          "openWorldHint": false
+        },
+        "execution": {
+          "taskSupport": "forbidden"
+        }
+      },
+      {
         "name": "test_lesen",
         "description": "Liest die Zusammenstellung eines Tests (nie Ergebnisse): Plätze mit Seite, slotid, Typ, Name, Punkten und questionid, Summe der Punkte, Beste Bewertung, Fragen je Seite, ob die Fragen gemischt werden (je Testabschnitt, mit Überschrift und erster Seite), ob eine Frage erst nach der vorigen beantwortbar ist, und Befunde (Beste Bewertung ungleich Summe, Fragen mit 0 Punkten, von Hand gesetzte Seiten, schon Versuche) und die Herkunft der Fragen (ohne Abzeichen: Bank eines Tests, vermutlich der eigenen; sonst geteilte Fragensammlung, in der Bankliste des Kurses oder nicht). Einstellungen des Tests: aktivitaet_lesen. Nur lesen.",
         "inputSchema": {

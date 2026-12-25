@@ -19,6 +19,7 @@ import 'feedback.dart';
 import 'fortschrittsliste.dart';
 import 'forum.dart';
 import 'fragen.dart';
+import 'glossar.dart';
 import 'gruppenueberschreibungen.dart';
 import 'gruppierungen.dart';
 import 'kurs.dart';
@@ -34,6 +35,7 @@ import 'wiki.dart';
 /// Die Regeln für den Zugang mit dem Stand [stand].
 List<Erlaubt> moodlePositivliste(PositivStand stand) => [
   ...forumRegeln,
+  ...glossarRegeln,
   ...namenssperreRegeln,
   ...voraussetzungenRegeln,
   ...gruppenueberschreibungRegeln,

@@ -46,6 +46,7 @@ neu lesen und die Änderung am neuen Stand noch einmal anbringen.
 | `h5pactivity` H5P | `introeditor.html` die Beschreibung, optional | `bereiche/packagefile/` — genau eine `.h5p`-Datei (Pflicht) |
 | `scorm` Lernpaket | `introeditor.html` die Beschreibung, optional | `bereiche/packagefile/` — genau eine `.zip`-Datei (SCORM, Pflicht; nur mit `code_ausnahme`) |
 | `lesson` Lektion | `introeditor.html` die Beschreibung, optional | `bereiche/mediafile/` — höchstens eine verlinkte Datei |
+| `workshop` Workshop | `introeditor.html`, `instructauthorseditor.html` (Anweisungen für die Einreichung), `instructreviewerseditor.html` (zur Beurteilung), `conclusioneditor.html`, alle optional | — |
 | `choice` Abstimmung | `introeditor.html` die Frage, optional | — (Antwortoptionen als Einstellung `antwortoptionen`) |
 | `feedback` Feedback | `introeditor.html`, `page_after_submit_editor.html` (Seite nach der Abgabe), beide optional | — |
 
@@ -428,6 +429,24 @@ Beispiel einer Verzweigung: `[{"art": "seite_neu", "typ": "inhaltsseite", "titel
 | `ongoing`, `feedback` | laufender Punktestand; Standardrückmeldung, wo eine Antwort keine eigene hat |
 | `allowofflineattempts` | Bearbeiten in der Moodle-App ohne Netz; nur wo Moodle das anbietet |
 | `progressbar`, `slideshow`, `maxanswers`, `activitylink` | Fortschrittsbalken, Diaschau, Zahl der Antwortfelder beim Bearbeiten einer Seite, Link zur nächsten Aktivität am Ende |
+
+### Workshop (`workshop`)
+
+In deutschem Moodle heißt er meist „Gegenseitige Beurteilung“. Die App legt den Workshop an und ändert Einstellungen, Zeiträume und die Anweisungen: `instructauthorseditor.html` (Einreichung), `instructreviewerseditor.html` (Beurteilung), `conclusioneditor.html` (Abschluss). **Zwei Dinge bleiben in Moodle**, sag sie im Plan: die **Phase wechseln** (Seite des Workshops, je Phase „In … wechseln“) und den **Beurteilungsbogen einrichten** (dieselbe Seite, „Beurteilungsbogen bearbeiten“). Ohne ihn lässt sich nicht beurteilen. Einreichungen, Beurteilungen und die Seite des Workshops liest die App nie. Frag zuerst, ob eine Aufgabe oder ein Board reicht (`einsatz.md`, „Workshop“).
+
+| Schlüssel | Wofür, wann, was geschieht |
+|---|---|
+| `strategy` | Beurteilungsmethode; nach einem Wechsel ist der Beurteilungsbogen neu einzurichten, abgegebene Beurteilungen passen nicht dazu. Moodle löscht nichts |
+| `submissiongradegroup`, `gradinggradegroup` | Höchstpunktzahl (`{"grade": "80"}` bzw. `{"gradinggrade": "20"}`) und Kategorie; Kursnoten ändern sich, bei der Kategorie sofort, die Workshop-Noten überträgt Moodle erst beim Schließen |
+| `submissiongradepass`, `gradinggradepass`, `gradedecimals` | Bestehensgrenzen und Nachkommastellen |
+| `submissiontypes` | `{"Online-Texteingabe verfügbar": "ja", "Online-Texteingabe Erforderlich": "nein"}`, ebenso `Dateianhang …`; Beschriftungen aus `einstellungen.json`; mindestens eine Art. **Warnung:** Schaltest du den Online-Text ab und Lernende speichern danach erneut, geht ihr Text verloren; frag, ob es schon Einreichungen gibt |
+| `nattachments`, `maxbytes`, `submissionfiletypes` | Anhänge der Einreichung. **Warnung:** Werden es weniger oder kleinere und Lernende speichern danach erneut, gehen überzählige Dateien verloren, auch Bilder im Text; frag, ob es schon Einreichungen gibt |
+| `latesubmissions` | Abgabe auch nach dem Ende |
+| `useselfassessment` | die eigene Einreichung beurteilen |
+| `overallfeedbackmode`, `overallfeedbackfiles`, `overallfeedbackmaxbytes`, `overallfeedbackfiletypes` | Gesamtrückmeldung aus (`0`), freiwillig (`1`), Pflicht (`2`), Anhänge dazu. **Warnung:** Bei weniger (außer `0`) oder kleineren Anhängen gehen überzählige verloren, wenn Lernende ihre Rückmeldung danach erneut speichern |
+| `useexamples`, `examplesmode` | Beispiele vorab beurteilen lassen; die Beispiele selbst legt die Lehrkraft in Moodle an |
+| `submissionstart`, `submissionend`, `assessmentstart`, `assessmentend` | Zeiträume; Ende nach Beginn, Beurteilung nicht vor dem Abgabeende |
+| `phaseswitchassessment` | nach dem Abgabeende automatisch in die Beurteilungsphase; liegt es schon zurück, schaltet Moodle beim nächsten Durchlauf |
 
 ### Test (`quiz`)
 

@@ -375,6 +375,7 @@ final List<_Weitere> _alleWeiteren = [
   ('selbsttest', 'h5pactivity', 'Selbsttest zu VLANs', {'bereiche/packagefile/vlan.h5p': 'x'}, {}),
   ('lernpaket', 'scorm', 'Lernpaket zu VLANs', {'bereiche/packagefile/vlan.zip': 'x'}, {}),
   ('lektion', 'lesson', 'Lernweg zu VLANs', {'introeditor.html': '<p>Arbeite dich durch.</p>'}, {}),
+  ('rueckmeldung', 'workshop', 'Rückmeldung zum Netzplan', {'instructauthorseditor.html': '<p>Reiche deinen Plan ein.</p>'}, {}),
 ];
 
 /// Eine der weiteren Aktivitäten aus [_alleWeiteren], verändert.
@@ -1067,6 +1068,15 @@ final List<_Fall> _faelle = [
     },
     r'Code im Text \(<script>\)',
   ),
+  for (final field in ['instructauthorseditor', 'instructreviewerseditor', 'conclusioneditor'])
+    (
+      'Skript in $field eines Workshops',
+      (o) {
+        _schreib(o, 'zz-workshop/$field.html', '<script>los()</script>');
+        _dazu(o, {'ordner': 'zz-workshop', 'typ': 'workshop', 'name': 'Rückmeldung zum Netzplan'}, nach: 'pinnwand-aufteilung');
+      },
+      r'Code im Text \(<script>\)',
+    ),
   ('Unterkurs ohne Zielkurs', _eineWeitere(6, typ: 'subcourse'), r'Unterkurs ohne Zielkurs'),
   ('Abstimmung ohne Antwortoptionen', _eineWeitere(6, typ: 'choice'), r'Abstimmung ohne Antwortoptionen'),
   (
@@ -1179,7 +1189,7 @@ final List<_Fall> _gute = [
     (o) => _weitere(o, [('zz-feedback', 'feedback', 'Rückmeldung zum Versuch', {}, {})]),
     r'OK --',
   ),
-  ('alle weiteren Aktivitäten', (o) => _weitere(o, _alleWeiteren), r'OK -- 24 Aktivitäten, 24 davon'),
+  ('alle weiteren Aktivitäten', (o) => _weitere(o, _alleWeiteren), r'OK -- 25 Aktivitäten, 25 davon'),
 ];
 
 // ---- Der Stand in Moodle ---------------------------------------------------

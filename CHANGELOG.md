@@ -55,7 +55,7 @@
 - Tests: Überschreibungen für Gruppen lassen sich lesen, anlegen, ändern und löschen (etwa mehr Zeit oder eigene Zeiten für eine Gruppe), mit Freigabe und Rückleseprobe. Überschreibungen für einzelne Personen bleiben aus Datenschutzgründen gesperrt.
 - Planungsgespräch: Vor Vorschlägen für einen neuen Kurs, eine neue Lernsituation oder einen größeren Umbau klärt die KI kurz die offenen Punkte, auf „grill mich“ gründlich; Ziel, Gründe und Begriffe bleiben auf Wunsch im Kurs stehen.
 - Fragen: Widersprechen sich Antworten und Rückmeldungen (etwa eine falsche Antwort mit „Richtig!“), nennt die KI die Stellen vor dem Schreiben im Plan.
-- Interaktive Elemente (zur Erprobung): Lernende geben ihren Stand direkt aus dem Element in der Aufgabe ab, auch in Gruppen, arbeiten später daran weiter und werden zum Speichern geführt.
+- Interaktive Elemente (zur Erprobung): Lernende geben ihren Stand direkt aus dem Element in der Aufgabe ab, auch in Gruppen, arbeiten später daran weiter und werden deutlich zum Speichern geführt.
 - Abgeben aus Elementen: Die KI prüft und erneuert auf Wunsch alle Abgabebausteine eines Kurses, sagt, wo einer fehlt, und wenn Ihr Moodle damit nicht erprobt ist.
 
 ### 🐛 Fehlerbehebungen

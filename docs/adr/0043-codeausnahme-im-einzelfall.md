@@ -1,6 +1,6 @@
 # E43 Codeausnahme im Einzelfall
 
-Status: gilt. Ergänzt [E22](0022-interaktive-elemente.md), dessen Regeln der Standard bleiben, und [E20](0020-freigabestufen.md) (fragt auf jeder Stufe). Die Gestaltung folgt der Datenschutzwarnung aus [E36](0036-zugang-von-plugins-zu-moodle.md). Ausnahme für feste Skript-Vorlagen zugelassener Plugins: [E51](0051-skript-vorlagen-von-plugins.md). Zur Erprobung eingebaut, die Entscheidung steht noch aus: Die Codewarnung nennt den Abgabebaustein von moocp beim Namen, und `abgabebaustein_setzen` sowie `abgabebausteine_im_kurs_tauschen` fordern sie mit fester Begründung an ([E52](0052-abgabebaustein.md)).
+Status: gilt. Ergänzt [E22](0022-interaktive-elemente.md), dessen Regeln der Standard bleiben, und [E20](0020-freigabestufen.md) (fragt auf jeder Stufe). Die Gestaltung folgt der Datenschutzwarnung aus [E36](0036-zugang-von-plugins-zu-moodle.md). Ausnahme für feste Skript-Vorlagen zugelassener Plugins: [E51](0051-skript-vorlagen-von-plugins.md). Zur Erprobung eingebaut, die Entscheidung steht noch aus: Die Codewarnung nennt den Abgabebaustein von moocp beim Namen, und `abgabebaustein_setzen` sowie `abgabebausteine_im_kurs_tauschen` fordern sie mit einer Begründung an, die moocp aus dem Titel des Elements und dem Namen der Aufgabe baut ([E52](0052-abgabebaustein.md)).
 
 ## Entscheidung
 

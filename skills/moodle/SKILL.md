@@ -22,6 +22,7 @@ Moodle-Instanz hat einen eigenen Server mit eigenem Präfix (etwa
 | Lesen | `aktivitaet_lesen`, `abschnitt_lesen`, `buch_lesen`, `wiki_lesen`, `fortschrittsliste_lesen`, `befragung_lesen`, `board_lesen`, `kanban_lesen`, `bewertungsschema_lesen`, `voraussetzungen_lesen`, `notenstufen_lesen`, `kursblock_lesen`, `kursbadges_lesen` |
 | Anlegen | `aktivitaet_anlegen`, `abschnitt_anlegen`, `buchkapitel_anlegen`, `wikiseite_schreiben`, `kursbadge_anlegen`, `kursbadge_kopieren` |
 | Forumsschreiben | `forum_thema_anlegen`, `forum_antworten` – keine fremden Beiträge lesen |
+| Glossarbegriffe | `glossar_einspielen` – keine vorhandenen Einträge lesen |
 | Ändern | `aendern`, `aendern_mehrere`, `kursbadge_aendern`, `kursbadge_schalten`, `kursbadge_extras_aendern`, `kursbadge_archivieren`, `links_setzen`, `claude_schreiben`, `fortschrittsliste_aendern`, `befragung_aendern`, `board_aendern`, `kanban_aendern`, `bewertungsschema_setzen`, `notenstufen_setzen`, `kursblock_setzen`, `voraussetzungen_setzen`, `filter_setzen`, `buch_ordnen`, `buchkapitel_verschieben`, `buchkapitel_sichtbarkeit_setzen` |
 | Kursrahmen | `sichtbarkeit_setzen`, `verschieben`, `duplizieren`, `loeschen`, `buchkapitel_loeschen`, `wikiseite_loeschen`, `kursblock_entfernen`, `kursbadge_loeschen` |
 | Sichern | `sichern_aktivitaet`, `sichern_auswahl`, `sicherung_status`, `sicherung_loeschen` |

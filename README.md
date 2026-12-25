@@ -143,7 +143,7 @@ Die Aktivitäten in dieser Tabelle kann die KI lesen, anlegen und ändern – Te
 | Abstimmung | `choice` | Beschreibung, Antwortoptionen mit Obergrenzen, Zeitraum und die übrigen Einstellungen. Antworten liest die App nie; sobald jemand abgestimmt hat, entfernt und leert sie keine Option mehr. Die Reihenfolge der Optionen ist die, in der sie angelegt wurden |
 | Feedback | `feedback` | Beschreibung, Seite nach der Abgabe und die Einstellungen (Zeitraum, Anonymität, mehrfaches Ausfüllen, Auswertung für Lernende). Die Fragen ändert die App noch nicht; Antworten liest sie nie |
 | Forum | `forum` | Beschreibung, Forumstyp, Abonnement, Fristen, Anhänge, Sperren und Bewertung. Beiträge liest die App dabei nie (zum Schreiben siehe unten). Ein bestehendes Forum stellt sie nicht auf „eine einzelne Diskussion“ um |
-| Glossar | `glossary` | Beschreibung, Haupt- oder Nebenglossar, Freigabe der Einträge, Kommentare, Verlinkung, Anzeigeformat und Bewertung. Einträge liest die App nie; Begriffe spielt sie noch nicht ein |
+| Glossar | `glossary` | Beschreibung, Haupt- oder Nebenglossar, Freigabe der Einträge, Kommentare, Verlinkung, Anzeigeformat und Bewertung. Eigene Begriffe samt Erklärung, Kategorien, Synonymen, Bildern und Dateien einspielen; vorhandene Einträge liest die App nie |
 | Wiki | `wiki` | Seiten mit Bildern und Dateien schreiben, Seiten löschen – nur gemeinsame Wikis ohne Gruppenmodus; kein interaktives Element und kein Video-Rahmen, Moodle entfernt Rahmen in Wikiseiten |
 | Board\* | `board` | Spalten und eigene Notizen – nicht im Einzelnutzermodus |
 | Kanban-Board\* | `kanban` | Spalten und Karten des gemeinsamen Boards – keine persönlichen Boards |
@@ -492,6 +492,7 @@ Eine Ausnahme: Was die KI gerade selbst verborgen angelegt hat, ist noch nichts 
 | `wikiseite_loeschen` | Löscht eine Wikiseite, nie die Startseite. | **ja** |
 | `forum_thema_anlegen` | Veröffentlicht Betreff und HTML in einem vorhandenen Forum ohne Gruppenmodus; lädt keine Themenliste, nennt keine neuen IDs und liest nur den eigenen Beitrag zurück. | **ja** |
 | `forum_antworten` | Antwortet auf Ihren vollständigen Beitragslink (`discuss.php?d=…#p…`), ohne den fremden Beitrag zu lesen. | **ja** |
+| `glossar_einspielen` | Spielt eigene Begriffe mit Erklärung, Kategorien, Synonymen, Bildern und Dateien in ein vorhandenes Glossar ein. Die Freigabe nennt die Begriffe, ob Moodle Doppelte ablehnt und dass die Einträge sofort freigegeben sind. Liest keine Einträge: meldet Moodles Zahlen und je Begriff eingespielt oder abgelehnt, `verified: false`. | **ja** |
 | `bewertungsschema_setzen` | Schreibt die Rubrik oder Bewertungsrichtlinie einer Aufgabe, mit Vorher-nachher-Vergleich. | **ja**, außer bei gerade verborgen Angelegtem |
 | `test_aendern` | Ändert die Zusammenstellung eines Tests: Fragen und Zufallsfragen einfügen, entfernen, Punkte, Reihenfolge, Seiten und einzelne Seitenumbrüche, Testabschnitte anlegen, umbenennen und löschen, Bedingung zur vorigen Frage, Beste Bewertung, Fragen mischen. | **ja**, außer bei gerade verborgen Angelegtem |
 | `test_ueberschreibung_setzen` | Legt für eine Gruppe eine Überschreibung eines Tests an oder ändert sie (etwa mehr Zeit). Nie für einzelne Personen; die macht die Lehrkraft in Moodle. Ein Kennwort steht nie im Protokoll. | **ja**, außer bei gerade verborgen Angelegtem |
@@ -606,6 +607,7 @@ Dazu entfernt die App beim Lesen von Formularen Felder wie Autor, Ersteller, Nam
   - Fragen einer Befragung speichern, in den Löschbereich verschieben, Seitenumbruch anlegen und umsortieren – nie Vorlagen übernehmen, nie endgültig löschen;
   - Wikiseiten anlegen, speichern, löschen – nur in gemeinsamen Wikis;
   - neue Forumsthemen über `mod/forum/post.php` absenden (keine Antwort-, Bearbeitungs- oder Löschaktion, kein Sofortversand) und über den Moodle-AJAX-Dienst `mod_forum_add_discussion_post` auf eine ausdrücklich angegebene Beitrags-ID antworten; als einziger lesender Forendienst `mod_forum_get_discussion_posts_by_userid`, nur mit der eigenen Nutzer-ID und einer cmid, für die Rückleseprobe neuer Themen;
+  - Glossarbegriffe über `mod/glossary/import.php` in ein vorhandenes Glossar einspielen (nie in ein neues); keine andere Glossarseite;
   - Board: Spalten und eigene Notizen; Kanban: Spalten und Karten;
   - Bewertungsschemata speichern;
   - die Notenstufen eines Kurses speichern (nur die Felder dieses Formulars);

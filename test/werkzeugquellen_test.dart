@@ -110,6 +110,7 @@ const _eingebaut = [
   'bewertungsschema_setzen',
   'forum_thema_anlegen',
   'forum_antworten',
+  'glossar_einspielen',
   'test_lesen',
   'test_aendern',
   'test_ueberschreibungen_lesen',

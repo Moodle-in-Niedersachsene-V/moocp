@@ -53,6 +53,7 @@ class Vertrag {
     required this.zwei,
     required this.mehrfach,
     this.ohne = const {},
+    this.auftrag,
   });
 
   final String werkzeug;
@@ -70,6 +71,9 @@ class Vertrag {
   final List<Aktion> mehrfach;
 
   final Map<Fall, String> ohne;
+
+  /// The arguments for the actions; by default `{cmid, name, aktionen}`.
+  final Map<String, Object?> Function(List<Aktion> aktionen)? auftrag;
 }
 
 void pruefeVertrag(Vertrag v) {
@@ -90,7 +94,8 @@ void pruefeVertrag(Vertrag v) {
       await stand.stoppen();
     });
 
-    Map<String, Object?> auftrag(List<Aktion> aktionen) => {'cmid': v.cmid, 'name': v.name, 'aktionen': aktionen};
+    Map<String, Object?> auftrag(List<Aktion> aktionen) =>
+        v.auftrag?.call(aktionen) ?? {'cmid': v.cmid, 'name': v.name, 'aktionen': aktionen};
 
     /// A2: Auch eine Fehlermeldung zitiert weder sesskey noch Kennwort.
     void ohneGeheimnis(String antwort) {

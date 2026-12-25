@@ -5,10 +5,11 @@ import 'package:flutter_test/flutter_test.dart';
 import 'hilfen/befragung_doppel.dart';
 import 'hilfen/board_doppel.dart';
 import 'hilfen/fortschrittsliste_doppel.dart';
+import 'hilfen/glossar_doppel.dart';
 import 'hilfen/schreib_vertrag.dart';
 
 void main() {
-  for (final v in [_board, _kanban, _befragung, _fortschrittsliste]) {
+  for (final v in [_board, _kanban, _befragung, _fortschrittsliste, _glossar]) {
     pruefeVertrag(v);
   }
 }
@@ -134,4 +135,29 @@ final _fortschrittsliste = Vertrag(
     {'art': 'optional', 'eintrag': 2},
     {'art': 'aendern', 'eintrag': 2, 'text': 'ZZ Zuletzt'},
   ],
+);
+
+// One call is one request to Moodle and nothing can be read back (#325): there
+// are no cases with several steps or with "verified: true".
+final _glossar = Vertrag(
+  werkzeug: 'glossar_einspielen',
+  cmid: glossarCmid,
+  name: glossarName,
+  auftrag: (eintraege) => {'cmid': glossarCmid, 'name': glossarName, 'eintraege': eintraege},
+  aufbau: () {
+    final d = GlossarDoppel();
+    return (doppel: d, vonHand: () => d.doppelteErlaubt = true, mehrfachStand: () {});
+  },
+  wege: {
+    'Importformular': {'begriff': 'ZZ Neu', 'erklaerung': 'ZZ Text'},
+  },
+  zwei: [
+    {'begriff': 'ZZ Eins', 'erklaerung': 'ZZ Text'},
+    {'begriff': 'ZZ Zwei', 'erklaerung': 'ZZ Text'},
+  ],
+  mehrfach: const [],
+  ohne: const {
+    Fall.teilausfall: 'Alle Begriffe gehen in einer Anfrage an Moodle.',
+    Fall.mehrereAmSelbenObjekt: 'Ohne Rückleseprobe nie verified: true.',
+  },
 );

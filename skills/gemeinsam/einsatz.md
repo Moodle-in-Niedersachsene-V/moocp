@@ -115,6 +115,10 @@ Wofür welcher Test und welcher Fragetyp taugt, steht im Skill `moodle-fragen` (
 
 **Bewährt für** eine vorhandene `.h5p`-Datei mit Aufgaben, die sofort antworten: interaktives Video, Lückentext, Zuordnung zum Üben, mit Versuchen und Bewertung in Moodle. **Denkbar auch** als Selbsttest am Ende einer Stunde. **Grenzen:** Die App baut keine H5P-Pakete und liest keine Versuche; die Datei bringt die Lehrkraft mit. Ob der Inhaltstyp auf der Instanz läuft, zeigt erst das Öffnen. Ohne eigenes Paket ist ein interaktives Element (unten) oder ein Test der Weg. **Papier und Gerät:** Die Aktivität lebt am Gerät; auf Papier bleibt ein Aufgabenblatt mit Lösung. **Im Plan** stehen Zweck, Datei, Versuche und Bewertung.
 
+### Lernpaket (`scorm`)
+
+**Bewährt für** ein fertiges Lernmodul als ZIP (SCORM), das Punkte, Abschluss und Bearbeitungsstand in Moodle festhält, etwa eine Sicherheitsunterweisung oder ein Modul aus einem Autorenwerkzeug. **Denkbar auch** als Selbstlernphase mit mehreren Versuchen. **Grenzen:** Die App baut keine Pakete und liest keine Versuche; die Datei bringt die Lehrkraft mit. Das Paket enthält Code, der in der Moodle-Sitzung der Betrachter läuft: nur aus vertrauenswürdiger Quelle, mit Codewarnung. Ausgetauscht wird nur an einer gerade selbst verborgen angelegten Aktivität; sonst neu anlegen. **Papier und Gerät:** Lebt am Gerät; auf Papier bleibt ein Aufgabenblatt. **Im Plan** stehen Zweck, Datei und Herkunft, Versuche, Bewertung und Abschluss.
+
 ### Wiki (`wiki`)
 
 **Bewährt für** ein gemeinsames Produkt, das wächst: eine Begriffssammlung der Klasse, eine Dokumentation, in der jede Gruppe eine Seite schreibt und auf die anderen verweist, das Betriebshandbuch der Muster GmbH. **Denkbar auch** als Ergebnis eines Gruppenpuzzles, in dem jede Expertengruppe ihre Seite schreibt. **Grenzen:** Moodle zeigt in der Versionsgeschichte, wer was geschrieben hat, auch den Mitschülern. Die App arbeitet nur am gemeinsamen Wiki ohne Gruppenmodus; sollen Gruppen getrennt schreiben, geht das hier über eine Seite je Gruppe. **Papier und Gerät:** Ein Wiki lebt am Gerät; gedruckt werden einzelne Seiten.

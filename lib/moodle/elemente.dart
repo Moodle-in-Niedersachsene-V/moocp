@@ -485,6 +485,12 @@ String codeMeldung(List<CodeBefund> befunde) {
           'Was schon in Moodle stand, darf bleiben.',
     ),
     gruppe(
+      {CodeRegel.lernpaket},
+      'Abgebrochen, nichts geschrieben: ein Lernpaket bringt Code mit.',
+      'Der Code läuft in der Sitzung jedes Betrachters, auch der Lehrkraft, und moocp prüft ihn nicht. Es kommt nur mit '
+          'einer Codeausnahme (code_ausnahme) hinein, wenn die Lehrkraft genau dieses Paket will.',
+    ),
+    gruppe(
       {CodeRegel.elementinhalt},
       'Abgebrochen, nichts geschrieben: Elemente, die so nicht laufen würden.',
       'Wie ein Element aussieht: Skill moodle, references/elemente.md.',

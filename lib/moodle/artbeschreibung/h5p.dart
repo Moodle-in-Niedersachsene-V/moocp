@@ -52,6 +52,7 @@ const h5p = Artbeschreibung(
     austausch: 'Versuche und Bewertungen bleiben; angefangene Zwischenstände kann Moodle beim nächsten Öffnen '
         'zurücksetzen.',
     nichtGeprueft: 'Ob Moodle den Inhalt abspielt, ist nicht geprüft.',
+    mitCode: false,
   ),
   beleg: 'mod/h5pactivity: mod_form.php, lib.php (h5pactivity_update_instance), classes/local/grader.php; '
       'h5p/classes/api.php, framework.php',

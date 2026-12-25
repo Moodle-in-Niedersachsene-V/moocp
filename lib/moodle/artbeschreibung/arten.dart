@@ -14,6 +14,7 @@ import 'h5p.dart';
 import 'inhalte.dart';
 import 'lernlandkarte.dart';
 import 'quiz.dart';
+import 'scorm.dart';
 import 'unterkurs.dart';
 import 'zusammenarbeit.dart';
 
@@ -42,6 +43,7 @@ final List<Artbeschreibung> artbeschreibungen = List.unmodifiable([
   forum,
   glossar,
   h5p,
+  scorm,
   lernlandkarte,
   gruppenwahl,
   collabora,

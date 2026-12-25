@@ -12,6 +12,8 @@ Neuen Code direkt im Text (`<script>`, `on…`, `javascript:`, `srcdoc`), neue R
 
 **H5P-Pakete sind kein Fall dieser Regeln** und keiner für E43: Die Aktivität „H5P“ nimmt eine `.h5p`-Datei aus dem Arbeitsordner an. Moodle führt daraus nur Bibliotheken aus, die die Instanz kennt; neue installiert Moodle nur, wenn das Konto das Recht `moodle/h5p:updatelibraries` hat. Die App prüft das Paket nicht; die Freigabe sagt in einem Satz, dass es interaktiven Inhalt mitbringt und Moodle Bibliotheken daraus installieren kann.
 
+**Lernpakete (SCORM) dagegen fallen unter diese Regeln:** Ihr Code läuft im Player auf Moodles Herkunft. Ein Paket kommt nur mit Codeausnahme (E43) in die Aktivität; die App prüft seinen Inhalt nicht.
+
 Die KI schlägt sie vor, wo sie an einer Stelle mehr bringen als Text und Bild. Der Skill beschreibt die Möglichkeit offen, ohne Katalog von Arten, im Gleichanteil `einsatz.md`, den `moodle` und `lernsituation` ohnehin laden; das Wissen zum Bauen steht in `references/elemente.md`. Messungen, Policy und ihre Grenzen: Kopfkommentar von `elemente.dart`.
 
 ## Verworfen

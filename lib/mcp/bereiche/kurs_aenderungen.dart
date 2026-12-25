@@ -43,7 +43,7 @@ void kursAenderungenRegistrieren(
   final workshopHint = missing.contains('workshop')
       ? ''
       : 'Workshop: Anweisungen als instructauthorseditor.html, instructreviewerseditor.html und conclusioneditor.html; '
-          'Phase wechseln und Beurteilungsformular einrichten bleiben in Moodle, auf der Seite des Workshops. ';
+          'Phase wechseln und Beurteilungsbogen einrichten bleiben in Moodle, auf der Seite des Workshops. ';
   final learningmapHint = missing.contains('learningmap')
       ? ''
       : 'Lernlandkarten werden aus dem nativen Formular angelegt. Ein Ordner kann dafür zusätzlich lernlandkarte.json mit orte (id p1–p64, x 0–1000, y 0–560, optional titel) und wege (von/nach) enthalten; SVG und placestore erzeugt die App, Ziele bleiben leer. Das Hintergrundbild liegt in bereiche/backgroundfile/. Ortsziele ändert lernlandkarte_verknuepfungen_setzen nach Freigabe. ';

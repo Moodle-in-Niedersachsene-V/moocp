@@ -19,10 +19,10 @@ const _dates = ['submissionstart', 'submissionend', 'assessmentstart', 'assessme
 /// Plain checkboxes (no hidden 0): unticked, the browser sends nothing.
 const _checkboxes = ['latesubmissions', 'useselfassessment', 'useexamples', 'phaseswitchassessment'];
 const _types = {
-  'submissiontypetextavailable': 'Online-Text',
-  'submissiontypetextrequired': 'Online-Text erforderlich',
-  'submissiontypefileavailable': 'Dateianhang',
-  'submissiontypefilerequired': 'Dateianhang erforderlich',
+  'submissiontypetextavailable': 'Online-Texteingabe verfügbar',
+  'submissiontypetextrequired': 'Online-Texteingabe Erforderlich',
+  'submissiontypefileavailable': 'Dateianhang verfügbar',
+  'submissiontypefilerequired': 'Dateianhang Erforderlich',
 };
 
 class _WorkshopDouble extends MoodleDoppel {
@@ -323,13 +323,13 @@ void main() {
   }
 
   for (final (key, Object value, sentence) in [
-    ('strategy', 'Rubrik', 'Beurteilungsformular'),
+    ('strategy', 'Rubrik', 'Beurteilungsbogen'),
     ('submissiongradegroup', {'grade': '40'}, 'Schließen'),
     ('gradinggradegroup', {'gradinggrade': '10'}, 'Schließen'),
     ('submissiongradepass', '5', 'bestanden'),
     ('gradinggradepass', '5', 'bestanden'),
-    ('submissiontypes', {'Dateianhang': 'nein'}, 'einreichen können'),
-    ('submissiontypes', {'Online-Text erforderlich': 'ja'}, 'einreichen können'),
+    ('submissiontypes', {'Dateianhang verfügbar': 'nein'}, 'einreichen können'),
+    ('submissiontypes', {'Online-Texteingabe Erforderlich': 'ja'}, 'einreichen können'),
     ('nattachments', '5', 'anhängen'),
     ('submissionfiletypes', '.pdf', 'anhängen'),
     ('maxbytes', '2 MB', 'anhängen'),
@@ -357,7 +357,7 @@ void main() {
   // (edit_submission, file_save_draft_area_files). Saving the settings deletes
   // nothing, so the app warns and does not refuse (E50).
   for (final (key, Object value) in [
-    ('submissiontypes', {'Online-Text': 'nein'}),
+    ('submissiontypes', {'Online-Texteingabe verfügbar': 'nein'}),
     ('nattachments', '2'),
     ('maxbytes', '500 KB'),
     ('overallfeedbackfiles', '1'),
@@ -377,7 +377,7 @@ void main() {
       'abschnitt_id': 1,
       'typ': 'workshop',
       'name': 'ZZ Neuer Workshop',
-      'einstellungen': {'nattachments': '1', 'submissiontypes': {'Online-Text': 'nein'}},
+      'einstellungen': {'nattachments': '1', 'submissiontypes': {'Online-Texteingabe verfügbar': 'nein'}},
     });
     expect(answer, contains('verified: true'), reason: answer);
     expect(_double.values['nattachments'], '1');

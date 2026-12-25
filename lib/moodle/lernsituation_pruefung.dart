@@ -2362,6 +2362,12 @@ class _EntwurfLeser {
     if (fs.datei(intro)) texte.add(fs.text(intro));
     final nachAbgabe = p.join(d, 'page_after_submit_editor.html');
     if (typ == 'feedback' && fs.datei(nachAbgabe)) texte.add(fs.text(nachAbgabe));
+    if (typ == 'workshop') {
+      for (final field in ['instructauthorseditor', 'instructreviewerseditor', 'conclusioneditor']) {
+        final file = p.join(d, '$field.html');
+        if (fs.datei(file)) texte.add(fs.text(file));
+      }
+    }
     if (typ == 'board' || typ == 'kanban') {
       final j = jsonIn(d, '$typ.json', wo);
       if (j != null) {

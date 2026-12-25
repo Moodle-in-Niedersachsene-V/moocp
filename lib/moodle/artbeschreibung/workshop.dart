@@ -1,5 +1,5 @@
 // Workshop: die Aktivität, ihre Einstellungen und Anweisungen. Phase und
-// Beurteilungsformular stehen auf Seiten unter /mod/workshop/, die die App nie
+// Beurteilungsbogen stehen auf Seiten unter /mod/workshop/, die die App nie
 // lädt. workshop_update_instance löscht nichts: Es speichert Einstellungen und
 // Anweisungen, ändert die zwei Spalten der Bewertungsübersicht und die
 // Kalendereinträge. Verlieren können Lernende erst etwas, wenn sie danach selbst
@@ -11,13 +11,14 @@
 import 'artbeschreibung.dart';
 import 'gemeinsam.dart';
 
-const _kategorie = Einstellung.personen('Ändert Höchstpunktzahl oder Kategorie; die Bewertungsübersicht rechnet Moodle '
-    'erst beim Schließen des Workshops neu.');
+const _kategorie = Einstellung.personen('Ändert Höchstpunktzahl oder Kategorie und damit Kursnoten, eine neue '
+    'Kategorie sofort; die Workshop-Noten selbst überträgt Moodle erst beim Schließen des Workshops neu.');
 const _bestanden = Einstellung.personen('Ändert, wer als bestanden gilt.');
 const _anhaenge = 'Ändert, was Lernende an ihre Einreichung anhängen können.';
-const _grenze = Einstellung.personen('$_anhaenge Wird die Grenze enger: $_verlust überzählige oder zu große Dateien verloren.');
+const _grenze = Einstellung.personen('$_anhaenge Wird die Grenze enger: $_verlust überzählige oder zu große Dateien verloren, '
+    'auch Bilder im Text.');
 const _rueckmeldung = 'Ändert, ob und womit Beurteilende eine Gesamtrückmeldung geben.';
-const _rueckgrenze = Einstellung.personen('$_rueckmeldung Wird die Grenze enger: $_verlust überzählige oder zu große Dateien verloren.');
+const _rueckgrenze = Einstellung.personen('$_rueckmeldung Wird die Grenze enger, außer bei 0 Dateien: $_verlust überzählige oder zu große Dateien verloren.');
 const _beispiele = Einstellung.personen(
     'Ändert, ob Lernende Beispiele beurteilen, bevor sie einreichen oder beurteilen; vorhandene Beispiele bleiben.');
 const _zeit = Einstellung.personen('Ändert, wann eingereicht und beurteilt werden kann.');
@@ -36,7 +37,7 @@ const workshop = Artbeschreibung(
   einstellungen: {
     ...gemeinsam,
     'strategy': Einstellung.personen('Ändert, wie Beurteilungen erfasst und berechnet werden. Moodle löscht nichts, '
-        'doch für die neue Methode ist das Beurteilungsformular in Moodle neu einzurichten, und schon abgegebene '
+        'doch für die neue Methode ist der Beurteilungsbogen in Moodle neu einzurichten, und schon abgegebene '
         'Beurteilungen passen nicht dazu.'),
     'submissiongradegroup': _kategorie,
     'gradinggradegroup': _kategorie,
@@ -87,7 +88,7 @@ const workshop = Artbeschreibung(
     (element: 'instructreviewers', formular: 'instructreviewerseditor[text]', anzeige: 'Anweisungen zur Beurteilung'),
     (element: 'conclusion', formular: 'conclusioneditor[text]', anzeige: 'Abschluss'),
   ],
-  ungeleseneTexte: 'Beurteilungsformular und Beispiele',
+  ungeleseneTexte: 'Beurteilungsbogen und Beispiele',
   beleg: 'mod/workshop: mod_form.php, lib.php (workshop_update_instance, workshop_grade_item_update, '
       'workshop_calendar_update), locallib.php (edit_submission, edit_assessment, switch_phase), '
       'classes/task/cron_task.php, lib/filelib.php (file_save_draft_area_files)',

@@ -1068,6 +1068,15 @@ final List<_Fall> _faelle = [
     },
     r'Code im Text \(<script>\)',
   ),
+  for (final field in ['instructauthorseditor', 'instructreviewerseditor', 'conclusioneditor'])
+    (
+      'Skript in $field eines Workshops',
+      (o) {
+        _schreib(o, 'zz-workshop/$field.html', '<script>los()</script>');
+        _dazu(o, {'ordner': 'zz-workshop', 'typ': 'workshop', 'name': 'Rückmeldung zum Netzplan'}, nach: 'pinnwand-aufteilung');
+      },
+      r'Code im Text \(<script>\)',
+    ),
   ('Unterkurs ohne Zielkurs', _eineWeitere(6, typ: 'subcourse'), r'Unterkurs ohne Zielkurs'),
   ('Abstimmung ohne Antwortoptionen', _eineWeitere(6, typ: 'choice'), r'Abstimmung ohne Antwortoptionen'),
   (

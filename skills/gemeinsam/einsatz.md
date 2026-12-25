@@ -125,7 +125,7 @@ Wofür welcher Test und welcher Fragetyp taugt, steht im Skill `moodle-fragen` (
 
 ### Workshop (`workshop`)
 
-**Bewährt für** gegenseitige Rückmeldung zu einem Produkt: Alle reichen etwas ein, dann geben sie nach vorgegebenen Kriterien Rückmeldung zu den Arbeiten anderer und überarbeiten die eigene. **Denkbar auch** als Probelauf vor einer Präsentation oder mit Selbsteinschätzung allein. **Grenzen:** Er braucht zwei Zeitfenster und eine Lehrkraft, die die Phase weiterschaltet und das Beurteilungsformular in Moodle einrichtet; die App liest keine Einreichungen und Beurteilungen. Bei einer einzelnen Stunde passt eine **Aufgabe** oder ein Board besser. **Papier und Gerät:** Auf Papier ist es das Tauschen der Blätter mit Kriterienbogen; der Workshop lohnt, wenn Zuteilung und Fristen außerhalb der Stunde laufen sollen. **Im Plan** stehen Zweck, Einreichungsart, Kriterien, Zeiträume und wer die Phasen schaltet.
+**Bewährt für** gegenseitige Rückmeldung zu einem Produkt: Alle reichen etwas ein, dann geben sie nach vorgegebenen Kriterien Rückmeldung zu den Arbeiten anderer und überarbeiten die eigene. **Denkbar auch** als Probelauf vor einer Präsentation oder mit Selbsteinschätzung allein. **Grenzen:** Er braucht zwei Zeitfenster und eine Lehrkraft, die die Phase weiterschaltet und den Beurteilungsbogen in Moodle einrichtet; die App liest keine Einreichungen und Beurteilungen. Bei einer einzelnen Stunde passt eine **Aufgabe** oder ein Board besser. **Papier und Gerät:** Auf Papier ist es das Tauschen der Blätter mit Kriterienbogen; der Workshop lohnt, wenn Zuteilung und Fristen außerhalb der Stunde laufen sollen. **Im Plan** stehen Zweck, Einreichungsart, Kriterien, Zeiträume und wer die Phasen schaltet.
 
 ### Wiki (`wiki`)
 

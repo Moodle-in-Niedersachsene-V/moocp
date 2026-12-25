@@ -10,7 +10,7 @@ import 'package:html/dom.dart' as dom;
 /// öffnet kein Kennwort. test/artbeschreibung_test.dart hält beide gleich.
 const Map<String, Set<String>> wegwerfkennwoerter = {
   'quiz': {'quizpassword', 'seb_quitpassword'},
-  'lesson': {'password'},
+  'lesson': {'password', 'usepassword'},
 };
 
 /// Namen, die ein Kennwort oder einen Schlüssel benennen. Werte darunter

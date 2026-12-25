@@ -373,6 +373,7 @@ final List<_Weitere> _alleWeiteren = [
     {},
   ),
   ('selbsttest', 'h5pactivity', 'Selbsttest zu VLANs', {'bereiche/packagefile/vlan.h5p': 'x'}, {}),
+  ('lernweg', 'lesson', 'Lernweg zu VLANs', {'introeditor.html': '<p>Arbeite dich durch.</p>'}, {}),
 ];
 
 /// Eine der weiteren Aktivitäten aus [_alleWeiteren], verändert.
@@ -1172,7 +1173,7 @@ final List<_Fall> _gute = [
     (o) => _weitere(o, [('zz-feedback', 'feedback', 'Rückmeldung zum Versuch', {}, {})]),
     r'OK --',
   ),
-  ('alle weiteren Aktivitäten', (o) => _weitere(o, _alleWeiteren), r'OK -- 22 Aktivitäten, 22 davon'),
+  ('alle weiteren Aktivitäten', (o) => _weitere(o, _alleWeiteren), r'OK -- 23 Aktivitäten, 23 davon'),
 ];
 
 // ---- Der Stand in Moodle ---------------------------------------------------

@@ -4,10 +4,6 @@
 // block into the activity and lets exactly this block pass the code gate
 // (elemente.dart, codeausnahme.dart).
 //
-// A placeholder of type `avatar` takes the name of a picture the teacher keeps
-// in moocp (avatar/avatar_store.dart); the app puts it in as a data address, so
-// the picture never passes through the AI.
-//
 // Placeholders `{{name}}` are allowed only inside quoted attribute values: only
 // there does escaping turn every value into plain text. In script code, comments
 // or text the template check rejects them.
@@ -17,10 +13,9 @@ import 'dart:convert';
 
 import 'package:html/parser.dart' as html_parser;
 
-import '../avatar/avatar_data.dart';
 import 'moodle_zugang.dart';
 
-enum PlaceholderType { text, url, avatar }
+enum PlaceholderType { text, url }
 
 class ScriptPlaceholder {
   const ScriptPlaceholder(this.name, this.type, {this.label, this.optional = false});
@@ -66,48 +61,21 @@ class ScriptTemplate {
 
   String get serversText => servers.isEmpty ? 'keine' : servers.join(', ');
 
-  /// The names of the avatars among [values], for the notice.
-  List<String> avatarNames(Map<String, Object?> values) => [
-        for (final p in placeholders)
-          if (p.type == PlaceholderType.avatar && '${values[p.name] ?? ''}'.trim().isNotEmpty)
-            '${values[p.name]}'.trim(),
-      ];
-
   /// The finished block with the markers by which a later insertion replaces it.
   /// Throws [MoodleFehler] for missing, unknown or inadmissible values; the
   /// message does not repeat the value.
-  String render(String plugin, Map<String, Object?> values, {AvatarSource? avatars}) {
+  String render(String plugin, Map<String, Object?> values) {
     final unknown = values.keys.where((k) => !placeholders.any((p) => p.name == k)).toList();
     if (unknown.isNotEmpty) {
       throw MoodleFehler('werte: ${unknown.join(", ")} gibt es in der Vorlage nicht '
           '(Platzhalter: ${placeholders.map((p) => p.name).join(", ")}). Nichts geschrieben.');
     }
     final escaped = <String, String>{
-      for (final p in placeholders)
-        p.name: p.type == PlaceholderType.avatar
-            ? _avatar(p, values[p.name], avatars)
-            : _escape.convert(_value(p, values[p.name])),
+      for (final p in placeholders) p.name: _escape.convert(_value(p, values[p.name])),
     };
     final body = template.replaceAllMapped(_placeholder, (m) => escaped[m.group(1)]!);
     final block = '$plugin/$id';
     return '<!-- moocp-skript $block -->\n$body\n<!-- /moocp-skript $block -->';
-  }
-
-  /// The data address of the named avatar; empty without a name. It needs no
-  /// escaping: base64 has no character that leaves an attribute value.
-  String _avatar(ScriptPlaceholder p, Object? raw, AvatarSource? avatars) {
-    if (raw != null && raw is! String) throw MoodleFehler('werte.${p.name} muss ein Text sein. Nichts geschrieben.');
-    final name = (raw as String? ?? '').trim();
-    if (name.isEmpty) return '';
-    final uri = avatars?.dataUri(name);
-    if (uri == null) {
-      final names = avatars?.names ?? const [];
-      throw MoodleFehler('werte.${p.name}: Diesen Avatar gibt es nicht. ${names.isEmpty ? 'In moocp ist noch '
-          'keiner angelegt (Einstellungen, „Avatare“); ohne Wert bleibt das neutrale Symbol.' : 'Vorhanden: '
-          '${names.map((n) => '„$n“').join(', ')}.'} Nichts geschrieben.');
-    }
-    AvatarData.register(uri);
-    return uri;
   }
 
   String _value(ScriptPlaceholder p, Object? raw) {
@@ -181,11 +149,6 @@ String? scriptTemplateError(String template, List<ScriptPlaceholder> placeholder
         if (attribute.startsWith('on') || attribute == 'style' || attribute == 'srcdoc') {
           return 'setzt einen Platzhalter in ein Attribut mit Code';
         }
-        // Empty without a value: only the script itself can then show a
-        // neutral symbol, so the picture reaches it through a data- attribute.
-        if (byName[name]!.type == PlaceholderType.avatar && (!attribute.startsWith('data-') || a.value != marker)) {
-          return 'setzt einen avatar-Platzhalter nicht als ganzen Wert in ein data-Attribut';
-        }
         if (_addressAttributes.contains(attribute) &&
             (byName[name]!.type != PlaceholderType.url || element.localName == 'script' || !a.value.startsWith(marker))) {
           return 'setzt einen Platzhalter falsch in eine Adresse (nur ein ganzer url-Wert, nie beim Skript selbst)';
@@ -232,9 +195,6 @@ class ScriptBlocks {
         .replaceAllMapped(scriptBlockPattern(), (m) => '[bisheriges Skript der Vorlage ${m.group(1)}]');
   }
 }
-
-/// The pictures a template can take: the names, and the data address of one.
-typedef AvatarSource = ({List<String> names, String? Function(String name) dataUri});
 
 /// A template of an allowed plugin, as the tool gets it offered.
 typedef ScriptOffer = ({String plugin, String pluginName, ScriptTemplate template});

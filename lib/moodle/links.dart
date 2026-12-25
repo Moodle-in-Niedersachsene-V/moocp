@@ -24,7 +24,6 @@
 // jede Seite im Zeilenvergleich geändert aus (Anführungszeichen, Entities),
 // und in der Freigabe soll genau das stehen, was sich ändert.
 
-import '../avatar/avatar_data.dart';
 import 'dart:convert';
 import 'dart:io';
 
@@ -452,7 +451,7 @@ Future<String> linksSetzen(MoodleZugang moodle, Freigaben freigaben,
           throw MoodleFehler('Abgebrochen, nichts geändert: Beim Verlinken von $seite (${f.feld}) wäre '
               '$fehler. Das ist ein Fehler der App.');
         }
-        dateien[p.join(g.ordner, '${f.feld}.html')] = AvatarData.collapse(v.html);
+        dateien[p.join(g.ordner, '${f.feld}.html')] = v.html;
         formelFehlerListe.addAll([for (final x in formelFehler(v.html)) '$seite (${f.feld}): $x']);
         neu.addAll(v.neu);
         umgestellt.addAll(v.umgestellt);
@@ -504,7 +503,7 @@ Future<String> linksSetzen(MoodleZugang moodle, Freigaben freigaben,
       final stand = felderIn(p.join(ordner, '.stand'));
       felderIn(ordner).forEach((feld, html) {
         if (stand[feld] != null && stand[feld] != html) {
-          File(p.join(ordner, '$feld.html')).writeAsStringSync(AvatarData.collapse(stand[feld]!), encoding: utf8);
+          File(p.join(ordner, '$feld.html')).writeAsStringSync(stand[feld]!, encoding: utf8);
         }
       });
     }

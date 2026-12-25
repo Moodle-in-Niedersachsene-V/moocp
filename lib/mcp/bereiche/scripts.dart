@@ -7,8 +7,6 @@ import 'dart:io';
 import 'package:mcp_dart/mcp_dart.dart';
 import 'package:path/path.dart' as p;
 
-import '../../avatar/avatar_data.dart';
-import '../../avatar/avatar_store.dart';
 import '../../moodle/formular_lesen.dart';
 import '../../moodle/formular_schreiben.dart';
 import '../../moodle/moodle_zugang.dart';
@@ -19,11 +17,7 @@ import '../werkzeug_bereich.dart';
 /// stays untouched.
 const _subfolder = '.skript';
 
-void registerScriptTools(
-  WerkzeugBereich bereich, {
-  required List<ScriptOffer> Function() offers,
-  AvatarStore? avatars,
-}) {
+void registerScriptTools(WerkzeugBereich bereich, {required List<ScriptOffer> Function() offers}) {
   final WerkzeugBereich(:server, :aufrufe, :moodle, :freigaben, :protokoll) = bereich;
 
   aufrufe.registrieren(
@@ -34,17 +28,14 @@ void registerScriptTools(
         'Setzt die feste Skript-Vorlage eines Plugins an den Anfang eines Textfelds einer Aktivität (Textseite: '
         'page, sonst introeditor) oder ersetzt dort deren frühere Fassung. Den Programmcode liefert allein das '
         'Plugin; du nennst vorlage („plugin/kennung“, steht im Skill des Plugins; eine unbekannte Angabe nennt die '
-        'vorhandenen) und werte. Ein Platzhalter vom Typ avatar nimmt nur den Namen eines in moocp angelegten '
-        'Avatars (ohne Wert: neutrales Symbol); das Bild setzt die App ein. Freigabe wie bei aendern. Der Hinweis '
-        'in der Antwort gehört an die Lehrkraft. '
+        'vorhandenen) und werte. Freigabe wie bei aendern. Der Hinweis in der Antwort gehört an die Lehrkraft. '
         'Nie selbst geschriebene Skripte so einbauen.',
     parameter: {
       'cmid': cmidSchema,
       'vorlage': JsonSchema.string(description: '„plugin/kennung“ der Vorlage'),
       'werte': JsonSchema.object(
         additionalProperties: true,
-        description: 'Platzhalter der Vorlage als {Name: Text}; Adressen nur https auf einem Server der Vorlage, '
-            'bei Typ avatar der Name eines Avatars.',
+        description: 'Platzhalter der Vorlage als {Name: Text}; Adressen nur https auf einem Server der Vorlage.',
       ),
       'feld': JsonSchema.string(description: 'Optional: Editorfeld, etwa introeditor oder page.'),
     },
@@ -60,19 +51,14 @@ void registerScriptTools(
             : 'Die Vorlage „$wanted“ gibt es nicht. Vorhanden:\n${[
                 for (final o in available)
                   '  ${o.plugin}/${o.template.id}: ${o.template.description} (Werte: '
-                      '${o.template.placeholders.map((h) => '${h.name} [${h.type.name}${h.optional || h.type == PlaceholderType.avatar ? ', optional' : ''}]').join(', ')})',
+                      '${o.template.placeholders.map((h) => '${h.name} [${h.type.name}${h.optional ? ', optional' : ''}]').join(', ')})',
               ].join('\n')}');
       }
       final values = a['werte'] ?? const <String, Object?>{};
       if (values is! Map) throw MoodleFehler('werte muss ein Objekt {Name: Text} sein.');
       final (:plugin, :pluginName, :template) = offer;
       // Before Moodle is touched: inadmissible values stop here.
-      final block = template.render(
-        plugin,
-        values.cast<String, Object?>(),
-        avatars: avatars == null ? null : (names: avatars.names, dataUri: avatars.dataUri),
-      );
-      final used = template.avatarNames(values.cast<String, Object?>());
+      final block = template.render(plugin, values.cast<String, Object?>());
 
       final folder = p.join(bereich.arbeitsordner, _subfolder);
       await Directory(folder).create(recursive: true);
@@ -86,7 +72,7 @@ void registerScriptTools(
       }
       final previous = scriptBlockPattern('$plugin/${template.id}').firstMatch(old);
       final updated = previous == null ? '$block\n$old' : old.replaceRange(previous.start, previous.end, block);
-      await File(p.join(read.ordner, '$field.html')).writeAsString(AvatarData.collapse(updated));
+      await File(p.join(read.ordner, '$field.html')).writeAsString(updated);
 
       final (report, verified) = await ScriptBlocks.allow(
         block,
@@ -108,8 +94,7 @@ void registerScriptTools(
       final what = verified ? 'Skript gesetzt' : 'Skript möglicherweise gesetzt (nicht geprüft)';
       final notice = '$what: Plugin „$pluginName“, Vorlage „${template.name}“, Aktivität „${read.name}“ '
           '(cmid $cmid). Es tut laut Plugin: ${template.description} Server laut Plugin: ${template.serversText}. '
-          'Deren Betreiber kann das Geladene später ändern.'
-          '${used.isEmpty ? '' : ' Avatar: ${used.map((n) => '„$n“').join(', ')}.'}';
+          'Deren Betreiber kann das Geladene später ändern.';
       protokoll.hinweis(notice);
       return '$report\n\nHinweis für die Lehrkraft (weitergeben): $notice';
     },

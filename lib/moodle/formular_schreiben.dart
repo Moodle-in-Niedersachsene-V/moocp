@@ -27,7 +27,6 @@
 //   - Ändern nur, wenn Moodle noch den Stand vom Lesen zeigt (.stand/).
 // Welche Kurse die Sitzung bearbeiten darf, entscheidet Moodle.
 
-import '../avatar/avatar_data.dart';
 import 'dart:convert';
 import 'dart:io';
 
@@ -227,7 +226,8 @@ Map<String, String> felderIn(String ordner) {
   return {
     for (final f in d.listSync().whereType<File>())
       if (f.path.endsWith('.html') && p.basename(f.path) != 'formular.html')
-        p.basenameWithoutExtension(f.path): AvatarData.expand(f.readAsStringSync(encoding: utf8))
+        p.basenameWithoutExtension(f.path): f
+            .readAsStringSync(encoding: utf8)
             .replaceAll('\r\n', '\n')
             .replaceAll('\r', '\n'),
   };
@@ -2650,7 +2650,7 @@ Future<(String, bool)> _inhaltUebergebenMitErgebnis(
   final g = await formularLesenOhneSperre(moodle, ziel, arbeitsordner);
   for (final e in felder.entries) {
     await File(p.join(g.ordner, '${e.key}.html'))
-        .writeAsString(AvatarData.collapse(e.value), encoding: utf8);
+        .writeAsString(e.value, encoding: utf8);
   }
   final Aenderung? a;
   try {

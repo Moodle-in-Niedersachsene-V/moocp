@@ -20,8 +20,6 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart' show rootBundle;
 import 'package:material_ui/material_ui.dart';
 
-import 'avatar/avatar_store.dart';
-import 'avatar/avatars_section.dart';
 import 'einrichtung.dart';
 import 'einrichtung_dialog.dart';
 import 'einstellungen.dart';
@@ -72,7 +70,6 @@ enum SettingsCategory {
   locks('Offene Sperren', Icons.lock_outline),
   updates('Updates', Icons.system_update_alt),
   printPreparation('Druckaufbereitung', Icons.print_outlined),
-  avatars('Avatare', Icons.face_outlined),
   instances('Moodle-Instanzen', Icons.dns_outlined),
   about('Über moocp', Icons.info_outline);
 
@@ -151,7 +148,6 @@ class EinstellungenDialog extends StatefulWidget {
     this.marketplace,
     this.pluginUpdatefaehig = false,
     this.moodle,
-    this.avatars,
     this.einrichtungPruefen,
     this.onEinrichtungGeprueft,
     this.beschaeftigt,
@@ -227,9 +223,6 @@ class EinstellungenDialog extends StatefulWidget {
   /// The Moodle access of the chosen profile, for „Offene Sperren“; without it
   /// the category is missing.
   final MoodleZugang? moodle;
-
-  /// The pictures for script templates of plugins; null: no such category.
-  final AvatarStore? avatars;
 
   /// The same check as at the start, for „KI-Werkzeuge“; without it the
   /// category is missing.
@@ -347,7 +340,6 @@ class _EinstellungenDialogState extends State<EinstellungenDialog> {
   void initState() {
     super.initState();
     widget.laufendePlugins?.aenderungen.addListener(_pluginsGeaendert);
-    widget.avatars?.addListener(_pluginsGeaendert);
     // The summary and badge of „Druckaufbereitung“ follow the check.
     _printState.addListener(_printStateChanged);
     _platzFuerPlugins();
@@ -357,7 +349,6 @@ class _EinstellungenDialogState extends State<EinstellungenDialog> {
   void dispose() {
     widget.laufendePlugins?.aenderungen.removeListener(_pluginsGeaendert);
     _printState.removeListener(_printStateChanged);
-    widget.avatars?.removeListener(_pluginsGeaendert);
     _printInput.dispose();
     _pluginSuche.dispose();
     super.dispose();
@@ -552,12 +543,6 @@ class _EinstellungenDialogState extends State<EinstellungenDialog> {
         offen: _printState.value?.needsAttention == true ? 1 : 0,
         inhalt: _printCategory,
       ),
-      if (widget.avatars case final store?)
-        _Kategorie(
-          SettingsCategory.avatars,
-          zusammenfassung: switch (store.avatars.length) { 0 => 'Keine angelegt', 1 => '1 Bild', final n => '$n Bilder' },
-          inhalt: (_) => AvatarsSection(store: store),
-        ),
       if (widget.weitereInstanzMoeglich || widget.profilLoeschenMoeglich)
         _Kategorie(
           SettingsCategory.instances,

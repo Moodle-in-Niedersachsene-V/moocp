@@ -400,6 +400,9 @@ class PluginTestMoodle {
         return weiter('/mod/wiki/view.php?pageid=9');
       case ('/mod/wiki/view.php', '9'):
         return html(ganzeSeite('Wikiseite'));
+      case ('/mod/wiki/view.php', '77'):
+        // A page above the former 2 MiB limit, as several questions with embedded code make it.
+        return html(ganzeSeite('Anfang ${'x' * (3 * 1024 * 1024)} Ende'));
       case ('/mod/learningmap/view.php', _):
         return html(ganzeSeite('Lernlandkarte'));
       case ('/mod/board/view.php', '13'):
@@ -619,6 +622,26 @@ void main() {
       expect(z, contains('schreiben: POST /login/index.php → 303'));
       expect(z.where((l) => l.contains('Plugin') && l.contains('/login/')), isEmpty);
       expect(z.join('\n'), isNot(contains('geheim')));
+    });
+
+    test('eine Seite von 3 MiB kommt ganz als Text', () async {
+      final a = aufruf();
+      final r = await lesen(a.token, '/mod/wiki/view.php?pageid=77');
+      expect(r.status, 200);
+      final text = r.json['text'] as String;
+      expect(text.length, greaterThan(3 * 1024 * 1024));
+      expect(text, contains('Anfang x'));
+      expect(text, contains('x Ende'));
+    });
+
+    test('größer als die Grenze für Text: 413 mit dem Hinweis auf den Download', () async {
+      final a = aufruf();
+      final r = await lesen(a.token, '/pluginfile.php/55/mod_page/content/0/gross.txt');
+      expect(r.status, 413);
+      expect(r.json['fehler'], contains(pfadMoodleDatei));
+      expect(zeilen(), [
+        'moodle: Plugin „Beispiel“: GET /pluginfile.php/55/mod_page/content/0/gross.txt → 200 (zu groß, abgebrochen)',
+      ]);
     });
 
     test('ein Schutzdienst: wie bei den eingebauten Werkzeugen gemeldet, nicht umgangen', () async {

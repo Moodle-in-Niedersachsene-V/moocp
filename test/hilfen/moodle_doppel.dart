@@ -150,6 +150,14 @@ class MoodleDoppel {
 
   late HttpServer _server;
   final Set<String> _angemeldet = {};
+
+  /// The session ends and no later login is accepted.
+  void loseSessionForGood() {
+    _angemeldet.clear();
+    anmeldungAblehnen = true;
+  }
+
+  bool anmeldungAblehnen = false;
   int _sitzungen = 0;
 
   final seiten = <String, String Function(Map<String, String> query)>{};
@@ -359,7 +367,7 @@ class MoodleDoppel {
         return _html(r, '<form><input name="logintoken" value="tok"></form>$loginPageExtra');
       }
       final f = Uri.splitQueryString(await utf8.decoder.bind(r).join());
-      if (sitzung != null && f['username'] == benutzer && f['password'] == passwort && f['logintoken'] == 'tok') {
+      if (!anmeldungAblehnen && sitzung != null && f['username'] == benutzer && f['password'] == passwort && f['logintoken'] == 'tok') {
         _angemeldet.add(sitzung);
         return _umleiten(r, '/login/index.php?testsession=1');
       }

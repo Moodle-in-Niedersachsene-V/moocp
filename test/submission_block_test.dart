@@ -15,6 +15,7 @@ import 'package:moocp/moodle/formular.dart' show formularFelder;
 import 'package:moocp/moodle/moodle_zugang.dart';
 import 'package:moocp/moodle/submission_block.dart';
 import 'package:moocp/moodle/submission_block_script.dart';
+import 'package:moocp/moodle/submission_block_write.dart' show isAssignmentFolder;
 
 import 'hilfen/assign_pages.dart';
 import 'hilfen/submission_state.dart';
@@ -36,6 +37,15 @@ BlockSettings _settings(void Function(AssignSettings s) change) {
 }
 
 void main() {
+  test('takes a folder whose form cannot be read for no assignment', () {
+    final folder = Directory.systemTemp.createTempSync('moocp_block_');
+    addTearDown(() => folder.deleteSync(recursive: true));
+    File('${folder.path}/.stand/formular.html')
+      ..createSync(recursive: true)
+      ..writeAsBytesSync([0xff, 0xfe, 0xff]);
+    expect(isAssignmentFolder(folder.path), isFalse);
+  });
+
   group('state', () {
     test('comes back unchanged, with umlauts and characters outside the basic plane', () {
       for (final state in ['{"a":1}', '{"t":"Größe µ 𝛀 „x“ \$\$ \\\\("}', 'x' * submissionStateMaxBytes]) {
@@ -67,7 +77,34 @@ void main() {
     });
   });
 
+  group('markers', () {
+    String block(String version) => '<script>/* moocp:abgabebaustein:$version:anfang */ /* moocp:abgabebaustein:ende */</script>';
+
+    test('take a number too large to read for a changed block', () {
+      expect(markedBlockVersions(block('99999999999999999999')), ['99999999999999999999']);
+      expect(newerBlockVersion(block('99999999999999999999')), isNull);
+    });
+
+    test('never replace a newer block', () {
+      expect(newerBlockVersion(block('99')), 99);
+      expect(() => replaceSubmissionBlock(block('99')), throwsA(isA<MoodleFehler>()));
+      expect(() => insertSubmissionBlock(block('99')),
+          throwsA(isA<MoodleFehler>().having((x) => x.meldung, 'message', contains('aktualisieren'))));
+    });
+  });
+
   group('delivered script', () {
+    // A delivered version is never edited: blocks in courses would turn into
+    // free code. A change is a new version.
+    test('keeps version 1 as delivered and recognises it as unchanged but outdated', () {
+      const first = '<script>';
+      final one = '$first${submissionBlockVersions[1]!}</script>';
+      expect(_crcOf(submissionBlockVersions[1]!.replaceAll('\r\n', '\n')), 'd166d438');
+      expect(unchangedSubmissionBlock(one)?.version, 1);
+      expect(currentSubmissionBlockVersion, greaterThan(1));
+      expect(unchangedSubmissionBlock(replaceSubmissionBlock(one))?.version, currentSubmissionBlockVersion);
+    });
+
     test('carries its markers and its version', () {
       for (final MapEntry(:key, :value) in submissionBlockVersions.entries) {
         expect(value, startsWith('/* moocp:abgabebaustein:$key:anfang */'));
@@ -125,7 +162,7 @@ void main() {
       expect(found.regel, CodeRegel.submissionBlock);
       expect(
         found.zeile,
-        'cm-1/introeditor.html: Abgabebaustein von moocp, Version 1, unverändert: trägt den Stand des Elements ins '
+        'cm-1/introeditor.html: Abgabebaustein von moocp, Version 2, unverändert: trägt den Stand des Elements ins '
         'Abgabefeld ein und liest den gespeicherten Stand der angemeldeten Person',
       );
       expect(codeMeldung([found]), contains('Abgebrochen, nichts geschrieben'), reason: 'without consent it stays refused');
@@ -162,7 +199,7 @@ void main() {
 
     test('reading names the block instead of advising to remove it', () {
       final read = feldAuswerten('introeditor', '<p>a</p>$_block', instanz: _instance, modul: 'assign');
-      expect('${read.befunde.zeilen}', contains('Abgabebaustein von moocp, Version 1'));
+      expect('${read.befunde.zeilen}', contains('Abgabebaustein von moocp, Version 2'));
       expect('${read.befunde.zeilen}', isNot(contains('läuft ohne Abschottung')));
       for (final modul in ['page', null]) {
         final elsewhere = feldAuswerten('introeditor', '<p>a</p>$_block', instanz: _instance, modul: modul);
@@ -198,6 +235,8 @@ void main() {
         'window.parent.postMessage({moocpSubmission:1,type:"register"},"*")',
         "parent.postMessage({ moocpSubmission: 1, type: 'submit', state: stand }, '*');",
         "parent.postMessage({ moocpSubmission: 1, type: 'submit', state }, '*');",
+        "parent.postMessage({ moocpSubmission: 1, type: 'changes', open: true }, '*');",
+        "window.parent.postMessage({ moocpSubmission: 1, type: 'changes', open: offen }, '*');",
       ]) {
         expect(elementFehler(element(code)), isEmpty, reason: code);
       }
@@ -210,6 +249,7 @@ void main() {
         "parent.postMessage({ moocpSubmission: 1, type: 'register', mehr: 1 }, '*');",
         "parent.postMessage({ moocpSubmission: 1, type: 'submit', state: hole() }, '*');",
         "parent.postMessage({ moocpSubmission: 1, type: 'submit', state: parent.document }, '*');",
+        "parent.postMessage({ moocpSubmission: 1, type: 'changes', open: hole() }, '*');",
         "parent.postMessage(nachricht, '*');",
         "top.postMessage({ moocpSubmission: 1, type: 'register' }, '*');",
         "opener.postMessage({ moocpSubmission: 1, type: 'register' }, '*');",
@@ -238,6 +278,46 @@ void main() {
     });
   });
 
+  group('tested with', () {
+    String page({String theme = 'boost', String link = assignDocsLink}) =>
+        '<html><head>${assignEditCfg.replaceFirst('boost', theme)}</head><body>$link</body></html>';
+
+    test('reads branch and theme of the edit page', () {
+      expect(instanceOfEditPage(page()), (branch: '5.1', theme: 'boost'));
+      expect(instanceOfEditPage(page(link: assignDocsLink.replaceFirst('/501/', '/405/'))), (branch: '4.5', theme: 'boost'));
+      for (final (digits, branch) in [('311', '3.11'), ('39', '3.9')]) {
+        expect(instanceOfEditPage(page(link: assignDocsLink.replaceFirst('/501/', '/$digits/'))).branch, branch);
+      }
+      expect(
+        instanceOfEditPage(page(link: '<a href="https://schule.example/hilfe/doku/405/de/mod/assign/mod">x</a>')).branch,
+        '4.5',
+      );
+      // A link into the documentation of another page or in a field says nothing.
+      expect(
+        instanceOfEditPage(page(
+            link: '<a href="https://docs.moodle.org/311/de/mod/assign/view">x</a>'
+                '<textarea>&lt;a href="https://docs.moodle.org/311/de/mod/assign/mod"&gt;</textarea>')),
+        (branch: null, theme: 'boost'),
+      );
+    });
+
+    test('adds a note outside the list, and only the theme counts without a branch', () {
+      const tested = {7: [(branch: '5.1', theme: 'boost')]};
+      String? note(String? branch, String? theme) =>
+          submissionBlockInstanceNote(7, (branch: branch, theme: theme), tested: tested);
+      expect(note('5.1', 'boost'), isNull);
+      for (final (branch, theme) in [('5.2', 'boost'), ('5.1', 'classic'), ('5.1', null), (null, 'classic')]) {
+        expect(note(branch, theme), contains('nicht geprüft, bitte einmal mit einem Testkonto abgeben'), reason: '$branch $theme');
+      }
+      expect(note(null, 'boost'), allOf(contains('nicht lesen'), isNot(contains('nicht geprüft'))));
+    });
+
+    test('lists what was tested for delivered versions only', () {
+      expect(submissionBlockInstanceNote(1, (branch: '5.1', theme: 'boost')), isNull);
+      expect(submissionBlockTestedWith.keys, everyElement(isIn(submissionBlockVersions.keys)));
+    });
+  });
+
   group('settings', () {
     test('sets what is missing, in rows with several controls by their label', () {
       final s = _settings((s) => s.timeLimit = true);
@@ -261,8 +341,10 @@ void main() {
       expect(s.refusals, isEmpty);
     });
 
-    test('switches the group submission off', () {
-      expect(_settings((s) => s.team = true).changes, containsPair('teamsubmission', '0'));
+    test('leaves the group submission as it is', () {
+      final s = _settings((s) => s.team = true);
+      expect(s.changes.keys, isNot(contains('teamsubmission')));
+      expect(s.refusals, isEmpty);
     });
 
     test('reads frozen settings and says why they cannot be set', () {
@@ -272,10 +354,7 @@ void main() {
       final s = _settings((s) => s
         ..team = true
         ..frozen = true);
-      expect(s.refusals, [
-        allOf(contains('submissiondrafts'), contains('festgeschrieben, weil schon Abgaben')),
-        allOf(contains('teamsubmission'), contains('festgeschrieben, weil schon Abgaben')),
-      ]);
+      expect(s.refusals, [allOf(contains('submissiondrafts'), contains('festgeschrieben, weil schon Abgaben'))]);
       expect(s.changes.keys, isNot(contains('submissiondrafts')));
     });
 

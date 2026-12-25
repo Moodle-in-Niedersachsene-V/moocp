@@ -1,6 +1,7 @@
 // Die Werkzeuge, die Abschnitte und Aktivitäten eines Kurses ändern, mit dem
 // Lesen eines Abschnitts und der Prüfung einer Lernsituation.
 import 'package:mcp_dart/mcp_dart.dart';
+import 'package:path/path.dart' as p;
 
 import '../../moodle/artbeschreibung/arten.dart' show Aendern, anlegbareArten, artenMit;
 import '../../moodle/formular_lesen.dart';
@@ -11,6 +12,7 @@ import '../../moodle/kurshinweise.dart';
 import '../../moodle/lernsituation_pruefung.dart';
 import '../../moodle/links.dart';
 import '../../moodle/moodle_zugang.dart';
+import '../../moodle/submission_block_write.dart';
 import '../werkzeug_bereich.dart';
 
 /// Meldet die Werkzeuge zum Lesen eines Abschnitts, zum Speichern, Anlegen,
@@ -131,14 +133,21 @@ void kursAenderungenRegistrieren(
     },
     pflicht: ['ordner'],
     zerstoerend: true,
-    ausfuehren: (a) => aendern(
-      moodle,
-      freigaben,
-      ordner: text(a, 'ordner'),
-      arbeitsordner: arbeitsordner,
-      einstellungen: einstellungenParameter(a),
-      neuSpeichern: a['neu_speichern'] == true,
-    ),
+    ausfuehren: (a) async {
+      final outcome = await aendernMitAusgang(
+        moodle,
+        freigaben,
+        ordner: text(a, 'ordner'),
+        arbeitsordner: arbeitsordner,
+        einstellungen: einstellungenParameter(a),
+        neuSpeichern: a['neu_speichern'] == true,
+      );
+      final folder = imArbeitsordner(text(a, 'ordner'), arbeitsordner);
+      // Nothing written: the folder says nothing about the assignment in Moodle.
+      return outcome.executed && isAssignmentFolder(folder)
+          ? withMissingBlockNote(outcome.text, folder)
+          : outcome.text;
+    },
   );
 
   aufrufe.registrieren(
@@ -196,12 +205,20 @@ void kursAenderungenRegistrieren(
       if (o is! List) {
         throw MoodleFehler('ordner muss eine Liste von Ordnern sein.');
       }
-      return aendernMehrere(
+      final saved = <String>[];
+      var answer = await aendernMehrere(
         moodle,
         freigaben,
         ordner: [for (final x in o) '$x'],
         arbeitsordner: arbeitsordner,
+        onSaved: saved.add,
       );
+      for (final folder in saved) {
+        if (isAssignmentFolder(folder)) {
+          answer = withMissingBlockNote(answer, folder, label: p.basename(folder));
+        }
+      }
+      return answer;
     },
   );
 
@@ -365,19 +382,25 @@ void kursAenderungenRegistrieren(
       'einrueckung': einrueckungSchema,
     },
     pflicht: ['kurs', 'abschnitt_id', 'typ', 'name'],
-    ausfuehren: (a) => aktivitaetAnlegen(
-      moodle,
-      freigaben,
-      kurs: zahl(a, 'kurs'),
-      abschnittId: zahl(a, 'abschnitt_id'),
-      typ: text(a, 'typ'),
-      name: text(a, 'name'),
-      ordner: a['ordner'] as String?,
-      arbeitsordner: arbeitsordner,
-      sichtbar: a['sichtbar'] == true,
-      einstellungen: einstellungenParameter(a),
-      einrueckung: zahlOder(a, 'einrueckung'),
-    ),
+    ausfuehren: (a) async {
+      final (answer, cmid, _) = await aktivitaetAnlegenMitErgebnis(
+        moodle,
+        freigaben,
+        kurs: zahl(a, 'kurs'),
+        abschnittId: zahl(a, 'abschnitt_id'),
+        typ: text(a, 'typ'),
+        name: text(a, 'name'),
+        ordner: a['ordner'] as String?,
+        arbeitsordner: arbeitsordner,
+        sichtbar: a['sichtbar'] == true,
+        einstellungen: einstellungenParameter(a),
+        einrueckung: zahlOder(a, 'einrueckung'),
+      );
+      final folder = a['ordner'] as String?;
+      return cmid != null && text(a, 'typ') == 'assign' && folder != null
+          ? withMissingBlockNote(answer, imArbeitsordner(folder, arbeitsordner))
+          : answer;
+    },
   );
 
   aufrufe.registrieren(

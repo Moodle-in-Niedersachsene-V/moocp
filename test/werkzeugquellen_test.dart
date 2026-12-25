@@ -115,6 +115,7 @@ const _eingebaut = [
   'bewertungsschema_lesen',
   'bewertungsschema_setzen',
   'abgabebaustein_setzen',
+  'abgabebausteine_im_kurs_tauschen',
   'forum_thema_anlegen',
   'forum_antworten',
   'glossar_einspielen',

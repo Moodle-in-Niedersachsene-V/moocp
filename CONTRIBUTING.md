@@ -19,7 +19,7 @@ The daily project report follows the shared [report instructions](docs/projektbe
 There are two ways to add something, and both are welcome:
 
 - **Contribute to moocp.** If a feature belongs in moocp itself, open an issue here. Once accepted, it is part of moocp, covered by its guarantees, and discussed here like everything else.
-- **Build a plugin.** If you want to develop independently, build a plugin in your own project, with its own repository, issues and releases. You do not need to ask first. The plugin interface is described in the README (part 4).
+- **Build a plugin.** If you want to develop independently, build a plugin in your own project, with its own repository, issues and releases. You do not need to ask first. The plugin interface is described in the README (part 4); an interactive element that hands in an assignment follows [docs/plugins/abgabe-aus-elementen.md](docs/plugins/abgabe-aus-elementen.md).
 
 A plugin is the responsibility of its own project. This repository, its issues and its pull requests therefore contain nothing about a particular plugin and nothing about features that only a plugin has. Questions and requests about the plugin interface itself belong here, described by what the interface has to do in general, not by one use case.
 

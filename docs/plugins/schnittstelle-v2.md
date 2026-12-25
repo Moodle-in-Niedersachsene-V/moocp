@@ -12,6 +12,7 @@ Für Plugin-Entwickler. Wer ein Plugin von Version 1 umbaut, liest zuerst den [U
 - [Aktionen](#aktionen)
 - [Plugins ohne Weg zur KI](#plugins-ohne-weg-zur-ki)
 - [Moodle: Lesen und Schreiben](#moodle-lesen-und-schreiben)
+- [Abgeben aus Elementen](#abgeben-aus-elementen)
 - [Datenschutzprüfung](#datenschutzprüfung)
 - [Fenster und Dialoge](#fenster-und-dialoge)
 - [Ablage](#ablage)
@@ -192,6 +193,10 @@ Vor dem Dialog prüft moocp jeden Vorgang genau wie eine Einzelfreigabe (Zusatza
 **Wann gefragt wird:** Ein Plugin nennt mit `ab`, ab welcher Freigabestufe der Lehrkraft moocp fragt. Bei `/v1/freigabe` (schreibt nicht in Moodle) sind `mittel`, `alle` und `keine` erlaubt. Bei `/v1/moodle/zusatz/freigabe` legt moocp die Stufe fest, denn ein `POST` kann vom Anlegen bis zum Löschen alles sein: moocp fragt auf „mittel“ und „alle“ immer, das Plugin kann mit `keine` nur strenger werden, und `ab: alle` lehnt moocp mit 400 ab. Ohne `ab` gilt `mittel`, wie bei den Schreibvorgängen der eingebauten Werkzeuge. Mit `ab: keine` fragt moocp immer, auf jeder Stufe und in jedem Instanzprofil gleich. So kann ein Plugin, das über mehrere Profile arbeitet, überall gleich fragen lassen. Eine Einstellung dafür hält das Plugin selbst; moocp hat keine je Plugin.
 
 **Zusatzadressen im Adminbereich** sind erlaubt (siehe [Grenzen](#grenzen)). Schreiben über eine solche Adresse fragt immer, wie mit `ab: keine`, gleich was das Plugin nennt.
+
+## Abgeben aus Elementen
+
+Liefert ein Plugin ein interaktives Element, mit dem Lernende eine Aufgabe lösen, kann das Element seinen Stand als Lösung in die Moodle-Aufgabe geben und ihn beim nächsten Öffnen zurückbekommen. Dafür ist keine Anfrage des Plugins nötig: Das Element spricht per `postMessage` mit dem Abgabebaustein in der Aufgabenbeschreibung. Nachrichten, Grenzen und ein Beispiel stehen in [abgabe-aus-elementen.md](abgabe-aus-elementen.md).
 
 ## Datenschutzprüfung
 

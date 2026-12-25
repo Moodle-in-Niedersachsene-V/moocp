@@ -175,6 +175,14 @@ class NichtAngemeldet extends MoodleFehler {
   NichtAngemeldet() : super('Nicht angemeldet. Bitte in der App anmelden.');
 }
 
+/// The session is gone and logging in again did not bring it back: rejected,
+/// failed, or the login page again. Every further request would end the same
+/// way or with [NichtAngemeldet]. Unlike that one it says nothing about what
+/// was sent, so a write stays open ([fehlerfolge]).
+class SessionLost extends MoodleFehler {
+  SessionLost(super.meldung);
+}
+
 /// Eine Antwort ist größer als die Grenze, die der Aufrufer für Text gesetzt
 /// hat ([MoodleZugang.lesenAls]); gelesen wird nur bis zur Grenze, dann bricht
 /// die Anfrage ab.
@@ -2245,7 +2253,7 @@ class MoodleZugang implements PositivStand {
         }
       }
       c.completeError(
-        MoodleFehler(
+        SessionLost(
           'Sitzung abgelaufen und Neuanmeldung fehlgeschlagen. Bitte in der App neu anmelden.',
         ),
       );
@@ -2258,7 +2266,7 @@ class MoodleZugang implements PositivStand {
         'Neuanmeldung fehlgeschlagen -- Zugangsdaten verworfen',
       );
       c.completeError(
-        MoodleFehler(
+        SessionLost(
           'Sitzung abgelaufen und Neuanmeldung fehlgeschlagen. Bitte in der App neu anmelden.',
         ),
       );
@@ -2364,7 +2372,7 @@ class MoodleZugang implements PositivStand {
       await _neuAnmelden(abbruch: abbruch);
       r = await _mitUmleitungen(adresse, aufrufer, hoechstens, abbruch);
       if (_istAnmeldeseite(r.pfad)) {
-        throw MoodleFehler(
+        throw SessionLost(
           'Nach der Neuanmeldung landet die Anfrage wieder auf der Anmeldeseite.',
         );
       }
@@ -2386,7 +2394,7 @@ class MoodleZugang implements PositivStand {
       final neu = _sesskey;
       if (neu != null) return neu;
       _ssoAbgelaufenMelden(_ssoAblaufGrund);
-      throw MoodleFehler('Sitzung abgelaufen, in moocp neu anmelden');
+      throw SessionLost('Sitzung abgelaufen, in moocp neu anmelden');
     }
     for (var versuch = 0; versuch < 2; versuch++) {
       final r = await _roh('GET', _adresse('/login/index.php'));
@@ -2402,11 +2410,11 @@ class MoodleZugang implements PositivStand {
           } on MoodleNichtErreichbar {
             rethrow;
           } on MoodleFehler {
-            throw MoodleFehler('Sitzung abgelaufen, in moocp neu anmelden');
+            throw SessionLost('Sitzung abgelaufen, in moocp neu anmelden');
           }
         }
         abmelden(stillschweigend: true);
-        throw MoodleFehler('Sitzung abgelaufen, in moocp neu anmelden');
+        throw SessionLost('Sitzung abgelaufen, in moocp neu anmelden');
       }
       final s = _sesskey;
       if (s != null) return s;

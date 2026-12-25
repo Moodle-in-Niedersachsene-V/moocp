@@ -107,6 +107,12 @@ class AssignSettings {
       '<div class="felement" data-fieldtype="$type">$control</div></div>';
 }
 
+/// The documentation link of the edit page, as Moodle 5.1 builds it.
+const assignDocsLink = '<a href="https://docs.moodle.org/501/de/mod/assign/mod">ZZ Dokumentation</a>';
+
+/// `M.cfg` of the edit page.
+const assignEditCfg = '<script>M.cfg = {"sesskey":"zz","theme":"boost"};</script>';
+
 String _page(String body, {bool ids = true}) => '''
 <!DOCTYPE html><html lang="de"><head><meta charset="utf-8"><title>ZZ Aufgabe</title>
 <script>var M = {}; ${ids ? 'M.cfg = {"contextInstanceId": $assignCmid, "userId": $assignUserId, "sesskey": "zz"};' : ''}</script>
@@ -176,6 +182,7 @@ String assignEditPage(
   bool withField = true,
   int? person = assignUserId,
   String instructions = '',
+  bool saveButton = true,
 }) =>
     _page([
       _description(intro, instructions: instructions),
@@ -184,7 +191,12 @@ String assignEditPage(
       if (withField)
         '<textarea id="id_onlinetext_editor" name="onlinetext_editor[text]">${_text.convert(field)}</textarea>',
       '<input type="checkbox" name="submissionstatement" value="1">',
-      '<button type="submit">Änderungen speichern</button></form>',
+      // Far below the description, as on a real page; the label is the instance's.
+      '<div style="height:1500px"></div>',
+      if (saveButton)
+        '<div class="fitem" data-groupname="buttonar">'
+            '<input type="submit" name="submitbutton" value="Änderungen sichern"></div>',
+      '<input type="submit" name="cancel" value="Abbrechen"></form>',
       if (editor == EditorKind.late)
         '<script>(function () { var area = document.getElementById("id_onlinetext_editor"), content = "", todo = [];'
             'var it = { initialized: false, getContent: function () { return content; }, setContent: function (h) { content = h; },'

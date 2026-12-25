@@ -69,6 +69,9 @@ class _Site {
   /// Holds the element back until it completes, so that the block starts first.
   Future<void>? elementAfter;
 
+  /// Holds the edit form back, so that the page before it stays for a while.
+  Future<void>? editAfter;
+
   String get address => 'http://127.0.0.1:${_server.port}';
 
   static Future<_Site> start() async {
@@ -96,7 +99,9 @@ class _Site {
           'report("element", { state: e.data.state, canSubmit: e.data.canSubmit }); $onLoad });');
     } else if (r.uri.path == '/mod/assign/view.php') {
       final intro = insertSubmissionBlock(frames.replaceAll('@@PLUGINFILE@@/', '/pluginfile.php/'));
-      final page = r.uri.queryParameters['action'] == 'editsubmission' ? edit(intro) : view(intro);
+      final editing = r.uri.queryParameters['action'] == 'editsubmission';
+      if (editing) await editAfter;
+      final page = editing ? edit(intro) : view(intro);
       html = page.replaceFirst('<head>', '<head><script>$report\n$_probe\n$before</script>');
     } else {
       r.response.statusCode = HttpStatus.notFound;
@@ -144,6 +149,7 @@ class _Site {
 
   /// Presses the button in the frame number [index] as a person would.
   Future<void> press({int index = 0}) async {
+    await value('document.querySelectorAll("iframe")[$index].scrollIntoView({ block: "center" })');
     final rect = jsonDecode('${await value('JSON.stringify((function (r) { return [r.left, r.top]; })'
         '(document.querySelectorAll("iframe")[$index].getBoundingClientRect()))')}') as List;
     // The browser drops clicks until it has painted the page once.
@@ -160,6 +166,20 @@ class _Site {
       }
     }
     fail('the click did not reach the element; there are $_reports');
+  }
+
+  /// Whether the page would ask before it is left, as the page itself reports it
+  /// ([_watchAsking]): the browser holds back questions from outside while a
+  /// navigation is pending.
+  Future<void> reportsAsking(bool asks) async {
+    // The second report from now on was certainly made after this call.
+    var seen = all('asks').length + 1;
+    for (var i = 0; i < 100; i++) {
+      final reports = all('asks');
+      if (reports.length > seen && reports.last == asks) return;
+      await Future<void>.delayed(const Duration(milliseconds: 100));
+    }
+    fail('never reported asking=$asks; there are $_reports');
   }
 
   List<Object?> all(String kind) => [for (final (k, v) in _reports) if (k == kind) v];
@@ -197,6 +217,9 @@ String _keep(String state, {String? before}) =>
           'token': encodeSubmissionState(state),
           'before': before == null ? null : encodeSubmissionState(before),
         }))});';
+
+const _watchAsking = 'setInterval(function () { var e = new Event("beforeunload", { cancelable: true }); '
+    'dispatchEvent(e); report("asks", e.defaultPrevented); }, 200);';
 
 /// What stands in the field, and a pause longer than the block's own checks need.
 const _field = 'document.querySelector("textarea").value';
@@ -332,18 +355,190 @@ void main() {
       await _site.until('$_field === ${jsonEncode(_saved(_b))}');
     });
 
-    test('shows its hint above the element, even before the element has registered', () async {
+    test('shows the way to saving at the button of Moodle, before the element has registered, and never presses it',
+        () async {
       final element = Completer<void>();
       _site
         ..elementAfter = element.future
         ..before = _keep(_a);
       await _site.open(query: '&action=editsubmission');
-      expect(await _site.wait('alert alert-info'), contains('noch nicht gespeichert'));
+      expect(await _site.wait('alert alert-info'),
+          allOf(contains('noch nicht gespeichert'), contains('„Änderungen sichern“')));
       expect(_site.all('element'), isEmpty);
-      expect(await _site.value('document.querySelector(".alert").nextElementSibling.tagName'), 'IFRAME');
+      expect(await _site.value('document.querySelector(".alert").nextElementSibling.dataset.groupname'), 'buttonar');
+      await _site.until('(function (r) { return r.top >= 0 && r.bottom <= innerHeight; })'
+          '(document.querySelector("[name=submitbutton]").getBoundingClientRect())');
       element.complete();
       expect(await _site.wait('element'), _load(_a, canSubmit: true));
+      expect(_site.all('sent'), isEmpty);
     });
+
+    test('shows the hint above the element where the save button is not recognised', () async {
+      _site
+        ..before = _keep(_a)
+        ..edit = (intro) => assignEditPage(intro, saveButton: false);
+      await _site.open(query: '&action=editsubmission');
+      expect(await _site.wait('alert alert-info'), contains('Knöpfen von Moodle'));
+      expect(await _site.value('document.querySelector(".alert").nextElementSibling.tagName'), 'IFRAME');
+    });
+
+    /// Whether the browser would ask before the page is left.
+    const asks = '(function () { var e = new Event("beforeunload", { cancelable: true }); '
+        'dispatchEvent(e); return e.defaultPrevented; })()';
+    String report(bool open) => 'parent.postMessage({ moocpSubmission: 1, type: "changes", open: $open }, "*")';
+
+    test('asks before the page is left while the element has changes, and no longer once it says it has none', () async {
+      _site.onClick = 'window.n = (window.n || 0) + 1; n === 1 ? ${report(true)} : ${report(false)}';
+      await _site.open();
+      await _site.wait('element');
+      expect(await _site.value(asks), isFalse, reason: 'an element that says nothing, as before');
+      await _site.press();
+      await _site.until(asks);
+      await _site.press();
+      await _site.until('!$asks');
+    });
+
+    test('stops asking once the state is in the form, also on the way there', () async {
+      final form = Completer<void>();
+      // Reports changes after handing in as well: the state is on its way, so that must not arm the question again.
+      _site
+        ..before = _watchAsking
+        ..editAfter = form.future
+        ..onClick = 'window.n = (window.n || 0) + 1; '
+            'if (n === 1) { ${report(true)}; } else { handIn(${jsonEncode(_a)}); ${report(true)}; register(); }';
+      await _site.open();
+      await _site.wait('element');
+      await _site.press();
+      await _site.reportsAsking(true);
+      await _site.press();
+      await _site.wait('element', count: 2);
+      // The old page, while the form loads.
+      await _site.reportsAsking(false);
+      form.complete();
+      expect(await _site.wait('element', count: 3), _load(_a, canSubmit: true), reason: 'no question held the page');
+      await _site.reportsAsking(false);
+    });
+
+    test('takes messages again and asks as before when the way to the form was stopped', () async {
+      final form = Completer<void>();
+      addTearDown(form.complete);
+      _site
+        ..before = _watchAsking
+        ..editAfter = form.future
+        ..onClick = 'window.n = (window.n || 0) + 1; if (n === 1) { ${report(true)}; } else { handIn(${jsonEncode(_a)}); }';
+      await _site.open();
+      await _site.wait('element');
+      await _site.press();
+      await _site.reportsAsking(true);
+      await _site.press();
+      await _site.reportsAsking(false);
+      await _site.reportsAsking(true);
+    });
+
+    /// Lets the page wait through the time the block gives the way to the
+    /// form, and says whether it asks then.
+    Future<Object?> asksAfterTheWindow() async {
+      await Future<void>.delayed(const Duration(seconds: 5));
+      return _site.all('asks').last;
+    }
+
+    for (final (name, during) in [
+      ('a second element registers', 'parent.postMessage("zz-clone", "*")'),
+      ('the element says that nothing is open any more', report(false)),
+    ]) {
+      test('does not ask again after a stopped way if $name during it', () async {
+        final form = Completer<void>();
+        addTearDown(form.complete);
+        _site
+          ..before = '$_watchAsking addEventListener("message", function (e) { if (e.data !== "zz-clone") return; '
+              'var f = document.querySelector("iframe"); f.after(f.cloneNode()); });'
+          ..editAfter = form.future
+          ..onClick = 'window.n = (window.n || 0) + 1; if (n === 1) { ${report(true)}; } '
+              'else { handIn(${jsonEncode(_a)}); $during; }';
+        await _site.open();
+        await _site.wait('element');
+        await _site.press();
+        await _site.reportsAsking(true);
+        await _site.press();
+        await _site.reportsAsking(false);
+        expect(await asksAfterTheWindow(), isFalse);
+      });
+    }
+
+    test('gives a second way to the form its full time', () async {
+      final form = Completer<void>();
+      addTearDown(form.complete);
+      _site
+        ..before = '$_watchAsking addEventListener("message", function (e) { if (e.data === "zz-back") '
+            'dispatchEvent(new PageTransitionEvent("pageshow", { persisted: true })); });'
+        ..editAfter = form.future
+        // Back from the first way at once, and two seconds later the second one.
+        ..onClick = 'window.n = (window.n || 0) + 1; if (n === 1) { ${report(true)}; } else { '
+            'handIn(${jsonEncode(_a)}); parent.postMessage("zz-back", "*"); '
+            'setTimeout(function () { handIn(${jsonEncode(_b)}); }, 2000); }';
+      await _site.open();
+      await _site.wait('element');
+      await _site.press();
+      await _site.reportsAsking(true);
+      await _site.press();
+      await _site.reportsAsking(false);
+      // The first way would have ended after four seconds, the second ends after six.
+      expect(await asksAfterTheWindow(), isFalse);
+    });
+
+    test('on the edit page stops asking once the state is entered', () async {
+      _site.onClick = 'window.n = (window.n || 0) + 1; if (n === 1) { ${report(true)}; } else { handIn(${jsonEncode(_a)}); }';
+      await _site.open(query: '&action=editsubmission');
+      await _site.wait('element');
+      await _site.press();
+      await _site.until(asks);
+      await _site.press();
+      await _site.until('$_field === ${jsonEncode(_saved(_a))}');
+      expect(await _site.value(asks), isFalse);
+    });
+
+    test('stops asking when a second element registers', () async {
+      _site.onClick = report(true);
+      await _site.open();
+      await _site.wait('element');
+      await _site.press();
+      await _site.until(asks);
+      await _site.value('var f = document.querySelector("iframe"); f.after(f.cloneNode()); true');
+      await _site.wait('alert alert-warning');
+      await _site.until('!$asks');
+    });
+
+    test('keeps the save button in view with one watcher, until the window is left', () async {
+      _site
+        ..before = 'window.watching = 0; window.ResizeObserver = class extends ResizeObserver {'
+            'observe(t) { window.watching += 1; super.observe(t); } disconnect() { window.watching -= 1; super.disconnect(); } };'
+        // Two states from one click, well within the life of one watcher.
+        ..onClick = 'handIn("stand 1"); handIn("stand 2")';
+      await _site.open(query: '&action=editsubmission');
+      await _site.wait('element');
+      await _site.press();
+      await _site.until('$_field === ${jsonEncode(_saved('stand 2'))}');
+      expect(await _site.value('window.watching'), 1);
+      expect(await _site.value('dispatchEvent(new Event("blur")), window.watching'), 0);
+    });
+
+    for (final (name, setUp) in [
+      ('where nothing can be handed in', null),
+      ('in a browser that cannot tell a click', 'Object.defineProperty(navigator, "userActivation", { value: undefined });'),
+    ]) {
+      test('does not ask $name', () async {
+        _site
+          ..before = setUp ?? ''
+          ..view = ((intro) => assignViewPage(intro, saved: _saved(_a), canEdit: setUp != null))
+          // The second answer says that the report before it has arrived.
+          ..onClick = '${report(true)}; register()';
+        await _site.open();
+        expect(await _site.wait('element'), _load(_a, canSubmit: false));
+        await _site.press();
+        await _site.wait('element', count: 2);
+        expect(await _site.value(asks), isFalse);
+      });
+    }
 
     test('answers a frame whose sandbox differs only in white space, as the app does', () async {
       _site.frames = elementFrame.replaceFirst('"allow-scripts"', '" allow-scripts "');

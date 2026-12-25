@@ -166,6 +166,20 @@ class Codeausnahme {
     return r;
   }
 
+  /// One item of a [sammeln] that may fail on its own: the findings of [f] join
+  /// the collected ones only if it succeeds, so that the code warning names
+  /// nothing that is not going to be written.
+  static Future<T> nurBeiErfolg<T>(Future<T> Function() f) async {
+    final outer = Zone.current[_sammelSchluessel] as _Sammler?;
+    if (outer == null) return f();
+    final own = _Sammler();
+    final r = await runZoned(f, zoneValues: {_sammelSchluessel: own});
+    outer.befunde.addAll(own.befunde);
+    outer.sicherung = outer.sicherung || own.sicherung;
+    outer._bindungen.addAll(own._bindungen);
+    return r;
+  }
+
   /// Der Schlüssel einer Befundliste: Regel und Zeile ohne den Ordner davor, damit
   /// derselbe Befund in einem neu gelesenen Ordner (anderer Name) gleich zählt.
   /// Eine [bindung] (etwa die Prüfsumme der geprüften Sicherung) geht davor in den

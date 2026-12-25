@@ -17,7 +17,7 @@ const aufgabe = Artbeschreibung(
   modul: 'assign',
   bezeichnung: 'Aufgabe',
   lesen: {'aktivitaet_lesen'},
-  eigeneWerkzeuge: {'abgabebaustein_setzen'},
+  eigeneWerkzeuge: {'abgabebaustein_setzen', 'abgabebausteine_im_kurs_tauschen'},
   anlegen: Anlegen.aktivitaetAnlegen,
   aendern: Aendern.alleEinstellungen,
   einstellungen: {

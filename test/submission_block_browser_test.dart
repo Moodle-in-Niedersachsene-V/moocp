@@ -129,10 +129,14 @@ class _Site {
     }
     final session = await pipe.senden('Target.attachToTarget', {'targetId': target['targetId'], 'flatten': true});
     _tab = pipe.sitzung('${session['sessionId']}');
-    await _tab.senden('Page.navigate', {'url': '$address/mod/assign/view.php?id=$assignCmid$query'});
+    await goTo(query);
   }
 
   Future<void> reload() => _tab.senden('Page.reload');
+
+  /// Opens the page with [query] in the same tab.
+  Future<void> goTo(String query) =>
+      _tab.senden('Page.navigate', {'url': '$address/mod/assign/view.php?id=$assignCmid$query'});
 
   /// The value of [js] in the page.
   Future<Object?> value(String js) async =>
@@ -166,6 +170,19 @@ class _Site {
       }
     }
     fail('the click did not reach the element; there are $_reports');
+  }
+
+  /// Clicks, as a person would, the button [label] of the hint over the element.
+  Future<void> choose(String label) async {
+    final button = 'Array.from($_hint.querySelectorAll("button")).find(function (b) '
+        '{ return b.textContent === ${jsonEncode(label)}; })';
+    await value('$button.scrollIntoView({ block: "center" })');
+    final at = jsonDecode('${await value('JSON.stringify((function (r) { return [r.left + r.width / 2, '
+        'r.top + r.height / 2]; })($button.getBoundingClientRect()))')}') as List;
+    for (final type in ['mousePressed', 'mouseReleased']) {
+      await _tab.senden('Input.dispatchMouseEvent',
+          {'type': type, 'x': at[0], 'y': at[1], 'button': 'left', 'clickCount': 1});
+    }
   }
 
   /// Whether the page would ask before it is left, as the page itself reports it
@@ -208,6 +225,16 @@ class _Site {
 }
 
 late _Site _site;
+
+/// The hint of the block over the element, and whether one lies on the frame
+/// number [index] so that a click in the middle of it does not reach the element.
+const _hint = 'document.querySelector(".moocp-abgabe-hinweis")';
+const _noHint = '$_hint === null';
+String _covers([int index = 0]) => '(function (p, f) { if (!p) return false; f.scrollIntoView({ block: "center" });'
+    'var a = p.getBoundingClientRect(), b = f.getBoundingClientRect();'
+    'return Math.abs(a.left - b.left) < 1 && Math.abs(a.top - b.top) < 1 && Math.abs(a.width - b.width) < 1 &&'
+    'a.height >= b.height - 1 && p.contains(document.elementFromPoint(b.left + b.width / 2, b.top + b.height / 2)); })'
+    '($_hint, document.querySelectorAll("iframe")[$index])';
 
 Map<String, Object?> _load(String? state, {required bool canSubmit}) => {'state': state, 'canSubmit': canSubmit};
 
@@ -308,6 +335,7 @@ void main() {
       await _site.press();
       await _site.until('$_field === ${jsonEncode(_saved('eins'))}');
       await _pause(2000);
+      await _site.choose('Weiter bearbeiten');
       await _site.press();
       await _site.until('$_field === ${jsonEncode(_saved('zwei'))}');
       await _pause(5000);
@@ -366,6 +394,8 @@ void main() {
           allOf(contains('noch nicht gespeichert'), contains('„Änderungen sichern“')));
       expect(_site.all('element'), isEmpty);
       expect(await _site.value('document.querySelector(".alert").nextElementSibling.dataset.groupname'), 'buttonar');
+      // The only frame is the element, so the hint need not wait for it.
+      expect(await _site.value('$_hint !== null'), isTrue);
       await _site.until('(function (r) { return r.top >= 0 && r.bottom <= innerHeight; })'
           '(document.querySelector("[name=submitbutton]").getBoundingClientRect())');
       element.complete();
@@ -380,6 +410,96 @@ void main() {
       await _site.open(query: '&action=editsubmission');
       expect(await _site.wait('alert alert-info'), contains('Knöpfen von Moodle'));
       expect(await _site.value('document.querySelector(".alert").nextElementSibling.tagName'), 'IFRAME');
+      expect(await _site.value(_noHint), isTrue, reason: 'there is no button it could name');
+    });
+
+    test('lays a hint over the element, gone on request and back with the next hand-in', () async {
+      // Hand in, register again as a restarted element does, hand in.
+      _site.onClick = 'window.n = (window.n || 0) + 1; if (n === 2) { register(); } else { handIn("stand " + n); }';
+      await _site.open(query: '&action=editsubmission');
+      await _site.wait('element');
+      expect(await _site.value(_noHint), isTrue, reason: 'nothing is entered yet');
+      await _site.press();
+      await _site.until(_covers());
+      expect(await _site.value('$_hint.textContent'),
+          allOf(contains('noch nicht gespeichert'), contains('„Änderungen sichern“')));
+      expect(await _site.value('Array.from($_hint.querySelectorAll("button")).map(function (b) { return b.type; }).join()'),
+          'button,button');
+      await _site.choose('Weiter bearbeiten');
+      await _site.until(_noHint);
+      expect(await _site.value('document.activeElement.tagName'), 'IFRAME');
+      await _site.press();
+      await _site.wait('element', count: 2);
+      expect(await _site.value(_noHint), isTrue, reason: 'closed stays closed until the next hand-in');
+      await _site.press();
+      await _site.until('$_field === ${jsonEncode(_saved('stand 3'))}');
+      await _site.until(_covers());
+      expect(await _site.value('document.querySelectorAll(".moocp-abgabe-hinweis").length'), 1);
+      expect(_site.all('sent'), isEmpty);
+    });
+
+    test('leads from the hint to the save button and never presses it', () async {
+      const inView = '(function (r) { return r.top >= 0 && r.bottom <= innerHeight; })'
+          '(document.querySelector("[name=submitbutton]").getBoundingClientRect())';
+      _site.before = _keep(_a);
+      await _site.open(query: '&action=editsubmission');
+      await _site.wait('element');
+      await _site.until(inView);
+      // The person has moved on and scrolled back up to the element.
+      await _site.value('dispatchEvent(new Event("blur")); scrollTo(0, 0)');
+      expect(await _site.value(inView), isFalse);
+      await _site.choose('Nach unten zum Speichern');
+      await _site.until(inView);
+      await _pause(500);
+      expect(_site.all('sent'), isEmpty);
+      expect(await _site.value('document.activeElement.name'), isNot('submitbutton'));
+      expect(await _site.value('$_hint !== null'), isTrue, reason: 'still due until it is saved or closed');
+    });
+
+    test('keeps the hint on the element when the frame changes and something appears above it', () async {
+      _site.before = _keep(_a);
+      await _site.open(query: '&action=editsubmission');
+      await _site.wait('element');
+      await _site.until(_covers());
+      await _site.value('var f = document.querySelector("iframe"); f.style.width = "500px"; f.style.height = "320px"');
+      await _site.until(_covers());
+      await _site.value('var f = document.querySelector("iframe"), d = document.createElement("div");'
+          'd.style.height = "90px"; f.before(d)');
+      await _site.until(_covers());
+    });
+
+    test('lays the hint on the frame that registers, not on another one', () async {
+      _site
+        ..before = _keep(_a)
+        ..frames = '<iframe sandbox="allow-scripts" srcdoc="zz"></iframe>$elementFrame';
+      await _site.open(query: '&action=editsubmission');
+      await _site.wait('element');
+      await _site.until(_covers(1));
+    });
+
+    test('takes the hint back for good when the editor loses the state', () async {
+      _site
+        ..before = _keep(_a)
+        ..onClick = 'register()'
+        ..edit = (intro) => assignEditPage(intro, editor: EditorKind.forgetful);
+      await _site.open(query: '&action=editsubmission');
+      await _site.wait('alert alert-warning');
+      await _site.until(_noHint);
+      await _site.press();
+      await _site.wait('element', count: 2);
+      expect(await _site.value(_noHint), isTrue);
+    });
+
+    test('shows no hint over the element where nothing was entered', () async {
+      _site
+        ..view = ((intro) => assignViewPage(intro, saved: _saved(_a)))
+        ..edit = (intro) => assignEditPage(intro, field: _saved(_a));
+      await _site.open();
+      expect(await _site.wait('element'), _load(_a, canSubmit: true));
+      expect(await _site.value(_noHint), isTrue);
+      await _site.goTo('&action=editsubmission');
+      expect(await _site.wait('element', count: 2), _load(_a, canSubmit: true));
+      expect(await _site.value(_noHint), isTrue);
     });
 
     /// Whether the browser would ask before the page is left.
@@ -509,17 +629,22 @@ void main() {
     });
 
     test('keeps the save button in view with one watcher, until the window is left', () async {
+      // Those that watch: the one that keeps the button in view and the one of the hint over the element.
+      const watching = 'window.watching.size';
       _site
-        ..before = 'window.watching = 0; window.ResizeObserver = class extends ResizeObserver {'
-            'observe(t) { window.watching += 1; super.observe(t); } disconnect() { window.watching -= 1; super.disconnect(); } };'
+        ..before = 'window.watching = new Set(); window.ResizeObserver = class extends ResizeObserver {'
+            'observe(t) { window.watching.add(this); super.observe(t); }'
+            'disconnect() { window.watching.delete(this); super.disconnect(); } };'
         // Two states from one click, well within the life of one watcher.
         ..onClick = 'handIn("stand 1"); handIn("stand 2")';
       await _site.open(query: '&action=editsubmission');
       await _site.wait('element');
       await _site.press();
       await _site.until('$_field === ${jsonEncode(_saved('stand 2'))}');
-      expect(await _site.value('window.watching'), 1);
-      expect(await _site.value('dispatchEvent(new Event("blur")), window.watching'), 0);
+      expect(await _site.value(watching), 2);
+      expect(await _site.value('dispatchEvent(new Event("blur")), $watching'), 1);
+      await _site.choose('Weiter bearbeiten');
+      await _site.until('$watching === 0');
     });
 
     for (final (name, setUp) in [
@@ -663,6 +788,7 @@ void main() {
         expect(await _site.value(_field), _saved(_a));
         expect(_site.all('element'), isEmpty);
         expect(_site.all('alert alert-warning'), isEmpty);
+        expect(await _site.value(_noHint), isTrue);
       });
     }
 

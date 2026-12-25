@@ -16,6 +16,7 @@ import 'lektion.dart';
 import 'lernlandkarte.dart';
 import 'quiz.dart';
 import 'unterkurs.dart';
+import 'workshop.dart';
 import 'zusammenarbeit.dart';
 
 export 'artbeschreibung.dart';
@@ -44,6 +45,7 @@ final List<Artbeschreibung> artbeschreibungen = List.unmodifiable([
   glossar,
   h5p,
   lektion,
+  workshop,
   lernlandkarte,
   gruppenwahl,
   collabora,

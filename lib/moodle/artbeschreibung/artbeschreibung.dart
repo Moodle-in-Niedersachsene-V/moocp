@@ -39,10 +39,12 @@ class Einstellung {
         ohneDaten = null,
         sonst = null,
         nieAuf = null,
+        nimmtWeg = null,
         grundNieAuf = null;
 
   /// [folge]: der Satz, was geschieht.
-  const Einstellung.personen(String this.folge, {this.zeichen, this.nieAuf, this.grundNieAuf, this.nichtBelegt})
+  const Einstellung.personen(String this.folge, {this.zeichen, this.nieAuf,
+      this.nimmtWeg, this.grundNieAuf, this.nichtBelegt})
       : wirkung = Wirkung.wirktAufPersonen,
         ohneDaten = null,
         sonst = null;
@@ -56,6 +58,7 @@ class Einstellung {
       {required String this.zeichen, required String this.ohneDaten, this.sonst, this.nichtBelegt})
       : wirkung = Wirkung.kannDatenLoeschen,
         nieAuf = null,
+        nimmtWeg = null,
         grundNieAuf = null;
 
   /// [folge]: warum moocp sie nie ändert. Beim Anlegen gilt das nicht von selbst.
@@ -65,6 +68,7 @@ class Einstellung {
         ohneDaten = null,
         sonst = null,
         nieAuf = null,
+        nimmtWeg = null,
         grundNieAuf = null;
 
   final Wirkung wirkung;
@@ -77,6 +81,10 @@ class Einstellung {
   /// Aktivität nie umstellt, weil Moodle dabei Daten löschte; [grundNieAuf]
   /// sagt, welche.
   final String? nieAuf;
+
+  /// Wie [nieAuf] für eine Richtung: ob die Änderung von den Formularfeldern
+  /// [alt] zu [neu] wegnimmt, was Lernende beim nächsten Speichern verlören.
+  final bool Function(List<MapEntry<String, String>> alt, List<MapEntry<String, String>> neu)? nimmtWeg;
   final String? grundNieAuf;
 
   /// Was an der Wirkung nicht am Quelltext belegt ist; dann gilt die

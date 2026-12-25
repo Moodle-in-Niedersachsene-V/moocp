@@ -55,7 +55,7 @@ class _KursAenderungsDoppel extends MoodleDoppel {
   late final List<_Abschnitt> abschnitte;
   late final Map<int, _Aktivitaet> cms;
 
-  /// Whether a copied workshop differs from its original in a setting.
+  /// Whether a copied activity of an undescribed kind differs from its original in a setting.
   bool strategieJeKopie = false;
   int _naechsteCmid = 100;
   int _naechsteAbschnittId = 50;
@@ -246,7 +246,7 @@ class _KursAenderungsDoppel extends MoodleDoppel {
   </select>
   <textarea name="page[text]">${const HtmlEscape().convert(c.inhalt)}</textarea>
   <input type="hidden" name="page[itemid]" value="10">
-  ${c.modul == 'workshop' ? '''
+  ${c.modul == 'imscp' ? '''
   <div class="row fitem" id="fitem_id_strategy"><label class="col-form-label">Strategie</label>
     <div class="felement" data-fieldtype="text"><input type="text" name="strategy" value="ZZ Wert ${strategieJeKopie ? c.cmid : ''}"></div></div>
   <div class="row fitem" id="fitem_id_instructeditor"><label class="col-form-label">Anleitung</label>
@@ -358,8 +358,8 @@ void _duplizierenTests(String basispfad) {
     });
 
     test('Art ohne Beschreibung: Einstellungen verglichen ohne Wert, Texte als nicht geprüft genannt (E50)', () async {
-      doppel.cms[12] = _Aktivitaet(cmid: 12, modul: 'workshop', name: 'ZZ Workshop', abschnittId: 3);
-      const aufruf = {'kurs': MoodleDoppel.kurs, 'cmid': 12, 'name': 'ZZ Workshop'};
+      doppel.cms[12] = _Aktivitaet(cmid: 12, modul: 'imscp', name: 'ZZ Paket', abschnittId: 3);
+      const aufruf = {'kurs': MoodleDoppel.kurs, 'cmid': 12, 'name': 'ZZ Paket'};
       final gleich = await stand.mitFreigabe('duplizieren', aufruf, ja: true);
       expect(gleich.antwort, allOf(contains('verified: true'), contains('Nicht geprüft: Anleitung')));
       doppel.strategieJeKopie = true;

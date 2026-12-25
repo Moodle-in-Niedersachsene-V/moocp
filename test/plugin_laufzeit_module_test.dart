@@ -390,7 +390,7 @@ void main() {
             {'name': 'notiz', 'wert': 'Hallo'},
           ],
         },
-        mitbetroffen: [kiAufrufSchreiber],
+        mitbetroffen: () => [kiAufrufSchreiber],
       );
       expect(geschrieben.status, 200);
       expect(geschrieben.json['geschrieben'], isTrue);
@@ -411,7 +411,7 @@ void main() {
             {'name': 'notiz', 'wert': 'Hallo'},
           ],
         },
-        mitbetroffen: [kiAufrufSchreiber],
+        mitbetroffen: () => [kiAufrufSchreiber],
       );
       expect(abgelaufen.status, 503);
       expect(schreiber.schreibvorgaenge, 1);

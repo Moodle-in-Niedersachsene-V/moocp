@@ -36,6 +36,7 @@ import 'package:archive/archive.dart';
 import 'package:path/path.dart' as p;
 
 import 'einstellungen_ort.dart';
+import 'log.dart';
 import 'plattform/datei_rechte.dart';
 import 'plattform/kindprozess.dart';
 import 'plattform/neustart.dart' show eigenesAppImage;
@@ -2250,11 +2251,11 @@ Future<EinrichtungsErgebnis> einrichtungAnwenden({
             ? await w.eintragen(name: v.profil.mcpName)
             : await w.austragen(name: v.profil.mcpName);
         if (f != null) verbindungsFehler[schluessel] = f;
-      } catch (x) {
+      } catch (x, st) {
         verbindungsFehler[schluessel] = 'Fehler (${x.runtimeType})';
         meldungen.add(EinrichtungsMeldung(
           istFehler: true,
-          text: '${w.name}, Verbindung ${v.profil.mcpName}: ${x.runtimeType}',
+          text: '${w.name}, Verbindung ${v.profil.mcpName}: ${fehlerBeschreibung(x, st)}',
         ));
       }
     }
@@ -2263,22 +2264,22 @@ Future<EinrichtungsErgebnis> einrichtungAnwenden({
       if (ws.stand[paket.name]!.aktuell) continue;
       try {
         rest.addAll(skillInstallieren(paket, Directory(p.join(w.skillOrdner.path, paket.name))));
-      } catch (x) {
+      } catch (x, st) {
         skillFehler[w.id] = 'Skill ${paket.name}: Fehler (${x.runtimeType})';
         meldungen.add(EinrichtungsMeldung(
           istFehler: true,
-          text: '${w.name}, Skill ${paket.name}: ${x.runtimeType}',
+          text: '${w.name}, Skill ${paket.name}: ${fehlerBeschreibung(x, st)}',
         ));
       }
     }
     for (final name in ws.entfernen) {
       try {
         rest.addAll(skillEntfernen(Directory(p.join(w.skillOrdner.path, name))).map((f) => '$name/$f'));
-      } catch (x) {
+      } catch (x, st) {
         skillFehler[w.id] = 'Skill $name entfernen: Fehler (${x.runtimeType})';
         meldungen.add(EinrichtungsMeldung(
           istFehler: true,
-          text: '${w.name}, Skill $name entfernen: ${x.runtimeType}',
+          text: '${w.name}, Skill $name entfernen: ${fehlerBeschreibung(x, st)}',
         ));
       }
     }

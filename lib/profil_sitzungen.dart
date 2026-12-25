@@ -1593,15 +1593,25 @@ class ProfilSitzungen {
     }
 
     await instanz.dienst.stoppen();
-    _hakenEntfernen(instanz);
     await laufendePlugins?.profilEntfernt(zielProfil.kennung, mcpName: zielProfil.mcpName);
     rueckfragen.aufListeEntfernen?.call(zielProfil);
     Schreibdatensatz.abgeschlosseneLoeschen(instanz.moodle, dieserInstanz: true);
-    await instanz.moodle.abmeldenInMoodle();
+    try {
+      await instanz.moodle.abmeldenInMoodle();
+    } catch (e) {
+      protokoll.eintrag(Art.fehler, 'Abmelden in Moodle fehlgeschlagen (${e.runtimeType})');
+    } finally {
+      _hakenEntfernen(instanz);
+    }
     try {
       await speicher.loeschen(kennung: zielProfil.kennung, adresse: zielProfil.adresse);
     } catch (e) {
       protokoll.eintrag(Art.fehler, 'Gespeicherte Anmeldedaten nicht gelöscht (${e.runtimeType})');
+    }
+    try {
+      await speicher.sitzungLoeschen(kennung: zielProfil.kennung, adresse: zielProfil.adresse);
+    } catch (e) {
+      protokoll.eintrag(Art.fehler, 'Gespeicherte SSO-Sitzung nicht gelöscht (${e.runtimeType})');
     }
 
     _instanzen.removeAt(index);

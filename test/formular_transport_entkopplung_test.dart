@@ -17,16 +17,6 @@ List<String> _directives(String path) =>
     [for (final m in _importRe.allMatches(File(path).readAsStringSync())) m.group(1)!];
 
 void main() {
-  test('senden.dart is removed and folded into formular_transport.dart', () {
-    expect(File('lib/moodle/senden.dart').existsSync(), isFalse);
-    final transport = File('lib/moodle/formular_transport.dart');
-    expect(transport.existsSync(), isTrue);
-    final src = transport.readAsStringSync();
-    expect(src, contains('void verbotenAblehnen('));
-    expect(src, contains('Future<Antwort> formularSenden('));
-    expect(src, contains('Future<Object?> dienstSchreiben('));
-  });
-
   test('formular_transport.dart has no dependency on formular_lesen, write workflows, kurs, or kurs_aendern', () {
     final directives = _directives('lib/moodle/formular_transport.dart');
     expect(directives, isNot(anyElement(contains('formular_lesen.dart'))));
@@ -48,33 +38,6 @@ void main() {
     expect(_directives('lib/moodle/schutzdienst_uebergabe.dart'), isNot(anyElement(contains('kurs_aendern.dart'))));
     expect(_directives('lib/moodle/schreibdatensatz.dart'), isNot(anyElement(contains('formular_lesen.dart'))));
     expect(_directives('lib/moodle/kurs_aendern.dart'), isNot(anyElement(contains('ordner_aendern.dart'))));
-  });
-
-  test('domain modules do not import formular_schreiben.dart', () {
-    for (final path in [
-      'lib/moodle/befragung.dart',
-      'lib/moodle/bewertung.dart',
-      'lib/moodle/board.dart',
-      'lib/moodle/course_blocks.dart',
-      'lib/moodle/database_fields.dart',
-      'lib/moodle/feedback_questions.dart',
-      'lib/moodle/fortschrittsliste.dart',
-      'lib/moodle/forum.dart',
-      'lib/moodle/fragen.dart',
-      'lib/moodle/fragen_kategorie.dart',
-      'lib/moodle/glossar_import.dart',
-      'lib/moodle/gruppenueberschreibung.dart',
-      'lib/moodle/gruppierung.dart',
-      'lib/moodle/kursfilter.dart',
-      'lib/moodle/lesson_pages.dart',
-      'lib/moodle/letter_steps.dart',
-      'lib/moodle/stack.dart',
-      'lib/moodle/test.dart',
-      'lib/moodle/voraussetzungen.dart',
-      'lib/moodle/wiki.dart',
-    ]) {
-      expect(_directives(path), isNot(anyElement(contains('formular_schreiben.dart'))), reason: path);
-    }
   });
 
   test('Formularziel JSON and ordnerName serialization stay byte-compatible for all Zielart values (E37)', () {

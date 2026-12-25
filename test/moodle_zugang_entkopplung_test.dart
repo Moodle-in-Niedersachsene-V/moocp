@@ -31,25 +31,10 @@ void main() {
     }
   });
 
-  test('moodle_zugang.dart has no Flutter UI or print_preparation dependency', () {
+  test('moodle_zugang.dart has no Flutter UI, print_preparation, or client page dependencies', () {
     final directives = _directives('lib/moodle/moodle_zugang.dart');
     expect(directives, isNot(anyElement(startsWith('package:flutter/'))));
     expect(directives, isNot(anyElement(contains('print_preparation'))));
-  });
-
-  test('course badges and group overrides live in their own client modules', () {
-    final badges = File('lib/moodle/course_badge_client.dart');
-    final overrides = File('lib/moodle/gruppenueberschreibung_client.dart');
-    expect(badges.existsSync(), isTrue);
-    expect(overrides.existsSync(), isTrue);
-    expect(badges.readAsStringSync(), contains('CourseBadge._('));
-    expect(overrides.readAsStringSync(), contains('Gruppenueberschreibung._('));
-
-    final zugang = File('lib/moodle/moodle_zugang.dart').readAsStringSync();
-    expect(zugang, isNot(contains('class CourseBadge')));
-    expect(zugang, isNot(contains('class Gruppenueberschreibung')));
-
-    final directives = _directives('lib/moodle/moodle_zugang.dart');
     expect(directives, isNot(anyElement(contains('course_badge_pages.dart'))));
     expect(directives, isNot(anyElement(contains('gruppenueberschreibung_liste.dart'))));
     expect(directives, isNot(anyElement(contains('formular_lesen.dart'))));

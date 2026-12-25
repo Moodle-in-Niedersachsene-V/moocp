@@ -750,7 +750,7 @@ class AppAdresse {
         pl.info,
         au.kontext,
         d,
-        mitbetroffen: a._mitbetroffeneSchreiber(pl.info, au.kontext),
+        mitbetroffen: () => a._mitbetroffeneSchreiber(pl.info, au.kontext),
       ),
     ),
     pfadLaufBeginnen: _Funktion(mitAufruf: true, ausfuehren: (a, pl, au, d) => au!.lauf.beginnen(pl.info, au.kontext, d)),

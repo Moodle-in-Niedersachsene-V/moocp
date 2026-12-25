@@ -820,7 +820,7 @@ class ZusatzSchreiber {
     PluginInfo plugin,
     PluginKontext kontext,
     Map<String, Object?> daten, {
-    Iterable<ZusatzSchreiber> mitbetroffen = const [],
+    Iterable<ZusatzSchreiber> Function()? mitbetroffen,
   }) async {
     final protokoll = kontext.kontext.protokoll;
     final k = daten['kennung'];
@@ -883,7 +883,7 @@ class ZusatzSchreiber {
       umleitung: false,
       ohneLauf: !plugin.hatWegZurKi,
     );
-    final betroffene = mitbetroffen.toList(growable: false);
+    final betroffene = mitbetroffen?.call().toList(growable: false) ?? const <ZusatzSchreiber>[];
     final ohneFrage = freigabe.ohneFrage;
     final istTest = testlauf != null;
     _zaehlerAendern(1, test: istTest, ohneFrage: ohneFrage);

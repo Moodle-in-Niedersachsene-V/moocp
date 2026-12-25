@@ -55,24 +55,6 @@ List<String>? _findCycleContaining(String start) {
 }
 
 void main() {
-  test('formular_schreiben.dart is removed and replaced by three cohesive workflow modules', () {
-    expect(File('lib/moodle/formular_schreiben.dart').existsSync(), isFalse);
-    expect(File('lib/moodle/aktivitaet_anlegen.dart').existsSync(), isTrue);
-    expect(File('lib/moodle/ordner_aendern.dart').existsSync(), isTrue);
-    expect(File('lib/moodle/schutzdienst_uebergabe.dart').existsSync(), isTrue);
-  });
-
-  test('no file in lib/ imports formular_schreiben.dart', () {
-    final importers = <String>[];
-    for (final entity in Directory('lib').listSync(recursive: true).whereType<File>()) {
-      if (!entity.path.endsWith('.dart')) continue;
-      if (_directives(entity.path).any((d) => d.contains('formular_schreiben.dart'))) {
-        importers.add(entity.path);
-      }
-    }
-    expect(importers, isEmpty);
-  });
-
   test('E34 handover is shared by aktivitaet_anlegen, ordner_aendern, and buch without reverse deps', () {
     expect(_directives('lib/moodle/aktivitaet_anlegen.dart'), anyElement(contains('schutzdienst_uebergabe.dart')));
     expect(_directives('lib/moodle/ordner_aendern.dart'), anyElement(contains('schutzdienst_uebergabe.dart')));

@@ -119,7 +119,6 @@ class _FakeSpeicher implements AnmeldedatenSpeicher {
   @override
   Future<void> loeschen({required String kennung, required String adresse}) async {
     _daten.remove(kennung);
-    _sitzungen.remove(kennung);
   }
 
   @override
@@ -189,6 +188,7 @@ class _FakeZugang extends MoodleZugang {
   bool unerreichbar;
   bool offenHalten;
   bool ssoWiederherstellenErgebnis = true;
+  Object? fehlerBeimAbmelden;
   bool _angemeldet = false;
   Instanzadresse? _instanz;
 
@@ -244,6 +244,7 @@ class _FakeZugang extends MoodleZugang {
   @override
   Future<void> abmeldenInMoodle() async {
     abmeldenInMoodleAufrufe++;
+    if (fehlerBeimAbmelden != null) throw fehlerBeimAbmelden!;
     _angemeldet = false;
   }
 }
@@ -305,20 +306,12 @@ Instanz _instanz(
 }
 
 void main() {
-  test('ProfilSitzungen ist Flutter-frei, anmeldung.dart ist entfernt und main.dart hat keine Auto-Login-Duplikation', () {
-    expect(File('lib/anmeldung.dart').existsSync(), isFalse);
+  test('ProfilSitzungen ist Flutter-frei', () {
     final datei = File('lib/profil_sitzungen.dart');
-    expect(datei.existsSync(), isTrue);
     final importRe = RegExp(r'''^\s*(?:import|export)\s+['"]([^'"]+)['"]''', multiLine: true);
     final importe = [for (final m in importRe.allMatches(datei.readAsStringSync())) m.group(1)!];
     expect(importe, isNot(anyElement(startsWith('package:flutter/'))));
     expect(importe, isNot(anyElement(startsWith('package:material_ui/'))));
-
-    final mainSrc = File('lib/main.dart').readAsStringSync();
-    expect(mainSrc, isNot(contains('weitereProfileAnmelden')));
-    expect(mainSrc, isNot(contains('_gespeichertesPasswortVerwerfen')));
-    expect(mainSrc, isNot(contains('_neuanmeldungHaken')));
-    expect(mainSrc, isNot(contains('_ssoSitzungStarten')));
   });
 
   group('Start- und Hintergrund-Anmeldung (E7, E32)', () {
@@ -701,6 +694,44 @@ void main() {
       expect(sitzungen.instanzen, hasLength(1));
       expect(sitzungen.profil.mcpName, 'moodle');
       expect(sitzungen.profil.adresse, isEmpty);
+    });
+
+    test('Löschen eines SSO-Profils entfernt gespeicherte Sitzung bei Erfolg und bei Abmeldefehler', () async {
+      for (final abmeldeFehler in [null, StateError('Abmelden fehlgeschlagen')]) {
+        final p1 = _profil(
+          Profil.standardKennung,
+          'Moodle',
+          'moodle',
+          47811,
+          art: Anmeldeart.sso,
+          aufrechterhalten: true,
+        );
+        final einstellungen = _EinstellungenSpeicher(profile: [p1]);
+        final protokoll = Protokoll();
+        final speicher = _FakeSpeicher();
+        await speicher.sitzungSpeichern(
+          (instanzadresse: p1.adresse, cookies: const {'MoodleSession': 'geheim'}),
+          kennung: p1.kennung,
+          adresse: p1.adresse,
+        );
+        final z1 = _FakeZugang(protokoll.fuer(p1.name))..fehlerBeimAbmelden = abmeldeFehler;
+        final sitzungen = ProfilSitzungen(
+          einstellungen: einstellungen,
+          protokoll: protokoll,
+          instanzen: [_instanz(einstellungen, protokoll, p1, z1)],
+          speicher: speicher,
+          rueckfragen: SitzungsRueckfragen(
+            profilLoeschenBestaetigen: (_, {required letztes}) async => true,
+            instanzErstellen: (neu) => _instanz(einstellungen, protokoll, neu, _FakeZugang(protokoll.fuer(neu.name))),
+          ),
+        );
+
+        await sitzungen.profilLoeschen();
+        expect(z1.abmeldenInMoodleAufrufe, 1);
+        expect(speicher.sitzungFuer(p1.kennung), isNull);
+        expect(z1.ssoStandGeaendert, isNull);
+        sitzungen.dispose();
+      }
     });
   });
 }

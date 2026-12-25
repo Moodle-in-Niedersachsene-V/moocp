@@ -10,6 +10,7 @@ import 'fortschrittsliste.dart';
 import 'gemeinsam.dart';
 import 'glossar.dart';
 import 'gruppen.dart';
+import 'h5p.dart';
 import 'inhalte.dart';
 import 'lernlandkarte.dart';
 import 'quiz.dart';
@@ -40,6 +41,7 @@ final List<Artbeschreibung> artbeschreibungen = List.unmodifiable([
   feedback,
   forum,
   glossar,
+  h5p,
   lernlandkarte,
   gruppenwahl,
   collabora,

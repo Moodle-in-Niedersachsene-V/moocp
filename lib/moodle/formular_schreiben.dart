@@ -906,6 +906,16 @@ String wichtigeText(FormularGelesen g) {
   ].join('\n');
 }
 
+/// Die Art mit einer Paketdatei: [dateien] („/name“) ist genau eine davon.
+void _paketPruefen(String typ, Map<String, List<int>> dateien) {
+  final paket = artbeschreibung(typ)!.paket!;
+  final namen = dateien.keys.toList();
+  if (namen.length != 1 || namen.single.lastIndexOf('/') != 0 || !namen.single.toLowerCase().endsWith(paket.endung)) {
+    throw MoodleFehler('${typName(typ)}: In bereiche/${paket.feld}/ muss genau eine ${paket.endung}-Datei liegen '
+        '(dort: ${namen.isEmpty ? 'keine' : namen.join(', ')}). Nichts geschrieben.');
+  }
+}
+
 /// Liest den Inhalt eines Quellordners für ein neues Objekt und prüft, dass
 /// jede eingebundene Datei da ist. Elementdateien bekommen dabei [kopf]
 /// (elemente.dart). Code und Elemente, die gegen die Regeln für Code und
@@ -1110,6 +1120,9 @@ Future<(String, int?, bool)> aktivitaetAnlegenMitErgebnis(
     );
   }
 
+  final paket = artbeschreibung(typ)?.paket;
+  if (paket != null) _paketPruefen(typ, inhalt.bereiche[paket.feld] ?? const {});
+
   // New questionnaires are anonymous unless the request says otherwise (A1).
   if (typ == 'questionnaire') einstellungen = {'respondenttype': 'anonymous', ...einstellungen};
 
@@ -1283,6 +1296,7 @@ Future<(String, int?, bool)> aktivitaetAnlegenMitErgebnis(
                   ? 'Antworten anonym (respondenttype: anonymous).'
                   : 'Antworten NICHT anonym: Bei jeder Antwort steht, von wem sie ist.',
             ?subscribes,
+            ?paket?.hinweis,
             if (einrueckung != null) 'Einrückung: Stufe $einrueckung (gehört zum Anlegen)',
             if (kartenVorlage != null)
               'Kartenvorlage: ${(kartenVorlage['orte'] as List).length} Orte, '
@@ -1517,6 +1531,7 @@ Future<(String, int?, bool)> aktivitaetAnlegenMitErgebnis(
           ?_wirkungsHinweis(typ, gesetzt),
           ?limitHinweis,
           ?subscriptionNote,
+          ?paket?.nichtGeprueft,
           if (einrText != null) '$einrText.',
           'Einstellungen jetzt:',
           wichtigeText(gelesen!),
@@ -1621,6 +1636,11 @@ dom.Element? _gespeichertesFormular(String stand) {
   return datei.existsSync()
       ? hauptformular(html_parser.parse(datei.readAsStringSync()))
       : null;
+}
+
+String? _gespeichertesModul(String stand) {
+  final form = _gespeichertesFormular(stand);
+  return form == null ? null : wertIn(formularFelder(form), 'modulename');
 }
 
 /// Prüft ein frisch geholtes Formular gegen den Stand beim Lesen. Wirft,
@@ -1994,6 +2014,14 @@ Future<Aenderung?> _vorbereiten(
         standBereiche[b] ?? const {},
       ),
   ].where((b) => !b.leer).toList();
+  // The type's package is exchanged, never removed or joined by a second file.
+  final paketAenderung = [
+    for (final b in bereiche)
+      if (b.feld == artbeschreibung(_gespeichertesModul(stand))?.paket?.feld) b,
+  ];
+  for (final b in paketAenderung) {
+    _paketPruefen(_gespeichertesModul(stand)!, b.lokal);
+  }
   // Kein Code in einer neuen oder geänderten Datei, die kein Element ist;
   // was schon in Moodle stand, bleibt (elemente.dart).
   final elemente = {
@@ -2154,6 +2182,10 @@ Future<Aenderung?> _vorbereiten(
   }
   if (ziel.art == Zielart.aktivitaet) einzelheiten.addAll(folgen(vorab.modul, probeSetzen));
   if (vorab.modul == 'forum' && wertIn(probeFelder, 'type') == 'single') einzelheiten.add(singleDiscussionNote);
+  if (paketAenderung.isNotEmpty) {
+    final paket = artbeschreibung(vorab.modul)!.paket!;
+    einzelheiten.addAll([paket.hinweis, paket.austausch]);
+  }
   if (vorab.modul == 'subcourse') {
     if (targetCourseText(vorab.form, probeFelder) case final target?) einzelheiten.add('Zielkurs: $target');
   }
@@ -3101,6 +3133,8 @@ Schreibauftrag<Aenderung> _aenderungAuftrag(
           'Dateien ersetzt/neu: ${[...a.geaendert, ...a.neu].join(", ")}.',
         for (final b in a.bereiche) 'Dateibereich ${b.feld}: ${b.beschreibung()}.',
         if (gesetzt.isNotEmpty) 'Einstellungen: ${gesetzt.join("; ")}.',
+        if (artbeschreibung(a.vorab.modul)?.paket case final paket? when a.bereiche.any((b) => b.feld == paket.feld))
+          paket.nichtGeprueft,
         ?_wirkungsHinweis(a.vorab.modul, gesetzt),
         ?a.limitHinweis,
         if (gelesen != null) 'Der Ordner ${gelesen!.ordner} zeigt jetzt den neuen Stand.',

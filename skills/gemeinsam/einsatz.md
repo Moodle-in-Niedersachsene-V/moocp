@@ -111,6 +111,10 @@ Wofür welcher Test und welcher Fragetyp taugt, steht im Skill `moodle-fragen` (
 
 **Bewährt für** Fachbegriffe, die die Klasse über Wochen sammelt und nachschlägt; mit der Verlinkung stehen die Erklärungen direkt an den Texten des Kurses. **Denkbar auch** als Sammlung von Fragen mit Antworten (Format „FAQ“) oder als Werkzeug- und Materialkartei. **Grenzen:** Einträge und Kommentare sind Personendaten; die App liest sie nie, und Begriffe spielt sie noch nicht ein. Wer Einträge ohne Prüfung sofort freigibt, veröffentlicht auch Fehler; das gehört in den Plan. **Papier und Gerät:** Auf Papier ist es das Glossar im Heft; das Glossar in Moodle lohnt, wenn die Klasse gemeinsam sammelt und später nachschlägt. **Im Plan** stehen Zweck, wer einträgt, Freigabe, Kommentare und Verlinkung.
 
+### H5P (`h5pactivity`)
+
+**Bewährt für** eine vorhandene `.h5p`-Datei mit Aufgaben, die sofort antworten: interaktives Video, Lückentext, Zuordnung zum Üben, mit Versuchen und Bewertung in Moodle. **Denkbar auch** als Selbsttest am Ende einer Stunde. **Grenzen:** Die App baut keine H5P-Pakete und liest keine Versuche; die Datei bringt die Lehrkraft mit. Ob der Inhaltstyp auf der Instanz läuft, zeigt erst das Öffnen. Ohne eigenes Paket ist ein interaktives Element (unten) oder ein Test der Weg. **Papier und Gerät:** Die Aktivität lebt am Gerät; auf Papier bleibt ein Aufgabenblatt mit Lösung. **Im Plan** stehen Zweck, Datei, Versuche und Bewertung.
+
 ### Wiki (`wiki`)
 
 **Bewährt für** ein gemeinsames Produkt, das wächst: eine Begriffssammlung der Klasse, eine Dokumentation, in der jede Gruppe eine Seite schreibt und auf die anderen verweist, das Betriebshandbuch der Muster GmbH. **Denkbar auch** als Ergebnis eines Gruppenpuzzles, in dem jede Expertengruppe ihre Seite schreibt. **Grenzen:** Moodle zeigt in der Versionsgeschichte, wer was geschrieben hat, auch den Mitschülern. Die App arbeitet nur am gemeinsamen Wiki ohne Gruppenmodus; sollen Gruppen getrennt schreiben, geht das hier über eine Seite je Gruppe. **Papier und Gerät:** Ein Wiki lebt am Gerät; gedruckt werden einzelne Seiten.

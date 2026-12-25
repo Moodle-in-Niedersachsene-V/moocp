@@ -1351,6 +1351,7 @@ const weitereTypen = {
   'feedback',
   'forum',
   'glossary',
+  'h5pactivity',
 };
 // Dieselben Anführungszeichen sucht links_setzen (links.dart).
 const _zitiertMuster = r'[„“"»]([^„“”"«»\n]+?)[“”"«]';
@@ -2126,7 +2127,7 @@ typedef _Entwurf = ({
 });
 
 final _bildEndung = pyRe(r'\.(svg|png|jpe?g|gif|webp)$', caseSensitive: false);
-final _modulTyp = pyReGanz(r'[a-z]+');
+final _modulTyp = pyReGanz(r'[a-z][a-z0-9]*');
 final _strichOderZiffer = pyRe(r'[-\d]');
 
 /// Liest den Entwurf. Gibt Titel, Seiten, die ohne Inhalt, die Befunde am
@@ -2507,6 +2508,12 @@ class _EntwurfLeser {
       }
     } else if (typ == 'learningmap') {
       karte(d, e, wo);
+    } else if (typ == 'h5pactivity') {
+      final b = p.join(d, 'bereiche', 'packagefile');
+      final dateien = fs.ordner(b) ? fs.walk(b).toList() : <(String, String)>[];
+      if (dateien.length != 1 || !dateien.single.$2.toLowerCase().endsWith('.h5p')) {
+        befund(wo, 'H5P braucht genau eine .h5p-Datei in ${rel(d)}/bereiche/packagefile/ (gefunden: ${dateien.length})');
+      }
     } else if (typ == 'folder' || typ == 'resource') {
       final b = p.join(d, 'bereiche', 'files');
       final dateien = fs.ordner(b) ? fs.walk(b).toList() : <(String, String)>[];

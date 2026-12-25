@@ -71,6 +71,7 @@ Neben den Blättern kann eine Lernsituation jede Aktivität enthalten, die die A
 | `feedback` | `introeditor.html` und `page_after_submit_editor.html`, beide optional; ohne sie kein Ordner | `"einstellungen": {"publish_stats": "Ja"}` — die Fragen legt die Lehrkraft in Moodle an; das steht in der Lehrerhandreichung |
 | `forum` | `introeditor.html` mit Zweck und Auftrag | `"einstellungen": {"type": "qanda"}` — Beiträge gehören nicht in den Entwurf |
 | `glossary` | `introeditor.html` mit Zweck und Auftrag | `"einstellungen": {"displayformat": "dictionary"}` — Begriffe gehören nicht in den Entwurf |
+| `h5pactivity` | `bereiche/packagefile/` mit genau einer `.h5p`-Datei; `introeditor.html` optional | eine fertige H5P-Datei der Lehrkraft; du baust kein Paket |
 | `wiki` | `seiten.json` und je Seite eine HTML-Datei; `introeditor.html` optional | `[{"titel": "Begriffe", "datei": "begriffe.html"}, {"titel": "Tagging", "datei": "tagging.html"}]` — die erste ist die Startseite und heißt wie `einstellungen.firstpagetitle`; Verweise zwischen Seiten als `[[Titel]]` |
 | `quiz` | `fragen.xml` mit `dateien/`; `introeditor.html` optional | die Fragen nach dem Skill `moodle-fragen`, jede mit Sachnummer; im Eintrag `"fragen": {"sammlung": "<Name>", "kategorie": "<Name>"}` und die `einstellungen`, die aus dem Testzweck folgen |
 | `folder` | `bereiche/files/`, Unterordner erlaubt; `introeditor.html` optional | Vorlagen zum Weiterarbeiten, Datenblätter |

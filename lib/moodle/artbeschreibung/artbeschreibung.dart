@@ -27,6 +27,11 @@ enum Aendern {
 /// `<modul>.xml`, Feld im Formular, Anzeigename im Bericht.
 typedef Sicherungstext = ({String element, String formular, String anzeige});
 
+/// Die eine Datei, aus der eine Art besteht: genau eine mit [endung] im
+/// Dateibereich [feld], Pflicht beim Anlegen. [hinweis] und [austausch] (nur
+/// beim Ändern) stehen in der Freigabe, [nichtGeprueft] in der Antwort.
+typedef Paket = ({String feld, String endung, String hinweis, String austausch, String nichtGeprueft});
+
 class Einstellung {
   const Einstellung.frei({this.folge, this.nichtBelegt})
       : wirkung = Wirkung.frei,
@@ -101,6 +106,7 @@ class Artbeschreibung {
     required this.beleg,
     this.mitgeaendert = const {},
     this.neuBeimAnlegen = const {},
+    this.paket,
   });
 
   /// `modulename` in Moodle.
@@ -150,6 +156,8 @@ class Artbeschreibung {
 
   /// Wie Texte heißen, die nicht im Formular stehen und deshalb ungeprüft bleiben.
   final String? ungeleseneTexte;
+
+  final Paket? paket;
 
   /// Woran die Wirkungen nachgesehen sind (Moodle 5.1 bzw. Plugin-Repository).
   final String beleg;

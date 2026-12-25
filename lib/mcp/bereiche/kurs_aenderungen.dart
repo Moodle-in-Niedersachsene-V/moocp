@@ -11,6 +11,7 @@ import '../../moodle/kurshinweise.dart';
 import '../../moodle/lernsituation_pruefung.dart';
 import '../../moodle/links.dart';
 import '../../moodle/moodle_zugang.dart';
+import '../../moodle/submission_block_write.dart';
 import '../werkzeug_bereich.dart';
 
 /// Meldet die Werkzeuge zum Lesen eines Abschnitts, zum Speichern, Anlegen,
@@ -131,14 +132,18 @@ void kursAenderungenRegistrieren(
     },
     pflicht: ['ordner'],
     zerstoerend: true,
-    ausfuehren: (a) => aendern(
-      moodle,
-      freigaben,
-      ordner: text(a, 'ordner'),
-      arbeitsordner: arbeitsordner,
-      einstellungen: einstellungenParameter(a),
-      neuSpeichern: a['neu_speichern'] == true,
-    ),
+    ausfuehren: (a) async {
+      final answer = await aendern(
+        moodle,
+        freigaben,
+        ordner: text(a, 'ordner'),
+        arbeitsordner: arbeitsordner,
+        einstellungen: einstellungenParameter(a),
+        neuSpeichern: a['neu_speichern'] == true,
+      );
+      final folder = imArbeitsordner(text(a, 'ordner'), arbeitsordner);
+      return isAssignmentFolder(folder) ? withMissingBlockNote(answer, folder) : answer;
+    },
   );
 
   aufrufe.registrieren(
@@ -365,19 +370,25 @@ void kursAenderungenRegistrieren(
       'einrueckung': einrueckungSchema,
     },
     pflicht: ['kurs', 'abschnitt_id', 'typ', 'name'],
-    ausfuehren: (a) => aktivitaetAnlegen(
-      moodle,
-      freigaben,
-      kurs: zahl(a, 'kurs'),
-      abschnittId: zahl(a, 'abschnitt_id'),
-      typ: text(a, 'typ'),
-      name: text(a, 'name'),
-      ordner: a['ordner'] as String?,
-      arbeitsordner: arbeitsordner,
-      sichtbar: a['sichtbar'] == true,
-      einstellungen: einstellungenParameter(a),
-      einrueckung: zahlOder(a, 'einrueckung'),
-    ),
+    ausfuehren: (a) async {
+      final answer = await aktivitaetAnlegen(
+        moodle,
+        freigaben,
+        kurs: zahl(a, 'kurs'),
+        abschnittId: zahl(a, 'abschnitt_id'),
+        typ: text(a, 'typ'),
+        name: text(a, 'name'),
+        ordner: a['ordner'] as String?,
+        arbeitsordner: arbeitsordner,
+        sichtbar: a['sichtbar'] == true,
+        einstellungen: einstellungenParameter(a),
+        einrueckung: zahlOder(a, 'einrueckung'),
+      );
+      final folder = a['ordner'] as String?;
+      return text(a, 'typ') == 'assign' && folder != null
+          ? withMissingBlockNote(answer, imArbeitsordner(folder, arbeitsordner))
+          : answer;
+    },
   );
 
   aufrufe.registrieren(

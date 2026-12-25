@@ -253,14 +253,27 @@ String _reason(dom.Element form, _Requirement r) {
   return frozen ? '${r.reason}; festgeschrieben, weil schon Abgaben oder Bewertungen vorliegen' : r.reason;
 }
 
+/// The files of the elements in [html] that use the submission channel, one per
+/// frame.
+List<String> _handingIn(String html, String? Function(String file) read) => {
+      for (final r in elementRahmen(html))
+        if (r.abgeschottet && usesSubmissionChannel(read(r.datei) ?? '')) r.markup: r.datei,
+    }.values.toList();
+
+/// What an answer about an assignment says if its description [html] holds an
+/// element that hands in but no block; null otherwise.
+String? missingSubmissionBlockNote(String html, String? Function(String file) read) =>
+    carriesSubmissionBlock(html) || _handingIn(html, read).isEmpty
+        ? null
+        : 'Hinweis: In der Beschreibung steht ein Element, das seinen Stand abgeben kann, aber kein Abgabebaustein; '
+            '„Abgeben“ erscheint darin nicht. abgabebaustein_setzen (aktion einfuegen) fügt ihn ein, wenn die Lehrkraft '
+            'das Abgeben aus dem Element will.';
+
 /// Exactly one element of the description [html] may hand in: with none the
 /// block has nobody to talk to, with several it exchanges nothing. [read] gives
 /// the text of an element file, null if it is not there. Null if it fits.
 String? submissionElementRefusal(String html, String? Function(String file) read) {
-  final files = {
-    for (final r in elementRahmen(html))
-      if (r.abgeschottet && usesSubmissionChannel(read(r.datei) ?? '')) r.markup: r.datei,
-  }.values.toList();
+  final files = _handingIn(html, read);
   return switch (files.length) {
     1 => null,
     0 => 'in der Beschreibung steht kein Element, das seinen Stand an den Abgabebaustein gibt (Skill moodle: '

@@ -10,6 +10,7 @@ import '../../freigabe.dart';
 import '../../moodle/formular_lesen.dart';
 import '../../moodle/kurs.dart';
 import '../../moodle/kurshinweise.dart';
+import '../../moodle/submission_block_write.dart';
 import '../../print_preparation/state.dart' show PrintPreparationState, PrintPreparationStatus;
 import '../werkzeug_bereich.dart';
 
@@ -177,11 +178,15 @@ void statusLesenRegistrieren(
     parameter: {'cmid': cmidSchema},
     pflicht: ['cmid'],
     nurLesen: true,
-    ausfuehrenMitAbbruch: (a, abbruch) async => (await formularLesen(
-      moodle,
-      Formularziel.aktivitaet(zahl(a, 'cmid')),
-      ao,
-      abbruch: abbruch,
-    )).zusammenfassung(),
+    ausfuehrenMitAbbruch: (a, abbruch) async {
+      final read = await formularLesen(
+        moodle,
+        Formularziel.aktivitaet(zahl(a, 'cmid')),
+        ao,
+        abbruch: abbruch,
+      );
+      final answer = read.zusammenfassung();
+      return read.modul == 'assign' ? withMissingBlockNote(answer, read.ordner) : answer;
+    },
   );
 }

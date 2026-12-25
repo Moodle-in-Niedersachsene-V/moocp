@@ -393,6 +393,29 @@ void main() {
     });
   });
 
+  test('reading, changing and creating an assignment say that the block is missing', () async {
+    const missing = 'kein Abgabebaustein';
+    final read = await _bench.ohneFreigabe('aktivitaet_lesen', {'cmid': assignCmid});
+    expect(read, contains(missing));
+    final folder = RegExp(r'Ordner: (.+?cm-\d+)').firstMatch(read)![1]!;
+    final file = File('$folder/introeditor.html');
+    file.writeAsStringSync(file.readAsStringSync().replaceFirst('ZZ Beschreibung', 'ZZ Neu'));
+    final changed = await _call({'ordner': folder}, tool: 'aendern');
+    expect(changed.answer, allOf(contains('verified: true'), contains(missing), contains('abgabebaustein_setzen')));
+
+    await _call(_args('einfuegen'));
+    expect(await _bench.ohneFreigabe('aktivitaet_lesen', {'cmid': assignCmid}), isNot(contains(missing)));
+
+    // Last: the double takes the new assignment for the existing one.
+    final draft = Directory('${_bench.arbeitsordner}/entwurf/dateien')..createSync(recursive: true);
+    File('${draft.path}/$elementFile').writeAsStringSync(channelElement());
+    File('${draft.parent.path}/introeditor.html').writeAsStringSync(elementFrame);
+    final created = await _call(
+        {'kurs': MoodleDoppel.kurs, 'abschnitt_id': 1, 'typ': 'assign', 'name': 'ZZ Neu', 'ordner': 'entwurf'},
+        answers: [false], tool: 'aktivitaet_anlegen');
+    expect(created.answer, contains(missing));
+  });
+
   test('unwritten changes in the folder of the AI neither get lost nor slip in', () async {
     final read = await _bench.ohneFreigabe('aktivitaet_lesen', {'cmid': assignCmid});
     final folder = RegExp(r'Ordner: (.+?cm-\d+)').firstMatch(read)![1]!;

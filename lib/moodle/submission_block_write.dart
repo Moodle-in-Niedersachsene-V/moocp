@@ -223,6 +223,22 @@ Future<String> replaceSubmissionBlocksInCourse(
   ].join('\n\n');
 }
 
+/// [answer] of a tool about the assignment whose description and element files
+/// lie in [folder], with the note of a missing block where it applies.
+String withMissingBlockNote(String answer, String folder) {
+  final description = File(p.join(folder, '$_field.html'));
+  if (!description.existsSync()) return answer;
+  final note = missingSubmissionBlockNote(
+      utf8.decode(description.readAsBytesSync(), allowMalformed: true), (file) => _readElement(folder, file));
+  return note == null ? answer : '$answer\n$note';
+}
+
+/// Whether the folder [folder], read from Moodle, is that of an assignment.
+bool isAssignmentFolder(String folder) {
+  final form = gespeichertesFormular(p.join(folder, '.stand'));
+  return form != null && wertIn(formularFelder(form), 'modulename') == 'assign';
+}
+
 /// The text of the element [file] in the read [folder]; null if it is not there.
 String? _readElement(String folder, String file) {
   final f = File(lokaleDatei(p.join(folder, 'dateien'), file));

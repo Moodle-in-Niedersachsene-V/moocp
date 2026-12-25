@@ -1352,6 +1352,7 @@ const weitereTypen = {
   'forum',
   'glossary',
   'h5pactivity',
+  'scorm',
   'lesson',
 };
 // Dieselben Anführungszeichen sucht links_setzen (links.dart).
@@ -2514,6 +2515,12 @@ class _EntwurfLeser {
       final dateien = fs.ordner(b) ? fs.walk(b).toList() : <(String, String)>[];
       if (dateien.length != 1 || !dateien.single.$2.toLowerCase().endsWith('.h5p')) {
         befund(wo, 'H5P braucht genau eine .h5p-Datei in ${rel(d)}/bereiche/packagefile/ (gefunden: ${dateien.length})');
+      }
+    } else if (typ == 'scorm') {
+      final b = p.join(d, 'bereiche', 'packagefile');
+      final dateien = fs.ordner(b) ? fs.walk(b).toList() : <(String, String)>[];
+      if (dateien.length != 1 || !dateien.single.$2.toLowerCase().endsWith('.zip')) {
+        befund(wo, 'Lernpaket braucht genau eine .zip-Datei in ${rel(d)}/bereiche/packagefile/ (gefunden: ${dateien.length})');
       }
     } else if (typ == 'folder' || typ == 'resource') {
       final b = p.join(d, 'bereiche', 'files');

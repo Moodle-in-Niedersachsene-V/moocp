@@ -14,7 +14,6 @@ import 'gemeinsam.dart';
 const _zeit = Einstellung.personen(
     'Ändert, wann und wie lange Lernende die Lektion bearbeiten können, auch bei begonnenen Versuchen.');
 const _zugang = Einstellung.personen('Ändert, wer die Lektion unter welchen Bedingungen öffnen kann.');
-const _wiederholen = Einstellung.personen('Ändert, welche Versuche zählen; Moodle rechnet die Bewertungen neu.');
 const _punkte = Einstellung.personen('Ändert, wie Punkte und Bewertung neuer Versuche berechnet werden.');
 const _fragen = Einstellung.personen('Ändert, wie oft Lernende eine Frage beantworten können.');
 const _weg = Einstellung.personen('Ändert, welche Seiten Lernende nach einer Antwort und wie viele sie sehen.');
@@ -48,7 +47,8 @@ const lektion = Artbeschreibung(
     'gradebetterthan': _zugang,
     'allowofflineattempts':
         Einstellung.personen('Ändert, ob Lernende die Lektion in der Moodle-App ohne Netz bearbeiten können.'),
-    'modattempts': Einstellung.personen('Ändert, ob Lernende zurückgehen und Antworten ändern können.'),
+    'modattempts': Einstellung.personen(
+        'Ändert, ob Lernende die Lektion nach dem Ende noch einmal durchgehen können; neue Antworten zählen nicht.'),
     'review': _fragen,
     'maxattempts': _fragen,
     'nextpagedefault': _weg,
@@ -58,8 +58,10 @@ const lektion = Artbeschreibung(
         'Eine Übungslektion fehlt in der Bewertungsübersicht; die Versuche bleiben, Moodle rechnet neu.'),
     'custom': _punkte,
     'minquestions': _punkte,
-    'retake': _wiederholen,
-    'usemaxgrade': _wiederholen,
+    'retake': Einstellung.personen(
+        'Ändert, ob Lernende die Lektion mehr als einmal bearbeiten können; Moodle rechnet die Bewertungen neu.'),
+    'usemaxgrade': Einstellung.personen(
+        'Ändert, ob der Mittelwert oder der beste Versuch zählt; Moodle rechnet die Bewertungen neu.'),
   },
   muster: gemeinsameMuster,
   inhaltsfelder: {'introeditor', 'mediafile'},

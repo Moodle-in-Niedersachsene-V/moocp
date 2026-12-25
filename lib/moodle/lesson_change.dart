@@ -293,7 +293,7 @@ String? _danger(_Step s) {
 /// A lesson the app created hidden in this session, never shown since: nobody
 /// but the app has seen it.
 Future<bool> _untouched(MoodleZugang moodle, int cmid, int? course) async =>
-    !moodle.shownSinceCreation.contains(cmid) && await fuellenAb(moodle, course, [cmid]) == Bestaetigungen.alle;
+    !moodle.gezeigt.contains(cmid) && await fuellenAb(moodle, course, [cmid]) == Bestaetigungen.alle;
 
 Future<void> _requireUntouched(MoodleZugang moodle, int cmid, int? course, String what) async {
   if (await _untouched(moodle, cmid, course)) return;

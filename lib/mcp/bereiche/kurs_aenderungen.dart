@@ -327,7 +327,7 @@ void kursAenderungenRegistrieren(
         'sandbox="allow-scripts" src="@@PLUGINFILE@@/<name>.html">, ihren Kopf setzt die App), '
         'Dateibereiche in bereiche/<feld>/ '
         '(Verzeichnis: bereiche/files/, Aufgabe: bereiche/introattachments/, Datei: '
-        'bereiche/files/${missing.contains('h5pactivity') ? '' : ', H5P: genau eine .h5p in bereiche/packagefile/, Pflicht'}). Eine Fragensammlung (qbank) legt Moodle immer im allgemeinen '
+        'bereiche/files/${missing.contains('h5pactivity') ? '' : ', H5P: genau eine .h5p in bereiche/packagefile/, Pflicht'}${missing.contains('scorm') ? '' : ', Lernpaket (scorm): genau eine .zip in bereiche/packagefile/, Pflicht, nur mit code_ausnahme'}). Eine Fragensammlung (qbank) legt Moodle immer im allgemeinen '
         'Abschnitt an, einerlei welcher angegeben ist. ${missing.contains('subcourse') ? '' : 'Ein Unterkurs (subcourse) verlangt seinen Zielkurs als einstellungen {"refcourse": {"kurs": 12, "name": "Kursname"}}, Nummer und Name wie in meine_kurse. '}Einstellungen wie Fristen als Parameter (Schlüssel: nach dem '
         'Anlegen in einstellungen.json; Pflichtangaben eines Typs meldet Moodle). Legt '
         'verborgen an; sichtbar nur nach Freigabe in der App. '

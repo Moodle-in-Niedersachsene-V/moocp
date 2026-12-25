@@ -16,11 +16,12 @@ Status: gilt. Ergänzt [E22](0022-interaktive-elemente.md), dessen Regeln der St
 - eine HTML-, SVG- oder XML-Datei mit Code, die kein Element ist;
 - eine neue oder geänderte Elementdatei hinter einem Rahmen, der schon ohne volle Abschottung in Moodle steht, und in einer Frage hinter jedem Rahmen: eine frühere Zustimmung galt der früheren Datei;
 - Elemente und Code in Fragen;
+- das Paket eines Lernpakets (SCORM), beim Anlegen und beim Austauschen: Sein Code läuft im Player auf Moodles Herkunft, und die App prüft es nicht;
 - beim Wiederherstellen und Übertragen jeder Befund der Prüfung einer Sicherung außer einer Datei, die die App nicht lesen und deshalb nicht auf Code prüfen konnte: Was sie nicht kennt, kann die Lehrkraft in der Codewarnung nicht beurteilen, also bleibt es ein harter Abbruch.
 
 Beim Schreiben über eine Zusatzadresse prüft die App die Formularwerte auf Code im Text und offene Rahmen. Andere Inhalte fremder Formulare kennt sie nicht.
 
-**Die Abschottung bleibt, wo es geht.** Auch ein Element mit erweitertem Rahmen oder abweichendem Inhalt bekommt den Kopf der App (Content-Security-Policy und Wächter), in Fragen ebenso wie in Kursinhalten. Ein Element im Wiki bleibt ausgeschlossen, weil Moodle jeden Rahmen beim Anzeigen einer Wikiseite entfernt; die App weist jeden `<iframe>` in einer Wikiseite ab, auch mit der Ausnahme. Code im Text eines Wikis geht mit der Ausnahme. Die Regel, dass in einem STACK-Block nichts von außen lädt, ist keine Regel aus E22 und bleibt hart.
+**Die Abschottung bleibt, wo es geht.** Auch ein Element mit erweitertem Rahmen oder abweichendem Inhalt bekommt den Kopf der App (Content-Security-Policy und Wächter), in Fragen ebenso wie in Kursinhalten. Ein Element im Wiki bleibt ausgeschlossen, weil Moodle jeden Rahmen beim Anzeigen einer Wikiseite entfernt; die App weist jeden `<iframe>` in einer Wikiseite ab, auch mit der Ausnahme. Code im Text eines Wikis geht mit der Ausnahme. Die Regel, dass in einem STACK-Block nichts von außen lädt, ist keine Regel aus E22 und bleibt beim Schreiben hart; in einer Sicherung ist ein solcher Block ein Befund für die Codewarnung, sonst ließe sich ein Kurs mit einer vorhandenen Frage dieser Art gar nicht übertragen.
 
 **Die Codewarnung fragt auf jeder Stufe.** Sie läuft durch `Freigaben.anfragen` mit `ab: keine` und erbt von dort alles:
 

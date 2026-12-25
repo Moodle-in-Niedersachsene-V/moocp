@@ -107,6 +107,7 @@ const mussSperren = [
   '/mod/choice/report.php?id=5',
   '/mod/forum/user.php?id=105',
   '/mod/h5pactivity/report.php?a=1',
+  '/mod/scorm/report.php?id=1',
   '/message/index.php',
   '/badges/view.php?type=2&id=43',
   '/admin/plugins.php',

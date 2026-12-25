@@ -12,6 +12,7 @@
 - Foren: Die KI legt sie an und ändert ihre Einstellungen. Bei verbindlichem oder automatischem Abonnement sagt moocp, dass Moodle die Teilnehmenden abonniert; Beiträge liest es dabei nicht.
 - Lektionen: Die KI legt sie an und ändert ihre Einstellungen, auch das Kennwort. Die KI liest ihre Seiten, legt neue an (auch Fragen und Verzweigungen), ändert Texte, Antworten, Punkte und Sprünge und ordnet sie. Seiten löschen oder Antworten entfernen geht nur an einer Lektion, die die KI gerade verborgen angelegt hat; sonst tun Sie das in Moodle. Versuche liest moocp nie.
 - H5P: Die KI legt die Aktivität mit einer .h5p-Datei aus dem Arbeitsordner an, tauscht die Datei aus und ändert die Einstellungen. Versuche bleiben stehen und werden nie gelesen.
+- Lernpakete (SCORM): Die KI legt sie mit einer ZIP-Datei aus dem Arbeitsordner an und ändert die Einstellungen. Weil ein Paket Code mitbringt, fragt moocp dabei mit der roten Codewarnung. Die Datei tauscht es nur an einer Aktivität aus, die es selbst seit der Anmeldung verborgen angelegt und nicht sichtbar geschaltet hat, weil Moodle beim Austausch Versuche löschen kann.
 - Glossare: Die KI legt sie an und ändert ihre Einstellungen. Die Freigabe sagt etwa, dass beim sofortigen Freigeben auch wartende Einträge sichtbar werden; Einträge liest moocp nie.
 - Glossare: Die KI spielt Ihre Begriffe mit Erklärung, Kategorien, Synonymen, Bildern und Dateien in ein vorhandenes Glossar ein.
 - Die KI setzt jetzt auch die Zahl in Abschlussbedingungen wie „nach 5 Einträgen“, „nach 2 Beiträgen“ oder „nach 3 Versuchen“; bisher konnte sie dort nur den Haken setzen.
@@ -55,6 +56,7 @@
 - Interaktive Elemente (zur Erprobung, noch an keiner Moodle-Instanz ausprobiert): Lernende geben ihren Stand direkt aus dem Element in der Aufgabe ab und arbeiten später daran weiter.
 
 ### 🐛 Fehlerbehebungen
+- Code in Texten: Vor dem Schreiben, Wiederherstellen und Übertragen prüft moocp jeden Text nach der Art seines Felds; STACK-Fragen, die etwas von außen laden, nennt die Prüfung einer Sicherung.
 - Board und Kanban-Board: Ändert ein Auftrag dasselbe mehrmals, prüft moocp den Endstand. Eine fehlende frühere Änderung an einer Karte wird genannt, und mehrfaches Verschieben gilt nicht mehr als Abweichung.
 - Lehnt Moodle (oder ein Filter davor) eine Änderung mit HTTP 403 ab, meldet moocp „abgelehnt“ statt „Ausgang unklar“ und sperrt nichts, etwa bei Befragungen, Boards, Kanban-Boards, Kursblöcken, beim Sichern und beim Wiederherstellen. Bei einem Test mit Versuchen nennt die Meldung zum Entfernen einer Frage Moodles Grund als lesbaren Text.
 - Linux: Wird moocp aus einem anderen AppImage heraus gestartet, hält es sich nicht mehr selbst für ein AppImage; die KI-Werkzeuge zeigen auf die richtige Brücke.

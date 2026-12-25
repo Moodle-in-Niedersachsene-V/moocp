@@ -37,6 +37,7 @@ import 'package:html/dom.dart' as dom;
 import 'package:html/parser.dart' as html_parser;
 import 'package:path/path.dart' as p;
 
+import '../codewarnung.dart';
 import '../freigabe.dart';
 import '../log.dart';
 import '../plattform/plattform.dart' show zwischenablageMitHtml;
@@ -69,6 +70,7 @@ import 'voraussetzungen.dart' show voraussetzungenStand, voraussetzungenStandSch
 import 'stack_skripte.dart';
 import 'submission_block.dart';
 import 'schreibdatensatz.dart';
+import 'scorm_schutz.dart';
 import 'seb.dart';
 export 'schreibdatensatz.dart' show normalisiert;
 import 'zeilenvergleich.dart';
@@ -721,6 +723,7 @@ Future<Antwort> absenden(
   if (wertIn(f.felder, 'modulename') == 'subcourse') {
     if (targetCourseBlocker(f.form, f.felder) case final blocker?) throw FormularAbgelehnt(blocker);
   }
+  scormSpeichernPruefen(f.felder);
   final felder = [...f.felder];
   final knopf = knoepfe
       .map(
@@ -917,6 +920,9 @@ void _paketPruefen(String typ, Map<String, List<int>> dateien) {
   }
 }
 
+CodeBefund _paketBefund(String pfad, String ordner) =>
+    CodeBefund(CodeRegel.lernpaket, '$pfad: Lernpaket (ZIP) mit Code', ordner: ordner);
+
 /// Liest den Inhalt eines Quellordners für ein neues Objekt und prüft, dass
 /// jede eingebundene Datei da ist. Elementdateien bekommen dabei [kopf]
 /// (elemente.dart). Code und Elemente, die gegen die Regeln für Code und
@@ -937,6 +943,13 @@ quelleLesen(String? quelle, {required String kopf, String? modul}) async {
   final befunde = [
     ...codeImTextBefunde(felder, ort: (k) => '$ordnerName/$k.html', ordner: ordnerName, modul: modul),
   ];
+  // Code a package brings along is a finding too (E43); a wrong file is refused
+  // before anyone is asked.
+  if (artbeschreibung(modul)?.paket case final paket? when paket.mitCode) {
+    final dateien = bereicheIn(quelle)[paket.feld] ?? const <String, List<int>>{};
+    _paketPruefen(modul!, dateien);
+    befunde.add(_paketBefund('$ordnerName/bereiche/${paket.feld}${dateien.keys.single}', ordnerName));
+  }
   final fehlend = {
     for (final h in felder.values)
       for (final n in eingebunden(h))
@@ -1081,6 +1094,7 @@ Future<(String, int?, bool)> aktivitaetAnlegenMitErgebnis(
         '{"kurs": Kursnummer, "name": "Kursname"}. Nichts angelegt.');
   }
   final quelle = ordner == null ? null : imArbeitsordner(ordner, arbeitsordner);
+  if (typ == 'scorm') scormAnlegenPruefen(einstellungen);
   final inhalt = await quelleLesen(quelle, kopf: elementKopfFuer(moodle), modul: typ);
   Map<String, dynamic>? kartenVorlage;
   ({String svgcode, String placestore})? erwarteteKarte;
@@ -1692,6 +1706,10 @@ void _pruefeStand(
       '${ziel.bezeichnung} ist ${typName(f.modul)}.',
     );
   }
+  if (fieldKind(ziel, wertIn(werte, 'qtype')) == Feldart.stackQuestion &&
+      fieldKind(ziel, wertIn(f.felder, 'qtype')) != Feldart.stackQuestion) {
+    throw MoodleFehler('${ziel.bezeichnung} ist in Moodle keine STACK-Frage. Neu lesen; nichts gespeichert.');
+  }
   final nurOptionen = artenMit(Aendern.nurOptionen);
   if (nurOptionen.contains(f.modul) || nurOptionen.contains(vorherModul)) {
     if (f.modul != vorherModul || vorher == null ||
@@ -1918,8 +1936,8 @@ Future<Aenderung?> _vorbereiten(
   if (vorgang.offen) throw MoodleFehler(vorgang.hinweis);
   final stand = p.join(quelle, '.stand');
   final gespeichert = gespeichertesFormular(stand);
-  final gespeicherteArt = gespeichert == null ? null :
-      wertIn(formularFelder(gespeichert), 'modulename');
+  final gespeicherteFelder = gespeichert == null ? null : formularFelder(gespeichert);
+  final gespeicherteArt = gespeicherteFelder == null ? null : wertIn(gespeicherteFelder, 'modulename');
   if (artenMit(Aendern.nurOptionen).contains(gespeicherteArt) &&
       _dateienGeaendert(quelle, stand)) {
     throw MoodleFehler('${typName(gespeicherteArt)}: Bilder und Dateien ändern wird nicht unterstützt. Nichts gespeichert.');
@@ -1975,19 +1993,22 @@ Future<Aenderung?> _vorbereiten(
   // dem Kopf der App -- eingesetzt, bevor verglichen wird (elemente.dart).
   // In einer Frage gibt es keine Elemente; dort zeichnet STACK.
   final istFrage = ziel.art == Zielart.frage;
+  // The type in the folder is only a claim; [_pruefeStand] holds it against the
+  // form in Moodle.
+  final feldart = fieldKind(ziel, gespeicherteFelder == null ? null : wertIn(gespeicherteFelder, 'qtype'));
   final ordnerName = p.basename(quelle);
   // A block the app has just built itself from a script template (E51) is not
   // code of the AI.
   final text = codeImTextBefunde(
     {for (final e in lokal.entries) e.key: ScriptBlocks.without(e.value)},
     alt: alt,
-    feldart: istFrage ? Feldart.frage : Feldart.kursinhalt,
+    feldart: feldart,
     ort: (k) => '$ordnerName/$k.html',
     ordner: ordnerName,
     modul: ziel.art == Zielart.aktivitaet ? gespeicherteArt : null,
   );
   final codeBefunde = [...text];
-  codeBefunde.addAll(elementeVorbereiten(quelle, lokal, elementKopfFuer(moodle), stand: stand));
+  codeBefunde.addAll(elementeVorbereiten(quelle, lokal, elementKopfFuer(moodle), stand: stand, feldart: feldart));
   final neu = <String>{}, geaendert = <String>{};
   final dateien = <String, List<int>>{};
   for (final n in namen) {
@@ -2039,11 +2060,14 @@ Future<Aenderung?> _vorbereiten(
   for (final b in paketAenderung) {
     _paketPruefen(gespeicherteArt!, b.lokal);
   }
+  final mitCode = paketAenderung.isNotEmpty && artbeschreibung(gespeicherteArt)!.paket!.mitCode;
+  // Checked before anyone is asked about the code, and once more with the form.
+  if (mitCode) scormAustauschPruefen(moodle, ziel.id);
   // Kein Code in einer neuen oder geänderten Datei, die kein Element ist;
   // was schon in Moodle stand, bleibt (elemente.dart).
   final elemente = {
     for (final h in lokal.values)
-      for (final r in elementRahmen(h)) r.datei,
+      for (final r in elementRahmen(h, feldart: feldart)) r.datei,
   };
   codeBefunde.addAll(dateienBefunde({
     for (final n in [...neu, ...geaendert])
@@ -2052,6 +2076,10 @@ Future<Aenderung?> _vorbereiten(
       for (final k in [...b.neu, ...b.geaendert])
         '$ordnerName/bereiche/${b.feld}$k': b.lokal[k]!,
   }, ordner: ordnerName));
+  if (mitCode) {
+    final b = paketAenderung.single;
+    codeBefunde.add(_paketBefund('$ordnerName/bereiche/${b.feld}${b.lokal.keys.single}', ordnerName));
+  }
   // Eine neue oder geänderte Elementdatei hinter einem Rahmen ohne Abschottung
   // (in einer Frage: hinter jedem Rahmen) ist ein Befund, auch wenn der Rahmen
   // schon in Moodle stand -- die frühere Zustimmung galt der früheren Datei.
@@ -2059,7 +2087,7 @@ Future<Aenderung?> _vorbereiten(
     lokal,
     {...neu, ...geaendert},
     alt: alt,
-    frage: istFrage,
+    feldart: feldart,
     ordner: ordnerName,
   ));
 
@@ -2095,6 +2123,15 @@ Future<Aenderung?> _vorbereiten(
   if (ziel.art == Zielart.aktivitaet) {
     einstellungenZulassen(vorab.modul, vorab.form, einstellungen.keys,
         url: '${moodle.basis}/course/modedit.php?update=${ziel.id}', bereiche: bereiche.map((b) => b.feld));
+  }
+  if (vorab.modul == 'scorm' && ziel.art == Zielart.aktivitaet) {
+    scormSpeichernPruefen(vorab.felder);
+    if (mitCode) scormAustauschPruefen(moodle, ziel.id, vorab.form, vorab.felder);
+  }
+  // Visible once means learners may have worked with it.
+  if (ziel.art == Zielart.aktivitaet &&
+      (wertIn(vorab.felder, 'visible') != '0' || einstellungen.containsKey('visible'))) {
+    moodle.gezeigt.add(ziel.id);
   }
   await _pruefeNeuesteVersion(moodle, ziel, vorab);
   // Fehlt ein Gruppenfeld im Formular (Upstream-choicegroup ohne FEATURE_GROUPS /

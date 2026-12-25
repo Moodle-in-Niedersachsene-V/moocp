@@ -137,7 +137,7 @@ void _cases(String basispfad) {
 
   test('a lesson that was shown meanwhile is no longer untouched', () async {
     created();
-    stand.zugang.shownSinceCreation.add(lessonCmid);
+    stand.zugang.gezeigt.add(lessonCmid);
     expect(await refused([{'art': 'loeschen', 'seite': 2}]), contains('Abgebrochen, nichts geändert'));
   });
 

@@ -17,11 +17,12 @@ import 'package:xml/xml.dart';
 
 import '../codewarnung.dart';
 import 'artbeschreibung/arten.dart' show Aendern, anlegbareArten, artbeschreibung, artenMit;
-import 'elemente.dart' show codeImText, codeInDatei, elementFehler, hatKopf, istElementdatei;
+import 'elemente.dart' show Feldart, codeImText, codeInDatei, elementFehler, hatKopf, istElementdatei;
 import 'instanzadresse.dart';
 import 'kurs.dart' show istModulname;
 import 'moodle_zugang.dart' show MoodleFehler;
 import 'sicherung_regeln.dart' show nutzerdatenOptionen;
+import 'stack_skripte.dart' show stackMaximaFields, stackSkriptFehler;
 import 'wiederherstellung_fragen.dart' show QuizFrage, quizFragenAusXml;
 
 /// Obergrenze für eine Sicherung. Fest 200 MB; der Wert aus dem Upload-Formular
@@ -415,8 +416,20 @@ final RegExp _badgeElement = RegExp(r'<badge[\s>]');
 /// für `wiederherstellen`, das mit Codeausnahme erst die Lehrkraft fragt.
 String archivCodeGrund(List<String> code) =>
     'Das Archiv enthält Code, der am abgeschotteten Rahmen vorbei in der Sitzung jedes Betrachters '
-    'liefe (E22): ${code.take(5).join('; ')}${code.length > 5 ? '; und ${code.length - 5} weitere' : ''}. '
+    'liefe, oder STACK-Fragen, die von außen laden (E22): ${code.take(5).join('; ')}${code.length > 5 ? '; und ${code.length - 5} weitere' : ''}. '
     'moocp legt so etwas nicht an. Interaktives gehört als Element in einen abgeschotteten Rahmen.';
+
+/// The note under a finished backup that holds such places ([befunde], not empty):
+/// They were in the course before, and restoring the file will stop at them.
+String archivCodeHinweis(List<CodeBefund> befunde) {
+  final loads = befunde.any((b) => b.regel == CodeRegel.stackLoads);
+  final code = befunde.any((b) => b.regel != CodeRegel.stackLoads);
+  final was = [if (code) 'Code im Text oder in Dateien', if (loads) 'STACK-Fragen, die etwas von außen laden'];
+  final regel = [if (code) 'Code am Rahmen vorbei', if (loads) 'Fragen, die von außen laden,'];
+  return 'Achtung: Die Datei enthält ${was.join(' und ')} (${befunde.length} '
+      '${befunde.length == 1 ? 'Stelle' : 'Stellen'}); das stand im Kurs schon. Beim Wiederherstellen weist '
+      'moocp sie deshalb ab: ${regel.join(' und ')} legt die App nicht an.';
+}
 
 /// Dateien, die Einträge zu Personen führen (Basisname, gleich in welchem Ordner
 /// des Archivs), und das Muster, das so einen Eintrag erkennt. Leere Platzhalter
@@ -525,7 +538,8 @@ final RegExp _skriptDatei = RegExp(r'\.m?js$', caseSensitive: false);
 /// öffnet und die Code enthalten, ohne ein abgeschottetes Element mit dem Kopf der
 /// App zu sein (`dateienBefunde`), und Skriptdateien (ein .js liefe, sobald eine
 /// Seite es einbindet -- der Text darf es nicht, die Datei soll es auch nicht
-/// mitbringen).
+/// mitbringen). In STACK questions also blocks that load from outside
+/// ([stackSkriptFehler]).
 ///
 /// Die Texte stehen in den XML-Dateien von Aktivitäten, Abschnitten und Kurs
 /// sowie in questions.xml (Felder wie intro, content, summary, questiontext). Den
@@ -534,9 +548,10 @@ final RegExp _skriptDatei = RegExp(r'\.m?js$', caseSensitive: false);
 List<CodeBefund> _codeImArchiv(Map<String, Uint8List> dateien) {
   final aus = <CodeBefund>[];
   final elementNamen = <String>{};
-  // Vorfilter am rohen Text: Im XML steht `<script>` als `&lt;script&gt;`, `script`
-  // und `iframe` bleiben also stehen. Nur was ihn besteht, wird als XML gelesen.
-  final vorfilter = RegExp(r'script|srcdoc|iframe|\bon[a-z]+\s*=|javascript', caseSensitive: false);
+  // Vorfilter am rohen Text; nur was ihn besteht, wird als XML gelesen. A text
+  // with `<` in it needs `&` or CDATA in the XML, a STACK block needs `[[`. The
+  // words only keep a file that cannot be read as XML from passing unnoticed.
+  final vorfilter = RegExp(r'&|<!\[CDATA\[|\[\[|script|srcdoc|iframe|\bon[a-z]+\s*=', caseSensitive: false);
   for (final e in dateien.entries) {
     final pfad = e.key;
     if (pfad.startsWith('files/') || !pfad.toLowerCase().endsWith('.xml')) continue;
@@ -550,12 +565,16 @@ List<CodeBefund> _codeImArchiv(Map<String, Uint8List> dateien) {
       aus.add(CodeBefund(CodeRegel.ungeprueft, '$pfad: nicht lesbar, nicht auf Code geprüft'));
       continue;
     }
-    var stellen = 0, offen = 0, elementeInFrage = 0;
+    var stellen = 0, offen = 0, elementeInFrage = 0, loading = 0;
     for (final n in doc.descendants) {
       if (n is! XmlText && n is! XmlCDATA) continue;
       final html = n.value ?? '';
-      if (!html.contains('<')) continue;
-      final b = codeImText(html);
+      if (!html.contains('<') && !html.contains('[[')) continue;
+      final feldart = pfad == 'questions.xml' ? _fieldKindInQuestions(n) : Feldart.kursinhalt;
+      if (feldart == Feldart.stackQuestion && !stackMaximaFields.contains(n.parentElement?.name.local)) {
+        loading += stackSkriptFehler(html).length;
+      }
+      final b = codeImText(html, feldart: feldart);
       stellen += b.code;
       offen += b.offeneRahmen;
       elementNamen.addAll(b.elemente);
@@ -568,6 +587,9 @@ List<CodeBefund> _codeImArchiv(Map<String, Uint8List> dateien) {
       aus.add(CodeBefund(CodeRegel.rahmen, '$pfad: Rahmen ohne Abschottung ($offen)', eigeneRisiken: const [
         'Hebt die Abschottung ganz oder teilweise auf; welches Recht, nennt die Prüfung einer Sicherung nicht.',
       ]));
+    }
+    if (loading > 0) {
+      aus.add(CodeBefund(CodeRegel.stackLoads, '$pfad: STACK-Frage lädt von außen ($loading)'));
     }
     if (elementeInFrage > 0) {
       aus.add(CodeBefund(CodeRegel.elementInFrage, '$pfad: Element in einer Frage (hier nicht vorgesehen)'));
@@ -613,6 +635,15 @@ List<CodeBefund> _codeImArchiv(Map<String, Uint8List> dateien) {
     }
   }
   return aus;
+}
+
+/// The kind of a text in questions.xml, by the `<qtype>` of the question around
+/// it. The file also holds the descriptions of the categories.
+Feldart _fieldKindInQuestions(XmlNode text) {
+  final question = text.ancestorElements.where((e) => e.name.local == 'question').firstOrNull;
+  return question == null
+      ? Feldart.kursinhalt
+      : Feldart.ofQuestion(question.getElement('qtype')?.innerText.trim());
 }
 
 /// Ein Pfad ist unsicher, wenn er absolut ist, Trennzeichen fremder Systeme

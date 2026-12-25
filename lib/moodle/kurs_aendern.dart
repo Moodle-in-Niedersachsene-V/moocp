@@ -48,6 +48,10 @@ import 'test.dart';
 
 Future<Object?> kursAktion(MoodleZugang moodle, int kurs, String aktion, List<int> ids,
     {int? zielAbschnitt, int? zielCmid}) async {
+  // Vor dem Senden: auch bei unklarem Ausgang kann es sichtbar sein. Ein
+  // Abschnitt zeigt, was in ihm liegt.
+  if (const {'cm_show', 'cm_stealth'}.contains(aktion)) moodle.gezeigt.addAll(ids);
+  if (aktion == 'section_show') moodle.gezeigt.addAll(moodle.selbstAngelegt);
   try {
     return await dienstSchreiben(moodle, 'core_courseformat_update_course', {
       'action': aktion,
@@ -409,10 +413,6 @@ Future<String> sichtbarkeitSetzen(MoodleZugang moodle, Freigaben freigaben,
         pruefen: (s) async {
           final k = await kursLesen(moodle, kurs);
           final neueHinweise = <String>[];
-          if (sichtbar) {
-            moodle.shownSinceCreation
-                .addAll([for (final c in s.abschnitt == null ? [s.cm!] : s.k.inhalt(s.abschnitt!)) c.cmid]);
-          }
 
           if (s.abschnitt != null) {
             final a = s.abschnitt!;

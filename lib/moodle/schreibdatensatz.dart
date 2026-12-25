@@ -1,7 +1,6 @@
 // E37: Die Sperre lebt außerhalb des Arbeitsordners. Gespeichert werden nur
 // Prüfsummen, keine Inhalte oder Sitzungsschlüssel. Ein fehlender Nachweis
 // beendet einen Vorgang niemals, auch nicht nach einem Neustart.
-import '../avatar/avatar_data.dart';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:math';
@@ -250,7 +249,7 @@ Map<String, String> schreibStand(String stand) {
         name.endsWith('.html') &&
         name != 'formular.html') {
       result['text:$name'] = schreibPruefsumme(
-        normalisiert(AvatarData.expand(f.readAsStringSync())),
+        normalisiert(f.readAsStringSync()),
       );
     } else if (name.startsWith('dateien/') || name.startsWith('bereiche/')) {
       result['datei:$name'] = sha256.convert(f.readAsBytesSync()).toString();

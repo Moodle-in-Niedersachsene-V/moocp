@@ -4,7 +4,6 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:moocp/avatar/avatar_store.dart';
 import 'package:moocp/einstellungen.dart';
 import 'package:moocp/freigabe.dart';
 import 'package:moocp/moodle/moodle_zugang.dart';
@@ -188,7 +187,6 @@ const _values = {'titel': 'Lern "Assistent" <1>', 'link': 'https://chat.example.
 
 void main() {
   group('template check', _checks);
-  group('avatar', _avatars);
   test('a consent that did not cover the template asks again', () {
     final description = _plugin();
     final entry = PluginEintrag(ordner: 'zz', pfad: '/zz', beschreibung: description, pruefsumme: 'ab');
@@ -215,105 +213,6 @@ void main() {
     });
     tearDown(() => _stand.stoppen());
     _insertion();
-  });
-}
-
-// Invented picture data: the store only reads it back.
-final _png = base64Decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGNgYGD4DwABBAEAgLvRWwAAAABJRU5ErkJggg==');
-const _avatarTemplate =
-    '<script id="zz-bot" data-titel="{{titel}}" data-avatar="{{avatar}}">var a = 1;</script>';
-const _avatarPlaceholders = [
-  {'name': 'titel', 'type': 'text'},
-  {'name': 'avatar', 'type': 'avatar'},
-];
-
-PluginBeschreibung _avatarPlugin([String template = _avatarTemplate]) =>
-    PluginBeschreibung.ausJson(_json(template: template, placeholders: _avatarPlaceholders));
-
-void _avatars() {
-  for (final (name, template) in [
-    ('as address', '<img src="{{avatar}}" data-t="{{titel}}">'),
-    ('in another attribute', '<div alt="{{avatar}}" data-t="{{titel}}"></div>'),
-    ('composed', '<div data-a="x{{avatar}}" data-t="{{titel}}"></div>'),
-  ]) {
-    test('placeholder $name: plugin does not load', () {
-      expect(
-        () => _avatarPlugin(template),
-        throwsA(isA<PluginFehler>().having((e) => e.grund, 'grund', contains('avatar-Platzhalter'))),
-      );
-    });
-  }
-
-  group('insertion', () {
-    late Directory folder;
-    late AvatarStore store;
-    setUp(() async {
-      folder = Directory.systemTemp.createTempSync('avatar-skript-');
-      File('${folder.path}/avatare.json').writeAsStringSync(jsonEncode({
-        'avatars': [
-          {'name': 'Eule', 'png': base64Encode(_png)},
-        ],
-      }));
-      store = AvatarStore(File('${folder.path}/avatare.json'));
-      _doppel = _AendernDoppel();
-      final template = _avatarPlugin().scriptTemplates.single;
-      _stand = await SchreibPruefstand.starten(
-        _doppel,
-        stufe: Bestaetigungen.keine,
-        scriptOffers: (_) => [(plugin: 'zz', pluginName: 'ZZ Plugin', template: template)],
-        avatars: store,
-      );
-    });
-    tearDown(() async {
-      await _stand.stoppen();
-      folder.deleteSync(recursive: true);
-    });
-
-    Future<String> insert(Map<String, Object?> values) =>
-        _stand.ohneFreigabe('skript_einbauen', {'cmid': _seiteCmid, 'vorlage': 'zz/chat', 'werte': values});
-
-    test('the picture goes into Moodle; answer, log and files name only the avatar', () async {
-      final data = base64Encode(_png);
-      final answer = await insert({'titel': 'x', 'avatar': 'Eule'});
-      expect(answer, contains('verified: true'));
-      expect(answer, contains('Avatar: „Eule“'));
-      expect(_doppel.seiteHtml, contains('data-avatar="data:image/png;base64,$data"'));
-      expect(answer, isNot(contains(data.substring(0, 24))));
-      expect(_stand.protokoll.eintraege.map((z) => z.text).join(), isNot(contains(data.substring(0, 24))));
-
-      final read = await _stand.ohneFreigabe('aktivitaet_lesen', {'cmid': _seiteCmid});
-      expect(read, isNot(contains(data.substring(0, 24))));
-      final path = RegExp(r'Ordner: (.+?cm-\d+)').firstMatch(read)![1]!;
-      final page = File('$path/page.html');
-      for (final f in [page, File('$path/.stand/page.html')]) {
-        expect(f.readAsStringSync(), allOf(contains('moocp-avatar:'), isNot(contains(data.substring(0, 24)))));
-      }
-      // Not one file of the whole work folder carries it (.stand and .skript too).
-      for (final f in Directory(path).parent.listSync(recursive: true).whereType<File>()) {
-        expect(utf8.decode(f.readAsBytesSync(), allowMalformed: true), isNot(contains(data.substring(0, 24))),
-            reason: f.path);
-      }
-      // Changing the text around it keeps the picture.
-      page.writeAsStringSync('${page.readAsStringSync()}<p>ZZ dazu</p>');
-      expect(await _stand.ohneFreigabe('aendern', {'ordner': path}), contains('verified: true'));
-      expect(_doppel.seiteHtml, allOf(contains(data), endsWith('<p>ZZ dazu</p>')));
-      // A second insertion replaces the block.
-      expect(await insert({'titel': 'y', 'avatar': 'Eule'}), contains('verified: true'));
-      expect('<!-- moocp-skript'.allMatches(_doppel.seiteHtml), hasLength(1));
-    });
-
-    test('without a value the placeholder stays empty', () async {
-      final answer = await insert({'titel': 'x'});
-      expect(answer, contains('verified: true'));
-      expect(answer, isNot(contains('Avatar:')));
-      expect(_doppel.seiteHtml, contains('data-avatar=""'));
-    });
-
-    test('unknown name: the existing names, nothing written', () async {
-      final answer = await insert({'titel': 'x', 'avatar': 'Dachs'});
-      expect(answer, contains('Vorhanden: „Eule“'));
-      expect(_doppel.schreibversuche, isEmpty);
-    });
   });
 }
 

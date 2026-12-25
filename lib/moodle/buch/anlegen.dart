@@ -1,5 +1,5 @@
 import 'dart:io';
-import '../buch.dart';
+import 'lesen.dart';
 import '../../freigabe.dart';
 import '../formular.dart';
 import '../elemente.dart';
@@ -10,7 +10,6 @@ import '../moodle_zugang.dart';
 import '../schreiben.dart';
 import '../schreibdatensatz.dart';
 import '../formular_transport.dart';
-import 'lesen.dart';
 
 typedef _Anlegestand = ({List<Kapitel> kapitel, int pagenum, int? kurs, String name, KursAktivitaet? buch});
 

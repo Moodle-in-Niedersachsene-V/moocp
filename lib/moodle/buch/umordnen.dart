@@ -1,9 +1,8 @@
-import '../buch.dart';
+import 'lesen.dart';
 import '../../freigabe.dart';
 import '../moodle_zugang.dart';
 import '../schreiben.dart';
 import '../schreibdatensatz.dart';
-import 'lesen.dart';
 
 typedef _Loeschstand = ({List<Kapitel> kapitel, Kapitel ziel, List<Kapitel> mit});
 

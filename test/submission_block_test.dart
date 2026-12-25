@@ -106,6 +106,11 @@ void main() {
       });
     }
 
+    // The same for the version moocp writes, which has nothing older to exchange.
+    test('keeps version 3 as delivered', () {
+      expect(_crcOf(submissionBlockVersions[3]!.replaceAll('\r\n', '\n')), '2417c9c4');
+    });
+
     test('carries its markers and its version', () {
       for (final MapEntry(:key, :value) in submissionBlockVersions.entries) {
         expect(value, startsWith('/* moocp:abgabebaustein:$key:anfang */'));

@@ -768,6 +768,8 @@ const String _version3 = r'''/* moocp:abgabebaustein:3:anfang */
   var open = false, leaving = 0, endReveal = null;
   /* The save button and the note at it while the hint over the element is due, and that hint while it is on the page. */
   var unsaved = null, hint = null;
+  /* The note at the save button; it stays when that hint is closed. */
+  var atSave = null;
 
   /* CRC-32: detects damage, protects against nothing else. */
   function checksum(text) {
@@ -847,9 +849,21 @@ const String _version3 = r'''/* moocp:abgabebaustein:3:anfang */
   function verify() {
     clearTimeout(timer);
     timer = setTimeout(function () {
-      /* The hint over the element would claim what is no longer true. */
-      if (inspect(readField()).token !== written) { unsaved = null; uncover(); warn(); }
+      if (inspect(readField()).token !== written) { lose(); }
     }, CHECK_AFTER);
+  }
+
+  /* The state is no longer in the field: nothing on the page may go on saying that it is entered. The note at the
+     button is forgotten as shown, so that the next hand-in brings it again. */
+  function lose() {
+    unsaved = null;
+    uncover();
+    if (atSave) {
+      delete shown[atSave.textContent];
+      atSave.remove();
+      atSave = null;
+    }
+    warn();
   }
 
   /* The frames of this description that may talk to this block: the same strict sandbox that moocp demands, never
@@ -980,7 +994,7 @@ const String _version3 = r'''/* moocp:abgabebaustein:3:anfang */
     document.addEventListener('load', later, true);
     /* Whoever empties or changes the field later must not read on that the state is entered. */
     var check = setInterval(function () {
-      if (readField().indexOf(written) < 0) { unsaved = null; uncover(); }
+      if (readField().indexOf(written) < 0) { lose(); }
     }, 1000);
     lay();
     hint = {
@@ -1007,6 +1021,7 @@ const String _version3 = r'''/* moocp:abgabebaustein:3:anfang */
     var note = show('alert-info', 'Der Stand des Elements ist eingetragen, aber noch nicht gespeichert. Zum Speichern ' +
       'jetzt hier „' + labelOf(button) + '“ drücken.', button.closest('[data-groupname], .fitem') || button);
     note.tabIndex = -1;
+    atSave = note;
     reveal(button);
     unsaved = { button: button, note: note };
     cover();

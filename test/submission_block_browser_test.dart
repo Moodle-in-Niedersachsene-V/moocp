@@ -240,6 +240,9 @@ late _Site _site;
 /// number [index] so that a click in the middle of it does not reach the element.
 const _hint = 'document.querySelector(".moocp-submission-hint")';
 const _noHint = '$_hint === null';
+
+/// Whether the note of the block at Moodle's save button is gone.
+const _noNote = 'document.querySelector(".alert-info") === null';
 String _covers([int index = 0]) => '(function (p, f) { if (!p) return false; f.scrollIntoView({ block: "center" });'
     'var a = p.getBoundingClientRect(), b = f.getBoundingClientRect();'
     'return Math.abs(a.left - b.left) < 1 && Math.abs(a.top - b.top) < 1 && Math.abs(a.width - b.width) < 1 &&'
@@ -497,9 +500,22 @@ void main() {
       await _site.open(query: '&action=editsubmission');
       await _site.wait('alert alert-warning');
       await _site.until(_noHint);
+      await _site.until(_noNote);
       await _site.press();
       await _site.wait('element', count: 2);
       expect(await _site.value(_noHint), isTrue);
+    });
+
+    test('takes the note at the save button back when the state is lost after the hint was closed', () async {
+      await _site.open(query: '&action=editsubmission');
+      await _site.wait('element');
+      await _site.press();
+      await _site.until(_covers());
+      await _site.choose('Weiter bearbeiten');
+      // Within the one check the block makes after entering the state.
+      await _site.value('$_field = ""');
+      expect(await _site.wait('alert alert-warning'), contains('funktioniert hier nicht'));
+      await _site.until(_noNote);
     });
 
     /// Whether what stands after the description's element is below the hint,
@@ -572,6 +588,12 @@ void main() {
         await _pause(5000);
         await _site.value(what);
         await _site.until(_noHint);
+        if (what != '$_field = ""') return;
+        await _site.until(_noNote);
+        expect(await _site.wait('alert alert-warning'), contains('funktioniert hier nicht'));
+        final notes = _site.all('alert alert-info').length;
+        await _site.press();
+        expect(await _site.wait('alert alert-info', count: notes + 1), contains('„Änderungen sichern“'));
       });
     }
 

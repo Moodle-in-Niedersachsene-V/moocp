@@ -1,6 +1,7 @@
 // datenbank_lesen and datenbank_aendern over MCP against the Moodle double
 // (#658). The app never reads entries. What can destroy contents of learners
 // only happens in a database the app created hidden in this session.
+import 'package:moocp/moodle/zeilenvergleich.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:moocp/freigabe.dart';
 
@@ -153,6 +154,8 @@ void _cases(String basispfad) {
       ({'art': 'feld_neu', 'typ': 'menu', 'name': 'Leer'}, 'braucht optionen'),
       ({'art': 'feld_neu', 'typ': 'text', 'name': 'titel'}, 'gibt es schon'),
       ({'art': 'feld_aendern', 'feld': 1, 'beschreibung': '<img src=x onerror=a()>'}, 'Code'),
+      ({'art': 'feld_aendern', 'feld': 1, 'name': '<img src=x onerror=a()>'}, 'Code'),
+      ({'art': 'feld_neu', 'typ': 'text', 'name': '<script>a()</script>'}, 'Code'),
       ({'art': 'feld_aendern', 'feld': 1, 'parameter': {'param9': '1'}}, 'param9'),
       ({'art': 'feld_aendern', 'feld': 9, 'name': 'a'}, 'gibt es nicht'),
     ]) {
@@ -160,6 +163,16 @@ void _cases(String basispfad) {
       expect(answer, contains(sentence), reason: answer);
     }
     expect(moodle.schreibversuche, isEmpty);
+  });
+
+  test('the approval compares old and new template; a missing required field is named', () async {
+    moodle.templates['addtemplate'] = '<p>[[Titel]]</p>';
+    final r = await stand.mitFreigabe('datenbank_aendern',
+        order([{'art': 'vorlage_speichern', 'vorlage': 'eingabe', 'text': '<p>[[Art]]</p>'}]), ja: true);
+    expect([for (final z in r.anfrage.vergleich) (z.art, z.text)],
+        [(ZeilenArt.weg, '<p>[[Titel]]</p>'), (ZeilenArt.neu, '<p>[[Art]]</p>')]);
+    expect(r.anfrage.punkte.join('\n'), contains('Pflichtfeld „Titel" fehlt'));
+    expect(r.antwort, contains('verified: true'), reason: r.antwort);
   });
 
   test('resetting one page: header and footer go with the list, read back', () async {

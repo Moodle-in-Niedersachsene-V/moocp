@@ -109,10 +109,11 @@ Map<String, Object?> _merged(Map<String, Object?> old, Map<String, Object?> chan
         'parameter': <String, Object>{...?old['parameter'] as Map<String, Object>?, ...p},
     };
 
-/// The new texts of a field must not bring code (the description is shown as
-/// HTML where a template names it).
+/// The new texts of a field must not bring code: Moodle puts name and
+/// description into the page as HTML where a template names them.
 void _checkFieldTexts(Map<String, Object?> wished, Map<String, Object?>? old) {
   String all(Map<String, Object?>? v) => [
+        ?v?['name'],
         ?v?['beschreibung'],
         ...?v?['optionen'] as List?,
         ...?(v?['parameter'] as Map?)?.values,
@@ -239,6 +240,12 @@ _Plan _plan(_State state, Map<String, dom.Element> newForms, Map<int, dom.Elemen
           throw MoodleFehler('$action: In der Eingabevorlage steht ${twice.join(', ')} mehrfach; Moodle speichert sie '
               'dann nicht, meldet aber Erfolg. Nichts geändert.');
         }
+        if (name == 'eingabe') {
+          for (final f in live()) {
+            if (f.values['pflicht'] != true || counts.containsKey(f.name.toLowerCase())) continue;
+            hints.add('Vorlage eingabe: Das Pflichtfeld „${f.name}" fehlt; so kann niemand einen Eintrag speichern.');
+          }
+        }
       default:
         throw MoodleFehler('art „$action" gibt es nicht. Möglich: feld_neu, feld_aendern, feld_loeschen, sortierung, '
             'vorlage_speichern, vorlage_zuruecksetzen.');
@@ -308,7 +315,7 @@ String _describe(_Step s) {
       return 'Sortieren nach ${s.field == null ? 'Zeitpunkt des Eintrags' : 'Feld „${s.fieldName}"'}, '
           '${s.descending ? 'absteigend' : 'aufsteigend'}';
     case 'vorlage_speichern':
-      return 'Vorlage ${s.template} ersetzen: ${_short(s.text)}';
+      return 'Vorlage ${s.template} ersetzen (der bisherige Text geht verloren): ${_short(s.text)}';
     default:
       return 'Vorlage zurücksetzen (${_templateNames[s.template]}): Moodles Standardvorlage ersetzt sie, eigene '
           'Anpassungen gehen verloren';
@@ -499,7 +506,11 @@ Future<String> changeDatabase(MoodleZugang moodle, Freigaben approvals,
             for (final x in plan.steps) _describe(x),
             ...plan.hints,
           ],
-          vergleich: const [],
+          vergleich: [
+            for (final x in plan.steps)
+              if (x.action == 'vorlage_speichern')
+                ...zeilenVergleich(s.templates[x.template] ?? '', x.text).zeilen,
+          ],
           knopf: 'Ändern',
           // What can delete contents asks on every level (E20, E50).
           ab: plan.steps.any((x) => _danger(x) != null)
@@ -522,7 +533,7 @@ Future<String> changeDatabase(MoodleZugang moodle, Freigaben approvals,
       meldung: (_, ok) => ok ? 'Datenbank geändert.' : 'Datenbank nicht wie geplant geändert.',
       nachsatz: (_) => [
         ...plan.hints,
-        if (after != null) 'Jetzt:\n${_listed(after!)}',
+        if (after != null) 'Jetzt (Vorlagen: datenbank_lesen):\n${_listed(after!, templates: false)}',
       ].join('\n'),
     ),
   );

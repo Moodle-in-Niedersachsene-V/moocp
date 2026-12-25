@@ -33,6 +33,7 @@ import 'kurs.dart';
 import 'moodle_zugang.dart';
 import 'schreiben.dart';
 import 'senden.dart';
+import 'zeilenvergleich.dart';
 
 part 'database_change.dart';
 
@@ -209,7 +210,7 @@ String _describeField(int position, _Field f) {
   ].join('\n');
 }
 
-String _listed(_State s) {
+String _listed(_State s, {bool templates = true}) {
   final sort = s.sort == 0
       ? 'Zeitpunkt des Eintrags'
       : '„${s.fields.where((f) => f.id == s.sort).firstOrNull?.name ?? s.sort}"';
@@ -217,8 +218,9 @@ String _listed(_State s) {
     if (s.fields.isEmpty) '(noch keine Felder; Vorlagen gibt es erst mit dem ersten Feld)',
     for (final (n, f) in s.fields.indexed) _describeField(n + 1, f),
     if (s.fields.isNotEmpty) 'Sortiert nach $sort, ${s.descending ? 'absteigend' : 'aufsteigend'}.',
-    for (final e in s.templates.entries)
-      '--- Vorlage ${e.key}${e.key == 'css' ? ' (nur lesen)' : ''}${e.value.isEmpty ? ': leer' : '\n${e.value}'}',
+    if (templates)
+      for (final e in s.templates.entries)
+        '--- Vorlage ${e.key}${e.key == 'css' ? ' (nur lesen)' : ''}${e.value.isEmpty ? ': leer' : '\n${e.value}'}',
   ].join('\n');
 }
 

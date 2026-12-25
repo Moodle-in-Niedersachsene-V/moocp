@@ -23,18 +23,17 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
 
-import 'package:archive/archive.dart';
 import 'package:crypto/crypto.dart';
 import 'package:html/parser.dart' as html_parser;
 import 'package:path/path.dart' as p;
-import 'package:xml/xml.dart';
 
 import 'formular_lesen.dart' show hauptformular, dateibereiche;
 import 'formular_schreiben.dart' show linkPfad;
 import 'instanzadresse.dart';
+import 'mbz_archiv.dart';
 import 'moodle_zugang.dart';
 import 'sicherung.dart';
-import 'wiederherstellung_regeln.dart' show WiederhergestellteAktivitaet, archivAktivitaetsElemente;
+import 'wiederherstellung_regeln.dart' show WiederhergestellteAktivitaet;
 
 /// Eine Datei der Quellaufnahme.
 ///
@@ -86,8 +85,6 @@ final RegExp _einbindung =
 /// Moodle hängt bei Namensgleichheit im Bereich „ (n)“ vor die Endung an.
 final RegExp _zaehlerName = RegExp(r'^(.*) \((\d+)\)(\.[^.]*)?$');
 
-String? _text(XmlElement e, String name) => e.getElement(name)?.innerText.trim();
-
 /// Löst escapetes HTML auf. Das `&amp;` kommt zuletzt, sonst würden doppelt escapete
 /// Zeichen zu früh aufgelöst.
 String _entschluesselt(String html) => html
@@ -133,6 +130,48 @@ String? _quellname(String name, Map<String, Set<String>> namen) {
   return namen.containsKey(grundname) ? grundname : null;
 }
 
+/// Die Dateien einer Aktivität aus einem bereits geöffneten [MbzArchiv].
+List<QuellDatei>? quelldateienAusArchiv(MbzArchiv archiv, {required String modul, required String titel}) {
+  final mitOrt = quelldateienMitOrtAusArchiv(archiv, modul: modul, titel: titel);
+  if (mitOrt == null) return null;
+  return [for (final q in mitOrt) (name: q.name, sha1: q.sha1, dateimanager: q.dateimanager)];
+}
+
+/// Wie [quelldateienAusArchiv], mit Pfad und Komponente jeder Datei.
+List<QuellDateiOrt>? quelldateienMitOrtAusArchiv(MbzArchiv archiv, {required String modul, required String titel}) {
+  final eintraege = archiv.filesEintraege;
+  if (archiv.moodleBackup == null || eintraege == null) return null;
+  final verz = archiv.aktivitaetsVerzeichnis(modul: modul, titel: titel);
+  if (verz == null) return null;
+  final ids = archiv.inforefDateiIds(verz);
+  if (ids == null) return null;
+  // inforef.xml nennt alle Dateien des Bereichs, auch alte, die der Text nicht mehr
+  // einbindet. Gezählt wird nur, was der Text einbindet oder im Dateimanager liegt.
+  final eingebunden = _eingebundeneNamen(archiv.datei('$verz/$modul.xml'));
+  final liste = <QuellDateiOrt>[];
+  for (final f in eintraege) {
+    // files.xml trägt die ID als Attribut; inforef.xml referenziert sie als Kindelement.
+    if (!ids.contains(f.id)) continue;
+    if (f.component.startsWith('user')) continue; // A1: Nutzerdateien nie
+    if (f.filename.isEmpty || f.filename == '.') continue; // Verzeichniseinträge
+    // Nur der Bereich `content` ist der Dateimanager der Aktivität. Ein Bild der
+    // Beschreibung (`intro`) gehört zum Editorfeld, auch bei Datei und Verzeichnis:
+    // Als Dateimanager-Datei geplant, käme es als Zusatzdatei in die Datei- oder
+    // Verzeichnisliste, und das Bild im Text bliebe kaputt.
+    final dateimanager =
+        (f.component == 'mod_resource' || f.component == 'mod_folder') && f.filearea == 'content';
+    if (!dateimanager && !eingebunden.contains(f.filename)) continue;
+    liste.add((
+      name: f.filename,
+      sha1: f.contenthash,
+      dateimanager: dateimanager,
+      pfad: f.filepath,
+      komponente: f.component,
+    ));
+  }
+  return liste;
+}
+
 /// Die Dateien einer Aktivität aus der Quellaufnahme. null, wenn es keine gibt, weil
 /// das Archiv unlesbar ist, die Aktivität nicht eindeutig darin vorkommt oder ihre
 /// Dateiliste fehlt. Dann ist die Quelle „fehlend", nicht „leer".
@@ -144,68 +183,15 @@ List<QuellDatei>? quelldateienAus(Uint8List mbz, {required String modul, require
 
 /// Wie [quelldateienAus], mit Pfad und Komponente jeder Datei.
 List<QuellDateiOrt>? quelldateienMitOrt(Uint8List mbz, {required String modul, required String titel}) {
-  final Map<String, Uint8List> dateien;
+  final MbzArchiv archiv;
   try {
-    final tar = TarDecoder().decodeBytes(const GZipDecoder().decodeBytes(mbz));
-    dateien = {
-      for (final f in tar.files)
-        if (f.isFile) f.name: Uint8List.fromList(f.content as List<int>),
-    };
-  } catch (_) {
+    archiv = MbzArchiv.oeffnen(mbz);
+  } on MbzArchivFehler {
     // Jeder Fehler beim Entpacken heißt: keine Quellaufnahme. Der Aufrufer meldet null
     // als Prüflücke („Quellaufnahme fehlt"), nie als leere Dateiliste.
     return null;
   }
-
-  final backup = dateien['moodle_backup.xml'];
-  final filesXml = dateien['files.xml'];
-  if (backup == null || filesXml == null) return null;
-  try {
-    final doc = XmlDocument.parse(utf8.decode(backup, allowMalformed: true));
-    final verzeichnisse = [
-      for (final a in archivAktivitaetsElemente(doc))
-        if (_text(a, 'modulename') == modul && _text(a, 'title') == titel) _text(a, 'directory') ?? '',
-    ];
-    if (verzeichnisse.length != 1) return null;
-    final verz = verzeichnisse.single;
-    if (verz.isEmpty || verz.startsWith('/') || verz.contains('..')) return null;
-    final inforef = dateien['$verz/inforef.xml'];
-    if (inforef == null) return null;
-
-    final ids = {
-      for (final f in XmlDocument.parse(utf8.decode(inforef, allowMalformed: true)).findAllElements('file'))
-        if ((_text(f, 'id') ?? '').isNotEmpty) _text(f, 'id')!,
-    };
-    // inforef.xml nennt alle Dateien des Bereichs, auch alte, die der Text nicht mehr
-    // einbindet. Gezählt wird nur, was der Text einbindet oder im Dateimanager liegt.
-    final eingebunden = _eingebundeneNamen(dateien['$verz/$modul.xml']);
-    final liste = <QuellDateiOrt>[];
-    for (final f in XmlDocument.parse(utf8.decode(filesXml, allowMalformed: true)).findAllElements('file')) {
-      // files.xml trägt die ID als Attribut; inforef.xml referenziert sie als Kindelement.
-      if (!ids.contains(f.getAttribute('id'))) continue;
-      if ((_text(f, 'component') ?? '').startsWith('user')) continue; // A1: Nutzerdateien nie
-      final name = _text(f, 'filename') ?? '';
-      if (name.isEmpty || name == '.') continue; // Verzeichniseinträge
-      final komponente = _text(f, 'component') ?? '';
-      // Nur der Bereich `content` ist der Dateimanager der Aktivität. Ein Bild der
-      // Beschreibung (`intro`) gehört zum Editorfeld, auch bei Datei und Verzeichnis:
-      // Als Dateimanager-Datei geplant, käme es als Zusatzdatei in die Datei- oder
-      // Verzeichnisliste, und das Bild im Text bliebe kaputt.
-      final dateimanager =
-          (komponente == 'mod_resource' || komponente == 'mod_folder') && _text(f, 'filearea') == 'content';
-      if (!dateimanager && !eingebunden.contains(name)) continue;
-      liste.add((
-        name: name,
-        sha1: _text(f, 'contenthash') ?? '',
-        dateimanager: dateimanager,
-        pfad: _text(f, 'filepath') ?? '/',
-        komponente: komponente,
-      ));
-    }
-    return liste;
-  } on XmlException {
-    return null;
-  }
+  return quelldateienMitOrtAusArchiv(archiv, modul: modul, titel: titel);
 }
 
 /// Die Verweise auf Dateien der [instanz] im Formular. Escapetes HTML wird zuerst
@@ -496,44 +482,58 @@ AnhangPruefung vergleicheAnhaenge({required List<QuellDatei>? quelle, required L
   return AnhangPruefung(befunde, vollstaendig: befunde.isEmpty, abweichend: abweichend);
 }
 
-/// Die Sicherungsdatei, gegen die verglichen wird. Der Dateiname ist veränderlich, die vor
+/// Ergebnis beim einmaligen Öffnen einer Sicherungsdatei für das Gegenlesen.
+typedef SicherungsQuelle = ({MbzArchiv? archiv, String? grund});
+
+/// Öffnet die Sicherungsdatei, gegen die verglichen wird, genau einmal (Größenprüfung,
+/// SHA-256 gegen Start-Inhalt, begrenztes Entpacken). Der Dateiname ist veränderlich, die vor
 /// dem Hochladen aufgenommene Quelle hingegen nicht: Ein später ersetztes Archiv kann keinen
 /// Vergleich belegen. [grund] nennt, warum es keine Quellaufnahme gibt (Anhänge und Texte).
-Future<({Uint8List? mbz, String? grund})> sicherungsquelleLesen(Vorgaenge vorgaenge, Vorgang vg) async {
-  final Uint8List mbz;
-  try {
-    mbz = await File(p.join(vorgaenge.ordner, vg.datei)).readAsBytes();
-  } on FileSystemException {
-    return (mbz: null, grund: 'Quellaufnahme fehlt; die Sicherungsdatei ist nicht mehr vorhanden');
+Future<SicherungsQuelle> sicherungsArchivOeffnen(Vorgaenge vorgaenge, Vorgang vg) async {
+  final datei = File(p.join(vorgaenge.ordner, vg.datei));
+  if (!await datei.exists()) {
+    return (archiv: null, grund: 'Quellaufnahme fehlt; die Sicherungsdatei ist nicht mehr vorhanden');
   }
   final startHash = vg.fingerabdruck?.split('|').first;
   if (startHash == null || !RegExp(r'^[0-9a-f]{64}$').hasMatch(startHash)) {
-    return (mbz: null, grund: 'Quellaufnahme ist nicht an den Start-Inhalt gebunden (Inhalts-Hash fehlt)');
+    return (archiv: null, grund: 'Quellaufnahme ist nicht an den Start-Inhalt gebunden (Inhalts-Hash fehlt)');
   }
-  if (sha256.convert(mbz).toString() != startHash) {
-    return (mbz: null, grund: 'Quellaufnahme hat seit dem Start einen anderen Inhalt');
+  try {
+    final archiv = await MbzArchiv.ausDatei(datei, erwarteterSha256: startHash);
+    return (archiv: archiv, grund: null);
+  } on FileSystemException {
+    return (archiv: null, grund: 'Quellaufnahme fehlt; die Sicherungsdatei ist nicht mehr vorhanden');
+  } on MbzArchivFehler catch (e) {
+    return (
+      archiv: null,
+      grund: e.art == MbzFehlerArt.sha256Abweichung ? e.meldung : 'Quellaufnahme fehlt (${e.meldung})',
+    );
   }
-  return (mbz: mbz, grund: null);
 }
 
 /// Prüft die Anhänge der eindeutig zugeordneten Aktivitäten. Liest nur Quelle und
-/// Formulare; schreibt nie.
-Future<AnhangPruefung> anhaengePruefen(MoodleZugang moodle, Vorgaenge vorgaenge, Vorgang vg,
-    List<WiederhergestellteAktivitaet> aktivitaeten) async {
-  final archiv = await sicherungsquelleLesen(vorgaenge, vg);
-  final mbz = archiv.mbz;
-  if (mbz == null) {
-    return AnhangPruefung(['Prüflücke: ${archiv.grund}; Anhänge nicht verglichen'], vollstaendig: false);
+/// Formulare; schreibt nie. Ein bereits geöffnetes [quelle]-Archiv wird wiederverwendet.
+Future<AnhangPruefung> anhaengePruefen(
+  MoodleZugang moodle,
+  Vorgaenge vorgaenge,
+  Vorgang vg,
+  List<WiederhergestellteAktivitaet> aktivitaeten, {
+  SicherungsQuelle? quelle,
+}) async {
+  final geladen = quelle ?? await sicherungsArchivOeffnen(vorgaenge, vg);
+  final archiv = geladen.archiv;
+  if (archiv == null) {
+    return AnhangPruefung(['Prüflücke: ${geladen.grund}; Anhänge nicht verglichen'], vollstaendig: false);
   }
 
   final befunde = <String>[];
   var vollstaendig = true;
   var abweichend = false;
   for (final a in aktivitaeten) {
-    final quelle = quelldateienAus(mbz, modul: a.modul, titel: a.titel);
+    final quellDateien = quelldateienAusArchiv(archiv, modul: a.modul, titel: a.titel);
     vorgaenge.pruefeBindung(vg);
     final ziel = await zielLesen(moodle, a.cmid);
-    final pruefung = vergleicheAnhaenge(quelle: quelle, ziel: ziel.abrufe, formularFehler: ziel.fehler);
+    final pruefung = vergleicheAnhaenge(quelle: quellDateien, ziel: ziel.abrufe, formularFehler: ziel.fehler);
     if (!pruefung.vollstaendig) {
       vollstaendig = false;
       abweichend = abweichend || pruefung.abweichend;
@@ -543,9 +543,9 @@ Future<AnhangPruefung> anhaengePruefen(MoodleZugang moodle, Vorgaenge vorgaenge,
   return AnhangPruefung(befunde, vollstaendig: vollstaendig && aktivitaeten.isNotEmpty, abweichend: abweichend);
 }
 
-/// Wie [sicherungsquelleLesen], mit der Prüflücke als fertigem Satz für die Anhangsprüfung
+/// Wie [sicherungsArchivOeffnen], mit der Prüflücke als fertigem Satz für die Anhangsprüfung
 /// und die Reparatur.
-Future<({Uint8List? mbz, String? luecke})> quelleLaden(Vorgaenge vorgaenge, Vorgang vg) async {
-  final q = await sicherungsquelleLesen(vorgaenge, vg);
-  return (mbz: q.mbz, luecke: q.grund == null ? null : 'Prüflücke: ${q.grund}; Anhänge nicht verglichen');
+Future<({MbzArchiv? archiv, String? luecke})> quelleLaden(Vorgaenge vorgaenge, Vorgang vg) async {
+  final q = await sicherungsArchivOeffnen(vorgaenge, vg);
+  return (archiv: q.archiv, luecke: q.grund == null ? null : 'Prüflücke: ${q.grund}; Anhänge nicht verglichen');
 }

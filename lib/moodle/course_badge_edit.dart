@@ -23,6 +23,7 @@ import 'formular.dart';
 import 'formular_lesen.dart';
 import 'formular_schreiben.dart';
 import 'kurs.dart';
+import 'course_badge_client.dart';
 import 'moodle_zugang.dart';
 import 'schreiben.dart';
 import 'zeilenvergleich.dart';
@@ -160,7 +161,7 @@ dom.Element _form(String html, String marker, String what) =>
 /// Reads the badge and its forms. [wanted]: the criteria to set, which are
 /// checked against their forms.
 Future<_State> _read(MoodleZugang moodle, int course, int id, {List<CriterionSpec> wanted = const []}) async {
-  final courseBadges = await moodle.readCourseBadges(course);
+  final courseBadges = await CourseBadgeClient(moodle).readBadges(course);
   final badge = courseBadges.where((b) => b.id == id).firstOrNull ??
       (throw MoodleFehler('Badge $id ist kein Badge von Kurs $course. kursbadges_lesen nennt die Badges des Kurses.'));
   if (badge.active) {
@@ -172,12 +173,12 @@ Future<_State> _read(MoodleZugang moodle, int course, int id, {List<CriterionSpe
       MoodleFehler('Badge „${badge.name}“ ist gesperrt (schon verliehen) oder archiviert; Moodle lässt ihn nicht '
           'ändern. Mit kursbadge_kopieren eine Kopie anlegen und diese ändern. Nichts geändert.');
   if (badge.archived || badge.awarded == true) throw locked();
-  final settingsPage = await moodle.courseBadgeSettings(badge);
+  final settingsPage = await CourseBadgeClient(moodle).settings(badge);
   if (parseBadgeExpiryFields(settingsPage.text) == null) throw locked();
   final settings = parseBadgeSettings(settingsPage.text);
-  final messagePage = await moodle.courseBadgeMessage(badge);
+  final messagePage = await CourseBadgeClient(moodle).message(badge);
   final messageForm = _form(messagePage.text, _messageMarker, 'die Benachrichtigung');
-  final criteriaPage = await moodle.courseBadgeCriteria(badge);
+  final criteriaPage = await CourseBadgeClient(moodle).criteria(badge);
   final types = storedCriterionTypes(criteriaPage.text);
   final stored = <int, CriterionSpec>{};
   final roles = <int, String>{};
@@ -188,7 +189,7 @@ Future<_State> _read(MoodleZugang moodle, int course, int id, {List<CriterionSpe
   }
   final bound = <CriterionSpec>[];
   for (final c in wanted) {
-    final page = await moodle.courseBadgeCriterionForm(badge, c.type, stored: types.contains(c.type));
+    final page = await CourseBadgeClient(moodle).criterionForm(badge, c.type, stored: types.contains(c.type));
     final form = criterionForm(page.text, c.type);
     try {
       bound.add(c.bind(form));
@@ -314,7 +315,7 @@ Formular _formular(Antwort page, String marker, String what) {
 }
 
 Future<Future<void> Function()> _prepareSettings(MoodleZugang moodle, CourseBadge badge, _Changes c) async {
-  final form = _formular(await moodle.courseBadgeSettings(badge), badgeFormMarker, 'den Badge');
+  final form = _formular(await CourseBadgeClient(moodle).settings(badge), badgeFormMarker, 'den Badge');
   if (c.image case final image?) {
     final itemid = wertIn(form.felder, 'image');
     if (itemid == null) throw MoodleFehler('Im Formular fehlt das Feld für das Bild.');
@@ -326,25 +327,25 @@ Future<Future<void> Function()> _prepareSettings(MoodleZugang moodle, CourseBadg
   if (c.description case final description?) setze(fields, 'description', description);
   if (c.expiry case final expiry?) setExpiryFields(fields, expiry);
   setze(fields, 'submitbutton', 'Speichern');
-  return () async => _saved(await moodle.updateCourseBadge(badge, form.aktion, fields), badgeFormMarker, 'den Badge',
+  return () async => _saved(await CourseBadgeClient(moodle).update(badge, form.aktion, fields), badgeFormMarker, 'den Badge',
       const {'name', 'description', 'image', 'expirydategr', 'version', 'language', 'imagecaption'});
 }
 
 Future<Future<void> Function()> _prepareMessage(MoodleZugang moodle, CourseBadge badge, _Message m) async {
-  final form = _formular(await moodle.courseBadgeMessage(badge), _messageMarker, 'die Benachrichtigung');
+  final form = _formular(await CourseBadgeClient(moodle).message(badge), _messageMarker, 'die Benachrichtigung');
   final fields = [...form.felder];
   if (m.subject != null) setze(fields, 'messagesubject', m.subject!);
   if (m.html != null) setze(fields, 'message_editor[text]', m.html!);
   if (m.attachment != null) setze(fields, 'attachment', m.attachment! ? '1' : '0');
   if (m.notification != null) setze(fields, 'notification', m.notification!);
   setze(fields, 'submitbutton', 'Speichern');
-  return () async => _saved(await moodle.updateCourseBadge(badge, form.aktion, fields), _messageMarker,
+  return () async => _saved(await CourseBadgeClient(moodle).update(badge, form.aktion, fields), _messageMarker,
       'die Benachrichtigung', const {'messagesubject', 'message_editor', 'attachment', 'notification'});
 }
 
 Future<Future<void> Function()> _prepareCriterion(MoodleZugang moodle, _State s, CriterionSpec c) async {
   final stored = s.types.contains(c.type);
-  final page = await moodle.courseBadgeCriterionForm(s.badge, c.type, stored: stored);
+  final page = await CourseBadgeClient(moodle).criterionForm(s.badge, c.type, stored: stored);
   final fields = c.fields(formularFelder(criterionForm(page.text, c.type)));
   return sendCriterion(moodle, s.badge, c.type, fields,
       stored: stored,
@@ -355,7 +356,7 @@ Future<Future<void> Function()> _prepareCriterion(MoodleZugang moodle, _State s,
 Future<Future<void> Function()> _prepareRemoval(MoodleZugang moodle, CourseBadge badge, int type) async {
   final sesskey = await moodle.sesskey();
   return () async {
-    final response = await moodle.removeCourseBadgeCriterion(badge, type, sesskey);
+    final response = await CourseBadgeClient(moodle).removeCriterion(badge, type, sesskey);
     final target = moodle.umleitungsziel(response);
     if (target != null && target.path.endsWith('/badges/criteria.php')) return;
     if (response.status == 403) throw FormularAbgelehnt('Moodle hat das Entfernen nicht erlaubt (HTTP 403).');
@@ -392,7 +393,7 @@ Future<Rueckprobe> _readBack(MoodleZugang moodle, int course, int id, _Changes c
     deviations.add('Beschreibung nicht wie verlangt');
   }
   if (c.expiry case final wanted?) {
-    final page = await moodle.courseBadgeSettings(s.badge);
+    final page = await CourseBadgeClient(moodle).settings(s.badge);
     if (!badgeExpiryMatches(parseBadgeExpiryFields(page.text), wanted)) deviations.add('Ablauf nicht wie verlangt');
   }
   if (c.message case final m?) {
@@ -456,7 +457,7 @@ Future<String> editCourseBadge(
 
   /// Also refuses what the badge cannot take, before and after the approval.
   Future<_State> read() async {
-    checkOtherBadges(changes.criteria.criteria, await moodle.readCourseBadges(course), self: badge);
+    checkOtherBadges(changes.criteria.criteria, await CourseBadgeClient(moodle).readBadges(course), self: badge);
     final s = await _read(moodle, course, badge, wanted: changes.criteria.criteria);
     for (final type in changes.remove) {
       if (!s.types.contains(type) || !s.stored.containsKey(type)) {
@@ -538,7 +539,7 @@ Future<String> copyCourseBadge(
   _courseOnly(course);
   Set<int> before = const {};
   Future<CourseBadge> read() async {
-    final (:badges, :filtered) = await moodle.readCourseBadgeList(course);
+    final (:badges, :filtered) = await CourseBadgeClient(moodle).readBadgeList(course);
     before = {for (final b in badges) b.id};
     return badges.where((b) => b.id == badge).firstOrNull ??
         (throw MoodleFehler('Badge $badge ist kein Badge von Kurs $course. kursbadges_lesen nennt die Badges des '
@@ -575,7 +576,7 @@ Future<String> copyCourseBadge(
         Schreibaktion('Badge „${b.name}“ kopieren', () async {
           final sesskey = await moodle.sesskey();
           return () async {
-            final response = await moodle.copyCourseBadge(b, sesskey);
+            final response = await CourseBadgeClient(moodle).copy(b, sesskey);
             final target = moodle.umleitungsziel(response);
             if (target == null || !RegExp(r'/badges/(edit|overview)\.php$').hasMatch(target.path)) {
               if (response.status == 403) throw FormularAbgelehnt('Moodle hat das Kopieren nicht erlaubt (HTTP 403).');
@@ -587,7 +588,7 @@ Future<String> copyCourseBadge(
         }),
       ],
       pruefen: (source) async {
-        final badges = await moodle.readCourseBadges(course);
+        final badges = await CourseBadgeClient(moodle).readBadges(course);
         final fresh = [for (final b in badges) if (!before.contains(b.id)) b];
         final found = copyId == null
             ? (fresh.length == 1 ? fresh.single : null)

@@ -10,7 +10,7 @@
 import 'package:html/dom.dart' as dom;
 
 import 'formular.dart';
-import 'moodle_zugang.dart';
+import 'moodle_antwort.dart';
 
 const String overallFeedbackKey = 'gesamtfeedback_grenzen';
 

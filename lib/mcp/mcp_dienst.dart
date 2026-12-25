@@ -58,6 +58,7 @@ import '../moodle/moodle_zugang.dart';
 import '../moodle/sicherung.dart';
 import '../moodle/script_template.dart';
 import 'bereiche/scripts.dart';
+import '../print_preparation/state.dart' show PrintPreparationState;
 import '../protokoll.dart';
 
 
@@ -84,7 +85,11 @@ class McpDienst implements AufrufKontext {
     this.version = 'unbekannt',
     this.angebotsFrist = const Duration(seconds: 4),
     this.scriptOffers,
+    this.printPreparationState,
   });
+
+  /// Current state of the print preparation on this instance (E44), for `status`.
+  final PrintPreparationState? Function()? printPreparationState;
 
   /// The script templates of a profile's plugins (E51); without it none.
   final List<ScriptOffer> Function(String profilKennung)? scriptOffers;
@@ -839,7 +844,13 @@ class McpDienst implements AufrufKontext {
       instanzBasis: () => moodle.anmeldungBesteht ? moodle.basis : null,
     );
 
-    statusLesenRegistrieren(bereich, clientName: _client, exclusionNote: _exclusionNote, profilStaende: () => profilStaende?.call());
+    statusLesenRegistrieren(
+      bereich,
+      clientName: _client,
+      exclusionNote: _exclusionNote,
+      profilStaende: () => profilStaende?.call(),
+      printPreparationState: printPreparationState,
+    );
 
     lernlandkartenRegistrieren(bereich, _kartenKontexte);
 

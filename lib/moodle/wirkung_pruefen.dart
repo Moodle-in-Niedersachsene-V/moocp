@@ -5,7 +5,7 @@ import 'package:html/dom.dart' as dom;
 import 'artbeschreibung/arten.dart' show Wirkung, artbeschreibung, offeneInhaltsfelder, wirkungVon;
 import 'artbeschreibung/arten.dart' as arten show Einstellung;
 import 'formular.dart';
-import 'moodle_zugang.dart';
+import 'moodle_antwort.dart';
 
 /// Of [schluessel] those whose effect on an activity of [modul] nobody has
 /// checked. Empty for unknown types, which have their own rule.

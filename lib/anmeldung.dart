@@ -7,17 +7,21 @@ import 'mcp/mcp_dienst.dart';
 import 'moodle/moodle_zugang.dart';
 import 'moodle/sso_anmeldung.dart' show SsoStand;
 import 'plattform/linux_schluesselbund.dart';
+import 'print_preparation/checker.dart';
 import 'profil.dart';
 import 'protokoll.dart';
 import 'testschalter.dart';
 import 'testzugang.dart';
 
-/// Ein Profil zur Laufzeit: Zugang, Freigaben und MCP-Server (E31).
+/// Ein Profil zur Laufzeit: Zugang, Freigaben, MCP-Server (E31) und
+/// Druckaufbereitungs-Prüfer (E44).
 class Instanz {
-  const Instanz(this.moodle, this.freigaben, this.dienst);
+  Instanz(this.moodle, this.freigaben, this.dienst, {PrintPreparationChecker? printPreparation})
+      : printPreparation = printPreparation ?? PrintPreparationChecker(moodle);
   final MoodleZugang moodle;
   final Freigaben freigaben;
   final McpDienst dienst;
+  final PrintPreparationChecker printPreparation;
 }
 
 /// Eingaben einer Anmeldung, festgehalten bevor sie asynchron beginnt.

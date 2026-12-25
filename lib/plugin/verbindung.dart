@@ -11,7 +11,7 @@ import 'dart:async';
 import 'package:mcp_dart/mcp_dart.dart';
 
 import '../mcp/werkzeugquelle.dart';
-import '../moodle/moodle_zugang.dart' show MoodleFehler;
+import '../moodle/moodle_antwort.dart' show MoodleFehler;
 import '../profil.dart';
 import 'beschreibung.dart';
 import 'schnittstelle.dart';

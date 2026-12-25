@@ -14,7 +14,7 @@ import 'dart:math';
 
 import 'package:crypto/crypto.dart';
 
-import 'moodle_zugang.dart' show MoodleFehler;
+import 'moodle_antwort.dart' show MoodleFehler;
 
 /// Standard profile fields whose compared value is personal data (A1).
 const _persoenlicheProfilfelder = {

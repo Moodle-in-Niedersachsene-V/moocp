@@ -1,6 +1,6 @@
 import 'dart:convert';
 
-import 'moodle_zugang.dart';
+import 'moodle_antwort.dart';
 
 /// Moodle-Formulare rücken SVG-Zeilen beim Speichern ein. Leerraum zwischen
 /// Tags ist in SVG bedeutungslos; Text innerhalb eines Elements bleibt exakt.

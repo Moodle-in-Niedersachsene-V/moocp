@@ -57,6 +57,7 @@ void statusLesenRegistrieren(
   required String Function(McpServer server) clientName,
   required Future<String?> Function() exclusionNote,
   String? Function()? profilStaende,
+  PrintPreparationState? Function()? printPreparationState,
 }) {
   final WerkzeugBereich(:server, :aufrufe, :moodle, :freigaben) = bereich;
   final ao = bereich.arbeitsordner;
@@ -82,8 +83,8 @@ void statusLesenRegistrieren(
         // Ruft ein Plugin `status` auf, hängt kein KI-Werkzeug an diesem
         // Server (eingebautAufrufen); dann ist das Plugin die Verbindung.
         'Verbunden über: ${Freigaben.aufruferImAufruf ?? clientName(server)}\n'
-        // Geprüft nach der Anmeldung (moodle_zugang.dart); vorher unbekannt.
-        'Druckaufbereitung: ${_printPreparationLine(moodle.anmeldungBesteht, moodle.printPreparationState.value)}\n'
+        // Geprüft nach der Anmeldung (print_preparation/checker.dart); vorher unbekannt.
+        'Druckaufbereitung: ${_printPreparationLine(moodle.anmeldungBesteht, printPreparationState?.call())}\n'
         'Arbeitsordner: $ao\n'
         'Er lebt so lange wie die App: Beim Start und beim Beenden wird er geleert. Fehlt '
         'nach einem Neustart der App ein gelesener Ordner, neu lesen.\n'

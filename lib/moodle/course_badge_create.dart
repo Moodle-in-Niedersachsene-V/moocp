@@ -21,6 +21,7 @@ import 'formular.dart';
 import 'formular_lesen.dart';
 import 'formular_schreiben.dart';
 import 'kurs.dart';
+import 'course_badge_client.dart';
 import 'moodle_zugang.dart';
 import 'schreibdatensatz.dart';
 import 'schreiben.dart';
@@ -181,7 +182,7 @@ dom.Element? badgeFormWith(String html, String marker) => html_parser
 const badgeFormMarker = '_qf__core_badges_form_badge';
 
 Future<Formular> _newBadgeForm(MoodleZugang moodle, int course) async {
-  final page = await moodle.courseBadgeNewForm(course);
+  final page = await CourseBadgeClient(moodle).newForm(course);
   final form = badgeFormWith(page.text, badgeFormMarker);
   final details = Seitenangaben.aus(page.text);
   final action = form?.attributes['action'];
@@ -248,7 +249,7 @@ Felder _badgeFields(Felder read, _Badge badge) {
 }
 
 Future<void> _createBadge(MoodleZugang moodle, int course, Formular form, Felder fields, _Progress progress) async {
-  final response = await moodle.createCourseBadge(course, form.aktion, fields);
+  final response = await CourseBadgeClient(moodle).create(course, form.aktion, fields);
   final target = moodle.umleitungsziel(response);
   if (target == null) {
     badgeFormRefused(response, badgeFormMarker, 'den Badge',
@@ -263,16 +264,16 @@ Future<void> _createBadge(MoodleZugang moodle, int course, Formular form, Felder
 }
 
 Future<CourseBadge?> _courseBadge(MoodleZugang moodle, int course, int? id) async =>
-    (await moodle.readCourseBadges(course)).where((b) => b.id == id).firstOrNull;
+    (await CourseBadgeClient(moodle).readBadges(course)).where((b) => b.id == id).firstOrNull;
 
 /// Reads the form of [criterion] of the new badge and returns the sending of it.
 Future<Future<void> Function()> _prepareCriterion(MoodleZugang moodle, int course, CriterionSpec criterion,
     _Progress progress) async {
   final id = progress.id;
-  final badges = await moodle.readCourseBadges(course);
+  final badges = await CourseBadgeClient(moodle).readBadges(course);
   final created = badges.where((b) => b.id == id).firstOrNull;
   if (created == null) throw MoodleFehler(_notListed);
-  final page = await moodle.courseBadgeCriterionForm(created, criterion.type);
+  final page = await CourseBadgeClient(moodle).criterionForm(created, criterion.type);
   final form = criterionForm(page.text, criterion.type);
   final CriterionSpec bound;
   try {
@@ -314,7 +315,7 @@ bool badgeExpiryMatches(BadgeExpiryFields? e, BadgeExpiry wanted) {
 
 Future<Rueckprobe> _readBack(
     MoodleZugang moodle, int course, _Badge badge, Set<int> before, _Progress progress) async {
-  final badges = await moodle.readCourseBadges(course);
+  final badges = await CourseBadgeClient(moodle).readBadges(course);
   // Without an answer to the write the badge may still be there.
   if (progress.id == null) {
     final fresh = [for (final b in badges) if (!before.contains(b.id) && b.name == nameNormal(badge.name)) b.id];
@@ -326,7 +327,7 @@ Future<Rueckprobe> _readBack(
     progress.notListed = true;
     return const Rueckprobe(abweichungen: ['in der Übersicht nicht auffindbar']);
   }
-  final page = await moodle.courseBadgeSettings(created);
+  final page = await CourseBadgeClient(moodle).settings(created);
   final BadgeSettings settings;
   try {
     settings = parseBadgeSettings(page.text);
@@ -378,7 +379,7 @@ Schreibauftrag<Set<int>> _order(
   return Schreibauftrag<Set<int>>(
     ziel: target,
     name: const OhneNamenspruefung('Der Badge entsteht erst.'),
-    lesen: () async => before = {for (final b in await moodle.readCourseBadges(course)) b.id},
+    lesen: () async => before = {for (final b in await CourseBadgeClient(moodle).readBadges(course)) b.id},
     stand: (_) => {'badge': badge.name},
     zielstand: (_) => {'badge': '${badge.name}\n${badge.description}'},
     anfrage: (_) => throw StateError('Gemeinsame Freigabe bereits erteilt.'),
@@ -434,7 +435,7 @@ Future<String> createCourseBadges(
 
   // All before asking: rights, switched-off badges, unknown activities and
   // other badges that are not switched-on badges of this course.
-  final existing = await moodle.readCourseBadges(course);
+  final existing = await CourseBadgeClient(moodle).readBadges(course);
   await _newBadgeForm(moodle, course);
   final all = [for (final b in wanted) ...b.criteria.criteria];
   checkOtherBadges(all, existing);

@@ -3,7 +3,7 @@
 // alles). Die Rückleseprobe meldete dann Erfolg für etwas ohne Wirkung; darum
 // weist die App solche Werte vor dem Speichern ab. Die Regeln sind die
 // hideIf-Regeln des Testformulars (settings_provider::get_quiz_hideifs).
-import 'moodle_zugang.dart';
+import 'moodle_antwort.dart';
 
 const _modusFeld = 'seb_requiresafeexambrowser';
 const _konfigurationsdatei = 'filemanager_sebconfigfile';

@@ -72,6 +72,11 @@ void main() {
       expect(fertig('https://moodle.schule.example/schule2/my/'), isFalse);
       expect(fertig('https://moodle.schule.example/schulen/my/'), isFalse);
     });
+
+    test('Pfade außerhalb der Normalform (E40) zählen nicht', () {
+      expect(fertig('https://moodle.schule.example/schule//my/'), isFalse);
+      expect(fertig('https://moodle.schule.example/schule/%252e%252e/my/'), isFalse);
+    });
   });
 
   group('ssoBrowserAnmelden', () {

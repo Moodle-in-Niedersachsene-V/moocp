@@ -75,7 +75,7 @@ const _ausnahmenLib = [
   (datei: 'lib/moodle/wiki.dart', ausschnitt: "liste.adresse.resolve('view.php')", grund: 'nur Vergleich, nichts wird gesendet'),
   (datei: 'lib/moodle/wiki.dart', ausschnitt: 'liste.adresse.resolveUri(href)', grund: 'nur Vergleich, nichts wird gesendet'),
   (
-    datei: 'lib/moodle/moodle_zugang.dart',
+    datei: 'lib/moodle/moodle_antwort.dart',
     ausschnitt: 'pfad = pfad ?? (adresse.hasQuery',
     grund: 'Fallback des Konstruktors von Antwort',
   ),
@@ -226,15 +226,6 @@ final Map<(String, String, String), ({int soll, String grund})> _adressbauAusnah
     'uri-bau',
     'Uri(scheme: basis.scheme, host: basis.host, port: basis.hasPort ? basis.port : null, path: pfad)'
   ): (soll: 1, grund: 'Kennung der Instanz samt Basispfad, bindet den Vorgang an sie'),
-  ('sso_anmeldung.dart', 'replace-pfad', 'basis.replace(path: anmeldeseite)'): (
-    soll: 1,
-    grund: 'SSO: die Anmeldeseite unter dem Basispfad der Instanz, die der Browser öffnet (#197)'
-  ),
-  ('sso_anmeldung.dart', 'host-vergleich', 'navigation.host.toLowerCase() != basis.host.toLowerCase()'): (
-    soll: 1,
-    grund: 'SSO: ob der Browser wieder auf der Instanz steht, Ende der Anmeldung; den Pfad unter dem '
-        'Basispfad prüft ssoAbgeschlossen selbst (#197)'
-  ),
   ('wiki.dart', 'resolve', "liste.adresse.resolve('view.php')"): (
     soll: 1,
     grund: 'nur Vergleich, nichts wird gesendet'

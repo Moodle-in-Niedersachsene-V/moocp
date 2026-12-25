@@ -28,7 +28,7 @@
 import 'package:html/dom.dart' as dom;
 import 'package:html/parser.dart' as html_parser;
 
-import 'moodle_zugang.dart';
+import 'moodle_antwort.dart';
 import 'stack_skripte.dart';
 
 /// Elemente, die einen neuen Block beginnen: Eine Formel darf nicht über

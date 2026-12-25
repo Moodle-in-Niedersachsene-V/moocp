@@ -65,6 +65,7 @@ import 'plugin/plugin_update.dart';
 import 'plugin/skills.dart';
 import 'plugin/plugins.dart';
 import 'plugin/werkzeugliste.dart';
+import 'print_preparation/checker.dart';
 import 'print_preparation_notice.dart';
 import 'profil.dart';
 import 'protokoll.dart';
@@ -258,6 +259,7 @@ Future<void> main(List<String> argumente) async {
       haupt.dienst,
       haupt.freigaben,
       arbeitsordner,
+      printPreparation: haupt.printPreparation,
       weitere: instanzen.sublist(1),
       instanzErstellen: instanzErstellen,
       // Eine zweite Instanz (MOOCP_INSTANZ) aktualisiert die App nicht.
@@ -308,6 +310,7 @@ Instanz _instanzFuer(
         )..createSync(recursive: true)).path
       : arbeitsordner.pfad;
   final freigaben = Freigaben(ansicht, stufe: pr.bestaetigungen);
+  final printPreparation = PrintPreparationChecker(zugang);
   return Instanz(
     zugang,
     freigaben,
@@ -324,7 +327,9 @@ Instanz _instanzFuer(
       version: version,
       schucuVorlagen: _schucuVorlagen,
       fragetypNotizGeliefert: _fragetypNotizGeliefert,
+      printPreparationState: () => printPreparation.state.value,
     ),
+    printPreparation: printPreparation,
   );
 }
 
@@ -530,6 +535,7 @@ class MoocpApp extends StatelessWidget {
     this.dienst,
     this.freigaben,
     this.arbeitsordner, {
+    this.printPreparation,
     this.weitere = const [],
     this.instanzErstellen,
     this.einrichtungsstand,
@@ -552,6 +558,7 @@ class MoocpApp extends StatelessWidget {
   final McpDienst dienst;
   final Freigaben freigaben;
   final Arbeitsordner arbeitsordner;
+  final PrintPreparationChecker? printPreparation;
 
   /// Ob nach Updates von Plugins gesucht werden darf
   /// (plugin/plugin_update.dart, pluginUpdateMoeglich): unabhängig davon, ob
@@ -637,6 +644,7 @@ class MoocpApp extends StatelessWidget {
         dienst,
         freigaben,
         arbeitsordner,
+        printPreparation: printPreparation,
         weitere: weitere,
         instanzErstellen: instanzErstellen,
         einrichtungsstand: einrichtungsstand,
@@ -664,6 +672,7 @@ class Hauptseite extends StatefulWidget {
     this.dienst,
     this.freigaben,
     this.arbeitsordner, {
+    this.printPreparation,
     this.weitere = const [],
     this.instanzErstellen,
     this.einrichtungsstand,
@@ -686,6 +695,7 @@ class Hauptseite extends StatefulWidget {
   final McpDienst dienst;
   final Freigaben freigaben;
   final Arbeitsordner arbeitsordner;
+  final PrintPreparationChecker? printPreparation;
   final bool pluginUpdatefaehig;
 
   /// Ob bei installierten Plugins die Liste des Marketplace beim Start geholt
@@ -715,7 +725,7 @@ class Hauptseite extends StatefulWidget {
 
 class _HauptseiteState extends State<Hauptseite> with WidgetsBindingObserver {
   late final List<Instanz> _instanzen = [
-    Instanz(widget.moodle, widget.freigaben, widget.dienst),
+    Instanz(widget.moodle, widget.freigaben, widget.dienst, printPreparation: widget.printPreparation),
     ...widget.weitere,
   ];
   int _profilIndex = 0;
@@ -1384,6 +1394,7 @@ class _HauptseiteState extends State<Hauptseite> with WidgetsBindingObserver {
         marketplace: _marketplace,
         pluginUpdatefaehig: widget.pluginUpdatefaehig,
         moodle: _moodle,
+        printPreparation: _aktiv.printPreparation,
         einrichtungPruefen: zweiteInstanz ? null : _einrichtungsstand,
         onEinrichtungGeprueft: (stand) {
           // As after the dialog: what the teacher has seen does not open it
@@ -2733,24 +2744,24 @@ class _HauptseiteState extends State<Hauptseite> with WidgetsBindingObserver {
   Timer? _printRetryTimer;
 
   /// Listens to the print preparation verdict of an instance; it arrives after
-  /// the explicit login (MoodleZugang.printPreparationState).
+  /// the explicit login (PrintPreparationChecker.state).
   void _printNoticeHook(Instanz instanz) {
     if (_printListeners.containsKey(instanz)) return;
     void listener() => unawaited(_offerPrintNotice(instanz));
     _printListeners[instanz] = listener;
-    instanz.moodle.printPreparationState.addListener(listener);
+    instanz.printPreparation.state.addListener(listener);
   }
 
   void _removePrintNoticeHook(Instanz instanz) {
     final listener = _printListeners.remove(instanz);
-    if (listener != null) instanz.moodle.printPreparationState.removeListener(listener);
+    if (listener != null) instanz.printPreparation.state.removeListener(listener);
   }
 
   Future<void> _offerPrintNotice(Instanz instanz) async {
     if (!mounted) return;
     final outcome = await _printNotices.offer(
       profileId: instanz.dienst.profil.kennung,
-      state: instanz.moodle.printPreparationState.value,
+      state: instanz.printPreparation.state.value,
       active: identical(instanz, _aktiv),
       profileName: _mehrere ? _profilFuer(instanz).name : null,
     );

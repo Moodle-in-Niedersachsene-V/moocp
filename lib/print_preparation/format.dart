@@ -10,6 +10,8 @@
 // tolerant of what Moodle's minifier makes of the CSS (no spaces, other
 // quotes, no semicolon at the end).
 
+export '../moodle/theme_stylesheet.dart' show themeStylesheetPattern;
+
 /// The names of the two switches in the script.
 const String courseWithSectionVariable = 'THEMA_MIT_ABSCHNITT';
 const String askOrientationVariable = 'AUSRICHTUNG_FRAGEN';
@@ -67,11 +69,3 @@ RegExp cssFontPlaceholder(String property, String placeholder) =>
 /// Reads a font: group 1 is the value up to `;` or `}`.
 RegExp cssFontLine(String property) =>
     RegExp('${RegExp.escape(property)}\\s*:\\s*([^;}]*)');
-
-/// The path of a theme stylesheet that moodle reads
-/// (`/theme/styles.php/<theme>/<revision>/all`); group 1 is the theme. The
-/// allowlist (moodle/positivliste/dateien.dart), the reading of the login page and the hint
-/// where the CSS snippet goes all use this one pattern; `styles_debug.php`
-/// and every other script do not match.
-const String themeStylesheetPattern =
-    r'^/theme/styles\.php/([a-z][a-z0-9_]*)/\d+(_\d+)?/all(-rtl)?$';

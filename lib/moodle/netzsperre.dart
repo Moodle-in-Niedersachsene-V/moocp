@@ -16,7 +16,7 @@ import 'dart:io';
 import 'dart:math';
 
 import '../protokoll.dart';
-import 'moodle_zugang.dart' show MoodleFehler;
+import 'moodle_antwort.dart' show MoodleFehler;
 
 class Netzsperre {
   Netzsperre._(this._server, this._protokoll, this.pruefRechner) {

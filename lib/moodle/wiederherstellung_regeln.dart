@@ -20,7 +20,7 @@ import 'elemente.dart' show Feldart, codeImText, codeInDatei, elementFehler, hat
 import 'instanzadresse.dart';
 import 'kurs.dart' show istModulname;
 import 'mbz_archiv.dart';
-import 'moodle_zugang.dart' show MoodleFehler;
+import 'moodle_antwort.dart' show MoodleFehler;
 import 'sicherung_regeln.dart' show nutzerdatenOptionen;
 import 'stack_skripte.dart' show stackMaximaFields, stackSkriptFehler;
 import 'wiederherstellung_fragen.dart' show QuizFrage, quizFragenAusXml;

@@ -30,7 +30,7 @@
 // Wiederherstellen (dort ein Befund für die Codeausnahme); beim Lesen erscheint ein Verstoß als
 // Befund (auswertung.dart).
 
-import 'moodle_zugang.dart';
+import 'moodle_antwort.dart';
 
 /// Blöcke, die etwas laden oder ausführen und deshalb abgewiesen werden.
 const Set<String> stackBloeckeGesperrt = {'iframe', 'javascript', 'script', 'style', 'geogebra', 'parsons', 'include'};

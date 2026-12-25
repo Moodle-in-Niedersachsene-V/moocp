@@ -57,7 +57,7 @@ void registerSubmissionBlockTool(WerkzeugBereich bereich) {
         'unverändert und aktuell ist, was mitgesetzt wird und was nicht passt. Getauscht wird mit EINER roten Codewarnung und EINER Freigabe, die alle betroffenen '
         'Aufgaben nennen; ist nichts veraltet, fragt die App nicht. Jede Aufgabe wird für sich gelesen, geschrieben und '
         'zurückgelesen: Ein Fehler bei einer hält die anderen nicht auf und nimmt nichts zurück, die Antwort nennt ihn; '
-        'antwortet Moodle nicht, ist die Sitzung weg oder lehnt die Lehrkraft die Übergabe im Browser ab, hört es auf. '
+        'antwortet Moodle nicht, ist die Sitzung weg, bleibt ein Ausgang „unklar“ oder lehnt die Lehrkraft die Übergabe im Browser ab, hört es auf. '
         'Veränderte oder mehrfache Bausteine fasst es nicht an ($submissionBlockTool, aktion tauschen). Nur mit '
         'ausdrücklichem Wunsch der Lehrkraft.',
     parameter: {'kurs': kursSchema},

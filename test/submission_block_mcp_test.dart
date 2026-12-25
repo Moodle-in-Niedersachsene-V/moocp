@@ -57,6 +57,14 @@ class _AssignDouble extends MoodleDoppel {
 
   static const _newCmid = 201;
 
+  /// Ends the session for good when the edit form of this assignment is read
+  /// for the n-th time.
+  ({int cmid, int read})? losesSession;
+  final _reads = <int, int>{};
+
+  /// Runs when the edit form of an assignment is read for the first time.
+  final onFirstRead = <int, void Function()>{};
+
   String _createForm() => '<form class="mform" method="post" action="$basis/course/modedit.php">'
       '<input type="hidden" name="sesskey" value="${MoodleDoppel.sesskey}">'
       '<input type="hidden" name="course" value="${MoodleDoppel.kurs}">'
@@ -81,6 +89,18 @@ class _AssignDouble extends MoodleDoppel {
       r.response.write('<html><body>${seiten[pfad]!(query).replaceFirst(RegExp('<input type="hidden" name="course"[^>]*>'), '')}</body></html>');
       await r.response.close();
       return true;
+    }
+    if (pfad == '/course/modedit.php' && r.method == 'GET' && update != null) {
+      final read = _reads[update] = (_reads[update] ?? 0) + 1;
+      if (read == 1) onFirstRead[update]?.call();
+      if (losesSession == (cmid: update, read: read)) {
+        loseSessionForGood();
+        r.response
+          ..statusCode = HttpStatus.seeOther
+          ..headers.set(HttpHeaders.locationHeader, '$basis/login/index.php');
+        await r.response.close();
+        return true;
+      }
     }
     if (pfad == '/course/modedit.php' && unreachable.contains(int.tryParse(query['update'] ?? ''))) {
       (await r.response.detachSocket(writeHeaders: false)).destroy();
@@ -463,6 +483,83 @@ void main() {
       expect(r.answer, matches(RegExp(r'ZZ Zwei[^\n]*nicht versucht')));
     });
 
+    for (final (phase, read) in [('the listing', 1), ('the preparation', 2)]) {
+      test('stops when logging in again fails during $phase', () async {
+        add(102, 'ZZ Eins', first);
+        add(103, 'ZZ Weg', first);
+        add(104, 'ZZ Danach', first);
+        _double.losesSession = (cmid: 103, read: read);
+        final r = await run();
+        expect(r.asked, isEmpty);
+        expect(_double.schreibversuche, isEmpty);
+        expect(r.answer, allOf(contains('Abgebrochen, nichts geschrieben'), matches(RegExp(r'ZZ Danach[^\n]*nicht (geprüft|versucht)'))));
+      });
+    }
+
+    test('stops when logging in again fails during the writing', () async {
+      add(102, 'ZZ Eins', first);
+      add(103, 'ZZ Zwei', first);
+      _double.sitzungAbgelaufenBei.add(1);
+      final r = await _call({'kurs': MoodleDoppel.kurs}, tool: 'abgabebausteine_im_kurs_tauschen', whileAsked: (a) {
+        if (a.codewarnung == null) _double.anmeldungAblehnen = true;
+      });
+      expect(_double.schreibversuche, hasLength(1));
+      expect(r.answer, matches(RegExp(r'ZZ Zwei[^\n]*nicht versucht')));
+    });
+
+    test('reports the whole list when the course cannot be read after the code warning', () async {
+      add(102, 'ZZ Eins', first);
+      add(103, 'ZZ Zwei', first);
+      // Then the course is read again, for what the approval has to ask.
+      _bench.zugang.selbstAngelegt.addAll([102, 103]);
+      final r = await _call({'kurs': MoodleDoppel.kurs}, tool: 'abgabebausteine_im_kurs_tauschen', whileAsked: (a) {
+        if (a.codewarnung != null) _double.loseSessionForGood();
+      });
+      expect(r.asked, hasLength(1));
+      expect(_double.schreibversuche, isEmpty);
+      expect(r.answer, contains('Abgebrochen, nichts geschrieben'));
+      for (final name in ['ZZ Eins', 'ZZ Zwei']) {
+        expect(r.answer, matches(RegExp('$name[^\\n]*nicht versucht')));
+      }
+    });
+
+    /// A file where reading the assignment needs a folder.
+    void block(int cmid) => File('${_bench.arbeitsordner}/.abgabebaustein/.lesen-cm-$cmid').createSync(recursive: true);
+
+    test('goes on when the folder of one assignment cannot be written', () async {
+      add(102, 'ZZ Gesperrt', first);
+      add(103, 'ZZ Danach', first);
+      block(102);
+      final r = await run();
+      expect(r.answer, matches(RegExp(r'ZZ Gesperrt[^\n]*nicht geprüft')));
+      expect(version(103), currentSubmissionBlockVersion);
+    });
+
+    test('goes on when a folder cannot be read while preparing', () async {
+      add(102, 'ZZ Kaputt', first);
+      add(103, 'ZZ Danach', first);
+      // Not UTF-8, written after the listing is through with it.
+      _double.onFirstRead[103] =
+          () => File('${_bench.arbeitsordner}/.abgabebaustein/cm-102/introeditor.html').writeAsBytesSync([0xff, 0xfe, 0xff]);
+      final r = await run();
+      expect(r.answer, matches(RegExp(r'ZZ Kaputt[^\n]*Nicht gespeichert')));
+      expect(version(103), currentSubmissionBlockVersion);
+    });
+
+    test('keeps the outcomes when a file error hits the handover', () async {
+      add(102, 'ZZ Gespeichert', first);
+      add(103, 'ZZ Übergabe', first);
+      add(104, 'ZZ Danach', first);
+      _double.schutzBei.add(2);
+      final r = await _call({'kurs': MoodleDoppel.kurs},
+          answers: [true, true, true, true], tool: 'abgabebausteine_im_kurs_tauschen', whileAsked: (a) {
+        if (a.titel.contains('selbst in Moodle speichern')) block(103);
+      });
+      expect(r.answer, matches(RegExp(r'ZZ Gespeichert[^\n]*verified: true')));
+      expect(r.answer, matches(RegExp(r'ZZ Übergabe[^\n]*unklar')));
+      expect(r.answer, matches(RegExp(r'ZZ Danach[^\n]*nicht versucht')));
+    });
+
     test('stops reading when Moodle does not answer, and writes nothing', () async {
       add(102, 'ZZ Eins', first);
       add(103, 'ZZ Stumm', first);
@@ -473,14 +570,15 @@ void main() {
       expect(r.answer, allOf(contains('„ZZ Danach“ (cmid 104): nicht geprüft.'), contains('Abgebrochen, nichts geschrieben')));
     });
 
-    test('reports a write without an answer as unclear, locks it and writes the next', () async {
+    test('reports a write without an answer as unclear, locks it and ends the batch', () async {
       add(102, 'ZZ Unklar', first);
       add(103, 'ZZ Danach', first);
       _double.ohneAntwortAb = 1;
       final r = await run();
       expect(r.answer, matches(RegExp(r'ZZ Unklar[^\n]*: unklar')));
-      expect(r.answer, matches(RegExp(r'ZZ Danach[^\n]*verified: true')));
-      expect(version(103), currentSubmissionBlockVersion);
+      expect(r.answer, matches(RegExp(r'ZZ Danach[^\n]*nicht versucht')));
+      expect(version(103), 1);
+      expect(_double.schreibversuche, hasLength(1));
 
       final again = await run();
       expect(again.answer, contains('aendern_status'));

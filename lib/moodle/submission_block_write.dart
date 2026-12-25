@@ -200,6 +200,8 @@ Future<String> replaceSubmissionBlocksInCourse(
     } on MoodleFehler catch (x) {
       report.add('$head: nicht geprüft – ${x.meldung}');
       stopped = endsTheBatch(x);
+    } on FileSystemException catch (x) {
+      report.add('$head: nicht geprüft – ${x.message}');
     }
   }
 
@@ -259,8 +261,12 @@ String withMissingBlockNote(String answer, String folder, {String? label}) {
 
 /// Whether the folder [folder], read from Moodle, is that of an assignment.
 bool isAssignmentFolder(String folder) {
-  final form = gespeichertesFormular(p.join(folder, '.stand'));
-  return form != null && wertIn(formularFelder(form), 'modulename') == 'assign';
+  try {
+    final form = gespeichertesFormular(p.join(folder, '.stand'));
+    return form != null && wertIn(formularFelder(form), 'modulename') == 'assign';
+  } on FileSystemException {
+    return false;
+  }
 }
 
 /// The text of the element [file] in the read [folder]; null if it is not there.

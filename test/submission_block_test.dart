@@ -15,6 +15,7 @@ import 'package:moocp/moodle/formular.dart' show formularFelder;
 import 'package:moocp/moodle/moodle_zugang.dart';
 import 'package:moocp/moodle/submission_block.dart';
 import 'package:moocp/moodle/submission_block_script.dart';
+import 'package:moocp/moodle/submission_block_write.dart' show isAssignmentFolder;
 
 import 'hilfen/assign_pages.dart';
 import 'hilfen/submission_state.dart';
@@ -36,6 +37,15 @@ BlockSettings _settings(void Function(AssignSettings s) change) {
 }
 
 void main() {
+  test('takes a folder whose form cannot be read for no assignment', () {
+    final folder = Directory.systemTemp.createTempSync('moocp_block_');
+    addTearDown(() => folder.deleteSync(recursive: true));
+    File('${folder.path}/.stand/formular.html')
+      ..createSync(recursive: true)
+      ..writeAsBytesSync([0xff, 0xfe, 0xff]);
+    expect(isAssignmentFolder(folder.path), isFalse);
+  });
+
   group('state', () {
     test('comes back unchanged, with umlauts and characters outside the basic plane', () {
       for (final state in ['{"a":1}', '{"t":"Größe µ 𝛀 „x“ \$\$ \\\\("}', 'x' * submissionStateMaxBytes]) {

@@ -57,23 +57,20 @@ Future<void> _schriftLaden() async {
 
 void main() {
   late Directory heim;
-  late Map<String, String> env;
+  late EinrichtungsUmgebung env;
 
   setUpAll(_schriftLaden);
   setUp(() {
     heim = Directory.systemTemp.createTempSync('einrichtung_schritte_');
-    env = {'USERPROFILE': heim.path, 'HOME': heim.path, 'LOCALAPPDATA': p.join(heim.path, 'lokal')};
-    festeProgrammOrdner = const [];
-    festeAppOrdner = const [];
     final bruecke = File(p.join(heim.path, 'app', brueckeExe))..createSync(recursive: true);
-    festeBruecke = bruecke.path;
+    env = EinrichtungsUmgebung(
+      variablen: {'USERPROFILE': heim.path, 'HOME': heim.path, 'LOCALAPPDATA': p.join(heim.path, 'lokal')},
+      programmOrdner: const [],
+      appOrdner: const [],
+      bruecke: bruecke.path,
+    );
   });
-  tearDown(() async {
-    festeProgrammOrdner = null;
-    festeAppOrdner = null;
-    festeBruecke = null;
-    await ordnerLoeschen(heim);
-  });
+  tearDown(() => ordnerLoeschen(heim));
 
   Directory skill(KiWerkzeug w, String name) => Directory(p.join(w.skillOrdner.path, name));
 

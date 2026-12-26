@@ -163,6 +163,30 @@ TestAbschnitt _testabschnitt(Map a, TestAufbau t) {
       (throw MoodleFehler('Testabschnitt $id gibt es nicht; vorhanden: ${t.abschnitte.map((x) => x.id).join(', ')}.'));
 }
 
+/// What Moodle no longer allows once a quiz has attempts: it changes the slots
+/// or their pages (structure::check_can_be_edited) or the edit page stops
+/// offering it. Sent anyway, adding a question ends in HTTP 404, an unclear
+/// outcome that locks the quiz (#607, E37).
+const _gesperrtBeiVersuchen = {
+  'frage_hinzufuegen',
+  'zufall_hinzufuegen',
+  'entfernen',
+  'verschieben',
+  'reihenfolge',
+  'seiten',
+  'seitenumbruch',
+  'abschnitt_anlegen',
+  'bedingung',
+};
+
+/// Checked before the approval and again before each action.
+String? _versucheSperren(Iterable<Map> aktionen, TestAufbau t) {
+  if (!t.hatVersuche) return null;
+  final arten = {for (final a in aktionen) if (_gesperrtBeiVersuchen.contains(a['art'])) a['art']};
+  if (arten.isEmpty) return null;
+  return 'Zu diesem Test gibt es Versuche: Moodle lässt ${arten.join(', ')} nicht mehr zu.';
+}
+
 const _aufteilungsArten = {'seitenumbruch', 'abschnitt_anlegen', 'abschnitt_umbenennen', 'abschnitt_loeschen', 'bedingung'};
 
 TestAbschnitt _genannterAbschnitt(Map a, TestAufbau t) {
@@ -192,13 +216,8 @@ void _aufteilungPruefen(Map a, TestAufbau t) {
     return i;
   }
 
-  void ohneVersuche() {
-    if (t.hatVersuche) throw MoodleFehler('Zu diesem Test gibt es Versuche: Moodle lässt das nicht mehr ändern.');
-  }
-
   switch (a['art']) {
     case 'seitenumbruch':
-      ohneVersuche();
       final i = stelle();
       if (i == t.plaetze.length - 1) throw MoodleFehler('Hinter der letzten Frage gibt es keinen Seitenumbruch.');
       final naechster = t.plaetze[i + 1].slotid;
@@ -206,7 +225,6 @@ void _aufteilungPruefen(Map a, TestAufbau t) {
         throw MoodleFehler('Dahinter beginnt ein Testabschnitt; er beginnt immer auf einer neuen Seite.');
       }
     case 'abschnitt_anlegen':
-      ohneVersuche();
       final seite = (a['seite'] as num?)?.toInt() ?? 0;
       if (seite < 2 || seite > t.seiten) {
         throw MoodleFehler('Ein Testabschnitt lässt sich nicht auf Seite $seite anlegen: möglich ab Seite 2 bis '
@@ -362,6 +380,7 @@ Schreibaktion _schritt(_Lauf lauf, Map<String, Object?> a, String beschreibung) 
   late final Schreibaktion schritt;
   schritt = Schreibaktion(beschreibung, () async {
     final vorher = await lauf.lesen();
+    if (_versucheSperren([a], vorher) case final grund?) throw MoodleFehler('Abgebrochen: $grund');
     final sk = await moodle.sesskey();
     Future<void> Function() senden;
     switch (a['art']) {
@@ -740,6 +759,9 @@ Future<String> testAendern(MoodleZugang moodle, Freigaben freigaben,
         final t = s.test;
         if (aktionen.isEmpty) throw MoodleFehler('Keine aktionen angegeben.');
         final beschreibung = [for (final a in aktionen) _aktionText(a, t)];
+        if (_versucheSperren(aktionen, t) case final grund?) {
+          throw MoodleFehler('Abgebrochen, nichts geändert: $grund');
+        }
         _plaetzePruefen(aktionen, t);
         // Nur solange keine frühere Aktion die Aufteilung ändert; danach prüft
         // der Schritt am frischen Stand.

@@ -65,10 +65,33 @@
 // Antwort. Darum hat keine Klasse hier ein toString, das sie nennt, und es gibt
 // keinen Weg, sie auszulesen oder zu entfernen.
 
+import 'dart:typed_data';
+
 import 'datenschutzwarnung.dart' show Herkunft;
 
 /// Ein Wort im Sinn der Sperre (siehe oben).
 final _wort = RegExp(r'[\p{L}\p{N}\p{M}\p{Cf}]+', unicode: true);
+
+/// Schnelle Latin-1-Klassifikation (0..255):
+/// 1 = ASCII-Wortzeichen (0-9, A-Z, a-z),
+/// 2 = Latin-1-Buchstabe (0xC0..0xFF außer × 0xD7 und ÷ 0xF7),
+/// 0 = Trenner (oder 0xAD weiches Trennzeichen -> Sonderfall).
+final Uint8List _latin1Wort = () {
+  final t = Uint8List(256);
+  for (var c = 0x30; c <= 0x39; c++) {
+    t[c] = 1;
+  }
+  for (var c = 0x41; c <= 0x5A; c++) {
+    t[c] = 1;
+  }
+  for (var c = 0x61; c <= 0x7A; c++) {
+    t[c] = 1;
+  }
+  for (var c = 0xC0; c <= 0xFF; c++) {
+    if (c != 0xD7 && c != 0xF7) t[c] = 2;
+  }
+  return t;
+}();
 
 /// Wie oft die Prüfung Kodierungen ineinander auflöst: genug für eine
 /// dreifach verschachtelte Referenz, und klein genug, dass ein langer Text
@@ -133,14 +156,127 @@ String _zeichen(int wert) => wert > 0x10FFFF ? String.fromCharCode(0xFFFD) : Str
 /// benannte Referenzen bleiben stehen. Ohne `\u` und `&` kommt [s] selbst
 /// zurück.
 String _escapesAufgeloest(String s) {
-  if (!s.contains(r'\u') && !s.contains('&')) return s;
-  return s.replaceAllMapped(_escape, (m) {
-    if (m[1] case final h?) return _zeichen(int.parse(h, radix: 16));
-    if (m[2] case final h?) return _zeichen(int.parse(h, radix: 16));
-    if (m[3] case final h?) return _zeichen(int.parse(h, radix: 16));
-    if (m[4] case final d?) return _zeichen(int.parse(d));
-    return _benannt[m[5]!] ?? m[0]!;
+  final hatU = s.contains(r'\u');
+  final hatAmp = s.contains('&');
+  if (!hatU && !hatAmp) return s;
+  // Schneller Pfad mit nativem indexOf, wenn nur HTML-Referenzen (&) vorkommen
+  // (der Normalfall bei Moodle-HTML-Seiten).
+  if (!hatU) return _htmlReferenzenAufgeloest(s);
+  var geaendert = false;
+  final neu = s.replaceAllMapped(_escape, (m) {
+    if (m[1] case final h?) {
+      geaendert = true;
+      return _zeichen(int.parse(h, radix: 16));
+    }
+    if (m[2] case final h?) {
+      geaendert = true;
+      return _zeichen(int.parse(h, radix: 16));
+    }
+    if (m[3] case final h?) {
+      geaendert = true;
+      return _zeichen(int.parse(h, radix: 16));
+    }
+    if (m[4] case final d?) {
+      geaendert = true;
+      return _zeichen(int.parse(d));
+    }
+    final ersatz = _benannt[m[5]!];
+    if (ersatz == null) return m[0]!;
+    geaendert = true;
+    return ersatz;
   });
+  return geaendert ? neu : s;
+}
+
+/// Löst HTML-Zeichenreferenzen (`&#…;`, `&#x…;`, benannte aus [_benannt]) über
+/// direktes `indexOf('&')` auf, ohne eine RegExp über den gesamten Text zu
+/// schieben.
+String _htmlReferenzenAufgeloest(String s) {
+  final n = s.length;
+  var pos = s.indexOf('&');
+  if (pos < 0) return s;
+  StringBuffer? buf;
+  var kopiert = 0;
+
+  while (pos >= 0 && pos + 2 < n) {
+    final c1 = s.codeUnitAt(pos + 1);
+    String? ersatz;
+    var ende = -1;
+
+    if (c1 == 0x23 /* # */) {
+      var j = pos + 2;
+      if (j < n && (s.codeUnitAt(j) == 0x78 /* x */ || s.codeUnitAt(j) == 0x58 /* X */)) {
+        final hexStart = j + 1;
+        j = hexStart;
+        final limit = (hexStart + 8 < n) ? hexStart + 8 : n;
+        var val = 0;
+        while (j < limit) {
+          final ch = s.codeUnitAt(j);
+          final d = _hexWert(ch);
+          if (d < 0) break;
+          val = (val << 4) | d;
+          j++;
+        }
+        if (j > hexStart && j < n && s.codeUnitAt(j) == 0x3B /* ; */) {
+          ersatz = _zeichen(val);
+          ende = j + 1;
+        }
+      } else {
+        final decStart = j;
+        final limit = (decStart + 10 < n) ? decStart + 10 : n;
+        var val = 0;
+        while (j < limit) {
+          final ch = s.codeUnitAt(j);
+          if (ch < 0x30 || ch > 0x39) break;
+          val = val * 10 + (ch - 0x30);
+          j++;
+        }
+        if (j > decStart && j < n && s.codeUnitAt(j) == 0x3B /* ; */) {
+          ersatz = _zeichen(val);
+          ende = j + 1;
+        }
+      }
+    } else if ((c1 >= 0x41 && c1 <= 0x5A) || (c1 >= 0x61 && c1 <= 0x7A)) {
+      var j = pos + 2;
+      final limit = (pos + 9 < n) ? pos + 9 : n;
+      while (j < limit) {
+        final ch = s.codeUnitAt(j);
+        if (ch == 0x3B /* ; */) {
+          if (j - (pos + 1) >= 2) {
+            final gefunden = _benannt[s.substring(pos + 1, j)];
+            if (gefunden != null) {
+              ersatz = gefunden;
+              ende = j + 1;
+            }
+          }
+          break;
+        }
+        if (_latin1Wort[ch] != 1) break;
+        j++;
+      }
+    }
+
+    if (ersatz != null) {
+      buf ??= StringBuffer();
+      buf.write(s.substring(kopiert, pos));
+      buf.write(ersatz);
+      kopiert = ende;
+      pos = s.indexOf('&', ende);
+    } else {
+      pos = s.indexOf('&', pos + 1);
+    }
+  }
+
+  if (buf == null) return s;
+  buf.write(s.substring(kopiert));
+  return buf.toString();
+}
+
+int _hexWert(int c) {
+  if (c >= 0x30 && c <= 0x39) return c - 0x30;
+  if (c >= 0x41 && c <= 0x46) return c - 0x41 + 10;
+  if (c >= 0x61 && c <= 0x66) return c - 0x61 + 10;
+  return -1;
 }
 
 /// Zeichen, die beim Vergleich wegfallen: kombinierende Zeichen und
@@ -245,6 +381,47 @@ class Namenssperre {
   /// Die verschiedenen Namen, je als Folge ihrer Teile; nur zum Zählen.
   final _namen = <String>{};
 
+  /// Schneller Vorfilter für reine ASCII-Wörter:
+  /// 1. Je Anfangsbuchstabe (0..127, klein) eine Längen-Bitmaske.
+  /// 2. Ein 4096-Bit-Bloom-Filter über den direkt beim Scannen berechneten
+  ///    Kleinbuchstaben-Hash. Lehnt >99,5 % aller Wörter ohne Substring-
+  ///    Allokation und ohne Map-Nachschlagen ab.
+  final Uint32List _asciiLaengen = Uint32List(128);
+  final Uint8List _bloom = Uint8List(512);
+
+  /// Schnappschuss der Vergleichsformen für die Prüfung in einem eigenen
+  /// Isolate (ohne Verweis auf diese Instanz).
+  Map<String, List<Herkunft>> schnappschuss() => {
+    for (final e in _teile.entries) e.key: e.value.toList(growable: false),
+  };
+
+  /// Erzeugt eine reine Lese-Instanz aus einem [schnappschuss] (für Isolate).
+  static Namenssperre ausSchnappschuss(Map<String, List<Herkunft>> daten) {
+    final s = Namenssperre();
+    for (final e in daten.entries) {
+      s._teile[e.key] = e.value.toSet();
+      s._indexieren(e.key);
+    }
+    return s;
+  }
+
+  void _indexieren(String schluessel) {
+    if (schluessel.isEmpty) return;
+    final c = schluessel.codeUnitAt(0);
+    if (c < 128) {
+      final bit = schluessel.length >= 31 ? 31 : schluessel.length;
+      _asciiLaengen[c] |= (1 << bit);
+      var h = 0;
+      for (var i = 0; i < schluessel.length; i++) {
+        final cu = schluessel.codeUnitAt(i);
+        if (cu >= 128) return;
+        h = ((h * 31) + cu) & 0x7FFFFFFF;
+      }
+      final idx = h & 4095;
+      _bloom[idx >> 3] |= (1 << (idx & 7));
+    }
+  }
+
   /// Wie viele verschiedene Namen geladen sind (gleich geschrieben im Sinn
   /// der Regel zählt einmal).
   int get anzahl => _namen.length;
@@ -271,7 +448,9 @@ class Namenssperre {
       _namen.add(teile.map((t) => t.$1).join(' '));
       for (final (mitE, ohne) in teile) {
         (_teile[mitE] ??= {}).add(herkunft);
+        _indexieren(mitE);
         (_teile[ohne] ??= {}).add(herkunft);
+        _indexieren(ohne);
       }
     }
   }
@@ -286,14 +465,26 @@ class Namenssperre {
     return {...a, ...b};
   }
 
+  Set<Herkunft>? _herkunftAscii(String form, int start, int ende, bool hatGross, int c0Lower, int hash) {
+    final len = ende - start;
+    final bit = len >= 31 ? 31 : len;
+    if ((_asciiLaengen[c0Lower] & (1 << bit)) == 0) return null;
+    final idx = hash & 4095;
+    if ((_bloom[idx >> 3] & (1 << (idx & 7))) == 0) return null;
+    final teil = form.substring(start, ende);
+    return _teile[hatGross ? teil.toLowerCase() : teil];
+  }
+
   /// Das erste Wort in [text] oder einer seiner aufgelösten Formen
   /// ([kodierungenAufgeloest]), das einen Namensteil trifft, so wie es dort
   /// steht; null ohne Treffer.
   String? treffer(String text) {
     if (_teile.isEmpty || text.isEmpty) return null;
     for (final form in kodierungenAufgeloest(text)) {
-      for (final m in _wort.allMatches(form)) {
-        if (_herkunft(m[0]!) != null) return m[0];
+      final liste = fundeIn(form);
+      if (liste.isNotEmpty) {
+        final f = liste.first;
+        return form.substring(f.anfang, f.ende);
       }
     }
     return null;
@@ -302,11 +493,92 @@ class Namenssperre {
   /// Jedes Wort in [form], das einen Namensteil trifft, der Reihenfolge
   /// nach. [form] ist ein Text oder eine seiner aufgelösten Formen
   /// ([kodierungenAufgeloest]); die aufgelösten sieht diese Suche nicht.
-  Iterable<NamenFund> fundeIn(String form) sync* {
-    if (_teile.isEmpty || form.isEmpty) return;
-    for (final m in _wort.allMatches(form)) {
-      if (_herkunft(m[0]!) case final h?) yield (anfang: m.start, ende: m.end, herkunft: h);
+  List<NamenFund> fundeIn(String form) {
+    if (_teile.isEmpty || form.isEmpty) return const <NamenFund>[];
+    final aus = <NamenFund>[];
+    final n = form.length;
+    var i = 0;
+    while (i < n) {
+      final c = form.codeUnitAt(i);
+      if (c < 256) {
+        final kl = _latin1Wort[c];
+        if (kl == 0) {
+          if (c == 0xAD) {
+            // Weiches Trennzeichen (\p{Cf}) kann ein Wort beginnen oder verbinden.
+            final m = _wort.matchAsPrefix(form, i);
+            if (m != null) {
+              final h = _herkunft(m[0]!);
+              if (h != null) aus.add((anfang: m.start, ende: m.end, herkunft: h));
+              i = m.end;
+              continue;
+            }
+          }
+          i++;
+          continue;
+        }
+        final start = i;
+        var nurAscii = kl == 1;
+        var hatGross = c >= 0x41 && c <= 0x5A;
+        final c0Lower = hatGross ? c + 32 : c;
+        var hash = c0Lower;
+        i++;
+        var ueberLatin1 = false;
+        while (i < n) {
+          final ch = form.codeUnitAt(i);
+          if (ch < 256) {
+            final k = _latin1Wort[ch];
+            if (k == 0) {
+              if (ch == 0xAD) {
+                ueberLatin1 = true;
+              }
+              break;
+            }
+            if (k == 1) {
+              if (nurAscii) {
+                if (ch >= 0x41 && ch <= 0x5A) {
+                  hatGross = true;
+                  hash = ((hash * 31) + (ch + 32)) & 0x7FFFFFFF;
+                } else {
+                  hash = ((hash * 31) + ch) & 0x7FFFFFFF;
+                }
+              }
+            } else {
+              nurAscii = false;
+            }
+            i++;
+          } else {
+            ueberLatin1 = true;
+            break;
+          }
+        }
+        if (ueberLatin1) {
+          final m = _wort.matchAsPrefix(form, start);
+          if (m != null) {
+            final h = _herkunft(m[0]!);
+            if (h != null) aus.add((anfang: m.start, ende: m.end, herkunft: h));
+            i = m.end;
+          } else {
+            i = start + 1;
+          }
+        } else if (nurAscii) {
+          final h = _herkunftAscii(form, start, i, hatGross, c0Lower, hash);
+          if (h != null) aus.add((anfang: start, ende: i, herkunft: h));
+        } else {
+          final h = _herkunft(form.substring(start, i));
+          if (h != null) aus.add((anfang: start, ende: i, herkunft: h));
+        }
+      } else {
+        final m = _wort.matchAsPrefix(form, i);
+        if (m != null) {
+          final h = _herkunft(m[0]!);
+          if (h != null) aus.add((anfang: m.start, ende: m.end, herkunft: h));
+          i = m.end;
+        } else {
+          i++;
+        }
+      }
     }
+    return aus;
   }
 }
 

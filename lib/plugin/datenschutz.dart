@@ -23,21 +23,30 @@
 // Ausgabe: Keine Klasse hier hat ein `toString`, das ein Wort, eine Umgebung
 // oder einen Pfad nennt.
 
+import 'dart:isolate';
+
 import '../datenschutzwarnung.dart';
 import '../namenssperre.dart';
 
 export '../datenschutzwarnung.dart';
 
+/// Ab dieser gesamten Textlänge (64 KiB) läuft [Datenschutzpruefung.pruefenAsync]
+/// auf einem eigenen Isolate, damit das App-Fenster nicht angehalten wird (#722).
+const _datenschutzIsolateSchwelle = 64 * 1024;
+
 /// Ein gesperrter Pfad als Muster, das Trenner gleich behandelt.
 class _Pfad {
-  _Pfad(this.schluessel, this.muster, this.letzter, this.herkunft);
+  _Pfad(this.schluessel, this.muster, this.letzter, this.letzterRe, this.herkunft);
 
   /// Der Pfad klein und mit `/` als Trenner: gleiche Pfade haben denselben.
   final String schluessel;
   final RegExp muster;
 
-  /// Der letzte Teil in Kleinbuchstaben für die schnelle Vorprüfung.
+  /// Der letzte Teil in Kleinbuchstaben.
   final String letzter;
+
+  /// Der letzte Teil als Vorprüfung ohne Kopie des gesamten Texts.
+  final RegExp letzterRe;
   final Herkunft herkunft;
 }
 
@@ -117,7 +126,8 @@ class Datenschutzpruefung {
     // Ein Laufwerk oder die Wurzel allein träfe jeden Pfad.
     if (letzter.isEmpty || teile.length < 2) return null;
     final muster = RegExp(teile.map(RegExp.escape).join(r'[\\/]+'), caseSensitive: false);
-    return _Pfad(f, muster, letzter, herkunft);
+    final letzterRe = RegExp(RegExp.escape(letzter), caseSensitive: false);
+    return _Pfad(f, muster, letzter, letzterRe, herkunft);
   }
 
   List<_Pfad> _pfadeFuer(String kurzname) => [..._pfade, ...?_pfadeJe[kurzname]];
@@ -147,14 +157,42 @@ class Datenschutzpruefung {
   /// Ja oder Nein brauchen.
   String? treffer(String kurzname, Iterable<String> texte) => pruefen(kurzname, texte).firstOrNull?.wort;
 
+  /// Wie [pruefen], lagert große Texte (ab [_datenschutzIsolateSchwelle]) aber
+  /// auf ein eigenes Isolate aus, damit das App-Fenster nicht angehalten wird (#722).
+  Future<List<Fund>> pruefenAsync(String kurzname, Iterable<String> texte) {
+    final liste = texte is List<String> ? texte : texte.toList(growable: false);
+    var gesamt = 0;
+    for (final t in liste) {
+      gesamt += t.length;
+    }
+    if (gesamt < _datenschutzIsolateSchwelle) {
+      return Future<List<Fund>>.value(pruefen(kurzname, liste));
+    }
+    final s = _je[kurzname];
+    final namen = s == null || s.leer ? null : s.schnappschuss();
+    final pfade = [
+      for (final p in _pfadeFuer(kurzname)) (p.schluessel, p.herkunft),
+    ];
+    if (namen == null && pfade.isEmpty) return Future<List<Fund>>.value(const <Fund>[]);
+    return Isolate.run(() {
+      final sperre = namen == null ? null : Namenssperre.ausSchnappschuss(namen);
+      final pfadListe = [
+        for (final (schluessel, h) in pfade) ?_pfadAus(schluessel, h),
+      ];
+      return _pruefenMit(sperre, pfadListe, liste);
+    });
+  }
+
   /// Alle Treffer in [texte] des Plugins [kurzname], je Text in der
   /// Reihenfolge, in der sie dort stehen (Namen und Pfade zusammen). Ein
   /// Wort, das in einer aufgelösten Form nur wieder auftaucht, weil schon die
   /// Rohform es trägt, zählt nicht doppelt.
-  List<Fund> pruefen(String kurzname, Iterable<String> texte) {
-    final s = _je[kurzname];
-    final pfade = _pfadeFuer(kurzname);
+  List<Fund> pruefen(String kurzname, Iterable<String> texte) =>
+      _pruefenMit(_je[kurzname], _pfadeFuer(kurzname), texte);
+
+  static List<Fund> _pruefenMit(Namenssperre? s, List<_Pfad> pfade, Iterable<String> texte) {
     final aus = <Fund>[];
+    final pfadVorpruefung = _kombinierteVorpruefung(pfade);
     for (final text in texte) {
       if (text.isEmpty) continue;
       // Wie oft jedes Wort in einer früheren Form stand: Nur mehr Vorkommen
@@ -163,7 +201,7 @@ class Datenschutzpruefung {
       for (final form in kodierungenAufgeloest(text)) {
         final treffer = <(int, int, Set<Herkunft>, bool)>[
           if (s != null) for (final n in s.fundeIn(form)) (n.anfang, n.ende, n.herkunft, false),
-          if (pfade.isNotEmpty)
+          if (pfadVorpruefung != null && pfadVorpruefung.hasMatch(form))
             for (final (anfang, ende, h) in _pfadFunde(pfade, form)) (anfang, ende, {h}, true),
         ]..sort((a, b) => a.$1.compareTo(b.$1));
         final je = <String, int>{};
@@ -180,10 +218,16 @@ class Datenschutzpruefung {
     return aus;
   }
 
+  static RegExp? _kombinierteVorpruefung(List<_Pfad> pfade) {
+    if (pfade.isEmpty) return null;
+    if (pfade.length == 1) return pfade.first.letzterRe;
+    final letzte = {for (final p in pfade) RegExp.escape(p.letzter)};
+    return RegExp(letzte.join('|'), caseSensitive: false);
+  }
+
   static Iterable<(int, int, Herkunft)> _pfadFunde(List<_Pfad> pfade, String form) sync* {
-    final klein = form.toLowerCase();
     for (final p in pfade) {
-      if (!klein.contains(p.letzter)) continue;
+      if (!p.letzterRe.hasMatch(form)) continue;
       for (final m in p.muster.allMatches(form)) {
         yield (m.start, m.end, p.herkunft);
       }

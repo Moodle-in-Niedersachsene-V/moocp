@@ -17,6 +17,7 @@ import 'package:moocp/codewarnung.dart' show Codewarnung;
 import 'package:moocp/moodle/codeausnahme.dart' show CodewarnungAusgang;
 import 'package:moocp/freigabe.dart';
 import 'package:moocp/mcp/werkzeugquelle.dart';
+import 'package:moocp/plugin/hauptbereich.dart' show isolateSchwelleZeichen;
 import 'package:moocp/plugin/datenschutz.dart' show DatenschutzAusgang, Datenschutzwarnung, protokollPlatzhalterName;
 import 'package:moocp/moodle/instanzadresse.dart';
 import 'package:moocp/moodle/moodle_zugang.dart';
@@ -226,6 +227,23 @@ void main() {
       expect(moodle.angefragt, isEmpty);
     });
   });
+
+  for (final hatWegZurKi in [true, false]) {
+    test('Schlüssel eines externen Tools erreichen kein Plugin, ${hatWegZurKi ? 'mit' : 'ohne'} Weg zur KI', () async {
+      adresse.pluginAnmelden('beispiel', 'Beispiel', _schluessel,
+          zusatzadressen: _zusatzadressen, hatWegZurKi: hatWegZurKi);
+      final a = await imLauf();
+      for (final art in ['stueck', 'klein', 'gross']) {
+        final r = await lesen(a.token, '/mod/beispiel/fragment.php?id=501&geheim=$art');
+        expect(r.status, 200, reason: art);
+        final text = r.json['text']! as String;
+        expect(text, isNot(contains('GEHEIM')), reason: art);
+        expect(text, contains('name="resourcekey" value="…"'), reason: art);
+        expect(text, contains('name="password" value="…"'), reason: art);
+        expect(text.length > isolateSchwelleZeichen, art == 'gross', reason: art);
+      }
+    });
+  }
 
   group('Der Beginn', () {
     test('ermittelt den Kurs selbst, lädt die Namen, nennt nur den Kurs; im Protokoll nur die Zahl', () async {
@@ -648,6 +666,23 @@ void main() {
         () => textFuerPlugin(_seite('/x.php', '<HTML><BODY>ohne</BODY></HTML>'), zusatzadresse: true),
         throwsA(isA<KeinHauptbereich>()),
       );
+    });
+
+    test('textFuerPlugin: Schlüssel eines externen Tools fehlen in Seite und Stück, Testkennwort bleibt', () {
+      String formular(String art) =>
+          '<form><input type="hidden" name="modulename" value="$art">'
+          '<input type="text" name="resourcekey" value="GEHEIM-1">'
+          '<input type="password" name="password" value="GEHEIM-2" data-initial-value="GEHEIM-2"></form>';
+      for (final (html, zusatzadresse) in [
+        ('<html><body><div id="region-main">${formular('lti')}</div></body></html>', false),
+        ('<html><body><div id="region-main">${formular('lti')}</div></body></html>', true),
+        (formular('lti'), true),
+      ]) {
+        final t = textFuerPlugin(_seite('/x.php', html), zusatzadresse: zusatzadresse);
+        expect(t, isNot(contains('GEHEIM')), reason: html);
+        expect(t, contains('name="resourcekey" value="…"'), reason: html);
+      }
+      expect(textFuerPlugin(_seite('/x.php', formular('lesson')), zusatzadresse: true), contains('value="GEHEIM-2"'));
     });
 
     test('laufBindungVerletzt: id je nach Skript, Dateien nach Kontext', () {

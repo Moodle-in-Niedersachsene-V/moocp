@@ -380,6 +380,15 @@ class PluginTestMoodle {
     if (pfad == '/admin/user.php') {
       return html(ganzeSeite('<h3>Nutzerliste</h3><p>Erika Mustermann</p>'));
     }
+    if (pfad == '/mod/beispiel/fragment.php' && q.containsKey('geheim')) {
+      const formular = '<form><input type="hidden" name="modulename" value="lti">'
+      '<input type="text" name="resourcekey" value="GEHEIM-1">'
+      '<input type="password" name="password" value="GEHEIM-2"></form>';
+  if (q['geheim'] == 'stueck') return html(formular);
+  // Über isolateSchwelleZeichen läuft die Aufbereitung in einem Isolate.
+  final fuellung = q['geheim'] == 'gross' ? '<p>x</p>' * 20000 : '';
+  return html('<html><body><div id="region-main">$fuellung$formular</div></body></html>');
+    }
     if (pfad == '/mod/beispiel/fragment.php') return html('<div class="teil">Teil</div>');
     if (pfad == '/mod/beispiel/ohnehaupt.php') return html('<html><body><div>Kein Hauptbereich</div></body></html>');
     if (pfad == '/mod/beispiel/daten.php') {

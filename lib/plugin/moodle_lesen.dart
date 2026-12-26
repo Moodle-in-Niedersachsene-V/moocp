@@ -42,6 +42,8 @@
 // Art, nimmt sie den sesskey der Sitzung heraus: Er steht auch im
 // Hauptbereich, in versteckten Feldern von Formularen und in Links für
 // Aktionen, und mit ihm hätte ein Plugin jede Aktion der Sitzung in der Hand.
+// Aus HTML nimmt sie für jedes Plugin auch die Werte geheimer Felder, etwa
+// Schlüssel und Kennwort eines externen Tools (E49, [geheimnisseEntfernen]).
 
 import 'dart:async';
 import 'dart:io';
@@ -760,6 +762,10 @@ class KeinHauptbereich implements Exception {
 /// Aufrufe aus dem Browser liefern, hat weder Nutzermenü noch Blöcke noch
 /// `M.cfg` und bleibt, wie es ist. Über die Adresse der App gilt die Regel für
 /// jede HTML-Antwort: Die Seiten der Positivliste sind ganze Seiten.
+///
+/// Aus HTML, ganze Seite oder Stück, nimmt die App die Werte geheimer Felder
+/// ([geheimnisseEntfernen]), auch bei einem Plugin ohne Weg zur KI. Ein Stück
+/// ohne solchen Wert bleibt unverändert.
 ///
 /// Aus jedem Text, auch JSON und reinem Text, nimmt die App den sesskey der
 /// Sitzung heraus: jedes Vorkommen der [sesskeys] (der bekannte der Sitzung

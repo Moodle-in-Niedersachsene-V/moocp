@@ -5,6 +5,7 @@ import 'package:package_info_plus/package_info_plus.dart';
 import 'package:window_manager/window_manager.dart';
 import 'anmeldeart_bereich.dart';
 import 'anmeldedaten.dart';
+import 'account_privilege_ui.dart';
 import 'app_fenster.dart';
 import 'kommandozeile.dart';
 import 'plugin_dialoge.dart';
@@ -22,6 +23,7 @@ import 'profile_dialog.dart';
 import 'log.dart';
 import 'mcp/kanal.dart';
 import 'mcp/mcp_dienst.dart';
+import 'moodle/account_privileges.dart';
 import 'moodle/instanzadresse.dart';
 import 'moodle/moodle_zugang.dart';
 import 'plattform/neustart.dart';
@@ -139,6 +141,7 @@ class _HauptseiteState extends State<Hauptseite> with WidgetsBindingObserver {
         (_) => werkzeuglisteEntfernen(widget.protokoll, profil, ort: widget.werkzeuglisteOrt),
       ),
       aufPrintHinweis: (instanz) => unawaited(_offerPrintNotice(instanz)),
+      onPrivilege: _offerAdminWarning,
       startDialogOffen: () => mounted && ModalRoute.of(context)?.isCurrent == false,
     ),
   );
@@ -803,6 +806,13 @@ class _HauptseiteState extends State<Hauptseite> with WidgetsBindingObserver {
     if (_sitzungen.beschaeftigt || _moodle.angemeldet) return;
     if (!_checkLoginFields(password: false)) return;
     await _sitzungen.ssoAnmelden();
+  }
+
+  /// The warning about site administration (#328): once per sign-in, for any
+  /// profile, also one signed in in the background.
+  void _offerAdminWarning(Instanz instanz) {
+    if (!mounted || _beendet || !instanz.privileges.takeWarning()) return;
+    unawaited(showSiteAdminWarning(context, profileName: _mehrere ? _profilFuer(instanz).name : null));
   }
 
   /// The notice about the print preparation (E44): once per verdict and

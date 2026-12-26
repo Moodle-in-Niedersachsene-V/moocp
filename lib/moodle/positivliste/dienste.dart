@@ -12,6 +12,12 @@ const restzeitDienst = 'core_session_time_remaining';
 /// The service that reads back the own posts of a forum.
 const ownPostsService = 'mod_forum_get_discussion_posts_by_userid';
 
+/// The course search that only site administrators may run by activity module
+/// (#328), with fixed arguments: a module that does not exist, so no course is
+/// found.
+const systemSearchService = 'core_course_search_courses';
+const systemSearchArgs = {'criterianame': 'modulelist', 'criteriavalue': 'moocpkeinmodul'};
+
 /// Moodle's in-place editing; here only for the name of an activity.
 const renameService = 'core_update_inplace_editable';
 
@@ -117,6 +123,9 @@ Map<String, bool Function(Map a)> dienste(PositivStand stand) => {
       a['itemtype'] == 'activityname' &&
       a['itemid'] is int && (a['itemid'] as int) > 0 &&
       a['value'] is String && (a['value'] as String).trim().isNotEmpty,
+  // Whether the account is a site administrator (#328): only these arguments.
+  systemSearchService: (a) =>
+      a.length == systemSearchArgs.length && systemSearchArgs.entries.every((e) => a[e.key] == e.value),
   // Die eigenen Kurse (wie im Block „Meine Kurse") -- Name und Nummer.
   'core_course_get_enrolled_courses_by_timeline_classification': (a) =>
       _nur(a, {'classification', 'limit', 'offset', 'sort'}),

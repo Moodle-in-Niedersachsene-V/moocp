@@ -154,6 +154,56 @@ void _faelle(String basispfad) {
         () async => expect(await senden(punkte), contains('HTTP 403')));
   });
 
+  group('Quiz with attempts (#607)', () {
+    const gesperrt = [
+      {'art': 'frage_hinzufuegen', 'frage': 503},
+      zufall,
+      entfernen,
+    ];
+    for (final aktion in gesperrt) {
+      test('${aktion['art']}: rejected before anything is asked or sent, no lock', () async {
+        doppel.hatVersuche = true;
+        // Behind an allowed action: nothing of the call may be written.
+        final antwort = await stand.ohneFreigabe('test_aendern', auftrag([punkte, aktion]));
+        expect(antwort, contains('nichts geändert: Zu diesem Test gibt es Versuche'));
+        expect(antwort, contains('${aktion['art']}'));
+        expect(antwort, isNot(contains('<')));
+        expect(doppel.schreibversuche, isEmpty);
+        expect(stand.sperren, isEmpty);
+      });
+
+      test('${aktion['art']}: without attempts it is written', () async {
+        final a = await stand.mitFreigabe('test_aendern', auftrag([aktion]), ja: true);
+        expect(a.antwort, contains('verified: true'));
+        expect(doppel.schreibversuche, hasLength(1));
+      });
+    }
+
+    test('Points, maximum grade and shuffling are still written', () async {
+      doppel.hatVersuche = true;
+      final a = await stand.mitFreigabe(
+          'test_aendern',
+          auftrag([punkte, {'art': 'beste_bewertung', 'wert': 20}, {'art': 'mischen', 'an': true}]),
+          ja: true);
+      expect(a.antwort, contains('verified: true'));
+      expect(doppel.plaetze.first.punkte, 3);
+      expect(doppel.beste, 20);
+      expect(doppel.mischen, isTrue);
+    });
+
+    test('Attempts appear between two actions: the blocked one is not sent', () async {
+      final schreiben = doppel.jsonFormulare[rest]!.speichern;
+      doppel.jsonFormulare[rest] = JsonFormular((f) {
+        doppel.hatVersuche = true;
+        return schreiben(f);
+      });
+      final a = await stand.mitFreigabe('test_aendern', auftrag([punkte, entfernen]), ja: true);
+      expect(doppel.schreibversuche, [rest]);
+      expect(a.antwort, contains('Zu diesem Test gibt es Versuche'));
+      expect(stand.sperren, isEmpty);
+    });
+  });
+
   test('A quiz with attempts: Moodle refuses the removal, no lock, its reason as text (#607)', () async {
     // structure::remove_slot calls check_can_be_edited() before any change.
     doppel.jsonFormulare[rest] = JsonFormular((_) => {

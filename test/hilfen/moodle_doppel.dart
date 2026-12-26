@@ -245,6 +245,14 @@ class MoodleDoppel {
   /// Ebenso, aber erst ab dem n-ten Schreiben.
   int? ohneWirkungAb;
 
+  /// The value of the `MoodleSession` cookie of a session that is already logged
+  /// in, to restore it like a stored one.
+  String loggedInSession() {
+    final value = 's${_sitzungen++}';
+    _angemeldet.add(value);
+    return value;
+  }
+
   /// Die Instanzadresse des Doppels.
   Uri get basis => Uri.parse('http://127.0.0.1:${_server.port}$basispfad');
 

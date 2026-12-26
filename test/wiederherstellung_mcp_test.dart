@@ -1600,9 +1600,9 @@ void main() {
         expect(punkte, isNot(contains('nicht enthalten (geprüft)')));
 
         // Einschreibungen und Gruppen behalten: beide Felder gesendet, auf 1.
-        final gesendet = external.einstellungsFormular!;
-        expect(gesendet['setting_root_keep_roles_and_enrolments'], '1');
-        expect(gesendet['setting_root_keep_groups_and_groupings'], '1');
+        final gesendet = external.schemaFormular!;
+        expect(gesendet['setting_course_keep_roles_and_enrolments'], '1');
+        expect(gesendet['setting_course_keep_groups_and_groupings'], '1');
 
         // Rückleseprobe: Alle vier Aktivitäten von vorher sind weg, und das steht in der Antwort.
         expect(result, contains('Alle 4 vor dem Lauf gelisteten Aktivitäten sind aus dem Kurs verschwunden'));

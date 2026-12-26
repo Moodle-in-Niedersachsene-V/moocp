@@ -1519,7 +1519,8 @@ void main() {
           of: find.byType(AlertDialog),
           matching: find.textContaining(
             'Das Plugin ist zu alt für diese Version von moocp: Es braucht die Plugin-Schnittstelle in Version 1, '
-            'moocp bietet 3. Der Autor muss das Plugin auf Schnittstellenversion 3 umbauen.',
+            'moocp bietet 3. Der Autor muss das Plugin auf Schnittstellenversion 3 umbauen. '
+            'Eine neue Version installieren Sie mit „Plugin aus Datei installieren …“.',
           ),
         ),
         findsOneWidget,

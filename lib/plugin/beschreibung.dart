@@ -228,7 +228,7 @@ class PluginBeschreibung {
     // German field names of interface 2: say what helps instead of „shortName fehlt“.
     if (json.containsKey('kurzname') && !json.containsKey('shortName')) {
       throw const PluginFehler(
-        'Das Plugin ist für eine ältere Version der Schnittstelle gebaut; installieren Sie eine neue Version des Plugins.',
+        'Das Plugin ist für eine ältere Version der Schnittstelle gebaut; installieren Sie eine neue Version des Plugins mit „Plugin aus Datei installieren …“.',
       );
     }
     final kurzname = _pflichtText(json, 'shortName');

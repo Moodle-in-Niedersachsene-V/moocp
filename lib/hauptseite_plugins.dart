@@ -135,6 +135,8 @@ extension _HauptseitePlugins on _HauptseiteState {
     final laufende = widget.laufendePlugins;
     final entwicklung = _entwicklung;
     if (laufende == null || (plugins == null && entwicklung == null)) return;
+    laufende.skillsSynchronisieren = _pluginSkillsSynchronisieren;
+    if (plugins != null) await laufende.installationenLaden(plugins, Directory(pluginsOrdner));
     final eingebaut = await widget.dienst.eingebauteWerkzeugnamen();
     if (entwicklung != null) {
       await laufende.anhaengen(entwicklung, eingebaut: eingebaut);

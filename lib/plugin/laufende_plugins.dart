@@ -100,26 +100,36 @@ import 'package:flutter/foundation.dart' show Listenable;
 import '../mcp/werkzeugquelle.dart';
 import '../moodle/moodle_zugang.dart' show MoodleZugang;
 import '../moodle/script_template.dart';
+import '../plattform/kindprozess.dart';
 import '../plattform/privater_ordner.dart' show PrivaterOrdnerFehler;
 import '../profil.dart';
 import '../protokoll.dart';
 import 'ablage.dart';
 import 'app_adresse.dart';
+import 'archiv.dart';
+import 'beschreibung.dart';
 import 'datenschutz.dart';
 import 'dialoge.dart';
 import 'downloads.dart';
+import 'entscheidung.dart';
 import 'entwicklung.dart';
+import 'installationsablage.dart';
 import 'laufende_plugins/aufruf_ausfuehrung.dart';
 import 'laufende_plugins/plugin_prozesse.dart';
 import 'laufende_plugins/profil_meldungen.dart';
 import 'laufende_plugins/typen.dart';
 import 'laufende_plugins/werkzeugliste.dart';
+import 'plugin_update.dart';
 import 'plugins.dart';
+import 'pruefsumme.dart';
 import 'zeitgrenze.dart';
 import 'zustand.dart';
 
 export 'laufende_plugins/typen.dart' show PluginAktionErgebnis, ProzessStarter, gesperrtText;
 export 'verbindung.dart' show fensterGeoeffnetText, fensterNichtGeoeffnetText;
+
+part 'laufende_plugins/live_installation.dart';
+part 'laufende_plugins/prozessfamilie.dart';
 
 /// Die laufenden Plugins und ihre Werkzeuge, als eine Werkzeugquelle für die
 /// MCP-Server aller Profile.
@@ -167,6 +177,9 @@ class LaufendePlugins implements WerkzeugQuelle {
       aktionsMeldungEntfernen: (ordner) => _aufrufe.aktionsMeldungEntfernen(ordner),
       werkzeugeMelden: () => _werkzeuge.melden(),
       istBeendet: () => _beendet,
+      installationWartet: _installationen.containsKey,
+      startGesperrt: (ordner) => _installiertGerade.contains(ordner) || _installationen.containsKey(ordner),
+      nachPluginEnde: _nachPluginEndeInstallieren,
     );
     _werkzeuge = PluginWerkzeugliste(
       protokoll: _protokoll,
@@ -284,6 +297,22 @@ class LaufendePlugins implements WerkzeugQuelle {
   /// prüft die Werkzeugnamen dagegen.
   Set<String> _eingebaut = const {};
 
+  /// Gleicht nach einer Installation die gewählten Plugin-Skills ab.
+  Future<bool> Function()? skillsSynchronisieren;
+
+  // Vorbereitete Installationen (laufende_plugins/live_installation.dart).
+  Directory? _installationsWurzel;
+  PluginInstallationsablage? _installationsablage;
+  final _installationen = <String, VorbereitetePluginInstallation>{};
+  final _installationsFehler = <String, String>{};
+  final _installationsInfo = <String, String>{};
+  final _installationsSkillFehler = <String>{};
+  Future<void> _installationsKette = Future.value();
+  final _installiertGerade = <String>{};
+  Future<void> _startKette = Future.value();
+  Timer? _installationsTimer;
+  bool _prueftInstallationen = false;
+
   /// Gesetzt von [beenden]; danach startet nichts mehr, und ein endendes
   /// Programm ist kein Absturz.
   bool _beendet = false;
@@ -392,6 +421,13 @@ class LaufendePlugins implements WerkzeugQuelle {
     await _prozesse.starten(plugins);
   }
 
+  /// Startet neu zugestimmte Plugins; Aufrufe laufen nacheinander.
+  Future<void> zugestimmteStarten() {
+    final lauf = _startKette.then((_) => _zugestimmteStarten());
+    _startKette = lauf.catchError((Object _) {});
+    return lauf;
+  }
+
   /// Startet ein ausgefallenes Plugin auf Wunsch der Lehrkraft neu.
   Future<bool> neustarten(PluginEintrag e) => _prozesse.neustarten(e);
 
@@ -426,6 +462,9 @@ class LaufendePlugins implements WerkzeugQuelle {
   /// den Download-Ordner.
   Future<void> beenden() async {
     _beendet = true;
+    _installationsTimer?.cancel();
+    // Nur ein laufender Austausch wird abgewartet, damit er vollständig endet.
+    if (_installiertGerade.isNotEmpty) await _installationsKette;
     _plugins?.aenderungsHoererEntfernen(sitzungenAbgleichen);
     _profile.leeren();
     _aufrufe.aktionsMeldungenLeeren();

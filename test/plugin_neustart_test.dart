@@ -28,7 +28,10 @@ class _EinstellungenOhneDatei extends Einstellungen {
   Future<void> speichern() async {}
 }
 
-class _LaufendeFake extends Fake implements LaufendePlugins {
+class _LaufendeFake extends LaufendePlugins {
+  _LaufendeFake() : super(Protokoll());
+  @override
+  Future<void> zugestimmteStarten() async => laufenLassen();
   bool laeuftJetzt = false;
   final _aenderungen = ChangeNotifier();
 
@@ -133,47 +136,19 @@ void main() {
       await tester.tap(find.text('Zustimmen'));
       await bisErfuellt(
         tester,
-        () => find.text('moocp neu starten?').evaluate().isNotEmpty,
+        () => find.textContaining('Plugin aktiv.').evaluate().isNotEmpty,
         was: 'Frage nach dem Neustart',
         vorstellen: const Duration(milliseconds: 20),
         diagnose: () => '${protokoll.eintraege.map((e) => e.text).toList()}',
       );
     }
 
-    testWidgets('„Jetzt neu starten“ startet moocp neu', (tester) async {
+    testWidgets('Die Zustimmung aktiviert das Plugin und zeigt ehrliche Client-Hilfe ohne App-Neustart', (tester) async {
       await installierenUndZustimmen(tester);
-      expect(
-        find.text('Das Plugin wird erst nach einem Neustart von moocp aktiv. Jetzt neu starten?'),
-        findsOneWidget,
-      );
-      await tester.tap(find.byKey(const Key('plugin-neustart-jetzt')));
-      await tester.pumpAndSettle();
-      expect(neustarts, 1);
-      expect(find.text('moocp neu starten?'), findsNothing);
-    });
-
-    testWidgets('„Später“ ändert nichts; der Knopf auf der Karte bleibt und verschwindet, wenn das Plugin läuft', (
-      tester,
-    ) async {
-      await installierenUndZustimmen(tester);
-      await tester.tap(find.byKey(const Key('plugin-neustart-spaeter')));
-      await tester.pumpAndSettle();
+      expect(laufende.laeuftJetzt, isTrue);
       expect(neustarts, 0);
-      expect(find.text('Zugestimmt'), findsOneWidget);
-
-      final knopf = find.byKey(const Key('plugin-app-neustarten-neustartplg'));
-      expect(find.text('Das Plugin läuft ab dem nächsten Start von moocp.'), findsOneWidget);
-      expect(knopf, findsOneWidget);
-      expect(find.text('moocp neu starten'), findsOneWidget);
-
-      await tester.tap(knopf);
-      await tester.pumpAndSettle();
-      expect(neustarts, 1);
-
-      laufende.laufenLassen();
-      await tester.pumpAndSettle();
-      expect(knopf, findsNothing);
-      expect(find.textContaining('nächsten Start'), findsNothing);
+      expect(find.text('moocp neu starten?'), findsNothing);
+      expect(find.textContaining('verbinden Sie das KI-Werkzeug neu oder starten Sie einen neuen Chat.'), findsOneWidget);
     });
   });
 

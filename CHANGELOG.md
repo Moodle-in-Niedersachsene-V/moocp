@@ -7,6 +7,7 @@
 - An bestehenden Aktivitäten ändert die KI nicht mehr, was Daten von Lernenden löschen würde oder sich nur beim Anlegen wählen lässt: „Kursmodule anzeigen“ der Fortschrittsliste, die Bewertung einer Befragung, Typ und Startseitentitel eines Wikis. Das stellen Sie in Moodle selbst ein.
 
 ### 🚀 Neu
+- Plugins: Neue Plugins werden nach der Zustimmung ohne App-Neustart aktiv. Updates werden vorbereitet und warten bei laufendem Plugin auf dessen Prozessende; andere Plugins und die Moodle-Anmeldung bleiben bestehen. Gewählte Plugin-Skills werden synchronisiert.
 - Einstellungen: Plugins stehen im Menü vor den KI-Werkzeugen; die zuletzt gewählte Kategorie bleibt erhalten.
 - Konten mit Rechten für die ganze Moodle-Instanz: Meldet sich ein Website-Administrationskonto an, warnt moocp einmal und kennzeichnet das Profil violett; bei Konten, die Kursbereiche auf Systemebene verwalten dürfen, steht ein Hinweis beim Profil. Gesperrt wird nichts.
 - Abstimmungen: Die KI legt sie an und ändert sie, mit Antwortoptionen, Obergrenzen und Zeitraum. Antworten liest moocp nie; sobald jemand abgestimmt hat, entfernt oder leert es keine Option mehr.

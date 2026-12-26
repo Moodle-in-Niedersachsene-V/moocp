@@ -18,6 +18,10 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:archive/archive.dart';
+import 'package:crypto/crypto.dart';
+import 'package:moocp/plugin/entscheidung.dart';
+import 'package:moocp/plugin/installationsablage.dart';
 import 'package:mcp_dart/mcp_dart.dart';
 import 'package:moocp/profil_sitzungen.dart' show Instanz, ProfilSitzungen;
 import 'package:moocp/freigabe.dart';
@@ -1124,6 +1128,156 @@ void main() {
       final client = await verbinden(profil, l);
       return (laufende: l, client: client, plugins: plugins, prozesse: prozesse, starts: starts);
     }
+
+    test('Deinstallieren während des Starts lässt keinen Prozess zurück', () async {
+      final profil = beispielProfil('eins', 'moodle-eins', await freierPort());
+      final prozesse = <Process>[];
+      final l = laufendePlugins(starter: (programm, argumente, {required umgebung, required arbeitsordner}) async {
+        final prozess = await diag.starter(programm, argumente, umgebung: umgebung, arbeitsordner: arbeitsordner);
+        prozesse.add(prozess);
+        return prozess;
+      });
+      final plugins = await beispielAngenommen([profil]);
+      final eintrag = plugins.eintraege.single;
+      laufende.add(l);
+      final start = l.starten(plugins, eingebaut: eingebaut);
+      await diag.warten('das Programm ist gestartet', () => prozesse.isNotEmpty);
+      expect(l.laeuft(eintrag), isFalse);
+      await l.deinstallieren(plugins, eintrag);
+      await start;
+      expect(l.laeuft(eintrag), isFalse);
+      expect(Directory(eintrag.pfad).existsSync(), isFalse);
+      expect(await prozessLaeuft(prozesse.single.pid), isFalse);
+    });
+
+    test('Ein laufendes Plugin behält sein Update bis zum Prozessende; ein anderes läuft unverändert weiter', () async {
+      final profil = beispielProfil('eins', 'moodle-eins', await freierPort());
+      final leer = File(p.join(wurzel.path, 'leer.dart'))..writeAsStringSync(r"""
+import 'dart:io';
+import 'package:mcp_dart/mcp_dart.dart';
+Future<void> main(List<String> a) async {
+  final server = StreamableMcpServer(
+    serverFactory: (_) => McpServer(const Implementation(name: 'anderes', version: '1')),
+    host: '127.0.0.1', port: int.parse(a[a.indexOf('--port') + 1]), path: '/mcp', enableJsonResponse: true,
+    authenticator: (r) => r.headers.value(HttpHeaders.authorizationHeader) == 'Bearer ${Platform.environment['MOOCP_PLUGIN_SCHLUESSEL']}');
+  await server.start();
+  stdin.listen((_) {}, onDone: () async { await server.stop(); exit(0); });
+}
+""");
+      final dialoge = PluginDialoge();
+      final prozesse = <Process>[];
+      final l = laufendePlugins(dialoge: dialoge, starter: (programm, argumente, {required umgebung, required arbeitsordner}) async {
+        final anders = p.basename(arbeitsordner) == 'anderes';
+        final mitKind = !anders && prozesse.isEmpty && !Platform.isWindows;
+        final prozess = await Process.start(anders ? dartDesSdk() : (mitKind ? '/bin/sh' : programm),
+          anders ? ['--packages=${File('.dart_tool/package_config.json').absolute.path}', leer.path, ...argumente] : (mitKind ? ['-c', r'exec 3<&0; sleep 300 & "$@" <&3 & wait', 'plugin', programm, ...argumente] : argumente),
+          environment: umgebung, workingDirectory: arbeitsordner);
+        prozesse.add(prozess);
+        return diag.beobachten(prozess, anders ? 'Anderes' : 'Beispiel');
+      });
+      final plugins = await beispielAngenommen([profil]);
+      await starten(plugins, mit: l);
+      final g = (laufende: l, plugins: plugins, prozesse: prozesse);
+      final root = Directory(p.join(wurzel.path, 'plugins'));
+      final anderes = Directory(p.join(root.path, 'anderes'))..createSync();
+      File(p.join(vorlage.path, 'beispiel.exe')).copySync(p.join(anderes.path, 'beispiel.exe'));
+      final manifest = jsonDecode(File(p.join(vorlage.path, 'plugin.json')).readAsStringSync()) as Map;
+      final andererStand = {...manifest, 'shortName': 'anderes', 'name': 'Anderes', 'tools': false, 'actions': <Object>[], 'skills': <String>[], 'optionalSkills': <String, String>{}};
+      File(p.join(anderes.path, 'plugin.json')).writeAsStringSync(jsonEncode(andererStand));
+      await g.plugins.neuLaden(root);
+      final fremd = g.plugins.eintraege.singleWhere((e) => e.ordner == 'anderes');
+      await g.plugins.entscheiden(fremd, zugestimmt: true, profile: {profil.kennung});
+      await g.laufende.zugestimmteStarten();
+      expect(g.laufende.laeuft(fremd), isTrue);
+      final andererProzess = g.prozesse.last;
+      final alt = g.plugins.eintraege.singleWhere((e) => e.ordner == 'beispiel');
+      File neuesArchiv(String version) {
+        final zip = Archive()
+          ..addFile(ArchiveFile.bytes('plugin.json', utf8.encode(jsonEncode({...manifest, 'version': version}))))
+          ..addFile(ArchiveFile.bytes('beispiel.exe', File(p.join(vorlage.path, 'beispiel.exe')).readAsBytesSync())..mode = 0x1ed);
+        final bytes = ZipEncoder().encode(zip);
+        final datei = File(p.join(wurzel.path, 'beispiel_$version.moocp'))..writeAsBytesSync(bytes);
+        File('${datei.path}.sha256').writeAsStringSync('${sha256.convert(bytes)}  beispiel_$version.moocp\n');
+        return datei;
+      }
+      final datei = neuesArchiv('2.0.0');
+      final client = await verbinden(profil, l);
+      final aufruf = client.tool('beispiel_hinweis', {'text': 'Bitte bestätigen.'});
+      await diag.warten('der Plugin-Aufruf wartet auf die Lehrkraft', () => dialoge.aktuell != null);
+      int? kind;
+      if (!Platform.isWindows) {
+        final ps = await Process.run('ps', ['-axo', 'pid=,ppid=,comm=']);
+        final zeilen = '${ps.stdout}'.split('\n').map((z) => z.trim().split(RegExp(r'\s+')));
+        kind = zeilen.where((z) => z.length == 3 && z[2] == 'sleep' && int.tryParse(z[1]) == g.prozesse.first.pid).map((z) => int.parse(z[0])).single;
+        final aufraeumen = kind;
+        addTearDown(() => Process.killPid(aufraeumen));
+      }
+      expect(await g.laufende.archivInstallieren(datei, plugins: g.plugins, pluginsOrdner: root,
+        herkunft: PluginInstallationsherkunft.datei, update: alt), isFalse);
+      expect(g.laufende.installationsHinweis(alt), contains('Update vorbereitet'));
+      expect(g.plugins.eintraege.singleWhere((e) => e.ordner == 'beispiel').beschreibung?.version, '1.0.0');
+      expect(await prozessLaeuft(g.prozesse.first.pid), isTrue);
+      expect(dialoge.aktuell, isNotNull);
+      final offen = dialoge.aktuell;
+      if (offen == null) fail('Der Plugin-Dialog ist vorzeitig verschwunden.');
+      dialoge.beantworten(offen, const {});
+      expect(await aufruf, contains('Bestätigt'));
+      g.prozesse.first.kill();
+      if (kind != null) {
+        await diag.warten('der beendete Elternprozess wartet auf sein bekanntes Kind', () => !l.laeuft(alt) && !l.startetNeu(alt));
+        expect(g.plugins.eintraege.singleWhere((e) => e.ordner == 'beispiel').beschreibung?.version, '1.0.0');
+        expect(await prozessLaeuft(kind), isTrue);
+        Process.killPid(kind);
+      }
+      await diag.warten('die neue Plugin-Version läuft', () =>
+        g.plugins.eintraege.any((e) => e.ordner == 'beispiel' && e.beschreibung?.version == '2.0.0' && g.laufende.laeuft(e)));
+      expect(await prozessLaeuft(andererProzess.pid), isTrue);
+      expect(g.prozesse.where((p) => p.pid == andererProzess.pid), hasLength(1));
+      expect(g.laufende.installationsHinweis(alt), contains('Plugin aktiv.'));
+
+      // Ein beschädigter vorbereiteter Auftrag darf die bisherige Version
+      // nicht dauerhaft unbenutzbar machen.
+      final version2 = g.plugins.eintraege.singleWhere((e) => e.ordner == 'beispiel');
+      expect(await l.archivInstallieren(neuesArchiv('3.0.0'), plugins: plugins, pluginsOrdner: root,
+        herkunft: PluginInstallationsherkunft.datei, update: version2), isFalse);
+      expect(l.installationsHinweis(version2), contains('Update vorbereitet'));
+      final ablage = PluginInstallationsablage(Directory('${root.path}.wartend'));
+      final vorbereitet = (await ablage.lesen()).single;
+      vorbereitet.archiv.writeAsBytesSync([0]);
+      g.prozesse.last.kill();
+      await diag.warten('der beschädigte Auftrag wird als Fehler gemeldet', () =>
+        (l.installationsHinweis(version2)?.contains('fehlgeschlagen') ?? false) && !l.startetNeu(version2));
+      expect(await l.installationVerwerfen(version2), isTrue);
+      expect(l.laeuft(version2), isTrue);
+      expect(l.installationWartet(version2), isFalse);
+      expect(await ablage.lesen(), isEmpty);
+      expect(g.plugins.eintraege.singleWhere((e) => e.ordner == 'beispiel').beschreibung?.version, '2.0.0');
+
+      // Ein zweiter Erfolg ist keine Fehlersperre. Ein Fehler beim Skill-
+      // Abgleich bleibt neben der tatsächlichen Prozessbereitschaft sichtbar.
+      l.skillsSynchronisieren = () async => false;
+      expect(await l.archivInstallieren(neuesArchiv('3.0.0'), plugins: plugins, pluginsOrdner: root,
+        herkunft: PluginInstallationsherkunft.datei, update: version2), isFalse);
+      expect(l.installationsHinweis(version2), contains('Update vorbereitet'));
+      g.prozesse.last.kill();
+      await diag.warten('die dritte Version ist aktiv', () => plugins.eintraege.any((e) =>
+        e.ordner == 'beispiel' && e.beschreibung?.version == '3.0.0' && l.laeuft(e)));
+      expect(l.installationsHinweis(version2), contains('Skills konnten nicht vollständig synchronisiert werden'));
+      expect(await prozessLaeuft(andererProzess.pid), isTrue);
+
+      // Deinstallation entfernt die Vormerkung vor dem Prozess und dem
+      // Plugin-Ordner; ein Timer hat danach keinen Installationsauftrag mehr.
+      final version3 = plugins.eintraege.singleWhere((e) => e.ordner == 'beispiel');
+      expect(await l.archivInstallieren(neuesArchiv('4.0.0'), plugins: plugins, pluginsOrdner: root,
+        herkunft: PluginInstallationsherkunft.datei, update: version3), isFalse);
+      await l.deinstallieren(plugins, version3);
+      expect(l.installationWartet(version3), isFalse);
+      expect(plugins.eintraege.any((e) => e.ordner == 'beispiel'), isFalse);
+      expect(Directory(version3.pfad).existsSync(), isFalse);
+      expect(await ablage.lesen(), isEmpty);
+      expect(await prozessLaeuft(andererProzess.pid), isTrue);
+
+    });
 
     Future<Map> absturz(McpTestClient c) =>
         c.call('tools/call', {'name': 'beispiel_absturz', 'arguments': <String, Object?>{}});

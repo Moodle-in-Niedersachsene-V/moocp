@@ -144,6 +144,19 @@ extension _HauptseiteEinrichtung on _HauptseiteState {
     }
   }
 
+  Future<bool> _pluginSkillsSynchronisieren() async {
+    if (zweiteInstanz) return true;
+    try {
+      return await ausgewaehltePluginSkillsSynchronisieren(
+        pruefen: _einrichtungsstand,
+        gemerkt: widget.einstellungen.pluginSkillOrdner,
+      );
+    } catch (x) {
+      widget.protokoll.eintrag(Art.fehler, 'Plugin-Skills nicht synchronisiert (${x.runtimeType})');
+      return false;
+    }
+  }
+
   /// Die Prüfung der Einrichtung, mit den Skills der App und denen der
   /// Plugins, denen zugestimmt ist (plugin/skills.dart). Danach hält sie fest,
   /// welche Plugin-Skills die App installiert hat (pluginSkillsGemerkt), damit

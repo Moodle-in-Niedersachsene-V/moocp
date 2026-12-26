@@ -510,6 +510,7 @@ class _HauptseiteState extends State<Hauptseite> with WidgetsBindingObserver {
         moodle: _moodle,
         printPreparation: _aktiv.printPreparation,
         einrichtungPruefen: zweiteInstanz ? null : _einrichtungsstand,
+        pluginSkillsSynchronisieren: _pluginSkillsSynchronisieren,
         onEinrichtungGeprueft: (stand) {
           // As after the dialog: what the teacher has seen does not open it
           // again at the next start.

@@ -37,22 +37,35 @@ extension _PluginsBereichInstallieren on _PluginsBereichState {
         profile.length == stand.profile.length &&
         profile.containsAll(stand.profile);
     if (stand.eintrag.ohneProgramm && profile.isNotEmpty && !unveraendert) {
-      if (folgen) widget.skillsEinrichten?.call();
+      if (folgen) await _neustartAnbieten(stand.eintrag);
       return true;
     }
     if (folgen) await _neustartAnbieten(stand.eintrag);
     return false;
   }
 
-  /// Nach einer Zustimmung: Läuft das Plugin erst nach einem Neustart, fragt
-  /// moocp, ob jetzt neu gestartet werden soll (#539).
+  /// Aktiviert einen zugestimmten Stand und synchronisiert seine Skills.
+  /// Ein ausstehendes Update bleibt bis zum sicheren Wechsel ausstehend.
   Future<void> _neustartAnbieten(PluginEintrag e) async {
-    final neustart = widget.appNeustarten;
     final laufende = widget.laufende;
-    if (neustart == null || laufende == null || !mounted) return;
+    if (laufende == null || !mounted) return;
     if (widget.plugins.stand(e).zustand != PluginZustand.zugestimmt) return;
-    if (!pluginWartetAufStart(laufende, e)) return;
-    if (await pluginNeustartFragen(context)) await neustart();
+    if (laufende.installationWartet(e)) {
+      setState(() => _meldung = laufende.installationsHinweis(e));
+      return;
+    }
+    await laufende.zugestimmteStarten();
+    final skillsOk = await widget.skillsSynchronisieren?.call() ?? true;
+    if (!mounted) return;
+    setState(() => _meldung = (e.ohneProgramm || laufende.laeuft(e))
+        ? 'Plugin aktiv.${skillsOk ? '' : ' Skills konnten nicht vollständig synchronisiert werden.'} '
+          'Falls neue Werkzeuge oder Skills im laufenden Chat fehlen, verbinden Sie das KI-Werkzeug neu oder starten Sie einen neuen Chat.'
+        : 'Das Plugin konnte nicht gestartet werden. Bitte prüfen Sie den Hinweis beim Plugin.');
+    // Wählbare Skills eines Plugins ohne Programm entscheidet die Lehrkraft in
+    // der Einrichtung; der Abgleich allein wählt keine neuen aus.
+    if (e.ohneProgramm && (widget.skillsSynchronisieren == null || (e.beschreibung?.wahlSkills.isNotEmpty ?? false))) {
+      widget.skillsEinrichten?.call();
+    }
   }
 
   Future<void> _ausDateiInstallieren() async {
@@ -102,36 +115,36 @@ extension _PluginsBereichInstallieren on _PluginsBereichState {
   Future<void> _archivInstallieren(File datei, PluginInstallationsherkunft herkunft, {required String woher}) async {
     final zielOrdner = widget.pluginsOrdner;
     if (zielOrdner == null) return;
-    // Läuft das betroffene Plugin schon, erst direkt vor dem Einsetzen beenden,
-    // nachdem Prüfsumme, System und Entpacken ins Staging erfolgreich waren.
+    final laufende = widget.laufende;
+    if (laufende != null) {
+      try {
+        final eingesetzt = await laufende.archivInstallieren(datei, plugins: widget.plugins,
+          pluginsOrdner: zielOrdner, herkunft: herkunft, system: widget.archivSystem, arch: widget.archivArch);
+        if (!eingesetzt) {
+          if (mounted) setState(() => _meldung = laufende.installationsHinweisFuerOrdner(PluginArchivName.ausDateiname(datei.uri.pathSegments.last)?.kurzname ?? '') ?? 'Die Installation ist noch nicht abgeschlossen.');
+          return;
+        }
+        final name = PluginArchivName.ausDateiname(datei.uri.pathSegments.last)?.kurzname;
+        final e = widget.plugins.eintraege.where((e) => e.ordner == name).firstOrNull;
+        if (e != null && mounted) await _entscheiden(widget.plugins.stand(e));
+      } on PluginFehler catch (f) {
+        await _installationsFehler(f.grund);
+      } catch (x) {
+        await _installationsFehler('Die Installation konnte nicht abgeschlossen werden (${x.runtimeType}).');
+      }
+      return;
+    }
     final PluginArchivInstallation ergebnis;
     try {
-      ergebnis = await pluginAusArchivInstallieren(
-        datei,
-        pluginsOrdner: zielOrdner,
-        system: widget.archivSystem,
-        arch: widget.archivArch,
-        vorEinsetzen: (ordnerName) async {
-          final laufende = widget.laufende;
-          if (laufende == null) return;
-          final vorhanden = widget.plugins.eintraege
-              .where((e) => e.ordner == ordnerName || e.beschreibung?.kurzname == ordnerName)
-              .firstOrNull;
-          if (vorhanden != null) {
-            await laufende.pluginBeenden(vorhanden);
-          }
-        },
-      );
+      ergebnis = await pluginAusArchivInstallieren(datei, pluginsOrdner: zielOrdner,
+        system: widget.archivSystem, arch: widget.archivArch);
     } on PluginFehler catch (f) {
-      widget.protokoll?.eintrag(Art.fehler, 'Plugin $woher nicht installiert: ${f.grund}');
       await _installationsFehler(f.grund);
       return;
     } catch (x) {
-      widget.protokoll?.eintrag(Art.fehler, 'Plugin $woher nicht installiert (${x.runtimeType})');
-      await _installationsFehler('Das Plugin-Archiv ließ sich nicht installieren (${x.runtimeType}).');
+      await _installationsFehler('Die Installation konnte nicht abgeschlossen werden (${x.runtimeType}).');
       return;
     }
-
     // Ein früher gefundenes Update gilt dem ersetzten Stand.
     _updates.remove(ergebnis.ordner);
     await widget.plugins.herkunftSetzen(ergebnis.ordner, herkunft);
@@ -270,6 +283,27 @@ extension _PluginsBereichInstallieren on _PluginsBereichState {
         final e = pruefung.eintrag;
         final protokoll = widget.protokoll ?? Protokoll();
         try {
+          final laufende = widget.laufende;
+          if (laufende != null) {
+            final datei = await pruefung.update.herunterladen(neu, (_, _) {});
+            final eingesetzt = await laufende.archivInstallieren(datei, plugins: widget.plugins,
+              pluginsOrdner: zielOrdner, herkunft: widget.plugins.herkunft(e), update: e,
+              automatisch: automatisch, system: widget.archivSystem, arch: widget.archivArch);
+            _updates.remove(o);
+            if (!eingesetzt) {
+              meldungen.add('„${e.anzeigename}“: Installation vorgemerkt. Den aktuellen Stand sehen Sie beim Plugin.');
+              continue;
+            }
+            final neuEintrag = widget.plugins.eintraege.where((x) => x.ordner == o).firstOrNull;
+            if (neuEintrag != null) {
+              if (widget.plugins.stand(neuEintrag).zustand == PluginZustand.zugestimmt) {
+                eingespielt.add(neuEintrag);
+              } else {
+                fragen.add(o);
+              }
+            }
+            continue;
+          }
           final PluginGepruefteInstallation? installiert;
           if (automatisch) {
             installiert = await pluginAutomatischEinspielen(
@@ -320,6 +354,8 @@ extension _PluginsBereichInstallieren on _PluginsBereichState {
           } else if (eintrag.ladbar) {
             fragen.add(o);
           }
+        } on PluginFehler catch (f) {
+          meldungen.add('Update von „${e.anzeigename}“ nicht möglich: ${f.grund}');
         } on UpdateFehler catch (f) {
           protokoll.eintrag(
             Art.fehler,
@@ -334,29 +370,24 @@ extension _PluginsBereichInstallieren on _PluginsBereichState {
       }
       if (!mounted) return;
       setState(() => _meldung = meldungen.isEmpty ? null : meldungen.join('\n'));
-      var skills = false;
       for (final o in fragen) {
         final eintrag = widget.plugins.eintraege.where((x) => x.ordner == o).firstOrNull;
         if (eintrag == null || !mounted) continue;
-        skills = await _entscheiden(widget.plugins.stand(eintrag), folgen: false) || skills;
+        await _entscheiden(widget.plugins.stand(eintrag), folgen: false);
         eingespielt.add(eintrag);
       }
-      await _nachZustimmungen(eingespielt, skills: skills);
+      await _nachZustimmungen(eingespielt);
     } finally {
       _laeuft.removeAll(zeilen);
       if (mounted) setState(() {});
     }
   }
 
-  /// Ein Neustart für alle, die auf ihn warten, dann die Skills.
-  Future<void> _nachZustimmungen(List<PluginEintrag> eintraege, {required bool skills}) async {
-    final laufende = widget.laufende;
-    if (laufende != null && mounted) {
-      final wartend = eintraege
-          .where((e) => widget.plugins.stand(e).zustand == PluginZustand.zugestimmt && pluginWartetAufStart(laufende, e))
-          .firstOrNull;
-      if (wartend != null) await _neustartAnbieten(wartend);
+  /// Aktiviert die zugestimmten Installationen und gleicht ihre Skills ab.
+  Future<void> _nachZustimmungen(List<PluginEintrag> eintraege) async {
+    for (final e in eintraege) {
+      if (!mounted) return;
+      await _neustartAnbieten(e);
     }
-    if (skills && mounted) widget.skillsEinrichten?.call();
   }
 }

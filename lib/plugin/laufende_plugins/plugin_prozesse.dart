@@ -40,6 +40,9 @@ class PluginProzesse {
     required this._aktionsMeldungEntfernen,
     required this._werkzeugeMelden,
     required this._istBeendet,
+    required this._installationWartet,
+    required this._startGesperrt,
+    required this._nachPluginEnde,
   });
 
   final Protokoll _protokoll;
@@ -59,6 +62,18 @@ class PluginProzesse {
   final void Function(String ordner) _aktionsMeldungEntfernen;
   final void Function() _werkzeugeMelden;
   final bool Function() _istBeendet;
+
+  /// Ob für diesen Ordner ein Update vorbereitet ist.
+  final bool Function(String ordner) _installationWartet;
+
+  /// Ob der Ordner gerade ersetzt wird oder auf den Austausch wartet.
+  final bool Function(String ordner) _startGesperrt;
+
+  /// Setzt nach dem Ende des Programms das vorbereitete Update ein.
+  final Future<void> Function(LaufendesPlugin) _nachPluginEnde;
+
+  /// Ordner, deren Programm gerade gestartet wird.
+  final _startOrdner = <String>{};
 
   final _laufend = <String, LaufendesPlugin>{};
   final _fehler = <String, String>{};
@@ -103,6 +118,31 @@ class PluginProzesse {
   /// Die Namen der ausgefallenen Plugins, für die Titelzeile.
   List<String> get ausgefalleneNamen => [for (final a in _ausgefallen.values) a.eintrag.anzeigename];
 
+  /// Ob das Programm im Ordner gerade gestartet wird.
+  bool startet(String ordner) => _startOrdner.contains(ordner);
+
+  /// Ob das Plugin läuft, startet, neu startet oder ausgefallen ist.
+  bool bekannt(String ordner) =>
+      startet(ordner) || _laufend.containsKey(ordner) || _neustart.containsKey(ordner) || _ausgefallen.containsKey(ordner);
+
+  /// Wartet, bis ein laufender Start oder Neustart im Ordner abgeschlossen
+  /// ist. Danach ist der Prozess eingetragen und lässt sich beenden.
+  Future<void> startAbwarten(String ordner) async {
+    while (startet(ordner) || _neustart.containsKey(ordner)) {
+      await Future<void>.delayed(const Duration(milliseconds: 50));
+    }
+  }
+
+  /// Trägt den wartenden Versionswechsel nach dem Programmende aus.
+  void neustartAustragen(String ordner) => _neustart.remove(ordner);
+
+  /// Verwirft Fehler und Ausfall eines ersetzten Standes.
+  void zustandVerwerfen(String ordner) {
+    _fehler.remove(ordner);
+    _ausgefallen.remove(ordner);
+    _seitNeustart.remove(ordner);
+  }
+
   /// Jedes Plugin mit Werkzeugen in der Liste: laufend, im Neustart,
   /// ausgefallen.
   Iterable<(PluginEintrag, List<WerkzeugBeschreibung>)> alleWerkzeuge() sync* {
@@ -138,7 +178,7 @@ class PluginProzesse {
         continue;
       }
       // Ein Plugin ohne Programm (E46) besteht nur aus Skills: nichts zu starten.
-      if (stand.zustand != PluginZustand.zugestimmt || e.ohneProgramm || _bekannt(e.ordner)) continue;
+      if (stand.zustand != PluginZustand.zugestimmt || e.ohneProgramm || bekannt(e.ordner) || _startGesperrt(e.ordner)) continue;
       if (_angehaengtQuelle() case final a? when a.plugin.kurzname == e.beschreibung!.kurzname) {
         const grund = 'In diesem Lauf ist ein Entwicklungs-Plugin mit demselben Kurznamen angehängt.';
         _fehler[e.ordner] = grund;
@@ -175,10 +215,16 @@ class PluginProzesse {
     }
   }
 
-  bool _bekannt(String ordner) =>
-      _laufend.containsKey(ordner) || _neustart.containsKey(ordner) || _ausgefallen.containsKey(ordner);
-
   Future<LaufendesPlugin> _starten(PluginEintrag e) async {
+    _startOrdner.add(e.ordner);
+    try {
+      return await _startenVorbereitet(e);
+    } finally {
+      _startOrdner.remove(e.ordner);
+    }
+  }
+
+  Future<LaufendesPlugin> _startenVorbereitet(PluginEintrag e) async {
     final b = e.beschreibung!;
     // Der Rückruf vor jedem Start, auch vor einem Neustart (E46).
     if (_pluginsQuelle()?.rueckrufGrund(e) case final grund?) throw PluginFehler('Zurückgerufen: $grund');
@@ -289,6 +335,12 @@ class PluginProzesse {
     _offenAdresse()?.pluginAbmelden(e.beschreibung!.kurzname, l.schluessel);
     unawaited(l.verbindung.schliessen());
     _protokoll.eintrag(Art.fehler, 'Plugin ${l.name} unerwartet beendet (Exit-Code $code)');
+    if (_installationWartet(e.ordner)) {
+      _neustart[e.ordner] = (eintrag: e, werkzeuge: const [], fertig: _nachPluginEnde(l));
+      _werkzeugeMelden();
+      _zustaende.benachrichtigen();
+      return;
+    }
     final werkzeuge = l.verbindung.werkzeuge;
     final seit = _seitNeustart[e.ordner];
     if (seit != null && seit.elapsed < neustartFrist) {

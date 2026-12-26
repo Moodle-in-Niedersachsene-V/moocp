@@ -97,6 +97,7 @@ class PluginsBereich extends StatefulWidget {
     this.onBusy,
     this.appNeustarten,
     this.skillsEinrichten,
+    this.skillsSynchronisieren,
     this.marketplace,
     this.einstellungen,
     this.updatefaehig = false,
@@ -122,6 +123,7 @@ class PluginsBereich extends StatefulWidget {
   /// ohne Programm (E46), dessen Skills sonst erst beim nächsten Start
   /// angeboten würden.
   final VoidCallback? skillsEinrichten;
+  final Future<bool> Function()? skillsSynchronisieren;
 
   /// Startet moocp neu, damit ein Plugin läuft, das erst mit dem nächsten
   /// Start läuft (#539); fragt bei laufender Arbeit selbst nach. Ohne Angabe

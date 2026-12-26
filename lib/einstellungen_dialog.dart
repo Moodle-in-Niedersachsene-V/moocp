@@ -151,6 +151,7 @@ class EinstellungenDialog extends StatefulWidget {
     this.moodle,
     this.printPreparation,
     this.einrichtungPruefen,
+    this.pluginSkillsSynchronisieren,
     this.onEinrichtungGeprueft,
     this.beschaeftigt,
     this.lastCategory,
@@ -232,6 +233,7 @@ class EinstellungenDialog extends StatefulWidget {
   /// The same check as at the start, for „KI-Werkzeuge“; without it the
   /// category is missing.
   final Future<Einrichtungsstand> Function()? einrichtungPruefen;
+  final Future<bool> Function()? pluginSkillsSynchronisieren;
 
   /// Called after every check in „KI-Werkzeuge“ (null: the check failed).
   final ValueChanged<Einrichtungsstand?>? onEinrichtungGeprueft;
@@ -617,6 +619,7 @@ class _EinstellungenDialogState extends State<EinstellungenDialog> {
         aktuellesProfil: widget.aktuellesProfil,
         laufende: widget.laufendePlugins,
         appNeustarten: widget.appNeustarten,
+        skillsSynchronisieren: widget.pluginSkillsSynchronisieren,
         skillsEinrichten: widget.einrichtungPruefen == null
             ? null
             : () => unawaited(_schliessen(EinstellungenErgebnis.einrichten)),

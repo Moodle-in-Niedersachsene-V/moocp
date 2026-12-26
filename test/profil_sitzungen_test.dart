@@ -55,6 +55,28 @@ class _FakeSpeicher implements AnmeldedatenSpeicher {
     );
   }
 
+  final anbieter = <String, AnbieterZugang>{};
+
+  @override
+  Future<AnbieterStand?> anbieterStand({required String kennung, required String adresse}) async {
+    final z = anbieter[kennung];
+    return z == null ? null : (benutzer: z.benutzer, herkunft: z.herkunft);
+  }
+
+  @override
+  Future<AnbieterZugang?> anbieterLaden({required String kennung, required String adresse}) async => anbieter[kennung];
+
+  @override
+  Future<bool> anbieterSpeichern(AnbieterZugang zugang, {required String kennung, required String adresse}) async {
+    anbieter[kennung] = zugang;
+    return true;
+  }
+
+  @override
+  Future<void> anbieterLoeschen({required String kennung, required String adresse}) async {
+    anbieter.remove(kennung);
+  }
+
   String? passwortFuer(String kennung) => _daten[kennung]?.passwort;
   bool merkenFuer(String kennung) => _daten[kennung]?.merken ?? false;
   SsoStand? sitzungFuer(String kennung) => _sitzungen[kennung];

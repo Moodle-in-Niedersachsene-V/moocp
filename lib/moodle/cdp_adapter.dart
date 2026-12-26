@@ -21,6 +21,7 @@ import '../testschalter.dart';
 import 'browser_adapter.dart';
 import 'browser_entscheidung.dart';
 import 'cdp_pipe.dart';
+import '../zeit_takt.dart';
 import 'moodle_antwort.dart' show MoodleFehler;
 import 'netzsperre.dart';
 
@@ -76,6 +77,7 @@ class CdpAdapter implements BrowserAdapter {
   /// Die Seite kommt beim Start mit about:blank, aber nicht im selben Augenblick.
   Future<void> _anhaengen(String name, Duration grenze) async {
     final bis = DateTime.now().add(grenze);
+    var schritt = 0;
     while (true) {
       final r = await _pipe.senden('Target.getTargets');
       final seite = ((r['targetInfos'] as List?) ?? const [])
@@ -94,7 +96,9 @@ class CdpAdapter implements BrowserAdapter {
       if (DateTime.now().isAfter(bis)) {
         throw MoodleFehler('$name zeigt keine Seite.');
       }
-      await Future<void>.delayed(const Duration(milliseconds: 100));
+      await Future<void>.delayed(
+        naechsterTakt(schritt++, const Duration(milliseconds: 100), stufen: lokalSchnellStufen),
+      );
     }
   }
 

@@ -51,6 +51,7 @@ import 'package:path/path.dart' as p;
 import '../einrichtung.dart';
 import '../plattform/kindprozess.dart';
 import 'kanal.dart';
+import '../zeit_takt.dart';
 
 /// Der Servername, wenn der Aufruf keinen nennt: das Standardprofil (E31).
 const standardProfilName = 'moodle';
@@ -575,6 +576,7 @@ class Bruecke {
     final anmeldung = _anmeldung;
     if (anmeldung == null) return _abgerissen;
     var gestartet = false;
+    var warteSchritt = 0;
     final bis = DateTime.now().add(aufAppWarten);
     while (true) {
       if (_ende) return _abgerissen;
@@ -599,7 +601,9 @@ class Bruecke {
           return 'moocp ist gestartet, aber noch nicht bereit: in moocp bei Moodle anmelden (und einen offenen '
               'Dialog dort abschließen), dann noch einmal versuchen.';
         }
-        await Future<void>.delayed(const Duration(milliseconds: 500));
+        await Future<void>.delayed(
+          naechsterTakt(warteSchritt++, const Duration(milliseconds: 500), stufen: lokalBereitStufen),
+        );
         continue;
       } on KanalUnsicher catch (x) {
         return 'moocp wurde nicht angesprochen, weil der Kanal nicht sicher ist: ${x.text} '

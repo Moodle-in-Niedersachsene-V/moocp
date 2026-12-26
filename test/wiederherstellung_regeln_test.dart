@@ -420,19 +420,32 @@ void main() {
       Uint8List.fromList(utf8.encode('<form action="$aktion" method="post">$formular</form>')),
       'text/html',
     );
-    const rollen = 'setting_root_keep_roles_and_enrolments';
-    const gruppen = 'setting_root_keep_groups_and_groupings';
+    const rollen = 'setting_course_keep_roles_and_enrolments';
+    const gruppen = 'setting_course_keep_groups_and_groupings';
+    String auswahl(String name, {bool gesperrt = false}) => '<select name="$name"${gesperrt ? ' disabled' : ''}>'
+        '<option value="1">Ja</option><option value="0" selected>Nein</option></select>';
 
-    test('beide angeboten (verstecktes Feld und Kontrollkästchen)', () {
-      final f = behaltenFelder(seite(
-        '<input type="hidden" name="$rollen" value="0"><input type="checkbox" name="$rollen" value="1">'
-        '<input type="hidden" name="$gruppen" value="0"><input type="checkbox" name="$gruppen" value="1" checked>',
-      ));
+    test('beide als Auswahl angeboten, wie Moodle 5.1 sie rendert', () {
+      final f = behaltenFelder(seite(auswahl(rollen) + auswahl(gruppen)));
       expect((rollen: f.rollen, gruppen: f.gruppen), (rollen: rollen, gruppen: gruppen));
     });
 
+    test('fehlt eines, ist es null; das andere bleibt gefunden', () {
+      final f = behaltenFelder(seite(auswahl(rollen)));
+      expect(f.rollen, rollen);
+      expect(f.gruppen, isNull);
+    });
+
+    test('gesperrt oder nur als verstecktes Feld gilt als nicht angeboten', () {
+      final f = behaltenFelder(seite(
+        '${auswahl(rollen, gesperrt: true)}<input type="hidden" name="$gruppen" value="0">',
+      ));
+      expect(f.rollen, isNull);
+      expect(f.gruppen, isNull);
+    });
+
     test('nur im Formular des Assistenten, nicht in einem fremden Formular der Seite', () {
-      final f = behaltenFelder(seite('<input type="checkbox" name="$rollen" value="1">', aktion: '/course/edit.php'));
+      final f = behaltenFelder(seite(auswahl(rollen), aktion: '/course/edit.php'));
       expect(f.rollen, isNull);
     });
   });

@@ -65,6 +65,7 @@
 - Abgeben aus Elementen: Die KI prüft und erneuert auf Wunsch alle Abgabebausteine eines Kurses, sagt, wo einer fehlt, und wenn Ihr Moodle damit nicht erprobt ist.
 
 ### 🐛 Fehlerbehebungen
+- „Ersetzen“ beim Wiederherstellen und Übertragen bricht nicht mehr damit ab, dass Moodle die Einstellungen zum Behalten von Einschreibungen und Gruppen nicht anbietet.
 - Lernlandkarte: Orte lassen sich jetzt auch mit Aktivitäten verknüpfen, deren Texte Bilder oder Dateien enthalten; bisher brach das mit „Zielinhalt hat sich geändert“ ab.
 - Plugins: Lehnt Moodle das Schreiben eines Plugins ab (etwa mit HTTP 403) oder ist der Ausgang unklar, erfährt das Plugin das jetzt in einem eigenen Feld `ausgang`, statt nur „geschrieben“ zu lesen.
 - Frage ersetzen: Bricht die Verbindung beim Import ab, sperrt moocp die Fragensammlung, damit ein zweiter Versuch die Frage nicht doppelt anlegt. Lehnt Moodle den Import ab, heißt es „nichts geändert“ mit Grund.

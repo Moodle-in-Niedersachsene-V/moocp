@@ -43,6 +43,8 @@ class Vorgang {
     this.loeschend = false,
     this.courseBadges = false,
     this.pruefsumme,
+    this.kurzname,
+    this.vorherKurse,
   }) : aktualisiert = aktualisiert ?? begonnen;
 
   final String id;
@@ -120,6 +122,11 @@ class Vorgang {
   /// the result says so, also in a status check after a restart.
   bool courseBadges;
 
+  /// Only for neuer_kurs: the chosen short name and the own courses from before the start. With both the
+  /// app finds the new course, also in a status check after a restart.
+  String? kurzname;
+  List<int>? vorherKurse;
+
   Map<String, Object?> zuJson() => {
         'id': id,
         'kurs': kurs,
@@ -153,6 +160,8 @@ class Vorgang {
         'sichtbarkeit': sichtbarkeit.wert,
         'loeschend': loeschend,
         'course_badges': courseBadges,
+        'kurzname': kurzname,
+        'vorher_kurse': vorherKurse,
         'pruefsumme': pruefsumme,
         'quiz_quellen': quizQuellen?.map((titel, fragen) => MapEntry(titel, [
               for (final f in fragen) {'name': f.name, 'sachnummer': f.sachnummer, 'zufall': f.zufall, 'lokal': f.lokal},
@@ -214,6 +223,8 @@ class Vorgang {
       loeschend: o['loeschend'] == true,
       courseBadges: o['course_badges'] == true,
       pruefsumme: o['pruefsumme'] as String?,
+      kurzname: o['kurzname'] as String?,
+      vorherKurse: (o['vorher_kurse'] as List?)?.whereType<int>().toList(),
       quizQuellen: _quizQuellenAus(o['quiz_quellen']),
     );
   }
@@ -359,6 +370,8 @@ class Vorgaenge {
     WiederherstellungsSichtbarkeit sichtbarkeit = WiederherstellungsSichtbarkeit.wieQuelle,
     bool loeschend = false,
     bool courseBadges = false,
+    String? kurzname,
+    List<int>? vorherKurse,
   }) async {
     final v = await neu(kurs: kurs, cmid: 0, datei: datei);
     v.wiederherstellung = WiederherstellungStand.anstehend;
@@ -370,6 +383,8 @@ class Vorgaenge {
     v.sichtbarkeit = sichtbarkeit;
     v.loeschend = loeschend;
     v.courseBadges = courseBadges;
+    v.kurzname = kurzname;
+    v.vorherKurse = vorherKurse;
     await _speichern(v);
     return v;
   }

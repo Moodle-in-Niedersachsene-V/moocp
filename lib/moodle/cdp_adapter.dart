@@ -24,6 +24,13 @@ import 'cdp_pipe.dart';
 import 'moodle_antwort.dart' show MoodleFehler;
 import 'netzsperre.dart';
 
+/// Der Browser hat in der Anlaufgrenze nicht auf die Pipe geantwortet; bis
+/// dahin ist nichts geschehen. Die Tests mit echtem Browser starten nur dann
+/// neu (#557), nie nach einem anderen Fehler.
+class BrowserAnlaufFrist extends MoodleFehler {
+  BrowserAnlaufFrist(super.meldung);
+}
+
 class CdpAdapter implements BrowserAdapter {
   CdpAdapter(BrowserProzess prozess) : _pipe = CdpPipe(prozess.eingang, prozess.senden);
 
@@ -51,7 +58,7 @@ class CdpAdapter implements BrowserAdapter {
     try {
       await _pipe.senden('Browser.getVersion').timeout(grenze);
     } on TimeoutException {
-      throw MoodleFehler(
+      throw BrowserAnlaufFrist(
         '$name antwortet nicht auf die Pipe-Steuerung (--remote-debugging-pipe) -- vermutlich ist er zu alt '
         'oder eine Richtlinie verbietet die Fernsteuerung. Es wurde nichts von Moodle geladen; bitte den '
         'Browser aktualisieren.',

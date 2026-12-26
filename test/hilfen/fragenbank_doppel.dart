@@ -106,6 +106,7 @@ class FragenbankDoppel {
 
   /// Zusammenstellung von Tests: cmid -> Plätze (`mod/quiz/edit.php`, `edit_rest.php`).
   final Map<int, List<DoppelPlatz>> testPlaetze = {};
+  final Set<int> quizzesWithAttempts = {};
   int _naechsterPlatz = 500;
 
   /// Wird aufgerufen, kurz bevor ein Platz in einen Test eingefügt wird.
@@ -801,6 +802,7 @@ ${nurKind ? '' : '<select name="parent">$optionen</select>'}
           '<span class="instancemaxmark">${x.punkte.toStringAsFixed(2).replaceAll('.', ',')}</span></li>');
     }
     return _seite('<script>var q = {"quizid":"7"};</script><ul>$b</ul>'
+        '${quizzesWithAttempts.contains(cmid) ? '<p>Versuche: 2</p>' : ''}'
         '<p>Summe der Punkte: ${summe.toStringAsFixed(2).replaceAll('.', ',')}</p>');
   }
 

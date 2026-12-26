@@ -204,8 +204,11 @@ nachfragen**, auch wenn der Auftrag eindeutig klang.
 Bei Versuchen weist `test_aendern` den ganzen Aufruf ab, bevor etwas geschieht,
 wenn er eines davon enthält: `frage_hinzufuegen`, `zufall_hinzufuegen`,
 `entfernen`, `verschieben`, `reihenfolge`, `seiten`, `seitenumbruch`,
-`abschnitt_anlegen`, `bedingung`. Nicht wiederholen; `punkte` und
-`beste_bewertung` gehen weiter.
+`abschnitt_anlegen`, `bedingung`. Auch `frage_ersetzen` weist ab, sobald einer
+der genannten Tests bereits Versuche hat (bei demselben Fragetyp stattdessen
+eine neue Fragenversion über `fragen_version_importieren` oder `aendern`
+anlegen). Nicht wiederholen; in `test_aendern` gehen `punkte` und
+`beste_bewertung` weiter.
 
 Die Zahl der Versuche ist eine Aggregatgröße und als Warnung erlaubt. **Wer**
 geschrieben hat und **wie** — das ist tabu; die App fragt die Ergebnisseiten

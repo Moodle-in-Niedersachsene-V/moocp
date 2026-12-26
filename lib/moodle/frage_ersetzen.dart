@@ -119,6 +119,17 @@ Future<String> frageErsetzen(
     plaene.add((t, c, plaetze));
   }
 
+  // Moodle blocks slot changes once a quiz has attempts (#607, #745). Reject
+  // before backup, approval, and import so no orphaned question or E37 lock
+  // is created.
+  final withAttempts = [for (final (t, c, _) in plaene) if (t.hatVersuche) '„${c.name}" (cmid ${t.cmid})'];
+  if (withAttempts.isNotEmpty) {
+    final target = withAttempts.length == 1 ? 'Test ${withAttempts.single}' : 'den Tests ${withAttempts.join(', ')}';
+    throw MoodleFehler('Abgebrochen, nichts geändert: Zu $target gibt es bereits Versuche: '
+        'Moodle lässt keinen Fragentausch mehr zu (bei demselben Fragetyp stattdessen eine neue Fragenversion über '
+        'fragen_version_importieren oder aendern anlegen).');
+  }
+
   // Löscht der Aufruf die alte Frage, gilt dieselbe Regel wie bei fragen_loeschen (E20): Die
   // Sicherung der alten Frage liegt vor der Freigabe da, und die Freigabe fragt auf jeder Stufe.
   final sicherung =
@@ -142,8 +153,6 @@ Future<String> frageErsetzen(
           'Test „${c.name}" (cmid ${t.cmid}${t.kurs == null ? '' : ', ${await kursBezeichnung(moodle, t.kurs!)}'}): '
               'Platz ${t.plaetze.indexOf(x) + 1}, Seite ${x.seite ?? '?'}, ${_p(x.punkte)} Punkte -- die neue Frage an '
               'dieselbe Stelle mit denselben Punkten',
-      for (final (t, c, _) in plaene)
-        if (t.hatVersuche) 'ACHTUNG: Zu „${c.name}" gibt es bereits Versuche -- der Tausch verschiebt Bewertungen.',
       loeschen
           ? 'Danach die alte Frage endgültig löschen, mit allen Versionen. Steckt sie noch in einem anderen Test, '
               'verbirgt Moodle sie nur. Vorher gesichert als XML: $sicherung -- gesichert ist die aktuelle '
@@ -236,6 +245,11 @@ Future<String> frageErsetzen(
                 late Schreibaktion action;
                 action = Schreibaktion('Platz ${x.slotid} ersetzen', () async {
                   if (deviations.isNotEmpty) throw MoodleFehler('Der vorherige Platz wurde nicht wie geplant ersetzt.');
+                  if (t.hatVersuche) {
+                    throw MoodleFehler(
+                      'Abgebrochen: Zu Test „${c.name}" gibt es Versuche: Moodle lässt keinen Fragentausch mehr zu.',
+                    );
+                  }
                   final key = await moodle.sesskey();
                   return () async {
                     final (next, line, ok) = await platzErsetzen(moodle, t, x, neueId,

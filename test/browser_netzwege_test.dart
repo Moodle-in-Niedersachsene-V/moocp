@@ -12,12 +12,14 @@ import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:moocp/moodle/browser_entscheidung.dart';
+import 'package:moocp/moodle/cdp_adapter.dart' show BrowserAnlaufFrist;
 import 'package:moocp/moodle/gesteuerter_browser.dart';
 import 'package:moocp/moodle/moodle_zugang.dart' show MoodleFehler;
 import 'package:moocp/plattform/browser_art.dart';
 import 'package:moocp/plattform/plattform.dart';
 import 'package:moocp/protokoll.dart';
 
+import 'hilfen/browser_anlauf.dart';
 import 'hilfen/echte_ein_ausgabe.dart';
 
 const _seite = 'https://moocp-test.invalid/start';
@@ -112,6 +114,23 @@ Future<String?> _lanAdresse() async {
 
 void main() {
   _rahmenTests();
+  test('neuer Start nur nach einem reinen Anlauf-Timeout, und nur einmal', () async {
+    Future<int> starts(Object fehler) async {
+      var n = 0;
+      await expectLater(
+        mitAnlaufWiederholung('browser', () async {
+          n++;
+          throw fehler;
+        }, melden: (_) {}),
+        throwsA(same(fehler)),
+      );
+      return n;
+    }
+
+    expect(await starts(BrowserAnlaufFrist('stumm')), 2);
+    expect(await starts(MoodleFehler('Netzsperre umgangen')), 1);
+    expect(await starts(TestFailure('Weg am Abfangen vorbei')), 1);
+  });
   test(
     'Chrome der Aufnahme: kein Weg am Abfangen vorbei',
     () async {
@@ -254,34 +273,30 @@ setTimeout(() => { window.__fertig = true; }, 4000);
       expect(seite.gesehen, contains(startAdresse));
     },
     skip: Platform.isLinux || Platform.isMacOS ? false : 'Gemessen wird unter Linux und macOS',
-    timeout: const Timeout(Duration(minutes: 2)),
+    // Zwei Anläufe zu je testAnlaufgrenze und die Messung selbst.
+    timeout: const Timeout(Duration(minutes: 5)),
   );
 }
 
-/// Startet den Browser der Aufnahme. Auf ausgelasteten Rechnern antwortet er
-/// beim ersten Mal manchmal nicht rechtzeitig (#557). Bis dahin ist nichts
-/// gemessen; ein neuer Start verdeckt also keinen Weg am Abfangen vorbei.
+/// Startet den Browser der Aufnahme; neu nur nach einem reinen Anlauf-Timeout
+/// (hilfen/browser_anlauf.dart).
 Future<GesteuerterBrowser> _starten(
   BrowserWahl wahl,
   Directory ordner,
   Protokoll protokoll,
   List<String> schalter,
-) async {
-  for (var versuch = 1; ; versuch++) {
-    try {
-      return await GesteuerterBrowser.starten(
-        zweck: BrowserZweck.aufnahme,
-        wozu: 'Test',
-        arbeitsordner: ordner.path,
-        protokoll: protokoll,
-        wahl: wahl,
-        zusatzSchalter: ['--no-sandbox', ...schalter],
-      );
-    } on MoodleFehler {
-      if (versuch == 3) rethrow;
-    }
-  }
-}
+) => mitAnlaufWiederholung(
+  wahl.programm,
+  () => GesteuerterBrowser.starten(
+    zweck: BrowserZweck.aufnahme,
+    wozu: 'Test',
+    arbeitsordner: ordner.path,
+    protokoll: protokoll,
+    wahl: wahl,
+    zusatzSchalter: ['--no-sandbox', ...schalter],
+    anlaufgrenze: testAnlaufgrenze,
+  ),
+);
 
 /// Startet die Aufnahme, lädt [seite] über die App und wartet, bis ihr Skript
 /// `window.__fertig` setzt. Gibt den Browser zum Auswerten an [danach].
@@ -394,7 +409,8 @@ setTimeout(() => { window.__fertig = true; }, 4000);
       expect(getroffen, isEmpty, reason: 'Diese Wege gingen am Abfangen vorbei');
     },
     skip: Platform.isLinux || Platform.isMacOS ? false : 'Gemessen wird unter Linux und macOS',
-    timeout: const Timeout(Duration(minutes: 2)),
+    // Zwei Anläufe zu je testAnlaufgrenze und die Messung selbst.
+    timeout: const Timeout(Duration(minutes: 5)),
   );
 }
 

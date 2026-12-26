@@ -32,6 +32,7 @@ import 'profil_sitzungen/ports.dart';
 import 'profil_sitzungen/profil_verwaltung.dart';
 import 'profil_sitzungen/sso_steuerung.dart';
 import 'profil_sitzungen/typen.dart';
+import 'plattform/linux_schluesselbund.dart' show SchluesselbundFehler;
 import 'protokoll.dart';
 import 'testzugang.dart';
 
@@ -705,6 +706,15 @@ class ProfilSitzungen {
     }
 
     if (art != Anmeldeart.sso) {
+      final fehler = await _ausfuellhilfeLoeschen(altesProfil, instanz);
+      if (fehler != null) {
+        // Sonst verschwände mit dem Abschnitt auch der Weg zum Löschen.
+        if (!_disposed) {
+          _meldung = LoginMessage.warning('$fehler Die Anmeldeart bleibt „Im Browser anmelden“.');
+          _benachrichtigen();
+        }
+        return;
+      }
       _sso.hinweisEntfernen(instanz);
       _sitzungFesthalten(instanz, null);
       return umstellen();
@@ -723,6 +733,44 @@ class ProfilSitzungen {
       return;
     }
     await umstellen();
+  }
+
+  // --- Ausfüllhilfe (E41) ---
+
+  /// Was für das aktive Profil und die Adresse im Formular hinterlegt ist.
+  Future<AnbieterStand?> ausfuellhilfeStand() =>
+      speicher.anbieterStand(kennung: profil.kennung, adresse: _adresse.trim());
+
+  /// Hinterlegt Benutzername und Passwort des Anbieters; der Rechner wird beim
+  /// nächsten Ausfüllen neu bestätigt. Liefert einen Fehlertext oder null.
+  Future<String?> ausfuellhilfeSpeichern(String benutzer, String passwort) async {
+    final instanz = aktiv;
+    try {
+      final gespeichert = await speicher.anbieterSpeichern(
+        (benutzer: benutzer, passwort: passwort, herkunft: null),
+        kennung: profil.kennung,
+        adresse: _adresse.trim(),
+      );
+      if (!gespeichert) return 'Hier wird nichts gespeichert (Testbetrieb oder zweite Instanz).';
+      instanz.dienst.protokoll.eintrag(Art.anmeldung, 'Ausfüllhilfe: Zugangsdaten gespeichert');
+      return null;
+    } catch (e) {
+      instanz.dienst.protokoll.eintrag(Art.fehler, 'Ausfüllhilfe: nicht gespeichert (${e.runtimeType})');
+      return e is SchluesselbundFehler ? 'Nicht gespeichert. ${e.meldung}' : 'Die Zugangsdaten ließen sich nicht speichern.';
+    }
+  }
+
+  /// Entfernt die hinterlegten Zugangsdaten. Liefert einen Fehlertext oder null.
+  Future<String?> ausfuellhilfeEntfernen() => _ausfuellhilfeLoeschen(profil, aktiv);
+
+  Future<String?> _ausfuellhilfeLoeschen(Profil p, Instanz instanz) async {
+    try {
+      await speicher.anbieterLoeschen(kennung: p.kennung, adresse: p.adresse);
+      return null;
+    } catch (e) {
+      instanz.dienst.protokoll.eintrag(Art.fehler, 'Ausfüllhilfe: nicht gelöscht (${e.runtimeType})');
+      return 'Die gespeicherten Zugangsdaten ließen sich nicht löschen.';
+    }
   }
 
   /// Schaltet „Anmeldung aufrechterhalten“ für das aktive SSO-Profil um (E41).

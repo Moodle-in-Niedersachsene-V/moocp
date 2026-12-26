@@ -18,8 +18,10 @@
 //     selbst an.
 //   - Die App liest Cookies nur für den einen Rechner der Instanz, nie die
 //     des Anbieters.
-//   - Kein Fenster-Trick, kein Klick, keine Eingabe in die Seite: Die App
-//     schreibt nichts in den Browser außer der Startadresse.
+//   - Kein Fenster-Trick, kein Klick, kein Absenden: Die App schreibt nichts in
+//     den Browser außer der Startadresse. Einzige Ausnahme ist die
+//     Ausfüllhilfe (ausfuellhilfe.dart), wenn die Lehrkraft Zugangsdaten
+//     hinterlegt hat.
 //   - Das Profil ist ein Wegwerf-Ordner; Browser und Ordner verschwinden nach
 //     jeder Anmeldung, auch bei Fehler und Abbruch.
 
@@ -37,6 +39,9 @@ abstract interface class AnmeldeBrowser {
   /// Die Cookies, die der Browser an [instanz] sendet, als Name und Wert --
   /// nur für diesen einen Rechner, nie die eines Anbieters.
   Future<Map<String, String>> cookies(Uri instanz);
+
+  /// Der Wert des Skripts [js] in der Seite; nur für die Ausfüllhilfe.
+  Future<Object?> auswerten(String js);
 
   /// Beendet den Browser und löscht sein Profil. Mehrfach aufrufbar.
   Future<void> schliessen();

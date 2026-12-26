@@ -7,6 +7,7 @@
 - An bestehenden Aktivitäten ändert die KI nicht mehr, was Daten von Lernenden löschen würde oder sich nur beim Anlegen wählen lässt: „Kursmodule anzeigen“ der Fortschrittsliste, die Bewertung einer Befragung, Typ und Startseitentitel eines Wikis. Das stellen Sie in Moodle selbst ein.
 
 ### 🚀 Neu
+- Anmeldung über einen Anbieter: Auf Wunsch hinterlegen Sie Benutzername und Passwort Ihres Anbieters, und moocp füllt sie im Anmelde-Browser aus, nur auf der Seite, die Sie einmal bestätigt haben. Absenden und zweiter Faktor bleiben bei Ihnen. Vorgabe aus.
 - Plugins: Neue Plugins werden nach der Zustimmung ohne App-Neustart aktiv. Updates werden vorbereitet und warten bei laufendem Plugin auf dessen Prozessende; andere Plugins und die Moodle-Anmeldung bleiben bestehen. Gewählte Plugin-Skills werden synchronisiert.
 - Einstellungen: Plugins stehen im Menü vor den KI-Werkzeugen; die zuletzt gewählte Kategorie bleibt erhalten.
 - Konten mit Rechten für die ganze Moodle-Instanz: Meldet sich ein Website-Administrationskonto an, warnt moocp einmal und kennzeichnet das Profil violett; bei Konten, die Kursbereiche auf Systemebene verwalten dürfen, steht ein Hinweis beim Profil. Gesperrt wird nichts.
@@ -66,6 +67,8 @@
 
 ### 🐛 Fehlerbehebungen
 - Sicherung als neuen Kurs wiederherstellen: „verborgen“ wirkt jetzt. moocp findet den neuen Kurs über den Kurznamen, verbirgt seine Aktivitäten, liest sie zurück und nennt Kursnummer, Kategorie und Sichtbarkeit des Kurses. Ist der Kurs nicht eindeutig bestimmbar, sagt die Antwort, dass nichts verborgen wurde.
+- Mehrere Moodle-Profile: moocp verwechselt nicht mehr die Kursnamen zweier Instanzen mit gleicher Kursnummer, weder in Freigaben noch bei der Namensprüfung vor Sichern und Wiederherstellen.
+- Lernlandkarte: Orte lassen sich jetzt auch mit Aktivitäten verknüpfen, deren Texte Bilder oder Dateien enthalten; bisher brach das mit „Zielinhalt hat sich geändert“ ab.
 - Plugins: Lehnt Moodle das Schreiben eines Plugins ab (etwa mit HTTP 403) oder ist der Ausgang unklar, erfährt das Plugin das jetzt in einem eigenen Feld `ausgang`, statt nur „geschrieben“ zu lesen.
 - Frage ersetzen: Bricht die Verbindung beim Import ab, sperrt moocp die Fragensammlung, damit ein zweiter Versuch die Frage nicht doppelt anlegt. Lehnt Moodle den Import ab, heißt es „nichts geändert“ mit Grund.
 - Tests mit Versuchen: Was Moodle dann nicht mehr zulässt (Fragen hinzufügen, ersetzen, entfernen oder verschieben, Seiten neu aufteilen, neue Testabschnitte), lehnt moocp jetzt ab, bevor etwas gesendet wird, mit „nichts geändert“ und ohne den Test zu sperren. Punkte und beste Bewertung lassen sich weiter ändern.

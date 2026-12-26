@@ -35,6 +35,12 @@ class FakeAnmeldeBrowser implements AnmeldeBrowser {
     return Map.of(_cookies);
   }
 
+  /// Antwortet für die Seite auf die Ausfüllhilfe; ohne Vorgabe kein Formular.
+  Future<Object?> Function(String js)? seite;
+
+  @override
+  Future<Object?> auswerten(String js) async => seite?.call(js) ?? '';
+
   @override
   Future<void> schliessen() async {
     geschlossen = true;

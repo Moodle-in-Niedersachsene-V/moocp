@@ -87,6 +87,11 @@ class SitzungsStand {
   /// Original der Sinn der Freigabe.
   final Set<int> selbstAngelegt = {};
 
+  /// Kursnummer -> voller Name aus der eigenen Kursliste dieses Zugangs
+  /// (kurs.dart). Je Zugang: Zwei Instanzen vergeben dieselben Nummern. Nur im
+  /// Speicher, bis zum Abmelden oder zur nächsten Anmeldung.
+  final Map<int, String> kursnamen = {};
+
   /// Die Aktivitäten, die die App seit der Anmeldung sichtbar geschaltet hat:
   /// Lernende konnten sie bearbeiten, auch wenn sie wieder verborgen ist
   /// (scorm_schutz.dart, lesson_change.dart).
@@ -255,6 +260,8 @@ class SitzungsStand {
   }
 
   void anmeldungMelden() {
+    // Eine Anmeldung kann ein anderes Konto sein, auch ohne Abmelden davor.
+    kursnamen.clear();
     for (final h in List.of(anmeldeHoerer)) {
       h();
     }

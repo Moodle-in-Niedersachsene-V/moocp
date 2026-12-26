@@ -25,6 +25,8 @@
 //   Windows abgelehnt.
 // - Bei jedem Fehler wird der Zwischenordner restlos entfernt; ein bestehendes
 //   Plugin bleibt unverändert.
+// - Ein vorhandener Ordner wird nur ersetzt, wenn seine `plugin.json` denselben
+//   Kurznamen nennt, auch als `kurzname` der Schnittstelle 2 (#634).
 
 import 'dart:convert';
 import 'dart:ffi' show Abi;
@@ -469,7 +471,7 @@ Future<PluginArchivInstallation> pluginAusArchivInstallieren(
 
     // Zielordner `plugins/` prüfen: kein anderer Ordner mit demselben Kurznamen,
     // und ein vorhandener Ordner `zielName` wird nur ersetzt, wenn seine
-    // `plugin.json` denselben Kurznamen trägt.
+    // `plugin.json` denselben Kurznamen trägt, auch eine, die nicht mehr gilt.
     try {
       await pluginsOrdner.create(recursive: true);
     } on FileSystemException catch (e) {
@@ -490,15 +492,17 @@ Future<PluginArchivInstallation> pluginAusArchivInstallieren(
       throw PluginArchivFehler('Im Plugin-Ordner blockiert ein Eintrag namens „$zielName“ die Installation.');
     }
     if (zielTyp == FileSystemEntityType.directory) {
-      final PluginBeschreibung vorhanden;
+      PluginBeschreibung? vorhanden;
       try {
         vorhanden = beschreibungLesen(zielPfad);
       } on PluginFehler {
-        throw PluginArchivFehler(
-          'Im Ordner „$zielName“ liegt bereits ein Ordner ohne gültige Beschreibungsdatei; er wird nicht überschrieben.',
-        );
+        if (_rawShortName(zielPfad) != beschreibung.kurzname) {
+          throw PluginArchivFehler(
+            'Im Ordner „$zielName“ liegt bereits ein Ordner ohne gültige Beschreibungsdatei; er wird nicht überschrieben.',
+          );
+        }
       }
-      if (vorhanden.kurzname != beschreibung.kurzname) {
+      if (vorhanden != null && vorhanden.kurzname != beschreibung.kurzname) {
         throw PluginArchivFehler(
           'Im Ordner „$zielName“ liegt bereits ein anderes Plugin („${vorhanden.kurzname}“); er wird nicht überschrieben.',
         );
@@ -600,6 +604,23 @@ Future<PluginArchivInstallation> pluginAusArchivInstallieren(
   } finally {
     _leiseLoeschen(zwischen);
     _leeresVerzeichnisLoeschen(stagingWurzel);
+  }
+}
+
+/// The short name from a `plugin.json` that [beschreibungLesen] no longer
+/// accepts, such as one with the German field names of interface 2
+/// (`kurzname`); null if none can be read.
+String? _rawShortName(String folder) {
+  try {
+    final text = File(p.join(folder, 'plugin.json')).readAsStringSync();
+    final json = jsonDecode(text.startsWith(String.fromCharCode(0xFEFF)) ? text.substring(1) : text);
+    if (json is! Map) return null;
+    final name = json['shortName'] ?? json['kurzname'];
+    return name is String ? name : null;
+  } on FormatException {
+    return null;
+  } on FileSystemException {
+    return null;
   }
 }
 

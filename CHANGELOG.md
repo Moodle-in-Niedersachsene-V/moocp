@@ -3,7 +3,7 @@
 ## 0.16.0
 
 ### ⚠️ Nach dem Update beachten
-- Plugins: Die Beschreibungsdatei `plugin.json` hat jetzt englische Feldnamen (Schnittstellenversion 3). Ein Plugin für eine frühere Version läuft erst wieder, wenn Sie eine neue Version davon installieren.
+- Plugins: Die Beschreibungsdatei `plugin.json` hat jetzt englische Feldnamen (Schnittstellenversion 3). Ein Plugin für eine frühere Version läuft erst wieder, wenn Sie eine neue Version davon mit „Plugin aus Datei installieren …“ installieren; der alte Plugin-Ordner wird dabei ersetzt.
 - An bestehenden Aktivitäten ändert die KI nicht mehr, was Daten von Lernenden löschen würde oder sich nur beim Anlegen wählen lässt: „Kursmodule anzeigen“ der Fortschrittsliste, die Bewertung einer Befragung, Typ und Startseitentitel eines Wikis. Das stellen Sie in Moodle selbst ein.
 
 ### 🚀 Neu

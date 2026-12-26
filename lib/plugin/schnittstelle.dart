@@ -54,6 +54,7 @@ String schnittstelleGrund(SchnittstellenUrteil urteil, int verlangt, {Set<int> a
           'diese Version von moocp bietet $liste.',
     SchnittstellenUrteil.pluginZuAlt =>
       'Das Plugin ist zu alt für diese Version von moocp: Es braucht die Plugin-Schnittstelle in Version '
-          '$verlangt, moocp bietet $liste. Der Autor muss das Plugin auf Schnittstellenversion $hoechste umbauen.',
+          '$verlangt, moocp bietet $liste. Der Autor muss das Plugin auf Schnittstellenversion $hoechste umbauen. '
+          'Eine neue Version installieren Sie mit „Plugin aus Datei installieren …“.',
   };
 }

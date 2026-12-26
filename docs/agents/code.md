@@ -6,6 +6,7 @@ Regeln für Dart, Flutter und die Struktur dieser App. Sie gelten für neue und 
 
 - **Fachliches getrennt von Oberfläche und Moodle-Anfragen:** Was etwas entscheidet (prüfen, vergleichen, auswählen, zusammenstellen), steht in Klassen ohne Flutter und ohne eigene Anfragen an Moodle. Widgets zeigen Zustand an und reichen Eingaben weiter; der Moodle-Zugang holt und schickt. So lässt sich das Entscheidende ohne Oberfläche und ohne Instanz testen.
 - **Was von außen kommt, wird an der Grenze geprüft:** Antworten von Moodle, gelesene Dateien, gespeicherte Einstellungen und Profile, Antworten von Plugins. Die Stelle, die es liest, prüft Form und Pflichtangaben; dahinter rechnet der Code mit geprüften Werten.
+- **Höchstens 1000 Zeilen je Quelldatei in `lib/`:** Ab 800 Zeilen prüfen, ob die Datei zwei Aufgaben trägt; über 1000 Zeilen wird sie nach Aufgaben geteilt (Einstiegsdatei mit `export`, Teile im gleichnamigen Ordner). Der Bestand über der Grenze steht in `test/dateigroesse_test.dart` und schrumpft; eine Skriptvorlage mit eingebettetem Text ist dauerhaft ausgenommen. Der Test schlägt bei jeder neuen Datei über der Grenze fehl.
 
 ## Tests
 

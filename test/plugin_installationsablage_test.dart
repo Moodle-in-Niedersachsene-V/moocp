@@ -20,16 +20,20 @@ void main() {
       quelle,
       ziel: 'beispiel',
       geprueft: false,
-      prozessIds: {42},
+      prozesse: {42: 'start-42'},
     );
     quelle.writeAsBytesSync([9]);
     final neu = PluginInstallationsablage(Directory('${ordner.path}/wartend'));
-    final wartend = await neu.lesen();
+    final kaputt = Directory('${ordner.path}/wartend/kaputt')..createSync();
+    File('${kaputt.path}/auftrag.json').writeAsStringSync('{');
+    final fehler = <String>[];
+    final wartend = await neu.lesen(beiFehler: fehler.add);
+    expect(fehler, hasLength(1));
     expect(wartend.single.ziel, 'beispiel');
     expect(wartend.single.geprueft, isFalse);
-    expect(wartend.single.prozessIds, {42});
+    expect(wartend.single.prozesse, {42: 'start-42'});
     expect(await wartend.single.archiv.readAsBytes(), [1, 2, 3]);
     await neu.entfernen(wartend.single);
-    expect(await neu.lesen(), isEmpty);
+    expect(await neu.lesen(beiFehler: (_) {}), isEmpty);
   });
 }

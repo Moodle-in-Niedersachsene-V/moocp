@@ -497,6 +497,9 @@ class LaufendePlugins implements WerkzeugQuelle {
   PluginInstallationsablage? _installationsablage;
   final _installationen = <String, VorbereitetePluginInstallation>{};
   final _installationsFehler = <String, String>{};
+  final _installationsInfo = <String, String>{};
+  final _installationsSkillFehler = <String>{};
+  Future<void> _installationsKette = Future.value();
   final _installiertGerade = <String>{};
   final _startOrdner = <String>{};
   Future<void> _startKette = Future.value();
@@ -1516,6 +1519,7 @@ class LaufendePlugins implements WerkzeugQuelle {
   Future<void> beenden() async {
     _beendet = true;
     _installationsTimer?.cancel();
+    await _installationsKette;
     _plugins?.aenderungsHoererEntfernen(sitzungenAbgleichen);
     final alle = _laufend.values.toList();
     _laufend.clear();

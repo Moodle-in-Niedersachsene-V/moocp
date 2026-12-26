@@ -242,7 +242,10 @@ extension _PluginsBereichAnsicht on _PluginsBereichState {
           if (e.ohneProgramm) Text('Ohne Programm: nur Skills.', style: klein),
           if (laufende?.installationsHinweis(e) case final hinweis?) Text(hinweis, key: Key('plugin-installation-${e.ordner}')),
           if (laufende != null && laufende.installationWartet(e))
-            TextButton(onPressed: () => unawaited(laufende.installationFortsetzen(e)), child: const Text('Installation erneut prüfen')),
+            Wrap(children: [
+              TextButton(onPressed: () => unawaited(laufende.installationFortsetzen(e)), child: const Text('Installation erneut prüfen')),
+              TextButton(onPressed: () async { await laufende.installationVerwerfen(e); }, child: const Text('Vorbereitetes Update verwerfen')),
+            ]),
           if (update != null)
             Padding(
               padding: const EdgeInsets.only(top: 8),

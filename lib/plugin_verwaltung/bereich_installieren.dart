@@ -44,12 +44,16 @@ extension _PluginsBereichInstallieren on _PluginsBereichState {
     return false;
   }
 
-  /// Nach einer Zustimmung: Läuft das Plugin erst nach einem Neustart, fragt
-  /// moocp, ob jetzt neu gestartet werden soll (#539).
+  /// Aktiviert einen zugestimmten Stand und synchronisiert seine Skills.
+  /// Ein ausstehendes Update bleibt bis zum sicheren Wechsel ausstehend.
   Future<void> _neustartAnbieten(PluginEintrag e) async {
     final laufende = widget.laufende;
     if (laufende == null || !mounted) return;
     if (widget.plugins.stand(e).zustand != PluginZustand.zugestimmt) return;
+    if (laufende.installationWartet(e)) {
+      setState(() => _meldung = laufende.installationsHinweis(e));
+      return;
+    }
     await laufende.zugestimmteStarten();
     final skillsOk = await widget.skillsSynchronisieren?.call() ?? true;
     if (!mounted) return;
@@ -361,22 +365,21 @@ extension _PluginsBereichInstallieren on _PluginsBereichState {
       }
       if (!mounted) return;
       setState(() => _meldung = meldungen.isEmpty ? null : meldungen.join('\n'));
-      var skills = false;
       for (final o in fragen) {
         final eintrag = widget.plugins.eintraege.where((x) => x.ordner == o).firstOrNull;
         if (eintrag == null || !mounted) continue;
-        skills = await _entscheiden(widget.plugins.stand(eintrag), folgen: false) || skills;
+        await _entscheiden(widget.plugins.stand(eintrag), folgen: false);
         eingespielt.add(eintrag);
       }
-      await _nachZustimmungen(eingespielt, skills: skills);
+      await _nachZustimmungen(eingespielt);
     } finally {
       _laeuft.removeAll(zeilen);
       if (mounted) setState(() {});
     }
   }
 
-  /// Ein Neustart für alle, die auf ihn warten, dann die Skills.
-  Future<void> _nachZustimmungen(List<PluginEintrag> eintraege, {required bool skills}) async {
+  /// Aktiviert die zugestimmten Installationen und gleicht ihre Skills ab.
+  Future<void> _nachZustimmungen(List<PluginEintrag> eintraege) async {
     for (final e in eintraege) {
       if (!mounted) return;
       await _neustartAnbieten(e);

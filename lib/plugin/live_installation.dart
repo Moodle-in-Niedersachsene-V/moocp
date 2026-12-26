@@ -3,14 +3,103 @@ part of 'laufende_plugins.dart';
 class _InstallationWartet implements Exception {}
 
 extension PluginLiveInstallationen on LaufendePlugins {
+  Future<T> _installationSerialisiert<T>(Future<T> Function() f) {
+    final lauf = _installationsKette.then((_) => f());
+    _installationsKette = lauf.then<void>(
+      (_) {},
+      onError: (Object _, StackTrace __) {},
+    );
+    return lauf;
+  }
+
   String? installationsHinweis(PluginEintrag e) =>
       installationsHinweisFuerOrdner(e.ordner);
 
-  String? installationsHinweisFuerOrdner(String ordner) =>
-      _installationsFehler[ordner] ??
-      (_installationen.containsKey(ordner)
-          ? 'Update vorbereitet. Das Plugin arbeitet weiter. Die Installation wartet, bis seine bekannten Programme beendet sind; offene Fenster und Hintergrundarbeit werden nicht unterbrochen.'
-          : null);
+  String? installationsHinweisFuerOrdner(String ordner) {
+    final fehler = _installationsFehler[ordner];
+    if (fehler != null) return fehler;
+    if (_installationen.containsKey(ordner)) {
+      final weiter = _laufend.containsKey(ordner)
+          ? 'Das Plugin arbeitet weiter. '
+          : '';
+      return 'Update vorbereitet. ${weiter}Die Installation wartet auf das Ende der bekannten Programme; offene Fenster und Hintergrundarbeit werden nicht unterbrochen.';
+    }
+    return _installationsInfo[ordner];
+  }
+
+  Future<bool> installationVerwerfen(PluginEintrag e) =>
+      _installationSerialisiert(
+        () => _installationVerwerfenSerial(e, wiederherstellen: true),
+      ).catchError((Object x) {
+        _installationsFehler[e.ordner] =
+            'Das vorbereitete Update konnte nicht verworfen werden (${x.runtimeType}). Bitte versuchen Sie es erneut.';
+        zustaende.benachrichtigen();
+        return false;
+      });
+
+  Future<bool> _installationVerwerfenSerial(
+    PluginEintrag e, {
+    required bool wiederherstellen,
+  }) async {
+    final a = _installationen[e.ordner];
+    if (a == null) return true;
+    if (wiederherstellen &&
+        !_laufend.containsKey(e.ordner) &&
+        !await _pluginFamilieBeendet(a.prozesse)) {
+      _installationsFehler[e.ordner] = 'Bekannte Programme dieses Plugins laufen noch. Beenden Sie diese regulär und verwerfen Sie das vorbereitete Update danach erneut.';
+      zustaende.benachrichtigen();
+      return false;
+    }
+    await _installationsablage!.entfernen(a);
+    _installationen.remove(e.ordner);
+    _installationsFehler.remove(e.ordner);
+    _installationsInfo.remove(e.ordner);
+    _installationsSkillFehler.remove(e.ordner);
+    if (wiederherstellen && !_beendet) {
+      if (!_laufend.containsKey(e.ordner))
+        await _alteVersionWiederherstellen(e);
+      _installationsInfo[e.ordner] = laeuft(e)
+          ? 'Vorbereitetes Update verworfen. Die bisherige Plugin-Version ist aktiv.'
+          : 'Vorbereitetes Update verworfen. Das Plugin ist noch nicht aktiv; bitte prüfen Sie seine Zustimmung und den Startstatus.';
+    }
+    zustaende.benachrichtigen();
+    return true;
+  }
+
+  Future<void> _alteVersionWiederherstellen(PluginEintrag e) async {
+    if (_beendet ||
+        _startOrdner.contains(e.ordner) ||
+        _neustart.containsKey(e.ordner) ||
+        _laufend.containsKey(e.ordner))
+      return;
+    final plugins = _plugins;
+    if (plugins == null || plugins.stand(e).zustand != PluginZustand.zugestimmt)
+      return;
+    try {
+      if (await pluginPruefsumme(Directory(e.pfad)) != e.pruefsumme) return;
+      await neustarten(e);
+    } on FileSystemException catch (x) {
+      _protokoll.eintrag(
+        Art.fehler,
+        'Bisheriges Plugin nicht wieder gestartet (${x.runtimeType})',
+      );
+    } on PluginFehler catch (x) {
+      _protokoll.eintrag(
+        Art.fehler,
+        'Bisheriges Plugin nicht wieder gestartet (${x.runtimeType})',
+      );
+    }
+  }
+
+  /// Verwirft vor dem Beenden und Entfernen jeden vorbereiteten Auftrag.
+  /// Der gemeinsame Installationskanal verhindert eine Neuinstallation durch
+  /// einen gleichzeitig laufenden Timer.
+  Future<void> deinstallieren(Plugins plugins, PluginEintrag e) =>
+      _installationSerialisiert(() async {
+        await _installationVerwerfenSerial(e, wiederherstellen: false);
+        await pluginBeenden(e);
+        await plugins.deinstallieren(e);
+      });
 
   bool installationWartet(PluginEintrag e) =>
       _installationen.containsKey(e.ordner);
@@ -21,6 +110,7 @@ extension PluginLiveInstallationen on LaufendePlugins {
     _installationsFehler.remove(e.ordner);
     if (await _installationAnwenden(e.ordner, wurzel)) {
       await zugestimmteStarten();
+      _installationsBereitschaftMelden(e.ordner);
     }
     zustaende.benachrichtigen();
   }
@@ -35,8 +125,17 @@ extension PluginLiveInstallationen on LaufendePlugins {
     _installationsablage ??= PluginInstallationsablage(
       Directory('${pluginsOrdner.path}.wartend'),
     );
-    for (final a in await _installationsablage!.lesen()) {
-      _installationen[a.ziel] = a;
+    try {
+      for (final a in await _installationsablage!.lesen(
+        beiFehler: (grund) => _protokoll.eintrag(Art.fehler, grund),
+      )) {
+        _installationen[a.ziel] = a;
+      }
+    } catch (x) {
+      _protokoll.eintrag(
+        Art.fehler,
+        'Vorbereitete Plugin-Installationen nicht gelesen (${x.runtimeType})',
+      );
     }
     _installationsTimerStarten();
     for (final ziel in _installationen.keys.toList()) {
@@ -60,6 +159,28 @@ extension PluginLiveInstallationen on LaufendePlugins {
   /// Hintergrundarbeit; ein laufendes Programm bleibt deshalb unangetastet.
   /// true: eingesetzt; false: dauerhaft vorgemerkt.
   Future<bool> archivInstallieren(
+    File datei, {
+    required Plugins plugins,
+    required Directory pluginsOrdner,
+    required PluginInstallationsherkunft herkunft,
+    PluginEintrag? update,
+    bool automatisch = false,
+    String? system,
+    String? arch,
+  }) => _installationSerialisiert(
+    () => _archivVorbereiten(
+      datei,
+      plugins: plugins,
+      pluginsOrdner: pluginsOrdner,
+      herkunft: herkunft,
+      update: update,
+      automatisch: automatisch,
+      system: system,
+      arch: arch,
+    ),
+  );
+
+  Future<bool> _archivVorbereiten(
     File datei, {
     required Plugins plugins,
     required Directory pluginsOrdner,
@@ -101,7 +222,7 @@ extension PluginLiveInstallationen on LaufendePlugins {
     }
     final prozess = _laufend[ziel]?.prozess;
     final familie = prozess == null
-        ? <int>{}
+        ? <int, String>{}
         : await _pluginProzessFamilie(prozess.pid);
     if (familie == null) {
       throw const PluginFehler(
@@ -115,10 +236,13 @@ extension PluginLiveInstallationen on LaufendePlugins {
       vorher: vorher,
       herkunft: herkunft.schluessel,
       automatisch: automatisch,
-      prozessIds: familie,
+      prozesse: familie,
       system: system,
       arch: arch,
     );
+    _installationsFehler.remove(ziel);
+    _installationsInfo.remove(ziel);
+    _installationsSkillFehler.remove(ziel);
     _installationen[ziel] = a;
     _installationsTimerStarten();
     zustaende.benachrichtigen();
@@ -128,7 +252,7 @@ extension PluginLiveInstallationen on LaufendePlugins {
             _startOrdner.contains(ziel))) {
       return false;
     }
-    return _installationAnwenden(ziel, pluginsOrdner);
+    return _installationAnwendenSerial(ziel, pluginsOrdner);
   }
 
   void _installationsRechtePruefen(
@@ -152,7 +276,12 @@ extension PluginLiveInstallationen on LaufendePlugins {
     }
   }
 
-  Future<bool> _installationAnwenden(
+  Future<bool> _installationAnwenden(String ziel, Directory pluginsOrdner) =>
+      _installationSerialisiert(
+        () => _installationAnwendenSerial(ziel, pluginsOrdner),
+      );
+
+  Future<bool> _installationAnwendenSerial(
     String ziel,
     Directory pluginsOrdner,
   ) async {
@@ -165,12 +294,7 @@ extension PluginLiveInstallationen on LaufendePlugins {
       return false;
     }
     try {
-      if (a.prozessIds.isNotEmpty) {
-        final tabelle = await _pluginProzessTabelle();
-        if (tabelle == null || a.prozessIds.any(tabelle.containsKey)) {
-          return false;
-        }
-      }
+      if (!await _pluginFamilieBeendet(a.prozesse)) return false;
       String? vorher;
       if (a.geprueft) {
         try {
@@ -216,7 +340,7 @@ extension PluginLiveInstallationen on LaufendePlugins {
       _installationsFehler.remove(ziel);
       await _installationsablage!.entfernen(a);
       if (await skillsSynchronisieren?.call() == false) {
-        _installationsFehler[ziel] = 'Die gewählten Plugin-Skills konnten nicht vollständig synchronisiert werden.';
+        _installationsSkillFehler.add(ziel);
       }
       _protokoll.eintrag(
         Art.info,
@@ -264,15 +388,7 @@ extension PluginLiveInstallationen on LaufendePlugins {
         if (wurzel == null || _installationsFehler.containsKey(ziel)) continue;
         if (await _installationAnwenden(ziel, wurzel)) {
           await zugestimmteStarten();
-          final e = _plugins?.eintraege
-              .where((e) => e.ordner == ziel)
-              .firstOrNull;
-          if (e != null) {
-            _installationsFehler[ziel] = laeuft(e) || e.ohneProgramm
-                ? 'Plugin aktiv. Falls neue Werkzeuge oder Skills im laufenden Chat fehlen, verbinden Sie das KI-Werkzeug neu oder starten Sie einen neuen Chat.'
-                : 'Update installiert. Bitte prüfen Sie die Zustimmung und den Startstatus beim Plugin.';
-            zustaende.benachrichtigen();
-          }
+          _installationsBereitschaftMelden(ziel);
         }
       }
     } finally {
@@ -293,18 +409,25 @@ extension PluginLiveInstallationen on LaufendePlugins {
     );
     _neustart.remove(ziel);
     if (!angewandt || _beendet) return;
+    await zugestimmteStarten();
+    _installationsBereitschaftMelden(ziel);
+  }
+
+  void _installationsBereitschaftMelden(String ziel) {
+    if (_installationen.containsKey(ziel)) return;
     final e = _plugins?.eintraege.where((e) => e.ordner == ziel).firstOrNull;
-    if (e != null &&
-        _plugins?.stand(e).zustand == PluginZustand.zugestimmt &&
-        !e.ohneProgramm) {
-      await neustarten(e);
-      final skillHinweis = _installationsFehler[ziel];
-      _installationsFehler[ziel] = laeuft(e)
-          ? 'Plugin aktiv. ${skillHinweis == null ? '' : '$skillHinweis '}Falls neue Werkzeuge oder Skills im laufenden Chat fehlen, verbinden Sie das KI-Werkzeug neu oder starten Sie einen neuen Chat.'
-          : 'Das Update ist installiert, aber das Plugin konnte nicht gestartet werden.';
-    }
-    if (e != null && _plugins?.stand(e).zustand != PluginZustand.zugestimmt) {
-      _installationsFehler[ziel] = 'Update installiert. Bitte stimmen Sie den geänderten Rechten unter Plugins zu, bevor es aktiv wird.';
+    if (e == null) return;
+    final zugestimmt = _plugins?.stand(e).zustand == PluginZustand.zugestimmt;
+    if (!zugestimmt) {
+      _installationsInfo[ziel] = 'Update installiert. Bitte stimmen Sie den geänderten Rechten unter Plugins zu, bevor es aktiv wird.';
+    } else if (laeuft(e) || e.ohneProgramm) {
+      final skills = _installationsSkillFehler.contains(ziel)
+          ? 'Die gewählten Plugin-Skills konnten nicht vollständig synchronisiert werden. '
+          : '';
+      _installationsInfo[ziel] =
+          'Plugin aktiv. ${skills}Falls neue Werkzeuge oder Skills im laufenden Chat fehlen, verbinden Sie das KI-Werkzeug neu oder starten Sie einen neuen Chat.';
+    } else {
+      _installationsInfo[ziel] = 'Das Update ist installiert, aber das Plugin konnte nicht gestartet werden. Bitte prüfen Sie den Startstatus beim Plugin.';
     }
     zustaende.benachrichtigen();
   }

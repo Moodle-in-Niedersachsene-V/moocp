@@ -20,7 +20,7 @@ class VorbereitetePluginInstallation {
     this.system,
     this.arch,
     this.automatisch = false,
-    this.prozessIds = const {},
+    this.prozesse = const {},
   });
   final File archiv;
   final String ziel;
@@ -30,7 +30,7 @@ class VorbereitetePluginInstallation {
   final String? system;
   final String? arch;
   final bool automatisch;
-  final Set<int> prozessIds;
+  final Map<int, String> prozesse;
 }
 
 class PluginInstallationsablage {
@@ -46,7 +46,7 @@ class PluginInstallationsablage {
     String? system,
     String? arch,
     bool automatisch = false,
-    Set<int> prozessIds = const {},
+    Map<int, String> prozesse = const {},
   }) async {
     final erwartet = await archivPruefsummePruefen(quelle);
     final name = p.basename(quelle.path);
@@ -83,7 +83,7 @@ class PluginInstallationsablage {
           'system': system,
           'arch': arch,
           'automatisch': automatisch,
-          'prozessIds': prozessIds.toList(),
+          'prozesse': {for (final e in prozesse.entries) '${e.key}': e.value},
         }),
         flush: true,
       );
@@ -98,7 +98,7 @@ class PluginInstallationsablage {
         system: system,
         arch: arch,
         automatisch: automatisch,
-        prozessIds: prozessIds,
+        prozesse: Map.unmodifiable(prozesse),
       );
     } catch (_) {
       await zwischen.delete(recursive: true);
@@ -106,7 +106,9 @@ class PluginInstallationsablage {
     }
   }
 
-  Future<List<VorbereitetePluginInstallation>> lesen() async {
+  Future<List<VorbereitetePluginInstallation>> lesen({
+    void Function(String)? beiFehler,
+  }) async {
     if (!ordner.existsSync()) return const [];
     if (FileSystemEntity.typeSync(ordner.path, followLinks: false) !=
         FileSystemEntityType.directory) {
@@ -119,46 +121,79 @@ class PluginInstallationsablage {
       if (d is! Directory) continue;
       final datei = File(p.join(d.path, 'auftrag.json'));
       if (!datei.existsSync()) continue;
-      final j = jsonDecode(await datei.readAsString());
-      if (j is! Map ||
-          j['archiv'] is! String ||
-          j['ziel'] is! String ||
-          PluginArchivName.ausDateiname(j['archiv'] as String) == null ||
-          !_zielGueltig(j['ziel'] as String) ||
-          j['geprueft'] is! bool ||
-          j['automatisch'] is! bool ||
-          (j['prozessIds'] != null &&
-              (j['prozessIds'] is! List ||
-                  (j['prozessIds'] as List).any((x) => x is! int || x <= 0))) ||
-          [
-            'vorher',
-            'herkunft',
-            'system',
-            'arch',
-          ].any((k) => j[k] != null && j[k] is! String)) {
-        throw const PluginFehler(
-          'Ein vorbereiteter Installationsauftrag ist beschädigt.',
+      try {
+        final j = jsonDecode(await datei.readAsString());
+        if (j is! Map ||
+            j['archiv'] is! String ||
+            j['ziel'] is! String ||
+            PluginArchivName.ausDateiname(j['archiv'] as String) == null ||
+            !_zielGueltig(j['ziel'] as String) ||
+            j['geprueft'] is! bool ||
+            j['automatisch'] is! bool ||
+            (j['prozessIds'] != null &&
+                (j['prozessIds'] is! List ||
+                    (j['prozessIds'] as List).any(
+                      (x) => x is! int || x <= 0,
+                    ))) ||
+            (j['prozesse'] != null &&
+                (j['prozesse'] is! Map ||
+                    (j['prozesse'] as Map).entries.any(
+                      (e) =>
+                          int.tryParse('${e.key}') == null ||
+                          int.parse('${e.key}') <= 0 ||
+                          e.value is! String ||
+                          (e.value as String).isEmpty,
+                    ))) ||
+            [
+              'vorher',
+              'herkunft',
+              'system',
+              'arch',
+            ].any((k) => j[k] != null && j[k] is! String)) {
+          throw const PluginFehler(
+            'Ein vorbereiteter Installationsauftrag ist beschädigt.',
+          );
+        }
+        ergebnis.add(
+          VorbereitetePluginInstallation(
+            archiv: File(p.join(d.path, j['archiv'] as String)),
+            ziel: j['ziel'] as String,
+            geprueft: j['geprueft'] as bool,
+            vorher: j['vorher'] as String?,
+            herkunft: j['herkunft'] as String?,
+            system: j['system'] as String?,
+            arch: j['arch'] as String?,
+            automatisch: j['automatisch'] as bool,
+            prozesse: j['prozesse'] is Map
+                ? {
+                    for (final e in (j['prozesse'] as Map).entries)
+                      int.parse('${e.key}'): e.value as String,
+                  }
+                : {
+                    for (final id in j['prozessIds'] as List? ?? const [])
+                      if (id is int && id > 0) id: 'unbekannt',
+                  },
+          ),
+        );
+      } on FormatException catch (x) {
+        beiFehler?.call(
+          'Ein vorbereiteter Installationsauftrag ist beschädigt (${x.runtimeType}).',
+        );
+      } on PluginFehler catch (x) {
+        beiFehler?.call(x.grund);
+      } on FileSystemException catch (x) {
+        beiFehler?.call(
+          'Ein vorbereiteter Installationsauftrag ist nicht lesbar (${x.runtimeType}).',
         );
       }
-      ergebnis.add(
-        VorbereitetePluginInstallation(
-          archiv: File(p.join(d.path, j['archiv'] as String)),
-          ziel: j['ziel'] as String,
-          geprueft: j['geprueft'] as bool,
-          vorher: j['vorher'] as String?,
-          herkunft: j['herkunft'] as String?,
-          system: j['system'] as String?,
-          arch: j['arch'] as String?,
-          automatisch: j['automatisch'] as bool,
-          prozessIds: Set<int>.from(j['prozessIds'] as List? ?? const []),
-        ),
-      );
     }
     return ergebnis;
   }
 
-  Future<void> entfernen(VorbereitetePluginInstallation auftrag) =>
-      auftrag.archiv.parent.delete(recursive: true);
+  Future<void> entfernen(VorbereitetePluginInstallation auftrag) async {
+    if (await auftrag.archiv.parent.exists())
+      await auftrag.archiv.parent.delete(recursive: true);
+  }
 
   static bool _zielGueltig(String ziel) =>
       ziel.isNotEmpty &&

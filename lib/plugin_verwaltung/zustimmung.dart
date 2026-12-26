@@ -647,8 +647,11 @@ Future<bool> pluginDeinstallieren(
   );
   if (antwort == null || !antwort.deinstallieren) return false;
   try {
-    await laufende?.pluginBeenden(e);
-    await plugins.deinstallieren(e);
+    if (laufende != null) {
+      await laufende.deinstallieren(plugins, e);
+    } else {
+      await plugins.deinstallieren(e);
+    }
   } catch (x) {
     protokoll?.eintrag(Art.fehler, 'Plugin im Ordner „${e.ordner}“ nicht deinstalliert (${x.runtimeType})');
     if (context.mounted) {

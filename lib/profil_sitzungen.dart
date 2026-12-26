@@ -277,12 +277,13 @@ class ProfilSitzungen {
   /// gilt (E13, E31). Bereits laufende Server bleiben an, auch nach „Abmelden“.
   Future<void> mcpServerStarten({bool? eingerichtet}) async {
     if (eingerichtet != null) _eingerichtet = eingerichtet;
+    final warEingerichtet = _eingerichtet;
     await _verwaltung.mcpServerStarten(
       _instanzen,
       profilStaende: profilStaende,
-      eingerichtet: _eingerichtet,
+      eingerichtet: warEingerichtet,
     );
-    if (!_eingerichtet) return;
+    if (!warEingerichtet) return;
     _mcpVersucht = true;
     _benachrichtigen();
   }
@@ -812,6 +813,7 @@ class ProfilSitzungen {
       instanzen: _instanzen,
       aktuellesProfil: profil,
       geaendert: geaendert,
+      aufIndexGeaendert: (neuerIndex) => _profilIndex = neuerIndex,
     );
     switch (ergebnis) {
       case ProfilUebernahmeAbgebrochen():
@@ -820,8 +822,7 @@ class ProfilSitzungen {
         _meldung = meldung;
         _benachrichtigen();
         return;
-      case ProfilUebernahmeErfolg(:final hinzugefuegt, :final neuerIndex):
-        if (neuerIndex != null) _profilIndex = neuerIndex;
+      case ProfilUebernahmeErfolg(:final hinzugefuegt):
         _adresseLaden(profil.adresse);
         _meldung = null;
         _benachrichtigen();
@@ -840,6 +841,7 @@ class ProfilSitzungen {
     final ergebnis = await _verwaltung.profilLoeschen(
       instanzen: _instanzen,
       zielProfil: profil,
+      aufIndexGeaendert: (neuerIndex) => _profilIndex = neuerIndex,
     );
     switch (ergebnis) {
       case ProfilLoeschenAbgebrochen():
@@ -850,8 +852,7 @@ class ProfilSitzungen {
           _benachrichtigen();
         }
         return;
-      case ProfilLoeschenErfolg(:final neuerIndex, :final meldung):
-        _profilIndex = neuerIndex;
+      case ProfilLoeschenErfolg(:final meldung):
         _adresseLaden(profil.adresse);
         _benutzer = '';
         _passwort = '';

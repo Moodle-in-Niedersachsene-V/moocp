@@ -740,5 +740,49 @@ void main() {
         sitzungen.dispose();
       }
     });
+
+    test('Löschen des letzten aktiven Profils hält aktiv/profil während Werkzeugbereinigung gültig', () async {
+      final p1 = _profil(Profil.standardKennung, 'Moodle', 'moodle', 47811);
+      final p2 = _profil('k2', 'Moodle Test', 'moodle-test', 47812);
+      final einstellungen = _EinstellungenSpeicher(profile: [p1, p2]);
+      final protokoll = Protokoll();
+      final speicher = _FakeSpeicher();
+      final bereinigungGestartet = Completer<void>();
+      final bereinigungBeenden = Completer<List<String>>();
+      final sitzungen = ProfilSitzungen(
+        einstellungen: einstellungen,
+        protokoll: protokoll,
+        instanzen: [
+          _instanz(einstellungen, protokoll, p1, _FakeZugang(protokoll.fuer(p1.name))),
+          _instanz(einstellungen, protokoll, p2, _FakeZugang(protokoll.fuer(p2.name))),
+        ],
+        speicher: speicher,
+        rueckfragen: SitzungsRueckfragen(
+          profilLoeschenBestaetigen: (_, {required letztes}) async => true,
+          werkzeugEintraegeEntfernen: (_) {
+            bereinigungGestartet.complete();
+            return bereinigungBeenden.future;
+          },
+        ),
+      );
+      addTearDown(sitzungen.dispose);
+
+      await sitzungen.profilWaehlen(1);
+      expect(sitzungen.profil.kennung, p2.kennung);
+
+      final loeschen = sitzungen.profilLoeschen();
+      await bereinigungGestartet.future;
+
+      // Während die asynchrone Bereinigung läuft, muss der aktive Index bereits
+      // auf das verbleibende Profil zeigen (kein RangeError bei Neuaufbau/status).
+      expect(sitzungen.instanzen, hasLength(1));
+      expect(sitzungen.profil.kennung, p1.kennung);
+      expect(sitzungen.aktiv.dienst.profil.kennung, p1.kennung);
+      expect(sitzungen.profilStaende(), contains('Moodle'));
+
+      bereinigungBeenden.complete(const []);
+      await loeschen;
+      expect(sitzungen.profil.kennung, p1.kennung);
+    });
   });
 }

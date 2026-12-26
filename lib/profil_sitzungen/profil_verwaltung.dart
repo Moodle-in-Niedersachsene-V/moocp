@@ -35,9 +35,8 @@ final class ProfilUebernahmeFehler extends ProfilUebernahmeErgebnis {
 }
 
 final class ProfilUebernahmeErfolg extends ProfilUebernahmeErgebnis {
-  const ProfilUebernahmeErfolg({required this.hinzugefuegt, this.neuerIndex});
+  const ProfilUebernahmeErfolg({required this.hinzugefuegt});
   final bool hinzugefuegt;
-  final int? neuerIndex;
 }
 
 /// Ergebnis von [ProfilVerwaltung.profilLoeschen].
@@ -55,8 +54,7 @@ final class ProfilLoeschenFehler extends ProfilLoeschErgebnis {
 }
 
 final class ProfilLoeschenErfolg extends ProfilLoeschErgebnis {
-  const ProfilLoeschenErfolg({required this.neuerIndex, required this.meldung});
-  final int neuerIndex;
+  const ProfilLoeschenErfolg({required this.meldung});
   final LoginMessage meldung;
 }
 
@@ -127,13 +125,13 @@ class ProfilVerwaltung {
     required List<Instanz> instanzen,
     required Profil aktuellesProfil,
     required Profil geaendert,
+    required void Function(int) aufIndexGeaendert,
   }) async {
     final profile = einstellungen.profile.isEmpty
         ? <Profil>[aktuellesProfil]
         : List<Profil>.of(einstellungen.profile);
     final index = profile.indexWhere((p) => p.kennung == geaendert.kennung);
     var hinzugefuegt = false;
-    int? neuerIndex;
     if (index < 0) {
       final name = Profil.neuerMcpName(geaendert.mcpName, {for (final p in profile) p.mcpName});
       final naechsterPort = naechsterFreierPort(instanzen, profile);
@@ -143,8 +141,8 @@ class ProfilVerwaltung {
       if (instanz == null) return const ProfilUebernahmeAbgebrochen();
       instanzen.add(instanz);
       haken.anmelden(instanz);
-      neuerIndex = instanzen.length - 1;
       protokoll.profilnamenZeigen = instanzen.length > 1;
+      aufIndexGeaendert(instanzen.length - 1);
       hinzugefuegt = true;
     } else {
       final laufend = instanzen.firstWhere((i) => i.dienst.profil.kennung == geaendert.kennung);
@@ -173,13 +171,14 @@ class ProfilVerwaltung {
       protokoll.eintrag(Art.fehler, 'Einstellungen nicht gespeichert (${e.runtimeType})');
     }
     if (hinzugefuegt) rueckfragen.aufListeAblegen?.call();
-    return ProfilUebernahmeErfolg(hinzugefuegt: hinzugefuegt, neuerIndex: neuerIndex);
+    return ProfilUebernahmeErfolg(hinzugefuegt: hinzugefuegt);
   }
 
   /// Löscht das gewählte Profil nach Bestätigung über [SitzungsRueckfragen] (E32).
   Future<ProfilLoeschErgebnis> profilLoeschen({
     required List<Instanz> instanzen,
     required Profil zielProfil,
+    required void Function(int) aufIndexGeaendert,
   }) async {
     final letztes = instanzen.length <= 1;
     final bestaetigt = await (rueckfragen.profilLoeschenBestaetigen?.call(zielProfil, letztes: letztes) ??
@@ -234,7 +233,7 @@ class ProfilVerwaltung {
       haken.anmelden(leer);
     }
     protokoll.profilnamenZeigen = instanzen.length > 1;
-    final neuerIndex = index < instanzen.length ? index : instanzen.length - 1;
+    aufIndexGeaendert(index < instanzen.length ? index : instanzen.length - 1);
     final eintraegeRest =
         await (rueckfragen.werkzeugEintraegeEntfernen?.call(zielProfil) ?? Future.value(const <String>[]));
     if (istDisposed()) return const ProfilLoeschenAbgebrochen();
@@ -246,7 +245,7 @@ class ProfilVerwaltung {
             'Profil „${zielProfil.name}“ gelöscht. Nicht entfernt, bitte von Hand austragen: '
             '${eintraegeRest.join(', ')}.',
           );
-    return ProfilLoeschenErfolg(neuerIndex: neuerIndex, meldung: meldung);
+    return ProfilLoeschenErfolg(meldung: meldung);
   }
 
   /// Schreibt abweichende Freigabestufen aller Profile beim Start ins Protokoll (E20).

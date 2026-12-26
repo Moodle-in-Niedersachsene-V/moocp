@@ -540,7 +540,7 @@ void main() {
       expect(gestartet, 1);
       expect(
         r.last['result']['content'].single['text'],
-        allOf(contains('noch nicht bereit'), contains('nicht an Moodle geschickt'), contains('nicht in einer Schleife')),
+        allOf(contains('noch nicht bereit'), contains('nicht an Moodle geschickt'), contains('Mit status nachsehen')),
       );
       // The default the real bridge runs with.
       final standard = Bruecke(

@@ -597,8 +597,9 @@ class Bruecke {
         }
         if (!DateTime.now().isBefore(bis)) {
           return 'moocp ist gestartet, aber noch nicht bereit. Der Aufruf wurde nicht an Moodle geschickt. '
-              'Die Lehrkraft muss sich in moocp bei Moodle anmelden (oder den offenen Dialog dort abschließen); '
-              'erst danach erneut aufrufen, nicht in einer Schleife wiederholen.';
+              'Entweder läuft der Start noch, oder die Lehrkraft muss sich in moocp bei Moodle anmelden (oder einen '
+              'offenen Dialog dort abschließen). Mit status nachsehen, woran es liegt, und erst danach erneut '
+              'aufrufen, nicht in einer Schleife wiederholen.';
         }
         await Future<void>.delayed(
           naechsterTakt(warteSchritt++, const Duration(milliseconds: 500), stufen: lokalBereitStufen),

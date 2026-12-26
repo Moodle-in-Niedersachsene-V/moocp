@@ -56,6 +56,9 @@ class FeedbackDoppel extends MoodleDoppel {
   String groupMenu = '';
   String? overviewOverride;
 
+  /// Moodle puts new items here instead of where the form says.
+  int? newItemsAt;
+
   /// Runs after every deletion (for instance: meanwhile somebody submits).
   void Function()? afterDelete;
 
@@ -189,7 +192,7 @@ class FeedbackDoppel extends MoodleDoppel {
       target = item(id)..fields = fields;
       items.remove(target);
     }
-    items.insert((position - 1).clamp(0, items.length), target);
+    items.insert(((id == null ? newItemsAt : null) ?? position - 1).clamp(0, items.length), target);
   }
 
   void _delete(int id) {

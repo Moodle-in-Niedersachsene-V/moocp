@@ -5,6 +5,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:moocp/moodle/artbeschreibung/forum.dart' show singleDiscussionNote;
 import 'package:moocp/moodle/voraussetzungen.dart';
 
 import 'hilfen/basispfad.dart';
@@ -57,6 +58,13 @@ void _faelle(String basispfad) {
       }, ja: true);
       expect(a.antwort, contains('verified: true'));
       expect(doppel.schreibversuche, ['/course/editsection.php']);
+    });
+
+    test('a single discussion forum: the approval names the overwritten first post', () async {
+      final feld = doppel.modeditZusatz[forumCmid]!;
+      doppel.modeditZusatz[forumCmid] = () => '<input type="hidden" name="type" value="single">${feld()}';
+      final a = await stand.mitFreigabe('voraussetzungen_setzen', fuer(forumCmid, 'ZZ Forum'), ja: false);
+      expect(a.anfrage.punkte, contains(singleDiscussionNote));
     });
 
     test('Verlorene Felder: verified false', () async {

@@ -436,8 +436,11 @@ List<String> _deviations(_State before, _Plan plan, _State after) {
       final page = _page(s.template);
       final changed = page.any((t) => held[t] == null || held[t] != after.templates[t]);
       for (final t in page) {
-        // Header, footer and RSS title are empty by default; the main template
-        // shows Moodle's default, which the app cannot know beforehand.
+        // Header, footer and RSS title are empty by default. A reset stores an
+        // empty main template (manager::reset_template) and the page then shows
+        // Moodle's default built from the current fields -- just like a stored
+        // text of the same content. Nothing tells the two apart, so an unchanged
+        // text cannot be judged as „already default" beforehand or afterwards.
         wanted[t] = t != s.template
             ? (now) => now.isEmpty ? null : 'Vorlage $t ist nicht leer'
             : (now) => changed

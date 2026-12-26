@@ -44,6 +44,7 @@ class _LessonDouble extends MoodleDoppel {
     'maxpages': '1',
     'minquestions': '0',
     'grade': '100',
+    'gradepass': '50',
   };
   String password = '';
 
@@ -220,6 +221,7 @@ class _LessonDouble extends MoodleDoppel {
         '${select('nextpagedefault', 'Nach richtiger Antwort', const {'0': 'Normal', '1': 'Ungesehene Seite'}, values['nextpagedefault']!)}'
         '${select('maxpages', 'Anzahl der Seiten', numbers(100), values['maxpages']!)}'
         '${row('grade', 'Bewertung', 'modgrade', '<input type="text" name="grade[modgrade_point]" value="${values['grade']}">')}'
+        '${row('gradepass', 'Bestehensgrenze', 'text', '<input type="text" name="gradepass" value="${values['gradepass']}">')}'
         '${yesNo('practice', 'Übungslektion')}${yesNo('custom', 'Eigene Punktewertung')}${yesNo('retake', 'Wiederholen erlaubt')}'
         '${select('usemaxgrade', 'Wertung bei Wiederholung', const {'0': 'Mittelwert', '1': 'Bester Versuch'}, values['usemaxgrade']!)}'
         '${select('minquestions', 'Mindestzahl Fragen', numbers(100), values['minquestions']!)}'
@@ -349,6 +351,24 @@ void main() {
       expect(a.antwort, contains('verified: true'), reason: a.antwort);
     });
   }
+
+  test('changing the pass grade: the approval says who counts as passed', () async {
+    final folder = await _read();
+    final a = await _stand.mitFreigabe('aendern', {'ordner': folder, 'einstellungen': {'gradepass': '60'}}, ja: true);
+    expect(a.anfrage.punkte.join('\n'), allOf(contains('bestanden'), isNot(contains('nicht geprüft'))));
+    expect(a.antwort, contains('verified: true'), reason: a.antwort);
+    expect(_double.values['gradepass'], '60');
+  });
+
+  test('replacing the linked file', () async {
+    _double.media = {'ZZ-alt.txt': 'alt'};
+    final folder = await _read();
+    File('$folder/bereiche/mediafile/ZZ-alt.txt').deleteSync();
+    File('$folder/bereiche/mediafile/ZZ-neu.txt').writeAsStringSync('neu');
+    final a = await _stand.mitFreigabe('aendern', {'ordner': folder}, ja: true);
+    expect(a.antwort, contains('verified: true'), reason: a.antwort);
+    expect(_double.media, {'ZZ-neu.txt': 'neu'});
+  });
 
   test('Verlinkte Datei einlegen', () async {
     final folder = await _read();

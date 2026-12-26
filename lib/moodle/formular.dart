@@ -369,6 +369,8 @@ List<_Zeile> _zeilen(dom.Element form) {
     if (!gesehen.add(schluessel)) continue;
     var label = _text(zeile.children.where((c) => _hat(c, 'col-form-label')).firstOrNull);
     if (label.isEmpty && steuer.length == 1) label = beschriftung(steuer.single, form);
+    // An empty label would start the line in approval and answer with a colon.
+    if (label.isEmpty) label = schluessel.startsWith('completion') ? 'Abschlussbedingungen' : schluessel;
     aus.add(_Zeile(schluessel, label, typ, steuer, _hat(zeile, 'd-none')));
   }
   return aus;

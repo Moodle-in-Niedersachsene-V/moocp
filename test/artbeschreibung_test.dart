@@ -6,6 +6,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:moocp/moodle/artbeschreibung/arten.dart';
 import 'package:moocp/moodle/formular.dart'
     show gruppenauswahlSchluessel, gruppenlimitsSchluessel, targetCourseKey;
+import 'package:moocp/moodle/formular_transport.dart' show typName;
 import 'package:moocp/moodle/geheimfelder.dart';
 import 'package:moocp/moodle/overall_feedback.dart' show overallFeedbackKey;
 import 'package:moocp/moodle/positivliste/aktivitaeten.dart' as positivliste;
@@ -32,6 +33,16 @@ void main() {
       expect(b.geheim.intersection(b.wegwerfkennwoerter), isEmpty, reason: b.modul);
       for (final muster in b.muster.keys) {
         expect(muster, allOf(startsWith('^'), isNot(equals('^'))), reason: '${b.modul}: $muster');
+      }
+    }
+  });
+
+  test('every type has its own label, and what is important is described', () {
+    expect({for (final b in artbeschreibungen) b.bezeichnung}, hasLength(artbeschreibungen.length));
+    for (final b in artbeschreibungen) {
+      expect(typName(b.modul), b.bezeichnung, reason: b.modul);
+      for (final k in b.wichtig) {
+        expect(b.einstellung(k), isNotNull, reason: '${b.modul}: wichtig $k');
       }
     }
   });

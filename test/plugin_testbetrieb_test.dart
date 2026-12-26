@@ -929,7 +929,13 @@ void main() {
     });
 
     test('die Datenschutzprüfung kennt den Testbetrieb nicht', () {
-      for (final datei in ['lib/namenssperre.dart', 'lib/plugin/datenschutz.dart', 'lib/plugin/laufende_plugins.dart']) {
+      for (final datei in [
+        'lib/namenssperre.dart',
+        'lib/plugin/datenschutz.dart',
+        'lib/plugin/laufende_plugins.dart',
+        for (final f in Directory('lib/plugin/laufende_plugins').listSync().whereType<File>())
+          if (f.path.endsWith('.dart')) f.path,
+      ]) {
         final text = File(datei).readAsStringSync();
         expect(text, isNot(contains(RegExp(r'testbetriebAktiv|Testzugang|imTest\('))), reason: datei);
       }
@@ -938,9 +944,10 @@ void main() {
     test('vorbereitete Antworten liest nur der Dialog eines Plugins an der Adresse der App', () {
       final leser = [
         for (final f in Directory('lib').listSync(recursive: true).whereType<File>())
-          if (f.path.endsWith('.dart') && f.readAsStringSync().contains('testantwortSuchen(')) p.basename(f.path),
+          if (f.path.endsWith('.dart') && f.readAsStringSync().contains('testantwortSuchen('))
+            p.posix.joinAll(p.split(f.path)),
       ]..sort();
-      expect(leser, ['app_adresse.dart', 'testantworten.dart']);
+      expect(leser, ['lib/plugin/app_adresse/endpunkte.dart', 'lib/plugin/testantworten.dart']);
     });
 
     test('eine Freigabe ab „keine“ gibt der Testbetrieb nur als Bildschirmfoto oder Schreiben über eine Zusatzadresse frei', () async {

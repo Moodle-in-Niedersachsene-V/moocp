@@ -1,5 +1,6 @@
 import '../wiederherstellung.dart';
 import '../wiederherstellung_fragen.dart';
+import '../formular_transport.dart';
 import '../kurs.dart';
 import '../moodle_zugang.dart';
 import '../sicherung.dart';
@@ -8,6 +9,32 @@ import '../wiederherstellung_regeln.dart';
 
 /// Was nach einem gemeldeten Fehler über den Prozess bekannt ist.
 typedef FehlerBeleg = ({String art, bool beendet, double? fortschritt});
+
+/// The course neuer_kurs created: the only own course with the chosen short name that was not there
+/// before the start; otherwise null.
+Future<int?> whNeuerKurs(MoodleZugang moodle, Vorgang vg) async {
+  final kurzname = vg.kurzname?.trim(), vorher = vg.vorherKurse?.toSet();
+  if (kurzname == null || vorher == null) return null;
+  final treffer = [
+    for (final k in await meineKurse(moodle))
+      if (k.kurzname == kurzname && !vorher.contains(k.id)) k.id
+  ];
+  return treffer.length == 1 ? treffer.single : null;
+}
+
+/// Number, category and visibility of the new course, as its settings form shows them.
+Future<String> whNeuerKursAngaben(MoodleZugang moodle, int kurs) async {
+  String? kategorie, sichtbar;
+  try {
+    final f = await formularHolen(moodle, '/course/edit.php?id=$kurs');
+    kategorie = wertIn(f.felder, 'category');
+    sichtbar = wertIn(f.felder, 'visible');
+  } on MoodleFehler {
+    // Reported as not checked below.
+  }
+  return 'Neuer Kurs: Kursnummer $kurs, Kategorie ${kategorie ?? 'nicht geprüft'}, '
+      '${switch (sichtbar) { '1' => 'Kurs sichtbar', '0' => 'Kurs verborgen', _ => 'Sichtbarkeit des Kurses nicht geprüft' }}.';
+}
 
 /// Zahl und Namen der neuen Aktivitäten gegen das Archiv: was fehlt, was zusätzlich ist.
 String whZahlAbweichung(List<ArchivAktivitaet> erwartet, List<KursAktivitaet> neue) {
@@ -62,7 +89,9 @@ Future<String> whNachFehler(
       text: 'Moodle meldete einen Fehler (${beleg.art}); der Zielkurs wird geprüft.');
   if (kurs == null) {
     return whFehlerHaengt(vorgaenge, vg, beleg,
-        kurs: null, befund: 'Die Kursnummer des neuen Kurses ist nicht bekannt; der Zielkurs konnte nicht gelesen werden.');
+        kurs: null,
+        befund: 'Die Kursnummer des neuen Kurses ist nicht bekannt; der Zielkurs konnte nicht gelesen werden.'
+            '${vg.sichtbarkeit == WiederherstellungsSichtbarkeit.verborgen ? ' Die Aktivitäten wurden NICHT verborgen.' : ''}');
   }
   return whGegenlesen(moodle, vorgaenge, vg,
       kurs: kurs, vorherCmids: vorherCmids, vorherAbschnitte: vorherAbschnitte, erwartet: erwartet, quizQuellen: quizQuellen,

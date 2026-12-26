@@ -143,10 +143,9 @@ Future<String> whAusfuehren(
       throw MoodleFehler('Das Schema sieht Nutzerdaten vor; abgebrochen. Nichts geändert.');
     }
     // Neuer Kurs: Kursname, Kurzname und (falls das Formular es bietet) verborgen.
-    var sichtbarGesetzt = false;
     final schema = [...s8.felder];
     if (zielweg == Zielweg.neuerKurs) {
-      sichtbarGesetzt = whNeuerKursFelder(schema, neuerKursName!, kurzname!);
+      whNeuerKursFelder(schema, neuerKursName!, kurzname!);
     }
     final s16 = restoreSeite(await moodle.senden(s8.aktion, schema));
     if (!s16.felder.any((e) => e.key == '_qf__restore_review_form')) {
@@ -229,8 +228,7 @@ Future<String> whAusfuehren(
         vorherAbschnitte: vorherAbschnitte,
         wiederherstellungAktivitaeten: wiederherstellungAktivitaeten,
         quizQuellen: quizQuellen,
-        herkunftEigen: herkunftEigen,
-        sichtbarGesetzt: sichtbarGesetzt);
+        herkunftEigen: herkunftEigen);
     return ergebnis;
   } catch (e) {
     // Die Meldungen von MoodleFehler formuliert die App selbst (Feldnamen, angebotene Wege),

@@ -7,7 +7,7 @@ extension PluginLiveInstallationen on LaufendePlugins {
     final lauf = _installationsKette.then((_) => f());
     _installationsKette = lauf.then<void>(
       (_) {},
-      onError: (Object _, StackTrace __) {},
+      onError: (Object _, StackTrace _) {},
     );
     return lauf;
   }
@@ -52,12 +52,14 @@ extension PluginLiveInstallationen on LaufendePlugins {
     }
     await _installationsablage!.entfernen(a);
     _installationen.remove(e.ordner);
+    _installationsTimerPflegen();
     _installationsFehler.remove(e.ordner);
     _installationsInfo.remove(e.ordner);
     _installationsSkillFehler.remove(e.ordner);
     if (wiederherstellen && !_beendet) {
-      if (!_laufend.containsKey(e.ordner))
+      if (!_laufend.containsKey(e.ordner)) {
         await _alteVersionWiederherstellen(e);
+      }
       _installationsInfo[e.ordner] = laeuft(e)
           ? 'Vorbereitetes Update verworfen. Die bisherige Plugin-Version ist aktiv.'
           : 'Vorbereitetes Update verworfen. Das Plugin ist noch nicht aktiv; bitte prüfen Sie seine Zustimmung und den Startstatus.';
@@ -70,11 +72,14 @@ extension PluginLiveInstallationen on LaufendePlugins {
     if (_beendet ||
         _startOrdner.contains(e.ordner) ||
         _neustart.containsKey(e.ordner) ||
-        _laufend.containsKey(e.ordner))
+        _laufend.containsKey(e.ordner)) {
       return;
+    }
     final plugins = _plugins;
-    if (plugins == null || plugins.stand(e).zustand != PluginZustand.zugestimmt)
+    if (plugins == null ||
+        plugins.stand(e).zustand != PluginZustand.zugestimmt) {
       return;
+    }
     try {
       if (await pluginPruefsumme(Directory(e.pfad)) != e.pruefsumme) return;
       await neustarten(e);
@@ -137,7 +142,7 @@ extension PluginLiveInstallationen on LaufendePlugins {
         'Vorbereitete Plugin-Installationen nicht gelesen (${x.runtimeType})',
       );
     }
-    _installationsTimerStarten();
+    _installationsTimerPflegen();
     for (final ziel in _installationen.keys.toList()) {
       if (!_bekannt(ziel)) {
         await _installationAnwenden(ziel, pluginsOrdner);
@@ -244,7 +249,7 @@ extension PluginLiveInstallationen on LaufendePlugins {
     _installationsInfo.remove(ziel);
     _installationsSkillFehler.remove(ziel);
     _installationen[ziel] = a;
-    _installationsTimerStarten();
+    _installationsTimerPflegen();
     zustaende.benachrichtigen();
     if (_bekannt(ziel) &&
         (_laufend.containsKey(ziel) ||
@@ -337,6 +342,7 @@ extension PluginLiveInstallationen on LaufendePlugins {
       _ausgefallen.remove(ziel);
       _seitNeustart.remove(ziel);
       _installationen.remove(ziel);
+      _installationsTimerPflegen();
       _installationsFehler.remove(ziel);
       await _installationsablage!.entfernen(a);
       if (await skillsSynchronisieren?.call() == false) {
@@ -364,7 +370,13 @@ extension PluginLiveInstallationen on LaufendePlugins {
     }
   }
 
-  void _installationsTimerStarten() {
+  /// Der Zeitgeber läuft nur, solange ein Auftrag wartet.
+  void _installationsTimerPflegen() {
+    if (_installationen.isEmpty || _beendet) {
+      _installationsTimer?.cancel();
+      _installationsTimer = null;
+      return;
+    }
     _installationsTimer ??= Timer.periodic(
       const Duration(seconds: 3),
       (_) => unawaited(_wartendeInstallationenPruefen()),
@@ -393,10 +405,7 @@ extension PluginLiveInstallationen on LaufendePlugins {
       }
     } finally {
       _prueftInstallationen = false;
-      if (_installationen.isEmpty) {
-        _installationsTimer?.cancel();
-        _installationsTimer = null;
-      }
+      _installationsTimerPflegen();
     }
   }
 

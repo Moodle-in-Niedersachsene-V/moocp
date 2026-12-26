@@ -191,8 +191,9 @@ class PluginInstallationsablage {
   }
 
   Future<void> entfernen(VorbereitetePluginInstallation auftrag) async {
-    if (await auftrag.archiv.parent.exists())
+    if (await auftrag.archiv.parent.exists()) {
       await auftrag.archiv.parent.delete(recursive: true);
+    }
   }
 
   static bool _zielGueltig(String ziel) =>

@@ -1519,7 +1519,8 @@ class LaufendePlugins implements WerkzeugQuelle {
   Future<void> beenden() async {
     _beendet = true;
     _installationsTimer?.cancel();
-    await _installationsKette;
+    // Nur ein laufender Austausch wird abgewartet, damit er vollständig endet.
+    if (_installiertGerade.isNotEmpty) await _installationsKette;
     _plugins?.aenderungsHoererEntfernen(sitzungenAbgleichen);
     final alle = _laufend.values.toList();
     _laufend.clear();

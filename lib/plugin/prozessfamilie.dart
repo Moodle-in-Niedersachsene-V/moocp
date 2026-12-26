@@ -67,8 +67,11 @@ Future<bool> _pluginFamilieBeendet(Map<int, String> prozesse) async {
   for (final e in prozesse.entries) {
     final jetzt = tabelle[e.key];
     if (jetzt == null) continue;
-    if (e.value == 'unbekannt' || jetzt.start == null || jetzt.start == e.value)
+    if (e.value == 'unbekannt' ||
+        jetzt.start == null ||
+        jetzt.start == e.value) {
       return false;
+    }
   }
   return true;
 }

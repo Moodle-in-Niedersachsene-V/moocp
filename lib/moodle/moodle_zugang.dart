@@ -410,7 +410,7 @@ class MoodleZugang implements PositivStand {
 
   /// Die Anmeldung besteht, auch während eine SSO-Sitzung abgelaufen ist und die
   /// Neuanmeldung aussteht: Prüfungen von Bindung, Plugin und Vorgängen scheitern
-  /// dann nicht sofort, der Aufruf selbst wartet ([SsoZugang.ssoNeuAnmelden]).
+  /// dann nicht sofort, der Aufruf selbst wartet ([MoodleSso.ssoNeuAnmelden]).
   bool get anmeldungBesteht => _stand.istAngemeldet;
 
   /// Die SSO-Sitzung ist abgelaufen, die Neuanmeldung steht aus.

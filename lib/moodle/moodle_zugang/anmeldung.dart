@@ -170,7 +170,7 @@ class MoodleAnmeldung {
 
   /// Verwirft Sitzung und Zugangsdaten. Aufrufe, die auf eine neue SSO-Anmeldung
   /// warten, scheitern damit; nur [wartendeBehalten] (der Beginn einer neuen
-  /// SSO-Anmeldung, `SsoZugang._ssoDurchfuehren`) lässt sie weiter warten und behält dafür
+  /// SSO-Anmeldung, `MoodleSso._ssoDurchfuehren`) lässt sie weiter warten und behält dafür
   /// auch die Anmeldeart.
   void abmelden({bool stillschweigend = false, bool wartendeBehalten = false}) {
     _stand.abmeldungen++;

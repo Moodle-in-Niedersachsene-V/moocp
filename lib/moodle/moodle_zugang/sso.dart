@@ -18,7 +18,7 @@ import 'dienst.dart';
 import 'sitzung.dart';
 import 'transport.dart';
 
-/// Die Prüfung einer übernommenen Sitzung (`SsoZugang._ssoPruefen`) hat
+/// Die Prüfung einer übernommenen Sitzung (`MoodleSso._ssoPruefen`) hat
 /// eindeutig ergeben, dass sie nicht angemeldet ist: Formular, Gast oder eine
 /// Umleitung (#638).
 class _SitzungNichtAngenommen extends MoodleFehler {

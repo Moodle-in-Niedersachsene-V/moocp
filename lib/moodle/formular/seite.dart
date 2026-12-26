@@ -1,0 +1,371 @@
+// Reine HTML-Seitenangaben, Formularsuche, Browser-Felder und Zeilen-Erkennung
+// für Moodle-Bearbeitungsformulare.
+
+import 'dart:convert';
+
+import 'package:html/dom.dart' as dom;
+
+import '../choice_options.dart';
+import '../gruppen_ausgabe.dart';
+import '../moodle_antwort.dart';
+import '../overall_feedback.dart';
+import '../sperrliste.dart';
+
+/// The course a subcourse (mod_subcourse) takes its grades from.
+const String targetCourseKey = 'refcourse';
+
+// ---------------------------------------------------------------------------
+// Reine HTML-Seitenangaben und Formularsuche
+// ---------------------------------------------------------------------------
+
+/// Was aus der Seite eines Formulars stammt und kein Feld ist.
+class Seitenangaben {
+  Seitenangaben(this.kurs, this.kontext, this.upload);
+  final int? kurs;
+  final String? kontext;
+
+  /// Nummer der Dateiquelle „Datei hochladen" (repository_ajax, repo_id).
+  final String? upload;
+
+  static Seitenangaben aus(String seite) {
+    final cfg = RegExp(
+      r'M\.cfg\s*=\s*(\{.*?\});',
+      dotAll: true,
+    ).firstMatch(seite);
+    Map? m;
+    try {
+      m = cfg == null ? null : jsonDecode(cfg.group(1)!) as Map;
+    } catch (_) {
+      m = null;
+    }
+    final kurs = (m?['courseId'] as num?)?.toInt();
+    final repo = RegExp(r'"id":"?(\d+)"?,[^{}]{0,400}?"type":"upload"')
+        .firstMatch(seite)
+        ?.group(1);
+    return Seitenangaben(
+      kurs != null && kurs > 1 ? kurs : null,
+      m?['contextid']?.toString(),
+      repo,
+    );
+  }
+}
+
+/// Die Einstellungen der Dateibereiche einer Seite, wie Moodle sie dem
+/// Dateimanager mitgibt (M.form_filemanager.init). Personenfelder -- etwa der
+/// Autor, der volle Name der angemeldeten Person -- werden entfernt.
+List<Map<String, Object?>> dateibereiche(String seite) {
+  final aus = <Map<String, Object?>>[];
+  const marke = 'M.form_filemanager.init(Y, ';
+  var i = seite.indexOf(marke);
+  while (i >= 0) {
+    final start = i + marke.length;
+    final ende = _jsonEnde(seite, start);
+    if (ende > start) {
+      try {
+        final j = ohnePersonenfelder(jsonDecode(seite.substring(start, ende)));
+        if (j is Map<String, Object?>) aus.add(j);
+      } catch (_) {
+        // kein gültiges JSON: übergehen
+      }
+    }
+    i = seite.indexOf(marke, start);
+  }
+  return aus;
+}
+
+/// Ende eines JSON-Objekts ab [start] (öffnende Klammer), Zeichenketten beachtet.
+int _jsonEnde(String s, int start) {
+  if (start >= s.length || s[start] != '{') return -1;
+  var tiefe = 0;
+  var inText = false;
+  for (var i = start; i < s.length; i++) {
+    final c = s[i];
+    if (inText) {
+      if (c == r'\') {
+        i++;
+      } else if (c == '"') {
+        inText = false;
+      }
+    } else if (c == '"') {
+      inText = true;
+    } else if (c == '{') {
+      tiefe++;
+    } else if (c == '}') {
+      tiefe--;
+      if (tiefe == 0) return i + 1;
+    }
+  }
+  return -1;
+}
+
+/// Das Moodle-Formular einer Seite. Einzeln in dieser Reihenfolge suchen: Ein
+/// Selektor mit Komma liefert das erste Formular im Dokument, das irgendeinen
+/// trifft. Die globale Suche in der Kopfzeile kann selbst eine mform sein.
+dom.Element? hauptformular(dom.Document d) {
+  for (final selektor in const ['form.mform', 'form#mform1', 'form[action*="edit"]']) {
+    for (final form in d.querySelectorAll(selektor)) {
+      final pfad = Uri.tryParse(form.attributes['action'] ?? '')?.path ?? '';
+      if (form.classes.contains('searchform-navbar') ||
+          pfad == 'search/index.php' || pfad.endsWith('/search/index.php')) {
+        continue;
+      }
+      return form;
+    }
+  }
+  return null;
+}
+
+/// Entwurfs-IDs (`<feld>[itemid]` und der verborgene Wert des Hintergrunds)
+/// vergibt Moodle bei jedem Laden neu; sie gehören nicht zum Stand. Gemessen
+/// am 19.10.2026 an einer Lernlandkarte. Dateien prüft der Aufrufer selbst.
+bool istEntwurfsId(String schluessel) =>
+    schluessel.endsWith('[itemid]') || schluessel == 'backgroundfile';
+
+/// Eine Gruppierung, die im Kurs fehlt. Kein stilles Abbrechen: Die Meldung
+/// ist die Rückfrage an die Lehrkraft und nennt den Weg weiter.
+class GruppierungFehlt extends MoodleFehler {
+  GruppierungFehlt(String name, int? kurs, List<String> vorhanden)
+    : super(
+        'Rückfrage an die Lehrkraft, bevor es weitergeht: Die Gruppierung „$name" gibt es '
+        '${kurs == null ? 'im Kurs' : 'in Kurs $kurs'} nicht '
+        '(vorhanden: ${vorhanden.isEmpty ? 'keine' : vorhanden.join(', ')}). Nichts gespeichert. '
+        'Frage, ob sie angelegt werden soll -- mit den Gruppen darin. Welche Gruppen zur Gruppierung '
+        'der Quelle gehören, zeigt gruppierungen_lesen für den Quellkurs. Nach dem Ja: '
+        'gruppierung_anlegen(kurs, name, gruppen), danach diesen Aufruf wiederholen. Ohne Ja bleibt '
+        'die Gruppierung leer; sag der Lehrkraft ausdrücklich, dass sie fehlt.',
+      );
+}
+
+/// Ob der Optionstext zum Gruppennamen gehört. Manche Auswahllisten hängen
+/// die Zahl der Mitglieder an („Name (3)"); die Zahl ist hier ohne Bedeutung.
+bool optionPasst(String text, String name) {
+  final t = text.trim().toLowerCase();
+  final n = name.trim().toLowerCase();
+  return t == n || RegExp('^${RegExp.escape(n)} \\(\\d+\\)\$').hasMatch(t);
+}
+
+/// Prüft vor dem Schreiben, ob die gewünschte Gruppierung im Formular zur
+/// Auswahl steht (Name oder Nummer). Sonst die Rückfrage [GruppierungFehlt].
+void gruppierungPruefen(dom.Element form, Object? wunsch, int? kurs) {
+  if (wunsch == null) return;
+  final auswahl = form.querySelectorAll('select').where((s) => s.attributes['name'] == 'groupingid').firstOrNull;
+  if (auswahl == null) return;
+  final text = '$wunsch'.trim();
+  final optionen = auswahl.querySelectorAll('option');
+  if (optionen.any((o) =>
+      optionPasst(domText(o), text) || optionPasst(optionsName(o), text) || o.attributes['value'] == text)) {
+    return;
+  }
+  throw GruppierungFehlt(text, kurs, [
+    for (final o in optionen)
+      if (o.attributes['value'] != '0') domText(o),
+  ]);
+}
+
+// ---------------------------------------------------------------------------
+// Felder wie ein Browser
+// ---------------------------------------------------------------------------
+
+/// Alle Felder eines Formulars in Dokumentreihenfolge, so wie ein Browser sie
+/// senden würde: ohne Knöpfe, ohne deaktivierte Felder, Kontrollkästchen und
+/// Optionsfelder nur, wenn angehakt. Die Reihenfolge zählt: Moodle setzt vor
+/// jedes Kontrollkästchen ein verstecktes Feld gleichen Namens mit 0, und PHP
+/// nimmt den letzten Wert.
+Felder formularFelder(dom.Element form) {
+  final aus = <MapEntry<String, String>>[];
+  void besuche(dom.Element e) {
+    final name = e.attributes['name'];
+    if (name != null && name.isNotEmpty && !e.attributes.containsKey('disabled')) {
+      switch (e.localName) {
+        case 'input':
+          final typ = (e.attributes['type'] ?? 'text').toLowerCase();
+          if (const {'submit', 'button', 'image', 'reset', 'file'}.contains(typ)) break;
+          final ankreuzbar = typ == 'checkbox' || typ == 'radio';
+          if (ankreuzbar && !e.attributes.containsKey('checked')) break;
+          aus.add(MapEntry(name, e.attributes['value'] ?? (ankreuzbar ? 'on' : '')));
+        case 'textarea':
+          aus.add(MapEntry(name, e.text));
+        case 'select':
+          final optionen = e.querySelectorAll('option');
+          final gewaehlt = optionen.where((o) => o.attributes.containsKey('selected')).toList();
+          String wert(dom.Element o) => o.attributes['value'] ?? o.text;
+          if (e.attributes.containsKey('multiple')) {
+            for (final o in gewaehlt) {
+              aus.add(MapEntry(name, wert(o)));
+            }
+          } else if (optionen.isNotEmpty) {
+            aus.add(MapEntry(name, wert(gewaehlt.isNotEmpty ? gewaehlt.last : optionen.first)));
+          }
+      }
+    }
+    for (final k in e.children) {
+      besuche(k);
+    }
+  }
+
+  besuche(form);
+  return aus;
+}
+
+/// Ohne das Feld, das Moodle im Browser per hideIf abschaltet und das die Prüfung
+/// sonst als gewählt nimmt: welche Bewertung zum Abschluss zählt, obwohl keine
+/// dazu zählt (completion/classes/form/form_trait.php, nur bei Arten mit
+/// mehreren Bewertungen wie Forum und gegenseitige Beurteilung).
+Felder wieBrowser(Felder f) => const {null, '', '0'}.contains(wertIn(f, 'completionusegrade'))
+    ? [for (final e in f) if (e.key != 'completiongradeitemnumber') e]
+    : f;
+
+/// Setzt den Wert eines Feldes (das letzte gleichnamige gewinnt, wie in PHP).
+void setze(Felder f, String name, String wert) {
+  for (var i = f.length - 1; i >= 0; i--) {
+    if (f[i].key == name) {
+      f[i] = MapEntry(name, wert);
+      return;
+    }
+  }
+  f.add(MapEntry(name, wert));
+}
+
+// ---------------------------------------------------------------------------
+// Gemeinsame Zeilen- und DOM-Helfer sowie Ergebnismodell
+// ---------------------------------------------------------------------------
+
+/// Eine gesetzte Einstellung: was vorher dastand, was jetzt, und woran die
+/// Rückleseprobe erkennt, dass es angekommen ist.
+class Gesetzt {
+  Gesetzt(this.schluessel, this.label, this.vorher, this.nachher, this.erwartet,
+      {this.auswahlwert, this.klar, this.entfernt});
+  final String schluessel;
+  final String label;
+  final String vorher;
+  final String nachher;
+
+  /// Teiltexte, die der zurückgelesene Wert enthalten muss.
+  final List<String> erwartet;
+  final String? auswahlwert;
+
+  /// Vorher und nachher mit verborgenen Werten, nur für die Lehrkraft in der
+  /// App, nie für die KI (A1); null, wenn nichts verborgen ist.
+  final ({String vorher, String nachher})? klar;
+
+  /// Was die Änderung in Moodle entfernt, für eine Einstellung, die Daten
+  /// löschen kann; null: nicht unterschieden. Leer heißt: löscht nichts, also
+  /// jeden Weg erfassen, auf dem Moodle löscht (auch durch Säubern eines Textes).
+  final List<String>? entfernt;
+
+  /// Die Zeile der Freigabe.
+  String get freigabe => '$label: ${_zeige(klar?.vorher ?? vorher)} → ${_zeige(klar?.nachher ?? nachher)}';
+
+  /// So steht es in der Freigabe: ein leerer Wert als „(leer)", sonst sähe
+  /// die Lehrkraft hinter dem Pfeil nichts und wüsste nicht, ob etwas fehlt.
+  @override
+  String toString() => '$label: ${_zeige(vorher)} → ${_zeige(nachher)}';
+
+  static String _zeige(String w) => w.trim().isEmpty ? '(leer)' : w;
+}
+
+class FormularZeile {
+  FormularZeile(this.schluessel, this.label, this.typ, this.steuer, this.verborgen);
+  final String schluessel;
+  final String label;
+  final String typ;
+  final List<dom.Element> steuer;
+  final bool verborgen;
+
+  bool get istDatum => typ == 'date_time_selector' || typ == 'date_selector';
+}
+
+String domText(dom.Element? e) => (e?.text ?? '').replaceAll(RegExp(r'\s+'), ' ').trim();
+
+bool hatKlasse(dom.Element e, String klasse) => e.classes.contains(klasse);
+
+bool textGleich(String a, String b) =>
+    a.replaceAll(RegExp(r'\s+'), ' ').trim().toLowerCase() == b.replaceAll(RegExp(r'\s+'), ' ').trim().toLowerCase();
+
+bool istRadio(dom.Element e) => e.localName == 'input' && (e.attributes['type'] ?? '').toLowerCase() == 'radio';
+
+List<dom.Element> radios(dom.Element form, String name) =>
+    form.querySelectorAll('input').where((e) => istRadio(e) && e.attributes['name'] == name).toList();
+
+String radioLabel(dom.Element e, dom.Element form) {
+  final label = beschriftung(e, form);
+  return label.isEmpty ? e.attributes['value'] ?? 'on' : label;
+}
+
+List<FormularZeile> formularZeilen(dom.Element form) {
+  final aus = <FormularZeile>[];
+  final gesehen = <String>{};
+  for (final zeile in form.querySelectorAll('div.fitem')) {
+    if (!hatKlasse(zeile, 'row')) continue;
+    final element = zeile.children.where((c) => hatKlasse(c, 'felement') || hatKlasse(c, 'checkbox')).firstOrNull;
+    if (element == null) continue;
+    final typ = element.attributes['data-fieldtype'] ?? (hatKlasse(element, 'checkbox') ? 'checkbox' : '');
+    if (const {'editor', 'filemanager', 'submit', 'button', 'static', 'hidden'}.contains(typ)) continue;
+    if (element.querySelector('textarea[name\$="[text]"]') != null) continue;
+
+    final steuer = [
+      for (final e in element.querySelectorAll('input, select, textarea'))
+        if (e.attributes['name'] != null &&
+            !const {'hidden', 'submit', 'button', 'image', 'reset', 'file'}
+                .contains((e.attributes['type'] ?? '').toLowerCase()))
+          e
+    ];
+    if (steuer.isEmpty) continue;
+    // The boundaries of the overall feedback are one setting together.
+    if (steuer.every((s) => isBoundaryField(s.attributes['name']!))) continue;
+    // So are the answer options of a choice.
+    if (hasChoiceOptions(form) && steuer.every((s) => isChoiceOptionField(s.attributes['name']!))) continue;
+    // Moodle kann jede Option als eigene fitem-Zeile rendern; der Name bindet die Gruppe.
+    if (steuer.every(istRadio) && steuer.map((s) => s.attributes['name']).toSet().length == 1) {
+      final name = steuer.first.attributes['name']!;
+      if (!gesehen.add(name)) continue;
+      final gruppe = radios(form, name);
+      dom.Element? eltern = zeile.parent;
+      while (eltern != null && eltern.localName != 'fieldset') {
+        eltern = eltern.parent;
+      }
+      final label = domText(eltern?.querySelector('legend'));
+      aus.add(FormularZeile(name, label.isEmpty ? name : label, 'radio', gruppe, hatKlasse(zeile, 'd-none')));
+      continue;
+    }
+    final schluessel = zeile.attributes['data-groupname'] ??
+        (zeile.id.isNotEmpty
+            ? zeile.id.replaceFirst(RegExp(r'^(fitem_fgroup_id_|fitem_id_|fgroup_id_)'), '')
+            : steuer.first.attributes['name']!);
+    if (!gesehen.add(schluessel)) continue;
+    var label = domText(zeile.children.where((c) => hatKlasse(c, 'col-form-label')).firstOrNull);
+    if (label.isEmpty && steuer.length == 1) label = beschriftung(steuer.single, form);
+    // An empty label would start the line in approval and answer with a colon.
+    if (label.isEmpty) label = schluessel.startsWith('completion') ? 'Abschlussbedingungen' : schluessel;
+    aus.add(FormularZeile(schluessel, label, typ, steuer, hatKlasse(zeile, 'd-none')));
+  }
+  return aus;
+}
+
+/// Beschriftung eines einzelnen Steuerelements: label for=id oder das
+/// umschließende label.
+String beschriftung(dom.Element e, dom.Element form) {
+  final id = e.id;
+  if (id.isNotEmpty) {
+    final l = form.querySelectorAll('label').where((l) => l.attributes['for'] == id).firstOrNull;
+    if (l != null && domText(l).isNotEmpty) return domText(l);
+  }
+  dom.Element? x = e.parent;
+  while (x != null && x.localName != 'label' && !hatKlasse(x, 'felement')) {
+    x = x.parent;
+  }
+  return x?.localName == 'label' ? domText(x) : '';
+}
+
+/// Wie ein Steuerelement in einer Zeile mit mehreren heißt: seine Beschriftung,
+/// ohne eine sein Feldname (die Zahl neben „Einträge anlegen" hat keine),
+/// ebenso wenn ein früheres in [zeile] schon so heißt (Datenbank: Kästchen und
+/// Zahl des Abschlusses).
+String nameInZeile(dom.Element e, dom.Element form, List<dom.Element> zeile) {
+  final b = beschriftung(e, form);
+  final vergeben = zeile.takeWhile((s) => s != e).any((s) => textGleich(beschriftung(s, form), b));
+  return b.isEmpty || vergeben ? e.attributes['name'] ?? '' : b;
+}
+
+dom.Element? datumsteil(List<dom.Element> steuer, String n) =>
+    steuer.where((e) => (e.attributes['name'] ?? '').endsWith('[$n]')).firstOrNull;

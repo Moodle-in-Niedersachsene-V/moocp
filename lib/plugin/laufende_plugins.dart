@@ -3,6 +3,83 @@
 // eingeschaltet sind, nach einem Absturz neu starten und beim Beenden
 // der App wieder beenden.
 //
+// Ein Plugin läuft einmal je App, auch mit mehreren Instanzprofilen; jeder
+// Aufruf trägt das Profil, über das er kam (verbindung.dart). Gestartet wird
+// jedes zugestimmte Plugin, auch eines, das gerade in keinem Profil
+// eingeschaltet ist: Das Einschalten im Dialog „Plugins“ wirkt für Aufrufe
+// sofort, und dafür muss es schon laufen.
+//
+// Start: die `argumente` aus der Beschreibungsdatei, dann ein freier Port auf
+// 127.0.0.1 als Kommandozeilenparameter (`--port <Zahl>`), ein bei jedem Start neu erzeugter Schlüssel in der
+// Umgebung des Prozesses (verbindung.dart, schluesselVariable), nie auf der
+// Kommandozeile. Gemessen unter Windows (test/plugin_start_test.dart): Die
+// Kommandozeile des Plugin-Prozesses, wie Win32_Process sie jedem Programm
+// des Benutzers zeigt, enthält den Port und nicht den Schlüssel. Die Umgebung
+// eines Prozesses steht in keiner Prozessliste; lesen kann sie nur, wer den
+// Speicher des Prozesses lesen darf.
+//
+// Mit dem Schlüssel eines Starts meldet sich das Plugin auch an der Adresse
+// der App für Plugins an (app_adresse.dart), die vor dem ersten Plugin
+// öffnet; nach einem Neustart gilt dort nur der neue. Solange ein Aufruf beim
+// Plugin läuft, gilt sein Token dort für dieses Plugin.
+//
+// Was das Plugin auf stdout und stderr schreibt, liest die App und verwirft
+// es (E11): weder Konsole noch Protokoll, und ein volles Rohr hält das Plugin
+// nicht an. Die Standardeingabe bleibt offen; endet sie, weil die App fort
+// ist, beendet sich ein Plugin selbst (README, Teil 4) -- so bleibt keines
+// zurück, auch wenn die App nicht ordentlich enden konnte.
+//
+// Ein Entwicklungs-Plugin (entwicklung.dart) startet die App nicht, sie hängt
+// es an ([anhaengen]); seine Werkzeuge bietet sie hier mit an, in jedem
+// Instanzprofil. Ein installiertes Plugin mit demselben Kurznamen startet in
+// diesem Lauf nicht; seine Zustimmung und seine gemerkte Werkzeugliste bleiben,
+// wie sie sind. Neustart und Ausfall unten gelten für ein angehängtes Plugin
+// nicht.
+//
+// Datenschutzwarnung (datenschutz.dart, E36): Was aus einem Aufruf eines
+// Werkzeugs eines Plugins an die KI zurückgeht -- jeder Text der Antwort und
+// der Text eines Werkzeugfehlers des Plugins --, prüft [aufrufen] gegen alle
+// Namen und Pfade, die die App seit ihrem Start für dieses Plugin geladen hat,
+// bevor es die Hülle erreicht, die die erste Zeile ins Protokoll schreibt. Bei
+// einem Treffer hält die App die Antwort an und fragt die Lehrkraft einmal für
+// diese Antwort ([AufrufKontext.datenschutzwarnung]): „Sperren“ gibt der KI
+// nur [gesperrtText] (Datenschutzsperre), „trotzdem an die KI geben“ lässt die
+// Antwort unverändert hinaus. Ohne Entscheidung, nach der Frist und wenn der
+// Client abbricht, ist es die Datenschutzsperre. Nichts wird gemerkt. Das
+// Protokoll nennt Plugin, Werkzeug, Zahl der Treffer und die Entscheidung,
+// nie ein Wort. Andere Inhalte als Text gibt die Verbindung ohnehin nicht
+// weiter (verbindung.dart). Die Namen gelten je Plugin für alle Profile; sie
+// liegen in [pruefung], die so lange lebt wie die App, und überstehen so das
+// Ende eines Aufrufs, einen Neustart nach einem Absturz und das Wiederverbinden
+// eines Entwicklungs-Plugins. Die Werkzeugliste prüft die App nicht auf Namen.
+// Für jedes Plugin gilt außerdem der Pfad des Ordners für Downloads
+// ([downloads]), den [beenden] auch leert.
+//
+// Hat das Plugin während des Aufrufs über eine Zusatzadresse an Moodle
+// geschrieben (moodle_schreiben.dart), setzt [aufrufen] einen festen Satz vor
+// alles, was die KI daraus bekommt: geprüft vom Plugin, nicht von moocp. Die
+// Datenschutzprüfung prüft dabei weiter den ganzen Text des Plugins.
+//
+// Ausfall: Antwortet ein Plugin beim Start nicht binnen der Startfrist oder
+// endet es dabei, bekommt es einen zweiten Versuch. Endet sein Programm
+// später unerwartet, startet die App es neu, nach jedem Absturz -- außer es
+// stürzt binnen der [LaufendePlugins.neustartFrist] (einer Minute) nach einem
+// solchen Neustart wieder ab: Dann gilt es als ausgefallen, bis die Lehrkraft
+// es im Dialog „Plugins“ manuell neu startet oder die App neu startet. Ein Plugin, das gleich nach jedem Start wieder abstürzt,
+// beschäftigte die App sonst in einer Schleife, und die KI schickte Aufruf um
+// Aufruf ins Leere; eines, das nur ab und zu abstürzt, bleibt nutzbar. Jeder
+// Neustart ist ein ganz neuer: neuer Port, neuer Schlüssel, und die
+// Prüfsumme des Ordners wird wieder gegen die Zustimmung geprüft. Antwortet
+// das Plugin beim Neustart nicht oder endet es dabei, gibt es wie beim Start
+// einen zweiten Versuch; scheitert auch der oder bricht der Neustart eine
+// Regel, ist das Plugin ebenfalls ausgefallen. Ein Aufruf,
+// der beim Absturz lief, wird nicht wiederholt: Ein Schreibvorgang könnte
+// schon halb gelaufen sein. Die Werkzeuge eines ausgefallenen Plugins bleiben
+// in der Werkzeugliste und antworten mit einem Fehler, der das Plugin nennt:
+// So bekommt die KI einen Grund, den sie der Lehrkraft sagen kann, statt
+// „unbekanntes Werkzeug“. Ins Protokoll gehen Absturz (mit Exit-Code),
+// Neustart und Ausfall, nie etwas aus stdout oder stderr des Plugins.
+//
 // Teilaufgaben liegen als eigene Komponenten unter `lib/plugin/laufende_plugins/`:
 // - `plugin_prozesse.dart` ([PluginProzesse]): Start, Neustart, Absturz, Ausfall
 //   und Beenden der Plugin-Prozesse.

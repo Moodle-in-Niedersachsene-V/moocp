@@ -70,7 +70,7 @@ Future<String> frageErsetzen(
         'geht mit fragen_importieren und fragen_loeschen.');
   }
   if ({for (final (c, _) in tests) c}.length != tests.length) throw MoodleFehler('Ein Test ist doppelt genannt.');
-  for (final (cmid, _) in tests) {
+  for (final cmid in [sammlung, for (final (c, _) in tests) c]) {
     final record = Schreibdatensatz(moodle, Formularziel.inhalt(cmid));
     if (record.offen) return record.hinweis;
   }
@@ -187,8 +187,11 @@ Future<String> frageErsetzen(
 
     // --- Ausführen ---------------------------------------------------------
     final b = StringBuffer();
-    final i = await importAusfuehren(moodle, sammlung, k, p.basename(pfad), xml, 1);
+    final i = await importAusfuehren(moodle, sammlung, k, p.basename(pfad), xml, 1,
+        vorherIds: {for (final f in inKategorie) f.id});
     b.write(i.text);
+    if (i.abgelehnt) return '$b\nNichts geändert: Tests und alte Frage unverändert.';
+    if (i.beendet) return '$b\nAbgebrochen beim Import: Tests und alte Frage unverändert.';
     if (!i.ok || i.neu.length != 1 || i.neu.single.id == null) {
       return '${b}Abgebrochen nach dem Import: Tests und alte Frage unverändert. verified: false';
     }

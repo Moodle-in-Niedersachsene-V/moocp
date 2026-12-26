@@ -63,6 +63,7 @@ Mit gesetzten `MOOCP_TESTZUGANG*`-Variablen startet `tool/mac_start.sh` den Test
 - Die Instanz richtet keine KI-Werkzeuge ein und speichert keine Anmeldung. Geheimnisse von Plugins liegen unter einem eigenen Dienstnamen im Schlüsselbund. Plugins der normalen App sind dort nicht installiert.
 - Werkzeuge der Instanz ruft `MOOCP_INSTANZ=test bash tool/mcp_aufruf.sh <werkzeug> '<json>' [mcp-name]` auf.
 - **Beenden:** das Fenster der Testinstanz schließen (Titel „TESTINSTANZ“ bzw. „DEBUG TESTBETRIEB“).
+- **Normale App neben dem Testbau:** Die normale moocp sollte aus `/Applications` laufen, nicht aus `build/macos/Build/Products/Debug/`, da `tool/mac_bau.sh` diesen Ordner beim Bauen überschreibt, ohne die normale Instanz zu beenden.
 - MCP-Einträge und Skills für KI-Werkzeuge legt auf dem Mac kein Skript an.
 
 ## Linux

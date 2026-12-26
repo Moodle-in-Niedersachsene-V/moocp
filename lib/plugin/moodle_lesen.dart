@@ -359,7 +359,18 @@ class MoodleLeser {
 
   /// Prüft `pfad` und `methode` einer lesenden Anfrage an Moodle und liefert
   /// den Moodle-Pfad ([pluginAdresse]); sonst die Antwort mit dem Fehler.
-  Object adressePruefen(PluginInfo plugin, PluginKontext kontext, Map<String, Object?> daten) {
+  ///
+  /// With [safePathOnly] (the download through an additional address, E36)
+  /// only the part of the path that the log shows ([sichererPfadImProtokoll])
+  /// goes through the privacy check: what follows the script name, such as
+  /// the file name of a submission, appears nowhere and so does not block.
+  /// The caller then shows the path in that form only, everywhere.
+  Object adressePruefen(
+    PluginInfo plugin,
+    PluginKontext kontext,
+    Map<String, Object?> daten, {
+    bool safePathOnly = false,
+  }) {
     final moodle = kontext.kontext.moodle;
     final basis = moodle.basis;
     if (!moodle.anmeldungBesteht || basis == null) return nichtAngemeldet();
@@ -373,10 +384,11 @@ class MoodleLeser {
     // Pfad und Parameternamen stehen gleich im Protokoll: Sie kommen vom
     // Plugin und gehen durch die Datenschutzprüfung, roh und dekodiert.
     final namen = uri.hasQuery ? uri.query.split('&').map((t) => t.split('=').first) : const <String>[];
+    final pfad = safePathOnly ? sichererPfadImProtokoll(uri) : uri.path;
     if (datenschutzGesperrt(
       plugin,
       kontext,
-      [uri.path, dekodiert(uri.path), for (final n in namen) ...[n, dekodiert(n)]],
+      [pfad, dekodiert(pfad), for (final n in namen) ...[n, dekodiert(n)]],
       'Anfrage an Moodle',
       kontext.kontext.protokoll,
     )) {
@@ -386,7 +398,11 @@ class MoodleLeser {
     if (methode != 'GET') {
       // Nur bekannte Methoden ins Protokoll: Der Text kommt vom Plugin.
       final m = _methoden.contains(methode) ? methode as String : '?';
-      final ziel = plugin.hatWegZurKi ? adresseOhneWerte(uri) : sichererPfadImProtokoll(uri);
+      final ziel = !plugin.hatWegZurKi
+          ? sichererPfadImProtokoll(uri)
+          : safePathOnly
+          ? safeAddressForLog(uri)
+          : adresseOhneWerte(uri);
       kontext.kontext.protokoll.eintrag(
         Art.gesperrt,
         '${plugin.aufrufer}: Gesperrt: $m $ziel (nur Lesen)',
@@ -577,20 +593,23 @@ const pfadHoechstens = 2048;
 final RegExp _nutzerdateien = RegExp(r'^/pluginfile\.php/\d+/user/');
 
 /// Bekannte erste Pfadsegmente einer Moodle-Instanz (Verzeichnisse und
-/// Skripte an der Wurzel). Für Plugins ohne Weg zur KI (A1, E42) nennt das
-/// Protokoll unbekannte erste Pfadteile gar nicht.
+/// Skripte an der Wurzel). Für Plugins ohne Weg zur KI (A1, E42) und für
+/// jeden Download über eine Zusatzadresse (E36) nennt das Protokoll
+/// unbekannte erste Pfadteile gar nicht.
 const _bekannteMoodleStartsegmente = {
-  'admin', 'auth', 'backup', 'badges', 'blocks', 'blog', 'calendar', 'cohort',
-  'comment', 'competency', 'contentbank', 'course', 'enrol', 'files', 'filter',
-  'grade', 'group', 'h5p', 'iplookup', 'lang', 'lib', 'local', 'login', 'media',
-  'message', 'mnet', 'mod', 'my', 'notes', 'payment', 'pix', 'plagiarism',
-  'portfolio', 'question', 'rating', 'report', 'repository', 'rss', 'search',
-  'tag', 'theme', 'user', 'webservice',
+  'admin', 'ai', 'analytics', 'auth', 'availability', 'backup', 'badges', 'blocks', 'blog',
+  'cache', 'calendar', 'cohort', 'comment', 'communication', 'competency', 'completion',
+  'contentbank', 'course', 'customfield', 'dataformat', 'enrol', 'error', 'favourites',
+  'files', 'filter', 'grade', 'group', 'h5p', 'iplookup', 'lang', 'lib', 'local', 'login',
+  'media', 'message', 'mnet', 'mod', 'my', 'notes', 'payment', 'pix', 'plagiarism',
+  'portfolio', 'privacy', 'question', 'rating', 'report', 'reportbuilder', 'repository',
+  'rss', 'search', 'sms', 'tag', 'theme', 'user', 'userpix', 'webservice',
   'index.php', 'pluginfile.php', 'draftfile.php', 'tokenpluginfile.php',
   'file.php', 'help.php', 'config.php',
 };
 
-/// Kürzt [uri] für das Protokoll eines Plugins ohne Weg zur KI (A1, E42):
+/// Kürzt [uri] für das Protokoll eines Plugins ohne Weg zur KI (A1, E42)
+/// und eines Downloads über eine Zusatzadresse (E36):
 /// Skriptpfad ohne Parameternamen, bei `pluginfile.php` nur bis zum
 /// Skriptnamen, und unbekannte erste Pfadteile gar nicht genannt.
 String sichererPfadImProtokoll(Uri uri) {
@@ -605,6 +624,17 @@ String sichererPfadImProtokoll(Uri uri) {
     if (prozentAufgeloest(s).toLowerCase().endsWith('.php')) return teile.join('/');
   }
   return '/${segmente.first}/';
+}
+
+/// [sichererPfadImProtokoll] plus the parameter names, never their values:
+/// the address of a download through an additional address in log and
+/// dialog (E36). The parameter names of the address a plugin names have
+/// passed the privacy check before ([MoodleLeser.adressePruefen]); those of
+/// a redirect target come from Moodle.
+String safeAddressForLog(Uri uri) {
+  final pfad = sichererPfadImProtokoll(uri);
+  if (!uri.hasQuery) return pfad;
+  return '$pfad?${parameterNamen(uri).map((n) => '$n=…').join('&')}';
 }
 
 /// Ein Plugin als Aufrufer des Moodle-Zugangs: seine Listen und seine
@@ -679,25 +709,26 @@ class PluginAufrufer extends Aufrufer {
   bool _eigeneRegel(String regel) =>
       regel.startsWith(_bereich) || regel == _normalform || regel == _nutzer || regel.startsWith(regelLauf);
 
-  String _protokollZiel(Uri uri) => ohneWegZurKi ? sichererPfadImProtokoll(uri) : adresseOhneWerte(uri);
+  /// The address in a log line of this caller, without values.
+  String logTarget(Uri uri) => ohneWegZurKi ? sichererPfadImProtokoll(uri) : adresseOhneWerte(uri);
 
   @override
   String pfadImProtokoll(Uri uri) => ohneWegZurKi ? sichererPfadImProtokoll(uri) : super.pfadImProtokoll(uri);
 
   @override
   String sperrzeile(String methode, Uri uri, String regel) => _eigeneRegel(regel)
-      ? '$name: Gesperrt für Plugins: $methode ${_protokollZiel(uri)} ($regel)'
-      : '$name: Datenschutz-Sperre: $methode ${_protokollZiel(uri)} (Regel $regel)';
+      ? '$name: Gesperrt für Plugins: $methode ${logTarget(uri)} ($regel)'
+      : '$name: Datenschutz-Sperre: $methode ${logTarget(uri)} (Regel $regel)';
 
   @override
   String ablehnzeile(String methode, Uri uri, Felder? formular) =>
-      '$name: Gesperrt: $methode ${_protokollZiel(uri)}';
+      '$name: Gesperrt: $methode ${logTarget(uri)}';
 
   // Ohne Parameterwerte, anders als bei den eingebauten Werkzeugen: Die Werte
   // wählt das Plugin, und die Positivliste prüft nicht bei jeder Adresse jeden
   // Parameter (Dateien unter pluginfile.php).
   @override
-  String anfragezeile(String methode, Uri uri, Anhang? anhang) => '$name: $methode ${_protokollZiel(uri)}';
+  String anfragezeile(String methode, Uri uri, Anhang? anhang) => '$name: $methode ${logTarget(uri)}';
 
   @override
   String sperrmeldung(Uri uri, String regel) {

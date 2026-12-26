@@ -21,6 +21,24 @@ import 'package:shared_preferences_platform_interface/shared_preferences_platfor
 import 'hilfen/notbremse.dart';
 
 void main() {
+  test('Anbieter-Zugangsdaten gelten nur für die Instanz, für die sie hinterlegt wurden (E41)', () async {
+    SharedPreferences.setMockInitialValues({});
+    FlutterSecureStorage.setMockInitialValues({});
+    const z = (benutzer: 'e.mustermann', passwort: 'geheim', herkunft: 'https://sso.schule.example');
+    const instanz = 'https://moodle.schule.example';
+    expect(await Anmeldedaten.anbieterSpeichern(z, kennung: 'p', adresse: instanz), isTrue);
+    expect(await Anmeldedaten.anbieterLaden(kennung: 'p', adresse: instanz), z);
+    expect(await Anmeldedaten.anbieterStand(kennung: 'p', adresse: instanz),
+        (benutzer: 'e.mustermann', herkunft: 'https://sso.schule.example'));
+    final prefs = await SharedPreferences.getInstance();
+    expect(prefs.getKeys().map(prefs.get).join(), isNot(contains('geheim')));
+
+    // Andere Adresse: nicht herausgegeben und gelöscht.
+    expect(await Anmeldedaten.anbieterLaden(kennung: 'p', adresse: 'https://andere.schule.example'), isNull);
+    expect(await const FlutterSecureStorage().readAll(), isEmpty);
+    expect(await Anmeldedaten.anbieterLaden(kennung: 'p', adresse: instanz), isNull);
+  });
+
   test(
     'Testzugang gilt nur für die zugeordnete Profilkennung und Moodle-Adresse',
     () {

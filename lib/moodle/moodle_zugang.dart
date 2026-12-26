@@ -42,6 +42,7 @@ import '../einstellungen_ort.dart';
 import '../protokoll.dart';
 import '../testschalter.dart';
 import 'anmelde_browser.dart' show AnmeldeBrowserStarter;
+import 'ausfuellhilfe.dart' show AusfuellAuftrag;
 import 'anmeldeseite.dart';
 import 'formular.dart' show wieBrowser;
 import 'formular_kontrolle.dart';
@@ -580,8 +581,9 @@ class MoodleZugang implements PositivStand {
     String adresse, {
     required AnmeldeBrowserStarter starter,
     Future<void>? abbruch,
+    AusfuellAuftrag? ausfuellen,
   }) =>
-      _sso.ssoAnmelden(adresse, starter: starter, abbruch: abbruch);
+      _sso.ssoAnmelden(adresse, starter: starter, abbruch: abbruch, ausfuellen: ausfuellen);
 
   /// Wie [ssoAnmelden] gegen die Testinstanz von [fuerTestOhneAnmeldung]. Mit
   /// [adresse] wie [ssoAnmelden] (`instanzFuerAdresse` (sso.dart)), hier mit http; ohne gilt die
@@ -592,8 +594,10 @@ class MoodleZugang implements PositivStand {
     Future<void>? abbruch,
     Duration frist = ssoFristStandard,
     String? adresse,
+    AusfuellAuftrag? ausfuellen,
   }) =>
-      _sso.ssoAnmeldenFuerTest(starter: starter, abbruch: abbruch, frist: frist, adresse: adresse);
+      _sso.ssoAnmeldenFuerTest(
+          starter: starter, abbruch: abbruch, frist: frist, adresse: adresse, ausfuellen: ausfuellen);
 
   /// Stellt eine gespeicherte SSO-Sitzung wieder her (E41, #638).
   Future<bool> ssoWiederherstellen(String adresse, Map<String, String> cookies) =>

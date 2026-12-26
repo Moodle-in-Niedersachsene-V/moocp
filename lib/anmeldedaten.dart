@@ -68,11 +68,25 @@ import 'profil.dart';
 import 'testschalter.dart';
 import 'testzugang.dart';
 
+/// Die hinterlegten Zugangsdaten beim Anbieter der SSO-Anmeldung
+/// (Ausfüllhilfe, E41). [herkunft]: die von der Lehrkraft bestätigte Herkunft
+/// der Anmeldeseite des Anbieters, null vor der ersten Bestätigung.
+typedef AnbieterZugang = ({String benutzer, String passwort, String? herkunft});
+
+/// Was davon ohne den sicheren Speicher bekannt ist, für die Anzeige.
+typedef AnbieterStand = ({String benutzer, String? herkunft});
+
 class Anmeldedaten {
   static const _merken = 'anmeldung.merken';
   static const _benutzer = 'anmeldung.instanzbenutzer';
   static const _instanzadresse = 'anmeldung.instanzadresse';
   static const _passwort = 'anmeldung.passwort';
+
+  /// Die Zugangsdaten des Anbieters im sicheren Speicher (mit Herkunft und
+  /// Instanzadresse) und, nur für die Anzeige, Benutzername und Herkunft in
+  /// shared_preferences.
+  static const _anbieter = 'anmeldung.anbieter';
+  static const _anbieterStand = 'anmeldung.anbieter_stand';
 
   /// Die SSO-Sitzung im sicheren Speicher.
   static const _sitzung = 'anmeldung.sitzung';
@@ -400,6 +414,83 @@ class Anmeldedaten {
         await _sitzungEntfernen(prefs, kennung);
         return null;
       });
+
+  /// Was zur Ausfüllhilfe dieses Profils gespeichert ist, ohne den sicheren
+  /// Speicher anzufassen. Null auch, wenn es nicht gelesen werden darf.
+  static Future<AnbieterStand?> anbieterStand({required String kennung, required String adresse}) =>
+      _nacheinander(kennung, () async {
+        if (_ohneSpeicher(kennung, adresse)) return null;
+        final prefs = await SharedPreferences.getInstance();
+        try {
+          final j = jsonDecode(prefs.getString(_schluessel(_anbieterStand, kennung)) ?? '') as Map<String, dynamic>;
+          return (benutzer: j['benutzer'] as String, herkunft: j['herkunft'] as String?);
+        } catch (_) {
+          return null;
+        }
+      });
+
+  /// Die Zugangsdaten beim Anbieter, nur für die Instanzadresse, für die sie
+  /// hinterlegt wurden; bei einer anderen werden sie gelöscht.
+  static Future<AnbieterZugang?> anbieterLaden({required String kennung, required String adresse}) =>
+      _nacheinander(kennung, () async {
+        if (_ohneSpeicher(kennung, adresse)) return null;
+        final prefs = await SharedPreferences.getInstance();
+        if (prefs.getString(_schluessel(_anbieterStand, kennung)) == null) return null;
+        final text = await _zugriff<String?>(() => _sicher.read(key: _schluessel(_anbieter, kennung)));
+        try {
+          final j = jsonDecode(text ?? '') as Map<String, dynamic>;
+          final instanz = Instanzadresse.ausEingabe(j['instanzadresse'] as String, http: testbetriebAktiv);
+          if (instanz != null && instanz == Instanzadresse.ausAnmeldung(adresse, http: testbetriebAktiv)) {
+            return (
+              benutzer: j['benutzer'] as String,
+              passwort: j['passwort'] as String,
+              herkunft: j['herkunft'] as String?,
+            );
+          }
+        } catch (_) {
+          // Unbrauchbar: wie eine fremde Adresse.
+        }
+        await _anbieterEntfernen(prefs, kennung);
+        return null;
+      });
+
+  /// Hinterlegt die Zugangsdaten beim Anbieter für die Instanz unter
+  /// [adresse]. Falsch: Nichts gespeichert (Testzugang, zweite Instanz oder
+  /// keine gültige Adresse).
+  static Future<bool> anbieterSpeichern(AnbieterZugang z, {required String kennung, required String adresse}) =>
+      _nacheinander(kennung, () async {
+        if (_ohneSpeicher(kennung, adresse)) return false;
+        final instanz = Instanzadresse.ausAnmeldung(adresse, http: testbetriebAktiv)?.anzeige;
+        if (instanz == null) return false;
+        final prefs = await SharedPreferences.getInstance();
+        // Der Stand zuerst: Bricht es danach ab, findet Löschen den Rest.
+        await _geschrieben(prefs.setString(
+          _schluessel(_anbieterStand, kennung),
+          jsonEncode({'benutzer': z.benutzer, 'herkunft': z.herkunft}),
+        ));
+        await _zugriff(() => _sicher.write(
+              key: _schluessel(_anbieter, kennung),
+              value: jsonEncode({
+                'benutzer': z.benutzer,
+                'passwort': z.passwort,
+                'herkunft': z.herkunft,
+                'instanzadresse': instanz,
+              }),
+            ));
+        return true;
+      });
+
+  static Future<void> anbieterLoeschen({required String kennung, String? adresse}) => _nacheinander(kennung, () async {
+        if (_ohneSpeicher(kennung, adresse)) return;
+        final prefs = await SharedPreferences.getInstance();
+        if (prefs.getString(_schluessel(_anbieterStand, kennung)) == null) return;
+        await _anbieterEntfernen(prefs, kennung);
+      });
+
+  static Future<void> _anbieterEntfernen(SharedPreferences prefs, String kennung) async {
+    await _zugriff(() => _sicher.delete(key: _schluessel(_anbieter, kennung)), fehltIstEgal: true);
+    await _geschrieben(prefs.remove(_schluessel(_anbieterStand, kennung)));
+  }
 
   /// Entfernt die gespeicherte SSO-Sitzung.
   static Future<void> sitzungLoeschen({required String kennung, String? adresse}) =>

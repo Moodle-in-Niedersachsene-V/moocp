@@ -130,6 +130,9 @@ class GesteuerterAnmeldeBrowser implements AnmeldeBrowser {
   Future<Map<String, String>> cookies(Uri instanz) => _browser.cookiesVon(instanz);
 
   @override
+  Future<Object?> auswerten(String js) => _browser.auswerten(js);
+
+  @override
   Future<void> schliessen() async {
     if (_beendet) return;
     _beendet = true;

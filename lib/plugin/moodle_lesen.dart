@@ -42,14 +42,18 @@
 // Art, nimmt sie den sesskey der Sitzung heraus: Er steht auch im
 // Hauptbereich, in versteckten Feldern von Formularen und in Links für
 // Aktionen, und mit ihm hätte ein Plugin jede Aktion der Sitzung in der Hand.
+// Aus HTML nimmt sie für jedes Plugin auch die Werte geheimer Felder, etwa
+// Schlüssel und Kennwort eines externen Tools (E49, [geheimnisseEntfernen]).
 
 import 'dart:async';
 import 'dart:io';
 
+import 'package:html/dom.dart' as dom;
 import 'package:html/parser.dart' as html_parser;
 import 'package:path/path.dart' as p;
 
 import '../mcp/werkzeugquelle.dart';
+import '../moodle/geheimfelder.dart';
 import '../moodle/moodle_zugang.dart';
 import '../moodle/sperrliste.dart';
 import '../plattform/privater_ordner.dart' show PrivaterOrdnerFehler;
@@ -755,6 +759,10 @@ class KeinHauptbereich implements Exception {
 /// `M.cfg` und bleibt, wie es ist. Über die Adresse der App gilt die Regel für
 /// jede HTML-Antwort: Die Seiten der Positivliste sind ganze Seiten.
 ///
+/// Aus HTML, ganze Seite oder Stück, nimmt die App die Werte geheimer Felder
+/// ([geheimnisseEntfernen]), auch bei einem Plugin ohne Weg zur KI. Ein Stück
+/// ohne solchen Wert bleibt unverändert.
+///
 /// Aus jedem Text, auch JSON und reinem Text, nimmt die App den sesskey der
 /// Sitzung heraus: jedes Vorkommen der [sesskeys] (der bekannte der Sitzung
 /// und der aus `M.cfg` dieser Seite) und jeden Wert hinter `sesskey=` oder
@@ -765,10 +773,18 @@ String textFuerPlugin(Antwort r, {required bool zusatzadresse, Iterable<String?>
     for (final s in [...sesskeys, RegExp(r'"sesskey"\s*:\s*"(\w+)"').firstMatch(text)?[1]])
       if (s != null && s.length >= 6) s,
   };
-  if (r.inhaltstyp == 'text/html' && (!zusatzadresse || text.toLowerCase().contains('<body'))) {
-    final haupt = html_parser.parse(text).querySelector('#region-main');
-    if (haupt == null) throw const KeinHauptbereich();
-    text = haupt.outerHtml;
+  if (r.inhaltstyp == 'text/html') {
+    if (!zusatzadresse || text.toLowerCase().contains('<body')) {
+      final haupt = html_parser.parse(text).querySelector('#region-main');
+      if (haupt == null) throw const KeinHauptbereich();
+      geheimnisseEntfernen(haupt);
+      text = haupt.outerHtml;
+    } else {
+      final stueck = dom.Element.tag('div')..append(html_parser.parseFragment(text, container: 'div'));
+      final vorher = stueck.innerHtml;
+      geheimnisseEntfernen(stueck);
+      if (stueck.innerHtml != vorher) text = stueck.innerHtml;
+    }
   }
   for (final s in schluessel) {
     text = text.replaceAll(s, '…');

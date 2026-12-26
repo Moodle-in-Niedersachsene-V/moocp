@@ -227,6 +227,18 @@ void main() {
     });
   });
 
+  for (final hatWegZurKi in [true, false]) {
+    test('Schlüssel eines externen Tools erreichen kein Plugin, ${hatWegZurKi ? 'mit' : 'ohne'} Weg zur KI', () async {
+      adresse.pluginAnmelden('beispiel', 'Beispiel', _schluessel,
+          zusatzadressen: _zusatzadressen, hatWegZurKi: hatWegZurKi);
+      final a = await imLauf();
+      final r = await lesen(a.token, '/mod/beispiel/fragment.php?id=501&geheim=1');
+      expect(r.status, 200, reason: r.roh);
+      expect(r.roh, isNot(contains('GEHEIM')));
+      expect(r.json['text'], contains('name="password" value="…"'));
+    });
+  }
+
   group('Der Beginn', () {
     test('ermittelt den Kurs selbst, lädt die Namen, nennt nur den Kurs; im Protokoll nur die Zahl', () async {
       final a = aufruf();
@@ -648,6 +660,23 @@ void main() {
         () => textFuerPlugin(_seite('/x.php', '<HTML><BODY>ohne</BODY></HTML>'), zusatzadresse: true),
         throwsA(isA<KeinHauptbereich>()),
       );
+    });
+
+    test('textFuerPlugin: Schlüssel eines externen Tools fehlen in Seite und Stück, Testkennwort bleibt', () {
+      String formular(String art) =>
+          '<form><input type="hidden" name="modulename" value="$art">'
+          '<input type="text" name="resourcekey" value="GEHEIM-1">'
+          '<input type="password" name="password" value="GEHEIM-2" data-initial-value="GEHEIM-2"></form>';
+      for (final (html, zusatzadresse) in [
+        ('<html><body><div id="region-main">${formular('lti')}</div></body></html>', false),
+        ('<html><body><div id="region-main">${formular('lti')}</div></body></html>', true),
+        (formular('lti'), true),
+      ]) {
+        final t = textFuerPlugin(_seite('/x.php', html), zusatzadresse: zusatzadresse);
+        expect(t, isNot(contains('GEHEIM')), reason: html);
+        expect(t, contains('name="resourcekey" value="…"'), reason: html);
+      }
+      expect(textFuerPlugin(_seite('/x.php', formular('lesson')), zusatzadresse: true), contains('value="GEHEIM-2"'));
     });
 
     test('laufBindungVerletzt: id je nach Skript, Dateien nach Kontext', () {

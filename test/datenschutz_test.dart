@@ -103,5 +103,15 @@ void main() {
       final nur = Datenschutzwarnung(plugin: 'B', werkzeug: null, funde: pruefung().pruefen('a', ['Erika']));
       expect([nur.hatNamen, nur.hatPfade], [true, false]);
     });
+
+    test('pruefenAsync liefert bei großem Text (>64 KiB) im Isolate dieselben Treffer wie pruefen', () async {
+      final p = pruefung();
+      final fueller = 'Ohne Treffer &amp; Text f&uuml;r die Aufgabe. ' * 2000;
+      final gross = '$fueller Erika in $pfad\\1.pdf $fueller';
+      final synchron = p.pruefen('a', [gross]);
+      final asynchron = await p.pruefenAsync('a', [gross]);
+      expect(asynchron.length, synchron.length);
+      expect([for (final f in asynchron) (f.wort, f.pfad)], [for (final f in synchron) (f.wort, f.pfad)]);
+    });
   });
 }

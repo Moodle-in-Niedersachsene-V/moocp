@@ -766,7 +766,7 @@ class ZusatzSchreiber {
         'umleitungNichtGelesen': ?nichtGelesen,
       });
     }
-    final seite = _leser.seiteFuerPlugin(plugin, kontext, ende, zusatzadresse: true);
+    final seite = await _leser.seiteFuerPlugin(plugin, kontext, ende, zusatzadresse: true);
     if (seite.status != HttpStatus.ok) {
       return _geschrieben(kontext, r.status, {
         'hinweis': 'Geschrieben ist schon: Der Schreibvorgang ist gesendet, Moodle hat geantwortet. '

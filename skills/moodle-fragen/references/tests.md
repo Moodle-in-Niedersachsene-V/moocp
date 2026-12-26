@@ -201,6 +201,12 @@ statt ungefragt zu ändern.
 Punkten oder Fragen rückwirkend die Bewertungen. Dann **anhalten und
 nachfragen**, auch wenn der Auftrag eindeutig klang.
 
+Bei Versuchen weist `test_aendern` den ganzen Aufruf ab, bevor etwas geschieht,
+wenn er eines davon enthält: `frage_hinzufuegen`, `zufall_hinzufuegen`,
+`entfernen`, `verschieben`, `reihenfolge`, `seiten`, `seitenumbruch`,
+`abschnitt_anlegen`, `bedingung`. Nicht wiederholen; `punkte` und
+`beste_bewertung` gehen weiter.
+
 Die Zahl der Versuche ist eine Aggregatgröße und als Warnung erlaubt. **Wer**
 geschrieben hat und **wie** — das ist tabu; die App fragt die Ergebnisseiten
 gar nicht erst an.

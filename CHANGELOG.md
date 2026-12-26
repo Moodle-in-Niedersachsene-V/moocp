@@ -61,6 +61,7 @@
 - Abgeben aus Elementen: Die KI prüft und erneuert auf Wunsch alle Abgabebausteine eines Kurses, sagt, wo einer fehlt, und wenn Ihr Moodle damit nicht erprobt ist.
 
 ### 🐛 Fehlerbehebungen
+- Tests mit Versuchen: Was Moodle dann nicht mehr zulässt (Fragen hinzufügen, entfernen oder verschieben, Seiten neu aufteilen, neue Testabschnitte), lehnt moocp jetzt ab, bevor etwas gesendet wird, mit „nichts geändert“ und ohne den Test zu sperren. Punkte und beste Bewertung lassen sich weiter ändern.
 - Code in Texten: Vor dem Schreiben, Wiederherstellen und Übertragen prüft moocp jeden Text nach der Art seines Felds; STACK-Fragen, die etwas von außen laden, nennt die Prüfung einer Sicherung.
 - Board und Kanban-Board: Ändert ein Auftrag dasselbe mehrmals, prüft moocp den Endstand. Eine fehlende frühere Änderung an einer Karte wird genannt, und mehrfaches Verschieben gilt nicht mehr als Abweichung.
 - Lehnt Moodle (oder ein Filter davor) eine Änderung mit HTTP 403 ab, meldet moocp „abgelehnt“ statt „Ausgang unklar“ und sperrt nichts, etwa bei Befragungen, Boards, Kanban-Boards, Kursblöcken, beim Sichern und beim Wiederherstellen. Bei einem Test mit Versuchen nennt die Meldung zum Entfernen einer Frage Moodles Grund als lesbaren Text.

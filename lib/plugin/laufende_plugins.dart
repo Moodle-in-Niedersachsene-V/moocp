@@ -1371,7 +1371,7 @@ class LaufendePlugins implements WerkzeugQuelle {
     // Seite mit der Anmeldezeile gelesen hat.
     final lehrkraft = aufruf.kontext?.moodle.lehrkraftNamen ?? const <String>[];
     if (lehrkraft.isNotEmpty) pruefung.namenHinzufuegen(kurzname, lehrkraft, herkunft: Herkunft.lehrkraft);
-    final funde = pruefung.pruefen(kurzname, [text]);
+    final funde = await pruefung.pruefenAsync(kurzname, [text]);
     if (funde.isEmpty) return;
     final kontext = aufruf.kontext;
     final protokoll = kontext?.protokoll ?? _protokoll;

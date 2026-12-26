@@ -206,6 +206,12 @@ void main() {
       expect(texte, containsAll(['titel', 'Abgabe', 'Zeile\nMustermann', '3', '4.5', 'Erika']));
       expect(texte.map(s.treffer).whereType<String>(), ['Mustermann', 'Erika']);
     });
+
+    test('Latin-1-Sonderbuchstaben (ª, º, µ) treffen und & vor Unicode wirft nicht', () {
+      expect(_sperre(['MªJose']).treffer('Hallo MªJose!'), 'MªJose');
+      expect(_sperre(['Nº1']).treffer('Teilnehmer Nº1'), 'Nº1');
+      expect(kodierungenAufgeloest('AT&T–Service').toList(), ['AT&T–Service']);
+    });
   });
 
 }

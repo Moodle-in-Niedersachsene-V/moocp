@@ -103,6 +103,7 @@ extension _HauptseiteOberflaeche on _HauptseiteState {
                 // (einstellungen_dialog.dart). Bearbeiten und Löschen gibt es
                 // auch mit einem Profil.
                 _karte('Moodle-Profil', [
+                  AccountPrivilegeMarker(_aktiv.privileges.state.value),
                   if (_mehrere)
                     DropdownButtonFormField<int>(
                       initialValue: _profilIndex,
@@ -318,6 +319,10 @@ extension _HauptseiteOberflaeche on _HauptseiteState {
     final rot = Theme.of(context).colorScheme.error;
     return Row(
       children: [
+        if (i.privileges.state.value == AccountPrivilege.siteAdmin) ...[
+          const Icon(siteAdminIcon, size: 18, color: siteAdminColor, semanticLabel: siteAdminLabel),
+          const SizedBox(width: 6),
+        ],
         if (keine) ...[
           Icon(Icons.warning_amber_rounded, size: 18, color: rot),
           const SizedBox(width: 6),
@@ -325,7 +330,8 @@ extension _HauptseiteOberflaeche on _HauptseiteState {
         Expanded(
           child: Text(
             '${profil.name} (${profil.mcpName})'
-            '${keine ? ' – Bestätigungen: keine' : ''}',
+            '${keine ? ' – Bestätigungen: keine' : ''}'
+            '${i.privileges.state.value == AccountPrivilege.siteAdmin ? ' – $siteAdminLabel' : ''}',
             overflow: TextOverflow.ellipsis,
             style: keine
                 ? TextStyle(color: rot, fontWeight: FontWeight.bold)

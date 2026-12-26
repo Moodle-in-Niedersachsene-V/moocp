@@ -109,6 +109,10 @@ class _Moodle {
 
   /// Die Felder, die die Einstellungsseite zurückbekam.
   Map<String, String>? einstellungsFormular;
+
+  /// Courses with the chosen short name that appear once a restore into a new course has finished.
+  List<int> neueKurse = [88];
+  String? neuerKurzname;
   static const restore = 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa';
   Uri get basis => Uri.parse('http://127.0.0.1:${server.port}');
 
@@ -190,6 +194,8 @@ class _Moodle {
               'courses': [
                 {'id': 12, 'fullname': kurs12, 'shortname': 'ZZ'},
                 {'id': 34, 'fullname': 'ZZ Ziel', 'shortname': 'ZZZ'},
+                if (completed && gewaehlterWeg == '2')
+                  for (final id in neueKurse) {'id': id, 'fullname': 'ZZ Neu', 'shortname': neuerKurzname},
               ],
             };
           case 'core_courseformat_get_state':
@@ -302,6 +308,8 @@ class _Moodle {
         r.response.add(downloadBytes);
         await r.response.close();
         return;
+      } else if (path == '/course/edit.php') {
+        answer = form({'_qf__course_edit_form': '1', 'category': '1', 'visible': '1'}, path: path);
       } else if (path == '/course/management.php') {
         answer = page('');
       } else if (path == '/backup/restorefile.php') {
@@ -347,6 +355,7 @@ class _Moodle {
                 ? '${page('<div class="alert alert-danger">Nicht protokollieren</div>')}${form({'restore': restore, 'stage': '32', 'substage': '1'})}'
                 : page('Gestartet');
           } else if (f.containsKey('_qf__restore_schema_form')) {
+            neuerKurzname = f['setting_course_course_shortname'] ?? neuerKurzname;
             answer = form({'_qf__restore_review_form': '1', 'stage': '16', 'restore': restore});
           } else if (f.containsKey('_qf__restore_settings_form')) {
             einstellungsFormular = f;
@@ -1022,6 +1031,69 @@ void main() {
     expect(result, isNot(contains('nichts geändert')));
     final v = (await Vorgaenge(folder.path, profilKennung: profile.kennung).alle()).single;
     expect(v.wiederherstellung, WiederherstellungStand.fehlgeschlagen);
+  });
+
+  group('neuer_kurs mit verborgen (#763)', () {
+    Future<String> neuerKurs() {
+      external.completeOnStart = true;
+      external.sichtbar = true;
+      external.progress = {'progress': 1, 'status': 1000};
+      return client.tool('wiederherstellen_datei', {
+        'datei': 'test.mbz',
+        'weg': 'neuer_kurs',
+        'neuer_kurs_name': 'ZZ Neu',
+        'kurzname': 'ZZ-neu',
+        'kategorie_id': 1,
+        'sichtbarkeit': 'verborgen',
+      });
+    }
+
+    test('findet den Kurs am Kurznamen, verbirgt und liest gegen', () async {
+      final result = await neuerKurs();
+      expect(external.verbergen, 1, reason: result);
+      expect(result, contains('Kursnummer 88'));
+      expect(result, contains('Kategorie 1'));
+      expect(result, contains('Kurs sichtbar'));
+      expect(result, contains('„ZZ Blatt" (page, verborgen)'));
+    });
+
+    test('verbirgt im neuen Kurs auch bei nicht eindeutiger Zuordnung', () async {
+      external.weitereQuizze = ['ZZ Fremd'];
+      final result = await neuerKurs();
+      expect(external.verbergen, 1, reason: result);
+      expect(result, contains('verified: false'));
+    });
+
+    test('auch eine spätere Statusabfrage findet den Kurs und verbirgt', () async {
+      external.completeOnStart = true;
+      external.progress = {'unexpected': true};
+      external.sichtbar = true;
+      final first = await client.tool('wiederherstellen_datei', {
+        'datei': 'test.mbz',
+        'weg': 'neuer_kurs',
+        'neuer_kurs_name': 'ZZ Neu',
+        'kurzname': 'ZZ-neu',
+        'kategorie_id': 1,
+        'sichtbarkeit': 'verborgen',
+      });
+      expect(external.verbergen, 0, reason: first);
+      external.progress = {'progress': 1, 'status': 1000};
+      final result = await client.tool('wiederherstellung_status', {
+        'id': RegExp(r'Nummer ([a-z0-9]+)').firstMatch(first)!.group(1)!,
+      });
+      expect(external.verbergen, 1, reason: result);
+      expect(result, contains('Wiederhergestellt'));
+    });
+
+    for (final (fall, kurse) in [('kein Kurs', <int>[]), ('zwei Kurse', [88, 89]), ('nur ein vorhandener', [34])]) {
+      test('$fall mit dem Kurznamen: nichts verborgen, und die Antwort sagt es', () async {
+        external.neueKurse = kurse;
+        final result = await neuerKurs();
+        expect(external.verbergen, 0);
+        expect(result, contains('NICHT verborgen'));
+        expect(result, contains('nicht geprüft'));
+      });
+    }
   });
 
   test('Sicherung: Zeitlimit und Neustart erlauben spätere Dateiabholung ohne neuen Start', () async {

@@ -83,7 +83,7 @@ String fortschrittDiagnose(Object? antwort, String backupid) {
 /// Setzt Kursname und Kurzname des neuen Kurses im Schema. Die Feldnamen sind
 /// gemessen nur als Präfix (`setting_course_course_fullname…`); fehlen sie, bricht
 /// das ab. Gibt zurück, ob die Sichtbarkeit auf verborgen gesetzt wurde.
-bool whNeuerKursFelder(Felder f, String name, String kurzname) {
+void whNeuerKursFelder(Felder f, String name, String kurzname) {
   final schluessel = {for (final e in f) e.key};
   final voll = schluessel.where((k) => k.startsWith('setting_course_course_fullname')).toList();
   final kurz = schluessel.where((k) => k.startsWith('setting_course_course_shortname')).toList();
@@ -100,7 +100,6 @@ bool whNeuerKursFelder(Felder f, String name, String kurzname) {
   for (final k in sichtbar) {
     setze(f, k, '0');
   }
-  return sichtbar.isNotEmpty;
 }
 
 /// Das Formular des Wiederherstellungsassistenten: Er hat auf manchen Seiten

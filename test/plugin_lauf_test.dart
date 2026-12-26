@@ -17,6 +17,7 @@ import 'package:moocp/codewarnung.dart' show Codewarnung;
 import 'package:moocp/moodle/codeausnahme.dart' show CodewarnungAusgang;
 import 'package:moocp/freigabe.dart';
 import 'package:moocp/mcp/werkzeugquelle.dart';
+import 'package:moocp/plugin/hauptbereich.dart' show isolateSchwelleZeichen;
 import 'package:moocp/plugin/datenschutz.dart' show DatenschutzAusgang, Datenschutzwarnung, protokollPlatzhalterName;
 import 'package:moocp/moodle/instanzadresse.dart';
 import 'package:moocp/moodle/moodle_zugang.dart';
@@ -232,10 +233,15 @@ void main() {
       adresse.pluginAnmelden('beispiel', 'Beispiel', _schluessel,
           zusatzadressen: _zusatzadressen, hatWegZurKi: hatWegZurKi);
       final a = await imLauf();
-      final r = await lesen(a.token, '/mod/beispiel/fragment.php?id=501&geheim=1');
-      expect(r.status, 200, reason: r.roh);
-      expect(r.roh, isNot(contains('GEHEIM')));
-      expect(r.json['text'], contains('name="password" value="…"'));
+      for (final art in ['stueck', 'klein', 'gross']) {
+        final r = await lesen(a.token, '/mod/beispiel/fragment.php?id=501&geheim=$art');
+        expect(r.status, 200, reason: art);
+        final text = r.json['text']! as String;
+        expect(text, isNot(contains('GEHEIM')), reason: art);
+        expect(text, contains('name="resourcekey" value="…"'), reason: art);
+        expect(text, contains('name="password" value="…"'), reason: art);
+        expect(text.length > isolateSchwelleZeichen, art == 'gross', reason: art);
+      }
     });
   }
 

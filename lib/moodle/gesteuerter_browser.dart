@@ -24,6 +24,7 @@ import '../plattform/browser_start.dart';
 import '../plattform/browser_suche.dart';
 import '../plattform/plattform.dart';
 import '../protokoll.dart';
+import '../zeit_takt.dart';
 import 'browser_adapter.dart';
 import 'browser_entscheidung.dart';
 import 'cdp_adapter.dart';
@@ -319,9 +320,17 @@ class GesteuerterBrowser {
         onTimeout: () => throw MoodleFehler('Die Seite lädt nicht zu Ende (${frist.inSeconds} s).'),
       );
       final ende = DateTime.now().add(ruheHoechstens);
-      while (DateTime.now().isBefore(ende) &&
-          (_unterwegs > 0 || DateTime.now().difference(_zuletzt) < ruhe)) {
-        await Future<void>.delayed(const Duration(milliseconds: 200));
+      while (true) {
+        final jetzt = DateTime.now();
+        if (!jetzt.isBefore(ende)) break;
+        final vergangen = jetzt.difference(_zuletzt);
+        if (_unterwegs <= 0 && vergangen >= ruhe) break;
+        final bisEnde = ende.difference(jetzt);
+        final warte = _unterwegs > 0
+            ? const Duration(milliseconds: 50)
+            : (ruhe - vergangen);
+        final begrenzt = warte > const Duration(milliseconds: 200) ? const Duration(milliseconds: 200) : warte;
+        await Future<void>.delayed(begrenzt < bisEnde ? begrenzt : bisEnde);
       }
     } finally {
       await abo.cancel();
@@ -408,14 +417,16 @@ class GesteuerterBrowser {
   }
 
   /// Löscht den Profilordner; ein Browser, der gerade endet, hält ihn kurz fest,
-  /// darum mehrere [versuche] im Abstand von 500 ms. Gibt zurück, ob er weg ist.
+  /// darum mehrere [versuche] mit gestaffeltem Abstand (25 ms bis 500 ms).
   Future<bool> _profilLoeschen(int versuche) async {
     for (var i = 0; i < versuche; i++) {
       try {
         if (await _profil.exists()) await _profil.delete(recursive: true);
         return true;
       } on FileSystemException {
-        await Future<void>.delayed(const Duration(milliseconds: 500));
+        await Future<void>.delayed(
+          naechsterTakt(i, const Duration(milliseconds: 500), stufen: dateiSperreStufen),
+        );
       }
     }
     return false;

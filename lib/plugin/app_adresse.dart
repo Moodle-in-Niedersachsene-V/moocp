@@ -20,6 +20,7 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:isolate';
 import 'dart:typed_data';
 
 import 'package:path/path.dart' as p;
@@ -35,6 +36,7 @@ import 'beschreibung.dart' show Zusatzadresse;
 import 'datenschutz.dart';
 import 'dialoge.dart';
 import 'downloads.dart';
+import 'hauptbereich.dart' show isolateSchwelleZeichen;
 import 'klartext.dart';
 import 'lauf.dart';
 import 'moodle_lesen.dart';
@@ -542,7 +544,14 @@ class AppAdresse {
       if (antwort.status == HttpStatus.unauthorized) {
         res.headers.set(HttpHeaders.wwwAuthenticateHeader, 'Bearer');
       }
-      res.write(jsonEncode(antwort.json));
+      final text = antwort.json['text'];
+      if (text is String && text.length >= isolateSchwelleZeichen) {
+        final daten = antwort.json;
+        final bytes = await Isolate.run(() => utf8.encode(jsonEncode(daten)));
+        res.add(bytes);
+      } else {
+        res.write(jsonEncode(antwort.json));
+      }
       await res.close();
     } catch (_) {
       // Das Plugin wartet nicht mehr auf die Antwort.

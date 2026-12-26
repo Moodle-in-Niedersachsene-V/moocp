@@ -10,6 +10,7 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:moocp/codewarnung.dart' show Codewarnung;
@@ -20,6 +21,7 @@ import 'package:moocp/plugin/datenschutz.dart' show DatenschutzAusgang, Datensch
 import 'package:moocp/moodle/moodle_zugang.dart';
 import 'package:moocp/moodle/sperrliste.dart';
 import 'package:moocp/plugin/app_adresse.dart';
+import 'package:moocp/plugin/hauptbereich.dart';
 import 'package:moocp/plugin/moodle_lesen.dart';
 import 'package:moocp/profil.dart';
 import 'package:moocp/protokoll.dart';
@@ -379,7 +381,13 @@ class PluginTestMoodle {
       return html(ganzeSeite('<h3>Nutzerliste</h3><p>Erika Mustermann</p>'));
     }
     if (pfad == '/mod/beispiel/fragment.php' && q.containsKey('geheim')) {
-      return html('<form><input type="hidden" name="modulename" value="lti"><input type="password" name="password" value="GEHEIM-2"></form>');
+      const formular = '<form><input type="hidden" name="modulename" value="lti">'
+      '<input type="text" name="resourcekey" value="GEHEIM-1">'
+      '<input type="password" name="password" value="GEHEIM-2"></form>';
+  if (q['geheim'] == 'stueck') return html(formular);
+  // Über isolateSchwelleZeichen läuft die Aufbereitung in einem Isolate.
+  final fuellung = q['geheim'] == 'gross' ? '<p>x</p>' * 20000 : '';
+  return html('<html><body><div id="region-main">$fuellung$formular</div></body></html>');
     }
     if (pfad == '/mod/beispiel/fragment.php') return html('<div class="teil">Teil</div>');
     if (pfad == '/mod/beispiel/ohnehaupt.php') return html('<html><body><div>Kein Hauptbereich</div></body></html>');
@@ -1044,4 +1052,61 @@ void main() {
       });
     });
   }
+
+  group('Schneller Hauptbereich-Scanner (#722)', () {
+    test('überspringt Kommentare, Skripte und iframe-srcdoc ohne fremde Bereiche mitzunehmen', () {
+      const seite =
+          '<!DOCTYPE html><html><head><script>M.cfg={"sesskey":"GeheimKey123"};</script></head><body>'
+          '<nav>Erika Mustermann</nav>'
+          '<!-- <div id="region-main">Falsch im Kommentar</div> -->'
+          '<div id="region-main">'
+          '<script>const x = "</div>";</script>'
+          '<!-- </div> -->'
+          '<iframe srcdoc="&lt;div&gt;Inhalt</div>"></iframe>'
+          '<a href="/mod/page/view.php?sesskey=GeheimKey123&amp;id=1">Link</a>'
+          '</div>'
+          '<footer>Lehrkraft Name</footer></body></html>';
+      final r = Antwort(200, Uri.parse('https://moodle.schule.example/mod/page/view.php?id=1'), Uint8List.fromList(utf8.encode(seite)), 'text/html');
+      final aus = textFuerPlugin(r, zusatzadresse: false, sesskeys: const ['GeheimKey123']);
+      expect(aus, startsWith('<div id="region-main">'));
+      expect(aus, endsWith('</div>'));
+      expect(aus, isNot(contains('Erika Mustermann')));
+      expect(aus, isNot(contains('Lehrkraft Name')));
+      expect(aus, isNot(contains('GeheimKey123')));
+      expect(aus, contains('sesskey=…'));
+      expect(extractRegionMainFast(seite), isNotNull);
+    });
+
+    test('fällt bei ungeschlossenem Tag sicher auf html_parser zurück', () {
+      const ungeschlossen = '<html><body><div id="region-main"><p>Text</body></html>';
+      expect(extractRegionMainFast(ungeschlossen), isNull);
+      final r = Antwort(200, Uri.parse('https://moodle.schule.example/mod/page/view.php?id=1'), Uint8List.fromList(utf8.encode(ungeschlossen)), 'text/html');
+      final aus = textFuerPlugin(r, zusatzadresse: false);
+      expect(aus, contains('id="region-main"'));
+      expect(aus, contains('<p>Text</p>'));
+    });
+
+    test('fällt bei kreuzender Verschachtelung und numerisch kodiertem sesskey sicher auf html_parser zurück', () {
+      const gekreuzt = '<html><body><div><section id="region-main">Kurs</div><aside>PRIVAT</aside></section></body></html>';
+      expect(extractRegionMainFast(gekreuzt), isNull);
+      final r1 = Antwort(200, Uri.parse('https://moodle.schule.example/mod/page/view.php?id=1'), Uint8List.fromList(utf8.encode(gekreuzt)), 'text/html');
+      final aus1 = textFuerPlugin(r1, zusatzadresse: false);
+      expect(aus1, contains('Kurs'));
+      expect(aus1, isNot(contains('PRIVAT')));
+
+      const kodiert = '<html><body><section id="region-main"><input value="abc&#100;efghij" name="sesskey"></section></body></html>';
+      final r2 = Antwort(200, Uri.parse('https://moodle.schule.example/mod/page/view.php?id=1'), Uint8List.fromList(utf8.encode(kodiert)), 'text/html');
+      final aus2 = textFuerPlugin(r2, zusatzadresse: false, sesskeys: const ['abcdefghij']);
+      expect(aus2, isNot(contains('abcdefghij')));
+      expect(aus2, isNot(contains('&#100;')));
+      expect(aus2, contains('value="…"'));
+
+      const tabelle = '<html><body><table><tr><td id="region-main">Kurs<td>PRIVAT</td></td></tr></table></body></html>';
+      expect(extractRegionMainFast(tabelle), isNull);
+      final r3 = Antwort(200, Uri.parse('https://moodle.schule.example/mod/page/view.php?id=1'), Uint8List.fromList(utf8.encode(tabelle)), 'text/html');
+      final aus3 = textFuerPlugin(r3, zusatzadresse: false);
+      expect(aus3, contains('Kurs'));
+      expect(aus3, isNot(contains('PRIVAT')));
+    });
+  });
 }

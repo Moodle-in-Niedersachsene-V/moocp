@@ -812,7 +812,7 @@ skills/  (Wissen: Didaktik, Regeln,        moocp (Flutter, Windows)
 | `lib/mcp/bereiche/uebertragen.dart` | das Werkzeug für die Übertragung in einem Auftrag (`uebertragen`): Beschreibung, Parameter, Lesen der Argumente |
 | `lib/mcp/bruecke.dart`, `bin/moocp_bruecke.dart` | die Brücke `moocp-bruecke` für alle KI-Werkzeuge (siehe Architektur), gebaut von `windows/bruecke.cmake`, `linux/bruecke.cmake` und `tool/mac_bau.sh` |
 | `lib/mcp/kanal.dart`, `lib/mcp/kanal_windows.dart`, `lib/plattform/datei_rechte.dart` | der Kanal zwischen Brücke und App: Unix-Socket in einem privaten Ordner (Linux, Mac) oder Named Pipe nur für das eigene Konto (Windows), Prüfung der Gegenseite auf beiden Seiten |
-| `lib/moodle/moodle_zugang.dart` | Sitzung, Anmeldung, `sesskey`, Aufruf der Moodle-Dienste; prüft jede Anfrage gegen Sperr- und Positivliste |
+| `lib/moodle/moodle_zugang.dart`, `lib/moodle/moodle_zugang/` | Sitzung, Anmeldung (auch SSO), `sesskey`, Aufruf der Moodle-Dienste; prüft jede Anfrage gegen Sperr- und Positivliste |
 | `lib/moodle/positivliste/` | Positivliste, eine Datei je Bereich; `erlaubt.dart` sagt, was eine Regel ist, `positivliste.dart` setzt sie zusammen |
 | `lib/moodle/artbeschreibung/` | Artbeschreibungen: was die App über eine Aktivitätsart weiß; `arten.dart` führt sie zusammen (siehe [Eine Aktivitätsart aufnehmen](#eine-aktivitätsart-aufnehmen)) |
 | `lib/moodle/sperrliste.dart` | Sperrliste, Personenfelder |

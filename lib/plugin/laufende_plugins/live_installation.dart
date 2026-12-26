@@ -1,51 +1,38 @@
-part of 'laufende_plugins.dart';
+part of '../laufende_plugins.dart';
 
 class _InstallationWartet implements Exception {}
 
 extension PluginLiveInstallationen on LaufendePlugins {
   Future<T> _installationSerialisiert<T>(Future<T> Function() f) {
     final lauf = _installationsKette.then((_) => f());
-    _installationsKette = lauf.then<void>(
-      (_) {},
-      onError: (Object _, StackTrace _) {},
-    );
+    _installationsKette = lauf.then<void>((_) {}, onError: (Object _, StackTrace _) {});
     return lauf;
   }
 
-  String? installationsHinweis(PluginEintrag e) =>
-      installationsHinweisFuerOrdner(e.ordner);
+  String? installationsHinweis(PluginEintrag e) => installationsHinweisFuerOrdner(e.ordner);
 
   String? installationsHinweisFuerOrdner(String ordner) {
     final fehler = _installationsFehler[ordner];
     if (fehler != null) return fehler;
     if (_installationen.containsKey(ordner)) {
-      final weiter = _laufend.containsKey(ordner)
-          ? 'Das Plugin arbeitet weiter. '
-          : '';
+      final weiter = (_prozesse.laufendFuer(ordner) != null) ? 'Das Plugin arbeitet weiter. ' : '';
       return 'Update vorbereitet. ${weiter}Die Installation wartet auf das Ende der bekannten Programme; offene Fenster und Hintergrundarbeit werden nicht unterbrochen.';
     }
     return _installationsInfo[ordner];
   }
 
   Future<bool> installationVerwerfen(PluginEintrag e) =>
-      _installationSerialisiert(
-        () => _installationVerwerfenSerial(e, wiederherstellen: true),
-      ).catchError((Object x) {
+      _installationSerialisiert(() => _installationVerwerfenSerial(e, wiederherstellen: true)).catchError((Object x) {
         _installationsFehler[e.ordner] =
             'Das vorbereitete Update konnte nicht verworfen werden (${x.runtimeType}). Bitte versuchen Sie es erneut.';
         zustaende.benachrichtigen();
         return false;
       });
 
-  Future<bool> _installationVerwerfenSerial(
-    PluginEintrag e, {
-    required bool wiederherstellen,
-  }) async {
+  Future<bool> _installationVerwerfenSerial(PluginEintrag e, {required bool wiederherstellen}) async {
     final a = _installationen[e.ordner];
     if (a == null) return true;
-    if (wiederherstellen &&
-        !_laufend.containsKey(e.ordner) &&
-        !await _pluginFamilieBeendet(a.prozesse)) {
+    if (wiederherstellen && !(_prozesse.laufendFuer(e.ordner) != null) && !await _pluginFamilieBeendet(a.prozesse)) {
       _installationsFehler[e.ordner] = 'Bekannte Programme dieses Plugins laufen noch. Beenden Sie diese regulär und verwerfen Sie das vorbereitete Update danach erneut.';
       zustaende.benachrichtigen();
       return false;
@@ -57,7 +44,7 @@ extension PluginLiveInstallationen on LaufendePlugins {
     _installationsInfo.remove(e.ordner);
     _installationsSkillFehler.remove(e.ordner);
     if (wiederherstellen && !_beendet) {
-      if (!_laufend.containsKey(e.ordner)) {
+      if (!(_prozesse.laufendFuer(e.ordner) != null)) {
         await _alteVersionWiederherstellen(e);
       }
       _installationsInfo[e.ordner] = laeuft(e)
@@ -70,44 +57,35 @@ extension PluginLiveInstallationen on LaufendePlugins {
 
   Future<void> _alteVersionWiederherstellen(PluginEintrag e) async {
     if (_beendet ||
-        _startOrdner.contains(e.ordner) ||
-        _neustart.containsKey(e.ordner) ||
-        _laufend.containsKey(e.ordner)) {
+        _prozesse.startet(e.ordner) ||
+        (_prozesse.neustartFuer(e.ordner) != null) ||
+        (_prozesse.laufendFuer(e.ordner) != null)) {
       return;
     }
     final plugins = _plugins;
-    if (plugins == null ||
-        plugins.stand(e).zustand != PluginZustand.zugestimmt) {
+    if (plugins == null || plugins.stand(e).zustand != PluginZustand.zugestimmt) {
       return;
     }
     try {
       if (await pluginPruefsumme(Directory(e.pfad)) != e.pruefsumme) return;
       await neustarten(e);
     } on FileSystemException catch (x) {
-      _protokoll.eintrag(
-        Art.fehler,
-        'Bisheriges Plugin nicht wieder gestartet (${x.runtimeType})',
-      );
+      _protokoll.eintrag(Art.fehler, 'Bisheriges Plugin nicht wieder gestartet (${x.runtimeType})');
     } on PluginFehler catch (x) {
-      _protokoll.eintrag(
-        Art.fehler,
-        'Bisheriges Plugin nicht wieder gestartet (${x.runtimeType})',
-      );
+      _protokoll.eintrag(Art.fehler, 'Bisheriges Plugin nicht wieder gestartet (${x.runtimeType})');
     }
   }
 
   /// Verwirft vor dem Beenden und Entfernen jeden vorbereiteten Auftrag.
   /// Der gemeinsame Installationskanal verhindert eine Neuinstallation durch
   /// einen gleichzeitig laufenden Timer.
-  Future<void> deinstallieren(Plugins plugins, PluginEintrag e) =>
-      _installationSerialisiert(() async {
-        await _installationVerwerfenSerial(e, wiederherstellen: false);
-        await pluginBeenden(e);
-        await plugins.deinstallieren(e);
-      });
+  Future<void> deinstallieren(Plugins plugins, PluginEintrag e) => _installationSerialisiert(() async {
+    await _installationVerwerfenSerial(e, wiederherstellen: false);
+    await pluginBeenden(e);
+    await plugins.deinstallieren(e);
+  });
 
-  bool installationWartet(PluginEintrag e) =>
-      _installationen.containsKey(e.ordner);
+  bool installationWartet(PluginEintrag e) => _installationen.containsKey(e.ordner);
 
   Future<void> installationFortsetzen(PluginEintrag e) async {
     final wurzel = _installationsWurzel;
@@ -121,30 +99,20 @@ extension PluginLiveInstallationen on LaufendePlugins {
   }
 
   /// Liest dauerhaft vorbereitete Aufträge vor dem normalen Plugin-Start.
-  Future<void> installationenLaden(
-    Plugins plugins,
-    Directory pluginsOrdner,
-  ) async {
+  Future<void> installationenLaden(Plugins plugins, Directory pluginsOrdner) async {
     _plugins = plugins;
     _installationsWurzel = pluginsOrdner;
-    _installationsablage ??= PluginInstallationsablage(
-      Directory('${pluginsOrdner.path}.wartend'),
-    );
+    _installationsablage ??= PluginInstallationsablage(Directory('${pluginsOrdner.path}.wartend'));
     try {
-      for (final a in await _installationsablage!.lesen(
-        beiFehler: (grund) => _protokoll.eintrag(Art.fehler, grund),
-      )) {
+      for (final a in await _installationsablage!.lesen(beiFehler: (grund) => _protokoll.eintrag(Art.fehler, grund))) {
         _installationen[a.ziel] = a;
       }
     } catch (x) {
-      _protokoll.eintrag(
-        Art.fehler,
-        'Vorbereitete Plugin-Installationen nicht gelesen (${x.runtimeType})',
-      );
+      _protokoll.eintrag(Art.fehler, 'Vorbereitete Plugin-Installationen nicht gelesen (${x.runtimeType})');
     }
     _installationsTimerPflegen();
     for (final ziel in _installationen.keys.toList()) {
-      if (!_bekannt(ziel)) {
+      if (!_prozesse.bekannt(ziel)) {
         await _installationAnwenden(ziel, pluginsOrdner);
       }
     }
@@ -197,16 +165,12 @@ extension PluginLiveInstallationen on LaufendePlugins {
   }) async {
     _plugins = plugins;
     _installationsWurzel = pluginsOrdner;
-    _installationsablage ??= PluginInstallationsablage(
-      Directory('${pluginsOrdner.path}.wartend'),
-    );
+    _installationsablage ??= PluginInstallationsablage(Directory('${pluginsOrdner.path}.wartend'));
     final name = PluginArchivName.ausDateiname(datei.uri.pathSegments.last);
     if (name == null) throw const PluginFehler('Ungültiger Plugin-Archivname.');
     final ziel = update?.ordner ?? name.kurzname;
     if (_installationen.containsKey(ziel)) {
-      throw const PluginFehler(
-        'Für dieses Plugin ist bereits eine Installation vorbereitet.',
-      );
+      throw const PluginFehler('Für dieses Plugin ist bereits eine Installation vorbereitet.');
     }
     String? vorher;
     if (update != null) vorher = await pluginPruefsumme(Directory(update.pfad));
@@ -225,10 +189,8 @@ extension PluginLiveInstallationen on LaufendePlugins {
     } on _InstallationWartet {
       // Das Archiv hat alle Prüfungen bestanden, ist aber noch nicht eingesetzt.
     }
-    final prozess = _laufend[ziel]?.prozess;
-    final familie = prozess == null
-        ? <int, String>{}
-        : await _pluginProzessFamilie(prozess.pid);
+    final prozess = _prozesse.laufendFuer(ziel)?.prozess;
+    final familie = prozess == null ? <int, String>{} : await _pluginProzessFamilie(prozess.pid);
     if (familie == null) {
       throw const PluginFehler(
         'Die laufenden Programme dieses Plugins konnten nicht sicher ermittelt werden. Die Installation bleibt aus.',
@@ -251,51 +213,33 @@ extension PluginLiveInstallationen on LaufendePlugins {
     _installationen[ziel] = a;
     _installationsTimerPflegen();
     zustaende.benachrichtigen();
-    if (_bekannt(ziel) &&
-        (_laufend.containsKey(ziel) ||
-            _neustart.containsKey(ziel) ||
-            _startOrdner.contains(ziel))) {
+    if (_prozesse.bekannt(ziel) &&
+        ((_prozesse.laufendFuer(ziel) != null) || (_prozesse.neustartFuer(ziel) != null) || _prozesse.startet(ziel))) {
       return false;
     }
     return _installationAnwendenSerial(ziel, pluginsOrdner);
   }
 
-  void _installationsRechtePruefen(
-    PluginBeschreibung b,
-    String ziel,
-    bool automatisch,
-  ) {
+  void _installationsRechtePruefen(PluginBeschreibung b, String ziel, bool automatisch) {
     final plugins = _plugins;
     if (plugins?.vermerke?.rueckruf(b.kurzname, b.version) != null) {
       throw const PluginFehler('Diese Plugin-Version wurde zurückgerufen.');
     }
     if (automatisch) {
       final alt = plugins?.zugestimmteRechte(ziel);
-      if (alt == null ||
-          alt.vergleichenMit(PluginRechte.ausBeschreibung(b)) ==
-              PluginRechteVergleich.erweitert) {
-        throw const PluginFehler(
-          'Das Update ändert die Rechte; bitte selbst aktualisieren.',
-        );
+      if (alt == null || alt.vergleichenMit(PluginRechte.ausBeschreibung(b)) == PluginRechteVergleich.erweitert) {
+        throw const PluginFehler('Das Update ändert die Rechte; bitte selbst aktualisieren.');
       }
     }
   }
 
   Future<bool> _installationAnwenden(String ziel, Directory pluginsOrdner) =>
-      _installationSerialisiert(
-        () => _installationAnwendenSerial(ziel, pluginsOrdner),
-      );
+      _installationSerialisiert(() => _installationAnwendenSerial(ziel, pluginsOrdner));
 
-  Future<bool> _installationAnwendenSerial(
-    String ziel,
-    Directory pluginsOrdner,
-  ) async {
+  Future<bool> _installationAnwendenSerial(String ziel, Directory pluginsOrdner) async {
     final a = _installationen[ziel];
     final plugins = _plugins;
-    if (a == null ||
-        plugins == null ||
-        _beendet ||
-        !_installiertGerade.add(ziel)) {
+    if (a == null || plugins == null || _beendet || !_installiertGerade.add(ziel)) {
       return false;
     }
     try {
@@ -303,9 +247,7 @@ extension PluginLiveInstallationen on LaufendePlugins {
       String? vorher;
       if (a.geprueft) {
         try {
-          vorher = await pluginPruefsumme(
-            Directory('${pluginsOrdner.path}${Platform.pathSeparator}$ziel'),
-          );
+          vorher = await pluginPruefsumme(Directory('${pluginsOrdner.path}${Platform.pathSeparator}$ziel'));
         } on FileSystemException {
           // Ohne belegten Ausgangsstand wird keine Zustimmung übernommen.
         }
@@ -319,7 +261,7 @@ extension PluginLiveInstallationen on LaufendePlugins {
         arch: a.arch,
         pruefen: (b) => _installationsRechtePruefen(b, ziel, a.automatisch),
         vorEinsetzen: (_) async {
-          if (_laufend.containsKey(ziel) || _startOrdner.contains(ziel)) {
+          if ((_prozesse.laufendFuer(ziel) != null) || _prozesse.startet(ziel)) {
             throw _InstallationWartet();
           }
         },
@@ -331,16 +273,10 @@ extension PluginLiveInstallationen on LaufendePlugins {
       await plugins.neuLaden(pluginsOrdner);
       if (a.geprueft) {
         await pluginUpdatesUebernehmen(plugins, {
-          ziel: PluginGepruefteInstallation(
-            vorher: vorher,
-            nachher: ergebnis.pruefsumme,
-            automatisch: a.automatisch,
-          ),
+          ziel: PluginGepruefteInstallation(vorher: vorher, nachher: ergebnis.pruefsumme, automatisch: a.automatisch),
         });
       }
-      _fehler.remove(ziel);
-      _ausgefallen.remove(ziel);
-      _seitNeustart.remove(ziel);
+      _prozesse.zustandVerwerfen(ziel);
       _installationen.remove(ziel);
       _installationsTimerPflegen();
       _installationsFehler.remove(ziel);
@@ -348,10 +284,7 @@ extension PluginLiveInstallationen on LaufendePlugins {
       if (await skillsSynchronisieren?.call() == false) {
         _installationsSkillFehler.add(ziel);
       }
-      _protokoll.eintrag(
-        Art.info,
-        'Plugin-Installation abgeschlossen (Ordner „$ziel“)',
-      );
+      _protokoll.eintrag(Art.info, 'Plugin-Installation abgeschlossen (Ordner „$ziel“)');
       zustaende.benachrichtigen();
       return true;
     } on _InstallationWartet {
@@ -359,10 +292,7 @@ extension PluginLiveInstallationen on LaufendePlugins {
     } catch (x) {
       _installationsFehler[ziel] =
           'Die vorbereitete Installation ist fehlgeschlagen (${x.runtimeType}). Der Auftrag bleibt erhalten.';
-      _protokoll.eintrag(
-        Art.fehler,
-        'Vorbereitete Plugin-Installation fehlgeschlagen (${x.runtimeType})',
-      );
+      _protokoll.eintrag(Art.fehler, 'Vorbereitete Plugin-Installation fehlgeschlagen (${x.runtimeType})');
       zustaende.benachrichtigen();
       return false;
     } finally {
@@ -389,9 +319,9 @@ extension PluginLiveInstallationen on LaufendePlugins {
     try {
       for (final ziel in _installationen.keys.toList()) {
         if (_beendet ||
-            _laufend.containsKey(ziel) ||
-            _startOrdner.contains(ziel) ||
-            _neustart.containsKey(ziel)) {
+            (_prozesse.laufendFuer(ziel) != null) ||
+            _prozesse.startet(ziel) ||
+            (_prozesse.neustartFuer(ziel) != null)) {
           continue;
         }
         final a = _installationen[ziel];
@@ -409,14 +339,11 @@ extension PluginLiveInstallationen on LaufendePlugins {
     }
   }
 
-  Future<void> _nachPluginEndeInstallieren(_Laufend l) async {
+  Future<void> _nachPluginEndeInstallieren(LaufendesPlugin l) async {
     final ziel = l.eintrag.ordner;
     await l.verbindung.schliessen();
-    final angewandt = await _installationAnwenden(
-      ziel,
-      Directory(l.eintrag.pfad).parent,
-    );
-    _neustart.remove(ziel);
+    final angewandt = await _installationAnwenden(ziel, Directory(l.eintrag.pfad).parent);
+    _prozesse.neustartAustragen(ziel);
     if (!angewandt || _beendet) return;
     await zugestimmteStarten();
     _installationsBereitschaftMelden(ziel);
@@ -428,7 +355,8 @@ extension PluginLiveInstallationen on LaufendePlugins {
     if (e == null) return;
     final zugestimmt = _plugins?.stand(e).zustand == PluginZustand.zugestimmt;
     if (!zugestimmt) {
-      _installationsInfo[ziel] = 'Update installiert. Bitte stimmen Sie den geänderten Rechten unter Plugins zu, bevor es aktiv wird.';
+      _installationsInfo[ziel] =
+          'Update installiert. Bitte stimmen Sie den geänderten Rechten unter Plugins zu, bevor es aktiv wird.';
     } else if (laeuft(e) || e.ohneProgramm) {
       final skills = _installationsSkillFehler.contains(ziel)
           ? 'Die gewählten Plugin-Skills konnten nicht vollständig synchronisiert werden. '

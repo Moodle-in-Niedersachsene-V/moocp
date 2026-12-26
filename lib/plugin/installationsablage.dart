@@ -51,15 +51,10 @@ class PluginInstallationsablage {
     final erwartet = await archivPruefsummePruefen(quelle);
     final name = p.basename(quelle.path);
     if (PluginArchivName.ausDateiname(name) == null || !_zielGueltig(ziel)) {
-      throw const PluginFehler(
-        'Ungültiger Installationsauftrag für ein Plugin.',
-      );
+      throw const PluginFehler('Ungültiger Installationsauftrag für ein Plugin.');
     }
-    if (FileSystemEntity.typeSync(ordner.path, followLinks: false) ==
-        FileSystemEntityType.link) {
-      throw const PluginFehler(
-        'Die Ablage für vorbereitete Plugins darf keine Verknüpfung sein.',
-      );
+    if (FileSystemEntity.typeSync(ordner.path, followLinks: false) == FileSystemEntityType.link) {
+      throw const PluginFehler('Die Ablage für vorbereitete Plugins darf keine Verknüpfung sein.');
     }
     await ordner.create(recursive: true);
     final zwischen = await ordner.createTemp('auftrag-');
@@ -67,12 +62,9 @@ class PluginInstallationsablage {
       final archiv = await quelle.copy(p.join(zwischen.path, name));
       final summe = (await sha256.bind(archiv.openRead()).first).toString();
       if (summe != erwartet) {
-        throw const PluginFehler(
-          'Das Plugin-Archiv wurde beim Vorbereiten verändert.',
-        );
+        throw const PluginFehler('Das Plugin-Archiv wurde beim Vorbereiten verändert.');
       }
-      await File('${archiv.path}.sha256')
-          .writeAsString('$summe  $name\n', flush: true);
+      await File('${archiv.path}.sha256').writeAsString('$summe  $name\n', flush: true);
       await File(p.join(zwischen.path, 'auftrag.tmp')).writeAsString(
         jsonEncode({
           'archiv': name,
@@ -87,8 +79,7 @@ class PluginInstallationsablage {
         }),
         flush: true,
       );
-      await File(p.join(zwischen.path, 'auftrag.tmp'))
-          .rename(p.join(zwischen.path, 'auftrag.json'));
+      await File(p.join(zwischen.path, 'auftrag.tmp')).rename(p.join(zwischen.path, 'auftrag.json'));
       return VorbereitetePluginInstallation(
         archiv: archiv,
         ziel: ziel,
@@ -106,15 +97,10 @@ class PluginInstallationsablage {
     }
   }
 
-  Future<List<VorbereitetePluginInstallation>> lesen({
-    void Function(String)? beiFehler,
-  }) async {
+  Future<List<VorbereitetePluginInstallation>> lesen({void Function(String)? beiFehler}) async {
     if (!ordner.existsSync()) return const [];
-    if (FileSystemEntity.typeSync(ordner.path, followLinks: false) !=
-        FileSystemEntityType.directory) {
-      throw const PluginFehler(
-        'Die Ablage für vorbereitete Plugins ist kein regulärer Ordner.',
-      );
+    if (FileSystemEntity.typeSync(ordner.path, followLinks: false) != FileSystemEntityType.directory) {
+      throw const PluginFehler('Die Ablage für vorbereitete Plugins ist kein regulärer Ordner.');
     }
     final ergebnis = <VorbereitetePluginInstallation>[];
     await for (final d in ordner.list(followLinks: false)) {
@@ -131,10 +117,7 @@ class PluginInstallationsablage {
             j['geprueft'] is! bool ||
             j['automatisch'] is! bool ||
             (j['prozessIds'] != null &&
-                (j['prozessIds'] is! List ||
-                    (j['prozessIds'] as List).any(
-                      (x) => x is! int || x <= 0,
-                    ))) ||
+                (j['prozessIds'] is! List || (j['prozessIds'] as List).any((x) => x is! int || x <= 0))) ||
             (j['prozesse'] != null &&
                 (j['prozesse'] is! Map ||
                     (j['prozesse'] as Map).entries.any(
@@ -144,15 +127,8 @@ class PluginInstallationsablage {
                           e.value is! String ||
                           (e.value as String).isEmpty,
                     ))) ||
-            [
-              'vorher',
-              'herkunft',
-              'system',
-              'arch',
-            ].any((k) => j[k] != null && j[k] is! String)) {
-          throw const PluginFehler(
-            'Ein vorbereiteter Installationsauftrag ist beschädigt.',
-          );
+            ['vorher', 'herkunft', 'system', 'arch'].any((k) => j[k] != null && j[k] is! String)) {
+          throw const PluginFehler('Ein vorbereiteter Installationsauftrag ist beschädigt.');
         }
         ergebnis.add(
           VorbereitetePluginInstallation(
@@ -165,10 +141,7 @@ class PluginInstallationsablage {
             arch: j['arch'] as String?,
             automatisch: j['automatisch'] as bool,
             prozesse: j['prozesse'] is Map
-                ? {
-                    for (final e in (j['prozesse'] as Map).entries)
-                      int.parse('${e.key}'): e.value as String,
-                  }
+                ? {for (final e in (j['prozesse'] as Map).entries) int.parse('${e.key}'): e.value as String}
                 : {
                     for (final id in j['prozessIds'] as List? ?? const [])
                       if (id is int && id > 0) id: 'unbekannt',
@@ -176,15 +149,11 @@ class PluginInstallationsablage {
           ),
         );
       } on FormatException catch (x) {
-        beiFehler?.call(
-          'Ein vorbereiteter Installationsauftrag ist beschädigt (${x.runtimeType}).',
-        );
+        beiFehler?.call('Ein vorbereiteter Installationsauftrag ist beschädigt (${x.runtimeType}).');
       } on PluginFehler catch (x) {
         beiFehler?.call(x.grund);
       } on FileSystemException catch (x) {
-        beiFehler?.call(
-          'Ein vorbereiteter Installationsauftrag ist nicht lesbar (${x.runtimeType}).',
-        );
+        beiFehler?.call('Ein vorbereiteter Installationsauftrag ist nicht lesbar (${x.runtimeType}).');
       }
     }
     return ergebnis;

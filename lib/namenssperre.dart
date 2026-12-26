@@ -6,7 +6,7 @@
 // trotzdem an die KI geht (datenschutz.dart); eine Protokollzeile erscheint
 // nur als Platzhalter. Hier steht die Regel selbst, ohne Flutter und ohne Ein-
 // und Ausgabe; wo geprüft wird, steht in datenschutz.dart (Antworten,
-// Pfade), laufende_plugins.dart, app_adresse.dart und, für Gruppennamen,
+// Pfade), laufende_plugins/aufruf_ausfuehrung.dart, app_adresse/endpunkte.dart und, für Gruppennamen,
 // moodle/gruppen_ausgabe.dart.
 //
 // Die Regel ist bewusst einfach; Tippfehler, Dateiformate und alles Weitere

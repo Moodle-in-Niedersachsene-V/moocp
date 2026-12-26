@@ -1,4 +1,4 @@
-part of 'laufende_plugins.dart';
+part of '../laufende_plugins.dart';
 
 // Nur Elternbeziehungen und Startkennungen lesen, nie Befehlszeilen oder
 // Umgebungen. Die Startkennung unterscheidet einen Prozess von einem späteren
@@ -12,16 +12,10 @@ Future<Map<int, ({int eltern, String? start})>?> _pluginProzessTabelle() async {
             '-Command',
             'Get-CimInstance Win32_Process | ForEach-Object { if (\$_.CreationDate) { "\$(\$_.ProcessId) \$(\$_.ParentProcessId) \$(\$_.CreationDate.ToFileTimeUtc())" } }',
           ])
-        : await prozessAusfuehren(
-            'ps',
-            ['-axo', 'pid=,ppid=,lstart='],
-            dazu: {'LC_ALL': 'C'},
-          );
+        : await prozessAusfuehren('ps', ['-axo', 'pid=,ppid=,lstart='], dazu: {'LC_ALL': 'C'});
     if (r.exitCode != 0) return null;
     final tabelle = <int, ({int eltern, String? start})>{};
-    final boot = Platform.isLinux
-        ? await File('/proc/sys/kernel/random/boot_id').readAsString()
-        : '';
+    final boot = Platform.isLinux ? await File('/proc/sys/kernel/random/boot_id').readAsString() : '';
     for (final z in '${r.stdout}'.split('\n')) {
       final m = RegExp(r'^\s*(\d+)\s+(\d+)\s+(.+?)\s*$').firstMatch(z);
       if (m == null) continue;
@@ -67,9 +61,7 @@ Future<bool> _pluginFamilieBeendet(Map<int, String> prozesse) async {
   for (final e in prozesse.entries) {
     final jetzt = tabelle[e.key];
     if (jetzt == null) continue;
-    if (e.value == 'unbekannt' ||
-        jetzt.start == null ||
-        jetzt.start == e.value) {
+    if (e.value == 'unbekannt' || jetzt.start == null || jetzt.start == e.value) {
       return false;
     }
   }

@@ -106,15 +106,25 @@ Future<String> whAusfuehren(
     if (!ohneNutzerdaten(s4.felder)) {
       throw MoodleFehler('Die Einstellungen sehen Nutzerdaten vor; abgebrochen. Nichts geändert.');
     }
-    // Ersetzen: Einschreibungen, Rollen, Gruppen und Gruppierungen behalten. Moodle leert den Kurs
-    // sonst samt ihnen (Vorgabe: nicht behalten). Fehlt eines der Felder, geht es nicht weiter:
-    // Der Abbruch geschieht hier, vor dem Start, im Kurs ist noch nichts gelöscht.
     final einstellungen = [...s4.felder];
     // Only a whole course takes course badges along; a single activity does not.
     setCourseBadges(html_parser.parse(a4.text).documentElement!, einstellungen, on: wholeCourse);
+    final a8 = await moodle.senden(s4.aktion, einstellungen);
+    final s8 = restoreSeite(a8);
+    if (!s8.felder.any((e) => e.key == '_qf__restore_schema_form')) {
+      throw MoodleFehler('Das Schema kommt nicht wie gemessen. Nichts weiter gestartet.');
+    }
+    if (!ohneNutzerdaten(s8.felder)) {
+      throw MoodleFehler('Das Schema sieht Nutzerdaten vor; abgebrochen. Nichts geändert.');
+    }
+    final schema = [...s8.felder];
+    // Ersetzen: Einschreibungen, Rollen, Gruppen und Gruppierungen behalten. Moodle leert den Kurs
+    // sonst samt ihnen (Vorgabe: nicht behalten). Beide Einstellungen stehen auf der Schema-Seite.
+    // Fehlt eine, geht es nicht weiter: Der Abbruch geschieht vor dem Start, im Kurs ist noch
+    // nichts gelöscht.
     final behalten = <String>[];
     if (zielweg.loescht) {
-      final felder = behaltenFelder(a4);
+      final felder = behaltenFelder(a8);
       if (felder.rollen == null || felder.gruppen == null) {
         throw MoodleFehler('Moodle bietet beim Ersetzen nicht beide Einstellungen „Aktuelle Rollen und '
             'Einschreibungen behalten" und „Aktuelle Gruppen und Gruppierungen behalten" an '
@@ -124,32 +134,22 @@ Future<String> whAusfuehren(
       }
       behalten.addAll([felder.rollen!, felder.gruppen!]);
       for (final name in behalten) {
-        setze(einstellungen, name, '1');
+        setze(schema, name, '1');
       }
-    }
-    final s8 = restoreSeite(await moodle.senden(s4.aktion, einstellungen));
-    if (!s8.felder.any((e) => e.key == '_qf__restore_schema_form')) {
-      throw MoodleFehler('Das Schema kommt nicht wie gemessen. Nichts weiter gestartet.');
-    }
-    // Trägt die nächste Seite die Einstellungen weiter (UNGEMESSEN), müssen sie angekommen sein.
-    final nachS8 = letzteWerte(s8.felder);
-    for (final name in behalten) {
-      if (nachS8.containsKey(name) && nachS8[name] != '1') {
-        throw MoodleFehler('Moodle hat die Einstellung zum Behalten von Einschreibungen und Gruppen nicht '
-            'übernommen. Abgebrochen, bevor etwas gelöscht wurde; im Kurs ist nichts geändert.');
-      }
-    }
-    if (!ohneNutzerdaten(s8.felder)) {
-      throw MoodleFehler('Das Schema sieht Nutzerdaten vor; abgebrochen. Nichts geändert.');
     }
     // Neuer Kurs: Kursname, Kurzname und (falls das Formular es bietet) verborgen.
-    final schema = [...s8.felder];
     if (zielweg == Zielweg.neuerKurs) {
       whNeuerKursFelder(schema, neuerKursName!, kurzname!);
     }
     final s16 = restoreSeite(await moodle.senden(s8.aktion, schema));
     if (!s16.felder.any((e) => e.key == '_qf__restore_review_form')) {
       throw MoodleFehler('Die Prüfseite kommt nicht wie gemessen. Nichts weiter gestartet.');
+    }
+    // Die Prüfseite trägt jede Einstellung als verstecktes Feld weiter. Ohne beide auf 1 startet nichts.
+    final geprueft = letzteWerte(s16.felder);
+    if (behalten.any((name) => geprueft[name] != '1')) {
+      throw MoodleFehler('Moodle hat die Einstellung zum Behalten von Einschreibungen und Gruppen nicht '
+          'übernommen. Abgebrochen, bevor etwas gelöscht wurde; im Kurs ist nichts geändert.');
     }
 
     // Die Kennung für den Fortschritt ist die Restore-ID aus dem Prüfformular

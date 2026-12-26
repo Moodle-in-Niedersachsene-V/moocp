@@ -66,7 +66,7 @@
 - Abgeben aus Elementen: Die KI prüft und erneuert auf Wunsch alle Abgabebausteine eines Kurses, sagt, wo einer fehlt, und wenn Ihr Moodle damit nicht erprobt ist.
 
 ### 🐛 Fehlerbehebungen
-
+- „Ersetzen“ beim Wiederherstellen und Übertragen bricht nicht mehr damit ab, dass Moodle die Einstellungen zum Behalten von Einschreibungen und Gruppen nicht anbietet.
 - Freigaben: Beim Ersetzen eines Kurses und bei Forumsantworten sind Löschliste und Zielbeitrag sichtbar, wenn das Fenster Platz hat. Reicht er nicht, steht der Haken zum Löschen am Ende der Liste.
 - Sicherung als neuen Kurs wiederherstellen: „verborgen“ wirkt jetzt. moocp findet den neuen Kurs über den Kurznamen, verbirgt seine Aktivitäten, liest sie zurück und nennt Kursnummer, Kategorie und Sichtbarkeit des Kurses. Ist der Kurs nicht eindeutig bestimmbar, sagt die Antwort, dass nichts verborgen wurde.
 - Mehrere Moodle-Profile: moocp verwechselt nicht mehr die Kursnamen zweier Instanzen mit gleicher Kursnummer, weder in Freigaben noch bei der Namensprüfung vor Sichern und Wiederherstellen.

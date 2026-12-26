@@ -30,6 +30,7 @@ class AnmeldeartBereich extends StatelessWidget {
     required this.aufAufrechterhalten,
     required this.aufBrowserAnmelden,
     this.aufAbbrechen,
+    this.ausfuellhilfe,
     this.gesperrt = false,
   });
 
@@ -57,6 +58,10 @@ class AnmeldeartBereich extends StatelessWidget {
   /// Bricht die Anmeldung im Browser ab und schließt ihn. Nicht null genau
   /// dann, wenn der Browser offen ist.
   final VoidCallback? aufAbbrechen;
+
+  /// Die Ausfüllhilfe (ausfuellhilfe_bereich.dart), nur bei der Anmeldung im
+  /// Browser.
+  final Widget? ausfuellhilfe;
 
   /// Die Beschriftung des Browser-Knopfs: bei genau einem Anbieter der Text
   /// seines Knopfs auf der Anmeldeseite.
@@ -137,15 +142,16 @@ class AnmeldeartBereich extends StatelessWidget {
             ],
           ),
         )),
+        if (ausfuellhilfe case final hilfe?) oben(hilfe, 0),
         if (angemeldet)
           oben(const Text('Im Browser angemeldet'))
         else ...[
           ...erklaerung,
           oben(Text(
             anmeldungAufrechterhalten
-                ? 'Gespeichert wird nur die Sitzung bei Moodle, verschlüsselt auf diesem Rechner. War die App '
+                ? 'Von der Sitzung wird nur die bei Moodle gespeichert, verschlüsselt auf diesem Rechner. War die App '
                     'länger aus, als eine Sitzung dauert, melden Sie sich neu an.'
-                : 'Gespeichert wird nichts: Nach einem Neustart melden Sie sich neu an.',
+                : 'Die Sitzung wird nicht gespeichert: Nach einem Neustart melden Sie sich neu an.',
             style: klein,
           ), 4),
           if (!weitergeleitet)

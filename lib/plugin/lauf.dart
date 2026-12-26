@@ -351,14 +351,26 @@ String _skriptKlein(String pfad) {
 /// die Adresse der App lesbar sein. Endet der Lauf, lehnt der Aufrufer jede
 /// weitere Anfrage ab.
 class ZusatzLeser extends PluginAufrufer {
-  ZusatzLeser(super.zugang, super.name, this.zusatzadressen, [this.lauf, bool ohneWegZurKi = false])
-    : super(ohneWegZurKi: ohneWegZurKi);
+  ZusatzLeser(
+    super.zugang,
+    super.name,
+    this.zusatzadressen, {
+    this.lauf,
+    super.ohneWegZurKi,
+    this.safePathOnly = false,
+  });
 
   final List<Zusatzadresse> zusatzadressen;
 
   /// Der Lauf des Aufrufs; null bei einem Plugin ohne Weg zur KI (E42), das
   /// ohne Lauf und ohne Bindung an Kurs oder Aktivität liest.
   final Lauf? lauf;
+
+  /// Whether every log line and every message to the plugin shows only what
+  /// [sichererPfadImProtokoll] keeps of the path: for the download, where the
+  /// path behind the script name does not go through the privacy check
+  /// ([MoodleLeser.adressePruefen]).
+  final bool safePathOnly;
 
   /// Die Zusatzadresse mit der Art „lesen“, zu der [uri] passt.
   Zusatzadresse? leseadresse(Uri uri) => zusatzadresseFuer(zusatzadressen, uri, ZugriffsArt.lesen);
@@ -390,21 +402,41 @@ class ZusatzLeser extends PluginAufrufer {
   static Uri _gekuerzt(Uri uri) => uri.replace(path: skriptPfad(uri));
 
   @override
-  String pfadImProtokoll(Uri uri) => ohneWegZurKi ? sichererPfadImProtokoll(uri) : skriptPfad(uri);
+  String logTarget(Uri uri) =>
+      safePathOnly && !ohneWegZurKi ? safeAddressForLog(uri) : super.logTarget(uri);
+
+  /// The address up to the script name for a log line.
+  String _scriptTarget(Uri uri) => ohneWegZurKi
+      ? sichererPfadImProtokoll(uri)
+      : safePathOnly
+      ? safeAddressForLog(uri)
+      : skriptAdresse(uri);
+
+  @override
+  String pfadImProtokoll(Uri uri) =>
+      ohneWegZurKi || safePathOnly ? sichererPfadImProtokoll(uri) : skriptPfad(uri);
 
   @override
   String anfragezeile(String methode, Uri uri, Anhang? anhang) => leseadresse(uri) != null
-      ? '$name, Zusatzadresse: $methode ${ohneWegZurKi ? sichererPfadImProtokoll(uri) : skriptAdresse(uri)}'
+      ? '$name, Zusatzadresse: $methode ${_scriptTarget(uri)}'
       : super.anfragezeile(methode, uri, anhang);
 
   @override
   String sperrzeile(String methode, Uri uri, String regel) => regel.startsWith(PluginAufrufer.regelLauf)
-      ? '$name: Im Lauf abgewiesen: $methode ${skriptAdresse(uri)} (passt nicht zum Lauf)'
+      ? '$name: Im Lauf abgewiesen: $methode ${safePathOnly ? _scriptTarget(uri) : skriptAdresse(uri)} (passt nicht zum Lauf)'
       : super.sperrzeile(methode, _gekuerzt(uri), regel);
 
   @override
   String ablehnzeile(String methode, Uri uri, Felder? formular) =>
       super.ablehnzeile(methode, _gekuerzt(uri), formular);
+
+  /// With [safePathOnly], [message] with the path of [uri] in its safe form:
+  /// a message goes to the plugin, which may hand it on to the AI.
+  String _withSafePath(String message, Uri uri) =>
+      safePathOnly && uri.path.length > 1 ? message.replaceAll(uri.path, sichererPfadImProtokoll(uri)) : message;
+
+  @override
+  String sperrmeldung(Uri uri, String regel) => _withSafePath(super.sperrmeldung(uri, regel), uri);
 
   @override
   String ablehnmeldung(String methode, Uri uri) {
@@ -413,7 +445,7 @@ class ZusatzLeser extends PluginAufrufer {
       return 'Abgelehnt: Die Adresse trägt den Parameter sesskey; mit ihm löst eine Adresse in Moodle eine Aktion '
           'aus. Lesen geht ohne ihn.';
     }
-    return super.ablehnmeldung(methode, uri);
+    return _withSafePath(super.ablehnmeldung(methode, uri), uri);
   }
 }
 
@@ -651,7 +683,13 @@ class LaufSteuerung {
     try {
       final r = await Future.any<Antwort?>([
         moodle.lesenAls(
-          ZusatzLeser(moodle, plugin.aufrufer, plugin.zusatzadressen, wirksamerLauf, !plugin.hatWegZurKi),
+          ZusatzLeser(
+            moodle,
+            plugin.aufrufer,
+            plugin.zusatzadressen,
+            lauf: wirksamerLauf,
+            ohneWegZurKi: !plugin.hatWegZurKi,
+          ),
           uri,
           hoechstens: textHoechstens,
         ),
@@ -677,12 +715,17 @@ class LaufSteuerung {
 
   /// `POST /v1/moodle/zusatz/datei` `{"pfad": "/…?…"}`: lädt eine Datei über
   /// eine Zusatzadresse dieses Plugins mit der Art „lesen“ herunter.
+  ///
+  /// The file never lands in the working folder and is stored under a
+  /// running number. So a name behind the script name (the file name of a
+  /// submission) does not block the download (E36), and every log line and
+  /// message here shows the path only up to the script name.
   Future<PluginAntwort> zusatzDatei(
     PluginInfo plugin,
     PluginKontext kontext,
     Map<String, Object?> daten,
   ) async {
-    final adresse = _leser.adressePruefen(plugin, kontext, daten);
+    final adresse = _leser.adressePruefen(plugin, kontext, daten, safePathOnly: true);
     if (adresse case final PluginAntwort fehler) return fehler;
     final uri = adresse as Uri;
     final protokoll = kontext.kontext.protokoll;
@@ -691,7 +734,7 @@ class LaufSteuerung {
       protokoll.eintrag(
         Art.gesperrt,
         '${plugin.aufrufer}: Herunterladen über eine Zusatzadresse außerhalb eines Laufs abgewiesen: '
-        'GET ${skriptAdresse(uri)}',
+        'GET ${safeAddressForLog(uri)}',
       );
       return pluginFehler(
         HttpStatus.forbidden,
@@ -703,12 +746,13 @@ class LaufSteuerung {
     if (zusatzadresseFuer(plugin.zusatzadressen, uri, ZugriffsArt.lesen) == null) {
       protokoll.eintrag(
         Art.gesperrt,
-        '${plugin.aufrufer}: Gesperrt: GET ${plugin.hatWegZurKi ? skriptAdresse(uri) : sichererPfadImProtokoll(uri)} '
+        '${plugin.aufrufer}: Gesperrt: '
+        'GET ${plugin.hatWegZurKi ? safeAddressForLog(uri) : sichererPfadImProtokoll(uri)} '
         '(keine Zusatzadresse „lesen“ dieses Plugins)',
       );
       return pluginFehler(
         HttpStatus.forbidden,
-        'Abgelehnt: ${skriptPfad(uri)} ist keine Zusatzadresse dieses Plugins mit der Art „lesen“. Dateien, die die '
+        'Abgelehnt: ${sichererPfadImProtokoll(uri)} ist keine Zusatzadresse dieses Plugins mit der Art „lesen“. Dateien, die die '
         'Positivliste von moocp erlaubt, lädt ein Plugin über $pfadMoodleDatei.',
       );
     }
@@ -742,7 +786,14 @@ class LaufSteuerung {
     }
     final moodle = kontext.kontext.moodle;
     final laden = moodle.herunterladenAls(
-      ZusatzLeser(moodle, plugin.aufrufer, plugin.zusatzadressen, wirksamerLauf, !plugin.hatWegZurKi),
+      ZusatzLeser(
+        moodle,
+        plugin.aufrufer,
+        plugin.zusatzadressen,
+        lauf: wirksamerLauf,
+        ohneWegZurKi: !plugin.hatWegZurKi,
+        safePathOnly: true,
+      ),
       uri,
       ziel,
       abbruch: wirksamerLauf != null ? Future.any([kontext.ende, wirksamerLauf.ende]) : kontext.ende,

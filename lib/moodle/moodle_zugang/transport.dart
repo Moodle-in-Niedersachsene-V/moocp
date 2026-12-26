@@ -199,7 +199,7 @@ class MoodleTransport {
         'GET ${aufrufer.pfadImProtokoll(aktuellPfad)}: keine Antwort innerhalb der Zeitgrenze',
       );
       throw MoodleNichtErreichbar(
-        'Moodle antwortet nicht (${startPfad.path}). Später noch einmal versuchen.',
+        'Moodle antwortet nicht (${aufrufer.pfadImProtokoll(startPfad)}). Später noch einmal versuchen.',
       );
     } on FileSystemException catch (e) {
       // Writing the part file or renaming it failed on this computer. Before

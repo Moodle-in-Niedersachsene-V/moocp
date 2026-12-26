@@ -44,6 +44,8 @@ final _zusatzadressen = [
     ZugriffsArt.lesen,
     'Lädt Dateien des Exports.',
   ),
+  // An additional address without ".php" in its path.
+  Zusatzadresse(Adressmuster.parsen('/local/beispiel/abgaben/*'), ZugriffsArt.lesen, 'Lädt Abgaben.'),
   Zusatzadresse(Adressmuster.parsen('/mod/beispiel/speichern.php'), ZugriffsArt.schreiben, 'Speichert.'),
 ];
 
@@ -286,12 +288,108 @@ void main() {
       expect(zeilen().join('\n'), isNot(contains('Liste_Klasse')));
     });
 
-    test('ein Pfad mit einem Namen des Laufs geht gar nicht erst an Moodle', () async {
+    // #766: learners often put their name into the file name of a submission.
+    const withName = '/pluginfile.php/950/mod_beispiel/export/0/Erika_Mustermann.csv';
+
+    void expectNoName(String text) {
+      expect(text.toLowerCase(), isNot(contains('erika')));
+      expect(text.toLowerCase(), isNot(contains('mustermann')));
+    }
+
+    test('a file name with a name of the run is downloaded; log, answer and stored file do not show it', () async {
       final a = await imLauf();
       moodle.angefragt.clear();
-      final r = await laden(a.token, '/pluginfile.php/950/mod_beispiel/export/0/Erika_Mustermann.csv');
-      expect(r.status, 422);
+      protokoll.leeren();
+      final r = await laden(a.token, '$withName?forcedownload=1');
+
+      expect(r.status, 200, reason: r.roh);
+      expect(r.json['bytes'], exportGroesse);
+      expect(moodle.angefragt, ['GET $withName?forcedownload=1']);
+      expect(p.basename(r.json['datei'] as String), matches(RegExp(r'^\d+\.csv$')));
+      expect(zeilen(), ['moodle: Plugin „Beispiel“, Zusatzadresse: GET /pluginfile.php?forcedownload=… → 200']);
+      expectNoName(r.roh);
+      expectNoName(_dateien(ordnerDerDownloads()).join('\n'));
+      expect(_dateien(Directory(p.join(wurzel.path, 'arbeitsordner'))), isEmpty);
+    });
+
+    test('an additional address without ".php": the log shows only the first directory', () async {
+      final a = await imLauf();
+      moodle.angefragt.clear();
+      protokoll.leeren();
+      final r = await laden(a.token, '/local/beispiel/abgaben/Erika_Mustermann.pdf?id=12');
+
+      expect(r.status, 200, reason: r.roh);
+      expect(moodle.angefragt, ['GET /local/beispiel/abgaben/Erika_Mustermann.pdf?id=12']);
+      expect(p.basename(r.json['datei'] as String), matches(RegExp(r'^\d+\.pdf$')));
+      expect(zeilen(), ['moodle: Plugin „Beispiel“, Zusatzadresse: GET /local/?id=… → 200']);
+      expectNoName(r.roh);
+    });
+
+    test('the same address through /v1/moodle/datei and /v1/moodle/zusatz/lesen stays blocked (422)', () async {
+      final a = await imLauf();
+      moodle.angefragt.clear();
+      protokoll.leeren();
+      for (final funktion in [pfadMoodleDatei, pfadZusatzLesen]) {
+        final r = await anAdresse(adresse.adresse, funktion, {'pfad': withName}, token: a.token);
+        expect(r.status, 422, reason: funktion);
+      }
       expect(moodle.angefragt, isEmpty);
+      expectNoName(zeilen().join('\n'));
+      expect(_dateien(Directory(p.join(wurzel.path, 'arbeitsordner'))), isEmpty);
+    });
+
+    test('a name in a parameter name or before the script name still blocks the download (422)', () async {
+      final a = await imLauf();
+      moodle.angefragt.clear();
+      protokoll.leeren();
+      for (final pfad in [
+        '/mod/beispiel/export.php?id=501&Erika=1',
+        '/mod/beispiel/export.php?id=501&M%75stermann=1',
+        '/mod/Erika/export.php?id=501',
+        '/mod/M%75stermann/export.php?id=501',
+      ]) {
+        expect((await laden(a.token, pfad)).status, 422, reason: pfad);
+      }
+      expect(moodle.angefragt, isEmpty);
+      expectNoName(zeilen().join('\n'));
+      expect(_dateien(ordnerDerDownloads()), isEmpty);
+    });
+
+    test('a rejected request does not show the file name in the log either', () async {
+      final a = await imLauf();
+      moodle.angefragt.clear();
+      protokoll.leeren();
+      for (final (daten, status) in [
+        // A method other than GET.
+        ({'pfad': withName, 'methode': 'POST'}, 405),
+        // Not an additional address of this plugin, also without ".php" in the path.
+        ({'pfad': '/pluginfile.php/55/mod_folder/content/0/Erika_Mustermann.pdf'}, 403),
+        ({'pfad': '/abgaben/Erika_Mustermann.pdf'}, 403),
+        // An additional address, but not the context of the run.
+        ({'pfad': '/pluginfile.php/951/mod_beispiel/export/0/Erika_Mustermann.csv'}, 403),
+        // An additional address without ".php", for another course than the run's.
+        ({'pfad': '/local/beispiel/abgaben/Erika_Mustermann.pdf?id=13'}, 403),
+      ]) {
+        final r = await anAdresse(adresse.adresse, pfadZusatzDatei, daten, token: a.token);
+        expect(r.status, status, reason: '$daten: ${r.roh}');
+        expectNoName(r.roh);
+      }
+      // A redirect target in the run's context that the plugin may not read.
+      final umgeleitet = await laden(a.token, '/mod/beispiel/export.php?id=501&umleitung=10');
+      expect(umgeleitet.status, 403, reason: umgeleitet.roh);
+      expectNoName(umgeleitet.roh);
+      expect(moodle.angefragt, ['GET /mod/beispiel/export.php?id=501&umleitung=10']);
+      moodle.angefragt.clear();
+      // Outside a run; the names stay loaded.
+      expect((await beenden(a.token)).status, 200);
+      final r = await laden(a.token, withName);
+      expect(r.status, 403);
+      expectNoName(r.roh);
+
+      expect(moodle.angefragt, isEmpty);
+      expect(zeilen(), hasLength(9));
+      expect(zeilen(), contains('gesperrt: Plugin „Beispiel“: Im Lauf abgewiesen: GET /local/?id=… (passt nicht zum Lauf)'));
+      expectNoName(zeilen().join('\n'));
       expect(_dateien(ordnerDerDownloads()), isEmpty);
     });
 

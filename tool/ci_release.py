@@ -252,7 +252,7 @@ def next_nightly_number(repo, base, date):
     return max(numbers, default=0) + 1
 
 
-# Die Namen der Aufträge im Workflow Checks, zugleich die erforderlichen Prüfungen von main.
+# Die Namen der Aufträge im Workflow Checks (`.github/workflows/checks.yml`).
 REQUIRED_CHECKS = ('flutter analyze', 'flutter test')
 
 

@@ -38,6 +38,7 @@ import 'package:html/parser.dart' as html_parser;
 import 'package:path/path.dart' as p;
 
 import '../freigabe.dart';
+import '../zeit_takt.dart';
 import 'backup_badge_stripper.dart';
 import 'formular.dart';
 import 'kurs.dart';
@@ -523,6 +524,7 @@ Future<String> _warten(
   final id = vg.backupid!;
   final ende = jetzt().add(gesamt);
   var erster = true;
+  var abfrageSchritt = 0;
   try {
     while (true) {
       vorgaenge.pruefeBindung(vg);
@@ -564,7 +566,7 @@ Future<String> _warten(
             '${fortschritt == null ? 'unbekannt' : '${(fortschritt * 100).round()} %'}. '
             'Mit sicherung_status später prüfen.';
       }
-      await schlafe(takt);
+      await schlafe(naechsterTakt(abfrageSchritt++, takt, stufen: moodleAbfrageStufen));
     }
 
     final dateiname = vg.dateiname;

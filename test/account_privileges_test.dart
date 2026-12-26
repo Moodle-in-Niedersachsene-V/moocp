@@ -1,6 +1,5 @@
-// Account rights after sign-in (#328): which checks go out, what they establish,
-// (how the app shows it:
-// account_privilege_ui_test.dart).
+// Account rights after sign-in (#328): which checks go out and what they
+// establish (how the app shows it: account_privilege_ui_test.dart).
 import 'package:flutter_test/flutter_test.dart';
 import 'package:moocp/moodle/account_privileges.dart';
 import 'package:moocp/moodle/moodle_zugang.dart';
@@ -87,8 +86,14 @@ void main() {
     test('$name: ${expected.name}, no warning', () async {
       rights(search: search, page: page);
       final checker = await signIn();
-      await bisWahr(() => logText().contains('editcategory.php') && checker.state.value == expected,
-          was: 'Ergebnis ${expected.name}');
+      await bisWahr(
+        () =>
+            (expected == AccountPrivilege.unknown
+                ? logText().contains('Kontorechte nicht feststellbar')
+                : logText().contains('editcategory.php')) &&
+            checker.state.value == expected,
+        was: 'Ergebnis ${expected.name}',
+      );
       expect(checker.takeWarning(), isFalse);
     });
   }

@@ -102,13 +102,17 @@ class _Moodle {
   bool altEntfernt = false;
   String? gewaehlterWeg;
 
-  /// Wie die Einstellungsseite die Felder „Rollen und Einschreibungen behalten" und
-  /// „Gruppen und Gruppierungen behalten" anbietet: beide (mit verstecktem 0 und Kontrollkästchen),
-  /// nurCheckbox (nicht angekreuztes Kontrollkästchen ohne verstecktes Feld), nurRollen, gesperrt, keine.
+  /// Wie die Schema-Seite die Kurs-Einstellungen „Rollen und Einschreibungen behalten" und
+  /// „Gruppen und Gruppierungen behalten" anbietet (Moodle 5.1: je eine Auswahl `<select>`):
+  /// beide, nurRollen, gesperrt (`disabled`), versteckt (von der Verwaltung gesperrt: nur
+  /// verstecktes Feld), verworfen (Moodle übernimmt die Wahl nicht), keine.
   String keepAngebot = 'beide';
 
   /// Die Felder, die die Einstellungsseite zurückbekam.
   Map<String, String>? einstellungsFormular;
+
+  /// Die Felder, die die Schema-Seite zurückbekam.
+  Map<String, String>? schemaFormular;
 
   /// Courses with the chosen short name that appear once a restore into a new course has finished.
   List<int> neueKurse = [88];
@@ -139,17 +143,19 @@ class _Moodle {
     _ => '',
   };
 
+  static const _rollenFeld = 'setting_course_keep_roles_and_enrolments';
+  static const _gruppenFeld = 'setting_course_keep_groups_and_groupings';
+
   String get _keepFelder {
-    String feld(String name, {bool gesperrt = false}) => keepAngebot == 'nurCheckbox'
-        ? '<input type="checkbox" name="$name" value="1">'
-        : '<input type="hidden" name="$name" value="0"><input type="checkbox" name="$name" value="1"${gesperrt ? ' disabled' : ''}>';
-    const rollen = 'setting_root_keep_roles_and_enrolments';
-    const gruppen = 'setting_root_keep_groups_and_groupings';
+    String feld(String name, {bool gesperrt = false}) => '<select name="$name"${gesperrt ? ' disabled' : ''}>'
+        '<option value="1">Ja</option><option value="0" selected>Nein</option></select>';
     return switch (keepAngebot) {
       'keine' => '',
-      'nurRollen' => feld(rollen),
-      'gesperrt' => feld(rollen) + feld(gruppen, gesperrt: true),
-      _ => feld(rollen) + feld(gruppen),
+      'nurRollen' => feld(_rollenFeld),
+      'gesperrt' => feld(_rollenFeld) + feld(_gruppenFeld, gesperrt: true),
+      'versteckt' => '<input type="hidden" name="$_rollenFeld" value="0">'
+          '<input type="hidden" name="$_gruppenFeld" value="0">',
+      _ => feld(_rollenFeld) + feld(_gruppenFeld),
     };
   }
   Future<void> _verbieten(HttpRequest r) async {
@@ -355,8 +361,16 @@ class _Moodle {
                 ? '${page('<div class="alert alert-danger">Nicht protokollieren</div>')}${form({'restore': restore, 'stage': '32', 'substage': '1'})}'
                 : page('Gestartet');
           } else if (f.containsKey('_qf__restore_schema_form')) {
+            schemaFormular = f;
             neuerKurzname = f['setting_course_course_shortname'] ?? neuerKurzname;
-            answer = form({'_qf__restore_review_form': '1', 'stage': '16', 'restore': restore});
+            // Die Prüfseite trägt jede Einstellung als verstecktes Feld weiter.
+            answer = form({
+              '_qf__restore_review_form': '1',
+              'stage': '16',
+              'restore': restore,
+              for (final name in [_rollenFeld, _gruppenFeld])
+                if (f[name] != null) name: keepAngebot == 'verworfen' ? '0' : f[name]!,
+            });
           } else if (f.containsKey('_qf__restore_settings_form')) {
             einstellungsFormular = f;
             answer = form({
@@ -367,10 +381,10 @@ class _Moodle {
                 'setting_course_course_fullname': '',
                 'setting_course_course_shortname': '',
               },
-            });
+            }, extra: _keepFelder);
           } else if (f.containsKey('target')) {
             gewaehlterWeg = f['target'];
-            answer = form({'_qf__restore_settings_form': '1', 'stage': '4', 'restore': restore}, extra: '$_keepFelder$_badgeField');
+            answer = form({'_qf__restore_settings_form': '1', 'stage': '4', 'restore': restore}, extra: _badgeField);
           } else {
             // Alle fünf Wege wie im Kurskontext (gemessen); die App nimmt das Formular mit ihrem target.
             answer = [
@@ -1667,9 +1681,9 @@ void main() {
         expect(punkte, isNot(contains('nicht enthalten (geprüft)')));
 
         // Einschreibungen und Gruppen behalten: beide Felder gesendet, auf 1.
-        final gesendet = external.einstellungsFormular!;
-        expect(gesendet['setting_root_keep_roles_and_enrolments'], '1');
-        expect(gesendet['setting_root_keep_groups_and_groupings'], '1');
+        final gesendet = external.schemaFormular!;
+        expect(gesendet['setting_course_keep_roles_and_enrolments'], '1');
+        expect(gesendet['setting_course_keep_groups_and_groupings'], '1');
 
         // Rückleseprobe: Alle vier Aktivitäten von vorher sind weg, und das steht in der Antwort.
         expect(result, contains('Alle 4 vor dem Lauf gelisteten Aktivitäten sind aus dem Kurs verschwunden'));
@@ -1718,7 +1732,7 @@ void main() {
       expect(external.starts, 0);
     });
 
-    for (final angebot in ['keine', 'nurRollen', 'gesperrt']) {
+    for (final angebot in ['keine', 'nurRollen', 'gesperrt', 'versteckt']) {
       test('bietet Moodle die Einstellungen nicht (ganz) an ($angebot), bricht das Werkzeug vor dem Löschen ab', () async {
         external.keepAngebot = angebot;
         antworten();
@@ -1726,10 +1740,10 @@ void main() {
         expect(result, contains('nicht beide Einstellungen'), reason: result);
         expect(result, contains('Ohne sie würden Einschreibungen und Gruppen mitgelöscht'));
         expect(result, contains('Abgebrochen, bevor etwas gelöscht wurde'));
-        if (angebot != 'keine') expect(result, isNot(contains('fehlt: Rollen')));
-        if (angebot != 'keine') expect(result, contains('fehlt: Gruppen und Gruppierungen'));
+        if (angebot == 'nurRollen' || angebot == 'gesperrt') expect(result, isNot(contains('fehlt: Rollen')));
+        if (angebot == 'nurRollen' || angebot == 'gesperrt') expect(result, contains('fehlt: Gruppen und Gruppierungen'));
         expect(external.starts, 0, reason: 'Schritt 16 wurde nie gesendet');
-        expect(external.einstellungsFormular, isNull, reason: 'schon die Einstellungen gingen nicht ab');
+        expect(external.schemaFormular, isNull, reason: 'schon das Schema ging nicht ab');
         expect(external.altEntfernt, isFalse);
         final v = (await Vorgaenge(folder.path, profilKennung: profile.kennung).alle()).single;
         expect(v.wiederherstellung, WiederherstellungStand.fehlgeschlagen);
@@ -1737,13 +1751,13 @@ void main() {
       });
     }
 
-    test('ein nicht angekreuztes Kontrollkästchen ohne verstecktes Feld zählt als angeboten und wird gesendet', () async {
-      external.keepAngebot = 'nurCheckbox';
+    test('übernimmt Moodle die Wahl nicht, startet nichts', () async {
+      external.keepAngebot = 'verworfen';
       antworten();
       final result = await client.tool('wiederherstellen_datei', ersetzen);
-      expect(result, contains('verified: true'), reason: result);
-      expect(external.einstellungsFormular!['setting_root_keep_roles_and_enrolments'], '1');
-      expect(external.einstellungsFormular!['setting_root_keep_groups_and_groupings'], '1');
+      expect(result, contains('nicht übernommen'), reason: result);
+      expect(external.starts, 0);
+      expect(external.altEntfernt, isFalse);
     });
 
     test('bleibt das Alte stehen, nennt die Antwort die Abweichung und ist nicht verifiziert', () async {
@@ -1808,8 +1822,8 @@ void main() {
       expect(punkte, isNot(contains('Einschreibungen, Rollen, Gruppen und Gruppierungen bleiben')));
       expect(punkte, isNot(contains('behalten')));
       // Moodle bietet die Felder nur beim Leeren an; die Attrappe immer. Beim Verschmelzen bleiben sie, wie sie sind.
-      expect(external.einstellungsFormular!['setting_root_keep_roles_and_enrolments'], '0');
-      expect(external.einstellungsFormular!['setting_root_keep_groups_and_groupings'], '0');
+      expect(external.schemaFormular!['setting_course_keep_roles_and_enrolments'], '0');
+      expect(external.schemaFormular!['setting_course_keep_groups_and_groupings'], '0');
     });
 
     test('Übertragung mit Ersetzen: Zusammenfassung und Zielfreigabe fragen auf Stufe keine, nur die zweite hat die Liste', () async {
@@ -1831,7 +1845,7 @@ void main() {
       expect(gesehen[1].links, isNotEmpty);
       expect(gesehen[1].abhaken, hasLength(1));
       expect(approvals.ausgelassen, 0);
-      expect(external.einstellungsFormular!['setting_root_keep_roles_and_enrolments'], '1');
+      expect(external.schemaFormular!['setting_course_keep_roles_and_enrolments'], '1');
     });
 
     test('lehnt die Lehrkraft in der Zielfreigabe ab, wird in dem Kurs nichts gelöscht', () async {

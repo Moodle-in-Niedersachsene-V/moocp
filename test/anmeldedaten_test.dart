@@ -39,6 +39,16 @@ void main() {
     expect(await Anmeldedaten.anbieterLaden(kennung: 'p', adresse: instanz), isNull);
   });
 
+  test('scheitert das Schreiben in den sicheren Speicher, gilt nichts als hinterlegt', () async {
+    SharedPreferences.setMockInitialValues({});
+    FlutterSecureStoragePlatform.instance = _AnbieterMitSchreibfehler();
+    addTearDown(() => FlutterSecureStorage.setMockInitialValues({}));
+    const z = (benutzer: 'e.mustermann', passwort: 'geheim', herkunft: null);
+    const instanz = 'https://moodle.schule.example';
+    await expectLater(Anmeldedaten.anbieterSpeichern(z, kennung: 'q', adresse: instanz), throwsA(anything));
+    expect(await Anmeldedaten.anbieterStand(kennung: 'q', adresse: instanz), isNull);
+  });
+
   test(
     'Testzugang gilt nur für die zugeordnete Profilkennung und Moodle-Adresse',
     () {
@@ -879,4 +889,12 @@ class _PasswortNichtLesbar extends TestFlutterSecureStoragePlatform {
   @override
   Future<void> delete({required String key, required Map<String, String> options}) async =>
       throw StateError('Passwortspeicher gesperrt');
+}
+
+class _AnbieterMitSchreibfehler extends TestFlutterSecureStoragePlatform {
+  _AnbieterMitSchreibfehler() : super({});
+
+  @override
+  Future<void> write({required String key, required String value, required Map<String, String> options}) async =>
+      throw StateError('Speicher gesperrt');
 }

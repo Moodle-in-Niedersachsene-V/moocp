@@ -420,14 +420,18 @@ class Anmeldedaten {
   static Future<AnbieterStand?> anbieterStand({required String kennung, required String adresse}) =>
       _nacheinander(kennung, () async {
         if (_ohneSpeicher(kennung, adresse)) return null;
-        final prefs = await SharedPreferences.getInstance();
-        try {
-          final j = jsonDecode(prefs.getString(_schluessel(_anbieterStand, kennung)) ?? '') as Map<String, dynamic>;
-          return (benutzer: j['benutzer'] as String, herkunft: j['herkunft'] as String?);
-        } catch (_) {
-          return null;
-        }
+        return _anbieterStandLesen(await SharedPreferences.getInstance(), kennung);
       });
+
+  /// Null, wenn nichts hinterlegt ist oder das Speichern nicht zu Ende kam.
+  static AnbieterStand? _anbieterStandLesen(SharedPreferences prefs, String kennung) {
+    try {
+      final j = jsonDecode(prefs.getString(_schluessel(_anbieterStand, kennung)) ?? '') as Map<String, dynamic>;
+      return (benutzer: j['benutzer'] as String, herkunft: j['herkunft'] as String?);
+    } catch (_) {
+      return null;
+    }
+  }
 
   /// Die Zugangsdaten beim Anbieter, nur für die Instanzadresse, für die sie
   /// hinterlegt wurden; bei einer anderen werden sie gelöscht.
@@ -435,7 +439,7 @@ class Anmeldedaten {
       _nacheinander(kennung, () async {
         if (_ohneSpeicher(kennung, adresse)) return null;
         final prefs = await SharedPreferences.getInstance();
-        if (prefs.getString(_schluessel(_anbieterStand, kennung)) == null) return null;
+        if (_anbieterStandLesen(prefs, kennung) == null) return null;
         final text = await _zugriff<String?>(() => _sicher.read(key: _schluessel(_anbieter, kennung)));
         try {
           final j = jsonDecode(text ?? '') as Map<String, dynamic>;
@@ -463,11 +467,9 @@ class Anmeldedaten {
         final instanz = Instanzadresse.ausAnmeldung(adresse, http: testbetriebAktiv)?.anzeige;
         if (instanz == null) return false;
         final prefs = await SharedPreferences.getInstance();
-        // Der Stand zuerst: Bricht es danach ab, findet Löschen den Rest.
-        await _geschrieben(prefs.setString(
-          _schluessel(_anbieterStand, kennung),
-          jsonEncode({'benutzer': z.benutzer, 'herkunft': z.herkunft}),
-        ));
+        // Erst als unvollständig merken: Scheitert das Schreiben, gilt nichts
+        // als hinterlegt, und Löschen findet trotzdem den Rest.
+        await _geschrieben(prefs.setString(_schluessel(_anbieterStand, kennung), '{}'));
         await _zugriff(() => _sicher.write(
               key: _schluessel(_anbieter, kennung),
               value: jsonEncode({
@@ -477,6 +479,10 @@ class Anmeldedaten {
                 'instanzadresse': instanz,
               }),
             ));
+        await _geschrieben(prefs.setString(
+          _schluessel(_anbieterStand, kennung),
+          jsonEncode({'benutzer': z.benutzer, 'herkunft': z.herkunft}),
+        ));
         return true;
       });
 

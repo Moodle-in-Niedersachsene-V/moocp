@@ -33,6 +33,9 @@ class _AusfuellhilfeBereichState extends State<AusfuellhilfeBereich> {
   final _passwort = TextEditingController();
   AnbieterStand? _stand;
   bool _offen = false;
+
+  /// Speichern oder Entfernen läuft: Bis dahin nimmt der Bereich nichts an.
+  bool _laeuft = false;
   String? _fehler;
 
   @override
@@ -54,14 +57,17 @@ class _AusfuellhilfeBereichState extends State<AusfuellhilfeBereich> {
   }
 
   Future<void> _speichern() async {
+    if (_laeuft) return;
     final benutzer = _benutzer.text.trim();
     if (benutzer.isEmpty || _passwort.text.isEmpty) {
       setState(() => _fehler = 'Bitte Benutzername und Passwort Ihres Anbieters eingeben.');
       return;
     }
+    setState(() => _laeuft = true);
     final fehler = await widget.speichern(benutzer, _passwort.text);
     if (!mounted) return;
     setState(() {
+      _laeuft = false;
       _fehler = fehler;
       if (fehler == null) {
         _offen = false;
@@ -73,9 +79,11 @@ class _AusfuellhilfeBereichState extends State<AusfuellhilfeBereich> {
   }
 
   Future<void> _entfernen() async {
+    setState(() => _laeuft = true);
     final fehler = await widget.entfernen();
     if (!mounted) return;
     setState(() {
+      _laeuft = false;
       _fehler = fehler;
       if (fehler == null) _offen = false;
     });
@@ -87,6 +95,7 @@ class _AusfuellhilfeBereichState extends State<AusfuellhilfeBereich> {
     final klein = Theme.of(context).textTheme.bodySmall;
     final stand = _stand;
     final an = stand != null || _offen;
+    final gesperrt = widget.gesperrt || _laeuft;
     final herkunft = stand?.herkunft;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -96,7 +105,7 @@ class _AusfuellhilfeBereichState extends State<AusfuellhilfeBereich> {
           controlAffinity: ListTileControlAffinity.leading,
           title: const Text('Beim Anbieter Benutzername und Passwort ausfüllen'),
           value: an,
-          onChanged: widget.gesperrt
+          onChanged: gesperrt
               ? null
               : (v) {
                   if (v ?? false) {
@@ -127,12 +136,12 @@ class _AusfuellhilfeBereichState extends State<AusfuellhilfeBereich> {
           ),
           TextField(
             controller: _benutzer,
-            enabled: !widget.gesperrt,
+            enabled: !gesperrt,
             decoration: const InputDecoration(labelText: 'Benutzername beim Anbieter'),
           ),
           TextField(
             controller: _passwort,
-            enabled: !widget.gesperrt,
+            enabled: !gesperrt,
             obscureText: true,
             decoration: const InputDecoration(labelText: 'Passwort beim Anbieter'),
             onSubmitted: (_) => unawaited(_speichern()),
@@ -141,7 +150,7 @@ class _AusfuellhilfeBereichState extends State<AusfuellhilfeBereich> {
           Align(
             alignment: Alignment.centerLeft,
             child: OutlinedButton(
-              onPressed: widget.gesperrt ? null : () => unawaited(_speichern()),
+              onPressed: gesperrt ? null : () => unawaited(_speichern()),
               child: const Text('Speichern'),
             ),
           ),

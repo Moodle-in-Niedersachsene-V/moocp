@@ -706,7 +706,15 @@ class ProfilSitzungen {
     }
 
     if (art != Anmeldeart.sso) {
-      await _ausfuellhilfeLoeschen(altesProfil, instanz);
+      final fehler = await _ausfuellhilfeLoeschen(altesProfil, instanz);
+      if (fehler != null) {
+        // Sonst verschwände mit dem Abschnitt auch der Weg zum Löschen.
+        if (!_disposed) {
+          _meldung = LoginMessage.warning('$fehler Die Anmeldeart bleibt „Im Browser anmelden“.');
+          _benachrichtigen();
+        }
+        return;
+      }
       _sso.hinweisEntfernen(instanz);
       _sitzungFesthalten(instanz, null);
       return umstellen();

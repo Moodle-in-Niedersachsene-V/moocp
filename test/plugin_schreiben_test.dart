@@ -1054,7 +1054,7 @@ void main() {
       expect(moodle.angefragt, isEmpty);
     });
 
-    test('ausgang: 200 und 303 angenommen, 403 abgelehnt, 500 unklar; geschrieben und status bleiben', () async {
+    test('ausgang: 200 und 303 angenommen, 403 abgelehnt, 404 und 500 unklar; geschrieben und status bleiben', () async {
       for (final (pfad, status, ausgang) in [
         ('/mod/beispiel/report.php', 200, 'angenommen'),
         // Ohne Lauf steht in `status` die Antwort nach der Umleitung.
@@ -1062,6 +1062,7 @@ void main() {
         // Der Umleitung nicht gefolgt: `status` ist der des POST.
         ('/mod/beispiel/speichern.php?id=13', 303, 'angenommen'),
         ('/mod/beispiel/speichern.php?id=45', 403, 'abgelehnt'),
+        ('/mod/beispiel/speichern.php?id=48', 404, 'unklar'),
         ('/mod/beispiel/speichern.php?id=46', 500, 'unklar'),
       ]) {
         final r = await freigebenUndSchreiben(aufruf().token, anfrage(pfad));

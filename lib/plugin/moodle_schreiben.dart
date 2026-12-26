@@ -780,10 +780,11 @@ class ZusatzSchreiber {
 
   /// `ausgang` (E42) from the status of the `POST` itself, not of a redirect
   /// target; null if the status was not learnt. `geschrieben` only says the
-  /// `POST` was sent.
+  /// `POST` was sent. HTTP 404, 408 and 429 stay `unklar`, because Moodle can
+  /// return 404 after already writing (consistent with built-in tools).
   static String _ausgang(int? status) => switch (status) {
     != null && >= 200 && < 400 => 'angenommen',
-    != null && >= 400 && < 500 => 'abgelehnt',
+    != null && >= 400 && < 500 && != 404 && != 408 && != 429 => 'abgelehnt',
     _ => _ausgangUnklar,
   };
 

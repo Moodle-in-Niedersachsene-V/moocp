@@ -277,6 +277,8 @@ class PluginTestMoodle {
         // Die Verbindung bricht nach dem POST ohne Antwort ab.
         case '47':
           return r.detachSocket(writeHeaders: false).then((s) => s.destroy());
+        case '48':
+          return html('<html>Nicht gefunden</html>', status: 404);
         case '35':
           r.headers
             ..set('cf-mitigated', 'challenge')

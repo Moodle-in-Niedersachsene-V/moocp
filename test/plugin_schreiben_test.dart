@@ -1000,8 +1000,9 @@ void main() {
       );
 
       expect(r.status, 200);
-      expect(r.json.keys.toSet(), {'geschrieben', 'status', 'inhaltstyp', 'pfad', 'text'});
+      expect(r.json.keys.toSet(), {'geschrieben', 'ausgang', 'status', 'inhaltstyp', 'pfad', 'text'});
       expect(r.json['geschrieben'], true);
+      expect(r.json['ausgang'], 'angenommen');
       expect(r.json['status'], 200);
       expect(r.json['pfad'], '/mod/beispiel/speichern.php?id=501&gespeichert=1');
       expect(r.json['text'], '<html>Notiz: Hallo Welt</html>');
@@ -1051,6 +1052,35 @@ void main() {
       await expectLater(zugang.senden('/mod/beispiel/speichern.php?id=7', [const MapEntry('notiz', 'x')]), throwsA(isA<AnfrageGesperrt>()));
       await expectLater(zugang.senden('/mod/beispiel/report.php', [const MapEntry('notiz', 'x')]), throwsA(isA<AnfrageGesperrt>()));
       expect(moodle.angefragt, isEmpty);
+    });
+
+    test('ausgang: 200 und 303 angenommen, 403 abgelehnt, 404 und 500 unklar; geschrieben und status bleiben', () async {
+      for (final (pfad, status, ausgang) in [
+        ('/mod/beispiel/report.php', 200, 'angenommen'),
+        // Ohne Lauf steht in `status` die Antwort nach der Umleitung.
+        ('/mod/beispiel/speichern.php?id=7', 200, 'angenommen'),
+        // Der Umleitung nicht gefolgt: `status` ist der des POST.
+        ('/mod/beispiel/speichern.php?id=13', 303, 'angenommen'),
+        ('/mod/beispiel/speichern.php?id=45', 403, 'abgelehnt'),
+        ('/mod/beispiel/speichern.php?id=48', 404, 'unklar'),
+        ('/mod/beispiel/speichern.php?id=46', 500, 'unklar'),
+      ]) {
+        final r = await freigebenUndSchreiben(aufruf().token, anfrage(pfad));
+        expect(r.status, 200, reason: pfad);
+        expect(r.json['geschrieben'], true, reason: pfad);
+        expect(r.json['status'], status, reason: pfad);
+        expect(r.json['ausgang'], ausgang, reason: pfad);
+      }
+    });
+
+    test('ausgang: Verbindung nach dem POST abgebrochen ist unklar', () async {
+      final a = aufruf();
+      final r = await freigebenUndSchreiben(a.token, anfrage('/mod/beispiel/speichern.php?id=47'));
+      expect(r.status, 502);
+      expect(r.json['ausgang'], 'unklar');
+      expect(r.json['fehler'], contains('ist unklar'));
+      expect(r.json.containsKey('geschrieben'), isFalse);
+      expect(posts(), ['POST /mod/beispiel/speichern.php?id=47']);
     });
 
     group('Umleitungen nach dem POST', () {

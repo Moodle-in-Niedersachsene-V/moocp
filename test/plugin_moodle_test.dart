@@ -272,6 +272,15 @@ class PluginTestMoodle {
           return weiter('/user/profile.php?id=5');
         case '22':
           return weiter('https://fremd.example/mod/beispiel/danke.php');
+        case '45':
+          return html('<html>Keine Berechtigung</html>', status: 403);
+        case '46':
+          return html('<html>Fehler</html>', status: 500);
+        // Die Verbindung bricht nach dem POST ohne Antwort ab.
+        case '47':
+          return r.detachSocket(writeHeaders: false).then((s) => s.destroy());
+        case '48':
+          return html('<html>Nicht gefunden</html>', status: 404);
         case '35':
           r.headers
             ..set('cf-mitigated', 'challenge')

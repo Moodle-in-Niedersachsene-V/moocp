@@ -688,7 +688,7 @@ class ZusatzSchreiber {
     try {
       r = await moodle.sendenAls(schreiber, uri, [...felder, MapEntry('sesskey', sesskey)], hoechstens: textHoechstens);
     } on AntwortZuGross catch (x) {
-      return _geschrieben(kontext, {
+      return _geschrieben(kontext, x.status, {
         'hinweis': 'Geschrieben ist schon: Der Schreibvorgang ist gesendet, Moodle hat geantwortet. ${x.meldung}',
       });
     } on SitzungAbgelaufen {
@@ -704,11 +704,12 @@ class ZusatzSchreiber {
     } on NichtAngemeldet catch (x) {
       return nichtGeschrieben(HttpStatus.serviceUnavailable, x.meldung);
     } on MoodleNichtErreichbar catch (x) {
-      return pluginFehler(
+      final fehler = pluginFehler(
         HttpStatus.badGateway,
         '${x.meldung} Ob der Schreibvorgang Moodle erreicht hat, ist unklar. moocp wiederholt ihn nicht; das Plugin '
         'prüft selbst nach. $verbraucht',
       );
+      return (status: fehler.status, json: {...fehler.json, 'ausgang': _ausgangUnklar});
     } on MoodleFehler catch (x) {
       return nichtGeschrieben(HttpStatus.badGateway, 'Nicht geschrieben. ${x.meldung} $verbraucht');
     }
@@ -758,7 +759,7 @@ class ZusatzSchreiber {
                     ? laufBindungVerletzt(lauf, uri, felder: felder) == null
                     : u != null && laufBindungVerletzt(lauf, u) == null)));
     if (!passt) {
-      return _geschrieben(kontext, {
+      return _geschrieben(kontext, r.status, {
         'status': ende.status,
         'pfad': u == null ? '' : skriptPfad(u),
         'hinweis': inhaltNurImLauf,
@@ -767,20 +768,32 @@ class ZusatzSchreiber {
     }
     final seite = await _leser.seiteFuerPlugin(plugin, kontext, ende, zusatzadresse: true);
     if (seite.status != HttpStatus.ok) {
-      return _geschrieben(kontext, {
+      return _geschrieben(kontext, r.status, {
         'hinweis': 'Geschrieben ist schon: Der Schreibvorgang ist gesendet, Moodle hat geantwortet. '
             '${KeinHauptbereich.meldung}',
       });
     }
-    return _geschrieben(kontext, {...seite.json, 'umleitungNichtGelesen': ?nichtGelesen});
+    return _geschrieben(kontext, r.status, {...seite.json, 'umleitungNichtGelesen': ?nichtGelesen});
   }
 
-  static PluginAntwort _geschrieben(PluginKontext kontext, Map<String, Object?> json) => kontext.vorbei
+  static const _ausgangUnklar = 'unklar';
+
+  /// `ausgang` (E42) from the status of the `POST` itself, not of a redirect
+  /// target; null if the status was not learnt. `geschrieben` only says the
+  /// `POST` was sent. HTTP 404, 408 and 429 stay `unklar`, because Moodle can
+  /// return 404 after already writing (consistent with built-in tools).
+  static String _ausgang(int? status) => switch (status) {
+    != null && >= 200 && < 400 => 'angenommen',
+    != null && >= 400 && < 500 && != 404 && != 408 && != 429 => 'abgelehnt',
+    _ => _ausgangUnklar,
+  };
+
+  static PluginAntwort _geschrieben(PluginKontext kontext, int? status, Map<String, Object?> json) => kontext.vorbei
       ? pluginFehler(
           HttpStatus.conflict,
           '${kontext.art.zuEnde}. Der Schreibvorgang war da schon gesendet.',
         )
-      : (status: HttpStatus.ok, json: {'geschrieben': true, ...json});
+      : (status: HttpStatus.ok, json: {'geschrieben': true, 'ausgang': _ausgang(status), ...json});
 
   static Object _approvalHead(Map<String, Object?> daten) {
     final t = daten['titel'];

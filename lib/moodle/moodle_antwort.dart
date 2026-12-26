@@ -163,8 +163,11 @@ class SessionLost extends MoodleFehler {
 /// Eine Antwort ist größer als die Grenze, die der Aufrufer für Text gesetzt
 /// hat; gelesen wird nur bis zur Grenze, dann bricht die Anfrage ab.
 class AntwortZuGross extends MoodleFehler {
-  AntwortZuGross(int hoechstens)
+  AntwortZuGross(int hoechstens, [this.status])
     : super('Die Antwort von Moodle ist größer als ${hoechstens ~/ 1024} KB; als Text nicht geliefert.');
+
+  /// HTTP status of the response that was too large.
+  final int? status;
 }
 
 /// Moodle war nicht zu erreichen: keine Verbindung, Abbruch, TLS-Fehler oder

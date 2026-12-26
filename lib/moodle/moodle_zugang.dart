@@ -2393,7 +2393,7 @@ class MoodleZugang implements PositivStand {
       }
       if (zuGross) {
         _protokolliere(aufrufer, Art.moodle, methode, pfad, res.statusCode, hinweis: ' (zu groß, abgebrochen)');
-        throw AntwortZuGross(hoechstens!);
+        throw AntwortZuGross(hoechstens!, res.statusCode);
       }
       if (abgebrochen) throw abbruchFehler();
       final roh = bytes.takeBytes();

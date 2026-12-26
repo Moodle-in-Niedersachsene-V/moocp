@@ -46,7 +46,6 @@
 import 'dart:async';
 import 'dart:io';
 
-import 'package:html/parser.dart' as html_parser;
 import 'package:path/path.dart' as p;
 
 import '../mcp/werkzeugquelle.dart';
@@ -58,6 +57,7 @@ import 'ablage.dart';
 import 'adressmuster.dart';
 import 'beschreibung.dart' show Zusatzadresse, ZugriffsArt;
 import 'datenschutz.dart';
+import 'hauptbereich.dart';
 import 'zeitgrenze.dart';
 
 /// Die HTTP-Pfade der Moodle-Lesefunktionen und eingebauten Werkzeuge.
@@ -401,20 +401,26 @@ class MoodleLeser {
   /// Die Antwort mit einer gelesenen Seite: Status, Inhaltstyp, Pfad nach den
   /// Umleitungen und der Text, wie ihn ein Plugin bekommt ([textFuerPlugin]).
   /// Vorher kommt der Name der Lehrkraft in die Datenschutzprüfung, falls die
-  /// App ihn gerade auf dieser Seite erst gefunden hat.
-  PluginAntwort seiteFuerPlugin(
+  /// App ihn gerade auf dieser Seite erst gefunden hat. Große Seiten laufen
+  /// auf einem eigenen Isolate ([textFuerPluginImIsolate]), damit das Fenster
+  /// nicht angehalten wird (#722).
+  Future<PluginAntwort> seiteFuerPlugin(
     PluginInfo plugin,
     PluginKontext kontext,
     Antwort r, {
     required bool zusatzadresse,
-  }) {
+  }) async {
     lehrkraftSperren(plugin.kurzname, kontext.kontext, hatWegZurKi: plugin.hatWegZurKi);
     // Pfad und Protokoll nennen den Moodle-Pfad, ohne Basispfad (E40).
     final u = moodleUri(r);
-    final String text;
-    try {
-      text = textFuerPlugin(r, zusatzadresse: zusatzadresse, sesskeys: [kontext.kontext.moodle.sesskeyBekannt]);
-    } on KeinHauptbereich {
+    final text = await textFuerPluginImIsolate(
+      text: r.text,
+      inhaltstyp: r.inhaltstyp,
+      zusatzadresse: zusatzadresse,
+      sesskeys: [kontext.kontext.moodle.sesskeyBekannt],
+    );
+    if (kontext.vorbei) return kontext.abgebrochen();
+    if (text == null) {
       final ziel = u == null ? '?' : (plugin.hatWegZurKi ? skriptPfad(u) : sichererPfadImProtokoll(u));
       kontext.kontext.protokoll.eintrag(
         Art.gesperrt,
@@ -454,7 +460,7 @@ class MoodleLeser {
         kontext.ende.then((_) => null),
       ]);
       if (kontext.vorbei || r == null) return kontext.abgebrochen();
-      return seiteFuerPlugin(plugin, kontext, r, zusatzadresse: false);
+      return await seiteFuerPlugin(plugin, kontext, r, zusatzadresse: false);
     } on MoodleFehler catch (x) {
       return kontext.vorbei ? kontext.abgebrochen() : moodleFehlerAntwort(x);
     }
@@ -759,25 +765,14 @@ class KeinHauptbereich implements Exception {
 /// Sitzung heraus: jedes Vorkommen der [sesskeys] (der bekannte der Sitzung
 /// und der aus `M.cfg` dieser Seite) und jeden Wert hinter `sesskey=` oder
 /// `"sesskey":`. An seiner Stelle steht „…“.
-String textFuerPlugin(Antwort r, {required bool zusatzadresse, Iterable<String?> sesskeys = const []}) {
-  var text = r.text;
-  final schluessel = {
-    for (final s in [...sesskeys, RegExp(r'"sesskey"\s*:\s*"(\w+)"').firstMatch(text)?[1]])
-      if (s != null && s.length >= 6) s,
-  };
-  if (r.inhaltstyp == 'text/html' && (!zusatzadresse || text.toLowerCase().contains('<body'))) {
-    final haupt = html_parser.parse(text).querySelector('#region-main');
-    if (haupt == null) throw const KeinHauptbereich();
-    text = haupt.outerHtml;
-  }
-  for (final s in schluessel) {
-    text = text.replaceAll(s, '…');
-  }
-  return text.replaceAllMapped(
-    RegExp(r'''(sesskey(?:%3D|=|["']?\s*:\s*["']?|["']?\s+value\s*=\s*["']?))[^&"'\s<>]+''', caseSensitive: false),
-    (m) => '${m[1]}…',
-  );
-}
+String textFuerPlugin(Antwort r, {required bool zusatzadresse, Iterable<String?> sesskeys = const []}) =>
+    textFuerPluginRoh(
+      text: r.text,
+      inhaltstyp: r.inhaltstyp,
+      zusatzadresse: zusatzadresse,
+      sesskeys: sesskeys.toList(),
+      ohneHauptbereich: () => throw const KeinHauptbereich(),
+    );
 
 /// Der Moodle-Pfad zu dem Pfad, den ein Plugin nennt: ein Pfad mit
 /// Parametern, relativ zur Instanz, ohne Schema, Rechnernamen, Anker und

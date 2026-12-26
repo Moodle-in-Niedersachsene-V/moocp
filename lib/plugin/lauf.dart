@@ -662,7 +662,7 @@ class LaufSteuerung {
       if ((wirksamerLauf?.vorbei ?? false) || r == null) {
         return pluginFehler(HttpStatus.conflict, 'Abgebrochen: Der Lauf ist beendet; was danach kam, geht nicht hinaus.');
       }
-      return _leser.seiteFuerPlugin(plugin, kontext, r, zusatzadresse: true);
+      return await _leser.seiteFuerPlugin(plugin, kontext, r, zusatzadresse: true);
     } on AntwortZuGross catch (x) {
       if (kontext.vorbei) return kontext.abgebrochen();
       return pluginFehler(

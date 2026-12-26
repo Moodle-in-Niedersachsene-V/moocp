@@ -338,8 +338,12 @@ void main() {
     File('${orte.einstellungen}/einstellungen.json').writeAsStringSync(jsonEncode({
       'profile': [profil().toJson()],
     }));
+    final zugang = (benutzer: 'e.mustermann', passwort: 'erfunden', herkunft: null);
+    await Anmeldedaten.anbieterSpeichern(zugang, kennung: 'p', adresse: profil().adresse);
+    expect(await Anmeldedaten.anbieterLaden(kennung: 'p', adresse: profil().adresse), isNotNull);
     await alleAnmeldedatenLoeschen(orte);
     expect(await gespeichert(), isNull);
+    expect(await Anmeldedaten.anbieterLaden(kennung: 'p', adresse: profil().adresse), isNull);
   });
 
   // Das Lesen aus dem Schlüsselbund kann dauern (Entsperren): Was die

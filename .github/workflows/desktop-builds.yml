@@ -111,6 +111,20 @@ jobs:
         run: |
           New-Item -ItemType Directory -Force dist
           Compress-Archive -Path build/windows/x64/runner/Release/* -DestinationPath dist/moocp-windows-x64.zip
+      # `flutter build` kennt die Brücke nicht (E21); wie tool/mac_bau.sh nach Contents/MacOS
+      # legen und neu ad hoc signieren, weil die neue Datei sonst das Siegel bricht.
+      - name: macOS bridge
+        if: matrix.platform == 'macos' && matrix.builds
+        run: |
+          app=build/macos/Build/Products/Release/moocp.app
+          dart tool/bruecke_bauen.dart build/bruecke/moocp-bruecke
+          cp build/bruecke/moocp-bruecke "$app/Contents/MacOS/moocp-bruecke"
+          chmod 755 "$app/Contents/MacOS/moocp-bruecke"
+          codesign --force --deep --sign - --entitlements macos/Runner/Release.entitlements "$app"
+          codesign --verify --deep --strict "$app"
+          out="$(printf '{"jsonrpc":"2.0","id":1,"method":"ping"}\n' | "$app/Contents/MacOS/moocp-bruecke" --profil probe)"
+          echo "moocp-bruecke ping: $out"
+          [[ "$out" == *'"result":{}'* ]]
       - name: macOS archive
         if: matrix.platform == 'macos' && matrix.builds
         run: |

@@ -149,9 +149,9 @@ class AnmeldeartBereich extends StatelessWidget {
           ...erklaerung,
           oben(Text(
             anmeldungAufrechterhalten
-                ? 'Gespeichert wird nur die Sitzung bei Moodle, verschlüsselt auf diesem Rechner. War die App '
+                ? 'Von der Sitzung wird nur die bei Moodle gespeichert, verschlüsselt auf diesem Rechner. War die App '
                     'länger aus, als eine Sitzung dauert, melden Sie sich neu an.'
-                : 'Gespeichert wird nichts: Nach einem Neustart melden Sie sich neu an.',
+                : 'Die Sitzung wird nicht gespeichert: Nach einem Neustart melden Sie sich neu an.',
             style: klein,
           ), 4),
           if (!weitergeleitet)

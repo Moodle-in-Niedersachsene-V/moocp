@@ -1091,6 +1091,13 @@ void main() {
       expect(aus2, isNot(contains('abcdefghij')));
       expect(aus2, isNot(contains('&#100;')));
       expect(aus2, contains('value="…"'));
+
+      const tabelle = '<html><body><table><tr><td id="region-main">Kurs<td>PRIVAT</td></td></tr></table></body></html>';
+      expect(extractRegionMainFast(tabelle), isNull);
+      final r3 = Antwort(200, Uri.parse('https://moodle.schule.example/mod/page/view.php?id=1'), Uint8List.fromList(utf8.encode(tabelle)), 'text/html');
+      final aus3 = textFuerPlugin(r3, zusatzadresse: false);
+      expect(aus3, contains('Kurs'));
+      expect(aus3, isNot(contains('PRIVAT')));
     });
   });
 }

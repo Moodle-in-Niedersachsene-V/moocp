@@ -44,7 +44,7 @@ const _voidTags = {
   'wbr',
 };
 
-const _containerTags = {'div', 'section', 'main', 'article', 'aside', 'form', 'td', 'th'};
+const _containerTags = {'div', 'section', 'main', 'article', 'aside'};
 
 /// Extrahiert `#region-main` (äußeres HTML) und entfernt den `sesskey` aus
 /// [text]. Wirft [keinHauptbereich] (über [ohneHauptbereich]), wenn eine

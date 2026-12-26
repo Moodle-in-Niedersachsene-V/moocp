@@ -136,6 +136,33 @@ void _cases(String basispfad) {
     expect(await change([{'art': 'loeschen', 'frage': 2}]), contains('verified: true'));
   });
 
+  test('separate groups in a course without any group: no choice, but deletable', () async {
+    moodle.groupMenu = '<div class="groupselector">Getrennte Gruppen: Alle Teilnehmer/innen</div>';
+    var groups = '[{"id": 5, "name": "ZZ A"}]';
+    moodle.modeditZusatz[feedbackCmid] = () =>
+        '<script>M.core_availability.form.init({"group":["availability_group",true,[$groups]]});</script>';
+    expect(await refused([{'art': 'loeschen', 'frage': 2}]), contains('nicht sicher'));
+    groups = '[]';
+    expect(await change([{'art': 'loeschen', 'frage': 2}]), contains('verified: true'));
+  });
+
+  test('a required scale: the approval says that Moodle resets ignoring empty submissions', () async {
+    moodle.items.add(ZzItem(4, 'multichoicerated', {
+      'name': 'ZZ Note', 'label': '', 'required': '0', 'subtype': 'r', 'horizontal': '0',
+      'hidenoselect': '1', 'ignoreempty': '1', 'values': '1/schlecht\n5/gut',
+    }));
+    final a = await stand.mitFreigabe(
+        'feedback_aendern', order([{'art': 'frage_aendern', 'frage': 4, 'pflicht': true}]), ja: true);
+    expect(a.anfrage.punkte.join('\n'), contains('leere Abgaben nicht auswerten'));
+    expect(a.antwort, contains('verified: true'), reason: a.antwort);
+  });
+
+  test('a new question that does not end up last is not verified', () async {
+    moodle.newItemsAt = 0;
+    final answer = await change([{'art': 'frage_neu', 'typ': 'text', 'text': 'ZZ Hinten'}]);
+    expect(answer, allOf(contains('verified: false'), contains('Reihenfolge')), reason: answer);
+  });
+
   test('an overview without the number of submissions: unsure, refused', () async {
     moodle.overviewOverride = '<div>nichts</div>';
     expect(await refused([{'art': 'loeschen', 'frage': 2}]), contains('nicht sicher'));

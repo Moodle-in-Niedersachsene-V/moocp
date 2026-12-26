@@ -27,6 +27,7 @@ import 'moodle_zugang.dart';
 import 'schreiben.dart';
 import 'schreibdatensatz.dart';
 import 'formular_transport.dart';
+import 'verfuegbarkeit_init.dart';
 
 const _base = '/mod/feedback';
 const _pageBreak = 'pagebreak';
@@ -227,7 +228,7 @@ String _manual(MoodleZugang moodle, int cmid) =>
 
 /// Aborts unless there is certainly nothing an answer could be lost from.
 /// Reads only the number of submissions and never passes it on.
-Future<void> _requireNoAnswers(MoodleZugang moodle, int cmid, List<_Item> items) async {
+Future<void> _requireNoAnswers(MoodleZugang moodle, int cmid, Formular settings, List<_Item> items) async {
   final refused = 'Fragen löschen oder ihre Auswahl ändern geht dann nicht, Fragetext, Pflicht, neue Fragen und die '
       'Reihenfolge schon. ${_manual(moodle, cmid)}';
   if (items.any((i) => i.isPageBreak)) {
@@ -239,7 +240,9 @@ Future<void> _requireNoAnswers(MoodleZugang moodle, int cmid, List<_Item> items)
   final doc = await _page(moodle, '$_base/view.php?id=$cmid&group=0');
   final group = doc.querySelector('.groupselector');
   if (group != null &&
-      group.querySelector('select[name="group"] option[value="0"]')?.attributes.containsKey('selected') != true) {
+      group.querySelector('select[name="group"] option[value="0"]')?.attributes.containsKey('selected') != true &&
+      // Without any group Moodle shows only „all participants", without a choice.
+      !(group.querySelector('select') == null && _hasNoGroups(settings))) {
     throw MoodleFehler(unsure);
   }
   // Submissions first, then the number of questions (mod_feedback/summary).
@@ -249,6 +252,13 @@ Future<void> _requireNoAnswers(MoodleZugang moodle, int cmid, List<_Item> items)
   if (submitted != 0) {
     throw MoodleFehler('Abgebrochen, nichts geändert: Zu diesem Feedback wurde schon abgegeben. $refused');
   }
+}
+
+/// Only the restriction offer of the settings form lists all groups of the
+/// course; without availability_group it says nothing (then: unknown).
+bool _hasNoGroups(Formular settings) {
+  final offer = voraussetzungsangebotLesen(settings.antwort.text);
+  return offer != null && offer.arten.containsKey('group') && offer.gruppen.isEmpty;
 }
 
 Future<Formular> _settings(MoodleZugang moodle, int cmid) async {
@@ -459,8 +469,13 @@ String _describe(_Step s, List<_Item> items) {
         for (final e in s.values.entries)
           e.key == 'text' ? 'wird „${_short('${e.value}')}"' : '${e.key}: ${_shown(e.value ?? 'offen')}',
       ];
+      // Moodle disables „leere_ignorieren" on a required scale and saves 0.
+      final resets = s.kind!.typ == 'multichoicerated' &&
+          s.values['pflicht'] == true &&
+          s.item!.values['leere_ignorieren'] == true;
       return 'Frage ${s.item!.label} ändern: ${parts.join(', ')}'
-          '${s.item!.hasAnswers && _changes(s, 'text') ? ' (abgegebene Antworten bleiben und stehen dann unter dem neuen Text)' : ''}';
+          '${s.item!.hasAnswers && _changes(s, 'text') ? ' (abgegebene Antworten bleiben und stehen dann unter dem neuen Text)' : ''}'
+          '${resets ? '; Moodle setzt dabei „leere Abgaben nicht auswerten" zurück' : ''}';
     case 'loeschen':
       final dependents = [for (final x in items) if (x.parent == s.item!.id) x.label];
       return 'Frage ${s.item!.label} löschen (endgültig'
@@ -622,11 +637,7 @@ List<String> _deviations(List<_Item> before, List<_Step> plan, List<_Item> after
       if (wanted[k] != i.others[k]) out.add('Frage ${e.key}: Formularfeld $k ist „${i.others[k] ?? '(fehlt)'}"');
     }
   }
-  final actual = [for (final i in after) i.id];
-  final known = [for (final id in actual) if (expected.containsKey(id)) id];
-  if (jsonEncode([for (final id in order) if (now.containsKey(id)) id]) != jsonEncode(known)) {
-    out.add('Die Reihenfolge ist jetzt ${actual.join(', ')}');
-  }
+  final placed = <int>[];
   final free = [for (final i in after) if (!before.any((v) => v.id == i.id)) i];
   for (final s in added) {
     final i = free.where((x) => x.typ == s.kind!.typ).firstOrNull;
@@ -635,11 +646,18 @@ List<String> _deviations(List<_Item> before, List<_Step> plan, List<_Item> after
       continue;
     }
     free.remove(i);
+    placed.add(i.id);
     for (final w in s.values.entries) {
       if (i.values.containsKey(w.key) && !_same(i.values[w.key], w.value, w.key)) {
         out.add('Neue Frage ${i.id}: ${w.key} ist „${_shown(i.values[w.key])}"');
       }
     }
+  }
+  // New items belong at the end, in the order of their actions.
+  final actual = [for (final i in after) i.id];
+  final wanted = [for (final id in order) if (now.containsKey(id)) id, ...placed];
+  if (jsonEncode(wanted) != jsonEncode([for (final id in actual) if (wanted.contains(id)) id])) {
+    out.add('Die Reihenfolge ist jetzt ${actual.join(', ')}');
   }
   return out;
 }
@@ -658,7 +676,7 @@ Future<String> changeFeedbackQuestions(MoodleZugang moodle, Freigaben approvals,
       lesen: () async {
         final state = (settings: await _settings(moodle, cmid), items: await _items(moodle, cmid));
         // Runs before the approval and once more right before writing.
-        if (planFor(state).any(_endangers)) await _requireNoAnswers(moodle, cmid, state.items);
+        if (planFor(state).any(_endangers)) await _requireNoAnswers(moodle, cmid, state.settings, state.items);
         return state;
       },
       stand: (s) => {
@@ -693,7 +711,7 @@ Future<String> changeFeedbackQuestions(MoodleZugang moodle, Freigaben approvals,
         for (final x in planFor(s))
           Schreibaktion(_describe(x, s.items), () async {
             // A batch takes a while; look for submissions again right before.
-            if (_endangers(x)) await _requireNoAnswers(moodle, cmid, await _items(moodle, cmid));
+            if (_endangers(x)) await _requireNoAnswers(moodle, cmid, s.settings, await _items(moodle, cmid));
             return _prepare(moodle, cmid, x);
           }),
       ],

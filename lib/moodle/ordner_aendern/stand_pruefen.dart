@@ -86,7 +86,8 @@ void ordnerPruefeStand(
       !artenMit(Aendern.nurOptionen).contains(f.modul) &&
       !nurGruppenAenderung) {
     throw MoodleFehler(
-      'Ändern geht bisher für ${artenMit(Aendern.alleEinstellungen).map(typName).join(", ")}; '
+      // Unterabschnitt has next to nothing to change, so it is not advertised.
+      'Ändern geht bisher für ${artenMit(Aendern.alleEinstellungen).where((m) => m != 'subsection').map(typName).join(", ")}; '
       '${ziel.bezeichnung} ist ${typName(f.modul)}.',
     );
   }

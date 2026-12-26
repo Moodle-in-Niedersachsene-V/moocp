@@ -6,6 +6,8 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:html/parser.dart' as html_parser;
+import 'package:moocp/moodle/formular.dart' show einstellungenLesen;
 
 import 'hilfen/moodle_doppel.dart';
 import 'hilfen/schreib_pruefstand.dart';
@@ -89,6 +91,8 @@ class _DataDouble extends MoodleDoppel {
       if (value != null) values[k] = value;
     }
     dates.addAll(sent);
+    // data_update_instance: without ratings the pass grade is gone.
+    if (values.containsKey('gradepass') && values['assessed'] == '0') values['gradepass'] = '';
     r.response
       ..statusCode = HttpStatus.seeOther
       ..headers.set('location', '$basis/course/view.php?id=${MoodleDoppel.kurs}');
@@ -138,6 +142,7 @@ class _DataDouble extends MoodleDoppel {
         '${select('rssarticles', 'RSS-Einträge', count())}'
         '${select('assessed', 'Aggregationstyp', const {'0': 'Keine Bewertungen', '1': 'Durchschnitt'})}'
         '${row('scale', 'Skala', 'modgrade', '<input type="text" name="scale[modgrade_point]" value="${values['scale']}">')}'
+        '${values.containsKey('gradepass') ? row('gradepass', 'Bestehensgrenze', 'text', '<input type="text" name="gradepass" value="${values['gradepass']}">') : ''}'
         '<input type="submit" name="submitbutton2" value="Speichern und zum Kurs">'
         '<input type="submit" name="submitbutton" value="Speichern und anzeigen">'
         '<input type="submit" name="cancel" value="Abbrechen"></form>';
@@ -174,6 +179,24 @@ void main() {
     expect(answer, allOf(contains('verified: true'), contains('verborgen')), reason: answer);
     expect(_double.name, 'ZZ Neue Datenbank');
     expect(_double.visible, 0);
+  });
+
+  test('a row without label is named after the completion conditions or its key', () {
+    String zeile(String id) => '<div class="fitem row" id="fitem_fgroup_id_$id"><div class="felement">'
+        '<input type="checkbox" name="${id}enabled" value="1"><input type="text" name="${id}count" value="1">'
+        '</div></div>';
+    final form = html_parser.parse('<form>${zeile('completionentries')}${zeile('zzfeld')}</form>')
+        .querySelector('form')!;
+    expect([for (final e in einstellungenLesen(form)) e.label], ['Abschlussbedingungen', 'zzfeld']);
+  });
+
+  test('turning ratings off: what Moodle changes along is no deviation', () async {
+    _double.values.addAll({'assessed': '1', 'gradepass': '5'});
+    final folder = await _read();
+    final a = await _stand
+        .mitFreigabe('aendern', {'ordner': folder, 'einstellungen': {'assessed': 'Keine Bewertungen'}}, ja: true);
+    expect(a.antwort, contains('verified: true'), reason: a.antwort);
+    expect(_double.values['gradepass'], '');
   });
 
   test('Lesen: keine Auswahl als ungeprüft', () async {

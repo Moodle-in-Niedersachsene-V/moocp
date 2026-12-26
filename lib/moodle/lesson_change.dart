@@ -710,11 +710,14 @@ List<String> _deviations(List<_Page> before, List<_Step> plan, List<_Page> after
     for (final s in plan.where((s) => s.action == 'seite_neu' && s.id != null)) {
       final at = ids0.indexOf(s.id!);
       final wanted = switch (s.after) { 0 => null, final int n => n, final String r => ids[r], _ => -1 };
+      final newIds = {for (final x in plan) x.id};
+      if (s.after == null && at >= 0 && !ids0.sublist(at + 1).every(newIds.contains)) {
+        out.add('Neue Seite ${s.id} steht nicht am Ende');
+      }
       // Another new page may have gone to the same place afterwards.
       if (wanted != -1 && at >= 0) {
         final from = wanted == null ? -1 : ids0.indexOf(wanted);
         final between = ids0.sublist(from + 1, at < from + 1 ? from + 1 : at);
-        final newIds = {for (final x in plan) x.id};
         if (at <= from || !between.every(newIds.contains)) out.add('Neue Seite ${s.id} steht an anderer Stelle');
       }
     }

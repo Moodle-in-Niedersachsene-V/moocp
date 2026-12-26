@@ -514,8 +514,6 @@ class _EinstellungenDialogState extends State<EinstellungenDialog> {
         ? 0
         : plugins.eintraege.where((p) => widget.laufendePlugins?.ausgefallen(p) ?? false).length;
     return [
-      if (widget.einrichtungPruefen != null)
-        _Kategorie(SettingsCategory.aiTools, zusammenfassung: 'Verbindung und Skills', inhalt: _kiWerkzeuge),
       if (plugins != null)
         _Kategorie(
           SettingsCategory.plugins,
@@ -528,6 +526,8 @@ class _EinstellungenDialogState extends State<EinstellungenDialog> {
           inhalt: _plugins,
           vollflaeche: true,
         ),
+      if (widget.einrichtungPruefen != null)
+        _Kategorie(SettingsCategory.aiTools, zusammenfassung: 'Verbindung und Skills', inhalt: _kiWerkzeuge),
       if (moodle != null)
         _Kategorie(
           SettingsCategory.locks,

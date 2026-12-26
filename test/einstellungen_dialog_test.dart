@@ -14,6 +14,8 @@ import 'package:moocp/moodle/moodle_zugang.dart';
 import 'package:moocp/moodle/schreibdatensatz.dart';
 import 'package:moocp/nur_maus.dart';
 import 'package:moocp/profil.dart';
+import 'package:moocp/plugin/plugins.dart';
+import 'package:moocp/plugin_verwaltung.dart';
 import 'package:moocp/protokoll.dart';
 
 
@@ -56,6 +58,7 @@ void main() {
   Future<ValueNotifier<EinstellungenErgebnis?>> oeffnen(
     WidgetTester tester, {
     Einstellungen? einstellungen,
+    Plugins? plugins,
     ValueNotifier<SettingsCategory?>? zuletzt,
     SettingsCategory? anfang,
     MoodleZugang? moodle,
@@ -75,6 +78,7 @@ void main() {
             context: context,
             builder: (_) => EinstellungenDialog(
               einstellungen: einstellungen ?? _Speicher(),
+              plugins: plugins,
               protokoll: Protokoll(),
               eigene: '0.15.0',
               updateMoeglich: true,
@@ -101,6 +105,25 @@ void main() {
     settle ? await tester.pumpAndSettle() : await tester.pump(const Duration(milliseconds: 500));
     return ergebnis;
   }
+
+  testWidgets('Plugins stehen vor KI-Werkzeugen; die gemerkte Auswahl bleibt', (tester) async {
+    await groesse(tester, 1200);
+    final zuletzt = ValueNotifier<SettingsCategory?>(SettingsCategory.aiTools);
+    await oeffnen(tester,
+      plugins: Plugins(_Speicher(), Protokoll(), []),
+      zuletzt: zuletzt,
+      pruefen: () async => Einrichtungsstand(skills: const [], werkzeuge: const []),
+    );
+    final plugins = find.byKey(const Key('kategorie-plugins'));
+    final ki = find.byKey(const Key('kategorie-aiTools'));
+    expect(tester.getTopLeft(plugins).dy, lessThan(tester.getTopLeft(ki).dy));
+    expect(zuletzt.value, SettingsCategory.aiTools);
+    expect(tester.widget<ListTile>(ki).selected, isTrue);
+    await tester.tap(plugins);
+    await tester.pumpAndSettle();
+    expect(zuletzt.value, SettingsCategory.plugins);
+    expect(find.byType(PluginsBereich), findsOneWidget);
+  });
 
   group('Moodle-Instanzen', () {
     final a = Profil(kennung: Profil.standardKennung, name: 'Moodle', adresse: 'https://moodle.schule.example', port: 47811, mcpName: 'moodle');

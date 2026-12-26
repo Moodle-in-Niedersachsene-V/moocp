@@ -80,6 +80,7 @@ void main() {
     final listen = [
       File('lib/moodle/sperrliste.dart'),
       File('lib/moodle/moodle_zugang.dart'),
+      ...Directory('lib/moodle/moodle_zugang').listSync().whereType<File>(),
       File('lib/moodle/browserliste.dart'),
       ...Directory('lib/moodle/positivliste').listSync().whereType<File>(),
     ];

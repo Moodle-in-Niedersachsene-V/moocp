@@ -80,22 +80,22 @@ const _ausnahmenLib = [
     grund: 'Fallback des Konstruktors von Antwort',
   ),
   (
-    datei: 'lib/moodle/moodle_zugang.dart',
+    datei: 'lib/moodle/moodle_zugang/anmeldung.dart',
     ausschnitt: 'ziel = r.adresse.resolve(ort)',
     grund: 'SSO/Anmeldeseite, bei den Maintainern (#197)',
   ),
   (
-    datei: 'lib/moodle/moodle_zugang.dart',
+    datei: 'lib/moodle/moodle_zugang/anmeldung.dart',
     ausschnitt: 'Anmeldeseite.ausUmleitung(r.adresse, ziel)',
     grund: 'SSO/Anmeldeseite, bei den Maintainern (#197)',
   ),
   (
-    datei: 'lib/moodle/moodle_zugang.dart',
+    datei: 'lib/moodle/moodle_zugang/anmeldung.dart',
     ausschnitt: 'Anmeldeseite.ausText(r.adresse, r.text)',
     grund: 'SSO/Anmeldeseite, bei den Maintainern (#197)',
   ),
   (
-    datei: 'lib/moodle/moodle_zugang.dart',
+    datei: 'lib/moodle/moodle_zugang/anmeldung.dart',
     ausschnitt: 'Anmeldeseite.ausText(seite.adresse, seite.text)',
     grund: 'SSO/Anmeldeseite, bei den Maintainern (#197)',
   ),
@@ -212,12 +212,12 @@ final Map<(String, String, String), ({int soll, String grund})> _adressbauAusnah
     soll: 1,
     grund: 'Cookie-Abfrage für den Pfad der Instanz; Moodle setzt das Sitzungscookie auf den Pfad der wwwroot (#197)'
   ),
-  ('moodle_zugang.dart', 'resolve', 'r.adresse.resolve(ort)'): (soll: 1, grund: 'SSO, nur Einordnung (#197)'),
+  ('moodle_zugang/anmeldung.dart', 'resolve', 'r.adresse.resolve(ort)'): (soll: 1, grund: 'SSO, nur Einordnung (#197)'),
   ('moodle_zugang.dart', 'host-vergleich', "basis.host != '127.0.0.1'"): (
     soll: 2,
     grund: 'Rechner des Testzugangs'
   ),
-  ('moodle_zugang.dart', 'host-vergleich', 'rechner.toLowerCase() == instanz.host'): (
+  ('moodle_zugang/transport.dart', 'host-vergleich', 'rechner.toLowerCase() == instanz.host'): (
     soll: 1,
     grund: 'wählt nur den Meldungstext'
   ),

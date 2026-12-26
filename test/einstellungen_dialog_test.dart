@@ -125,6 +125,14 @@ void main() {
     expect(find.byType(PluginsBereich), findsOneWidget);
   });
 
+  testWidgets('ohne gemerkte Kategorie ist Plugins vorgewählt und das Menü bleibt offen', (tester) async {
+    await groesse(tester, 1200);
+    final speicher = _Speicher();
+    await oeffnen(tester, einstellungen: speicher, plugins: Plugins(speicher, Protokoll(), []));
+    expect(tester.widget<ListTile>(find.byKey(const Key('kategorie-plugins'))).selected, isTrue);
+    expect(speicher.einstellungenMenueEingeklappt, isNull);
+  });
+
   group('Moodle-Instanzen', () {
     final a = Profil(kennung: Profil.standardKennung, name: 'Moodle', adresse: 'https://moodle.schule.example', port: 47811, mcpName: 'moodle');
     final b = Profil(kennung: 'k2', name: 'Moodle Test', adresse: 'https://test.schule.example', port: 47812, mcpName: 'moodle-test');

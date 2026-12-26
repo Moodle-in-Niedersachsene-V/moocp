@@ -65,6 +65,7 @@
 - Abgeben aus Elementen: Die KI prüft und erneuert auf Wunsch alle Abgabebausteine eines Kurses, sagt, wo einer fehlt, und wenn Ihr Moodle damit nicht erprobt ist.
 
 ### 🐛 Fehlerbehebungen
+
 - Freigaben: Beim Ersetzen eines Kurses und bei Forumsantworten sind Löschliste und Zielbeitrag sichtbar, wenn das Fenster Platz hat. Reicht er nicht, geht der Haken zum Löschen erst, wenn Sie die Liste bis zum Ende gesehen haben.
 - Mehrere Moodle-Profile: moocp verwechselt nicht mehr die Kursnamen zweier Instanzen mit gleicher Kursnummer, weder in Freigaben noch bei der Namensprüfung vor Sichern und Wiederherstellen.
 - Lernlandkarte: Orte lassen sich jetzt auch mit Aktivitäten verknüpfen, deren Texte Bilder oder Dateien enthalten; bisher brach das mit „Zielinhalt hat sich geändert“ ab.

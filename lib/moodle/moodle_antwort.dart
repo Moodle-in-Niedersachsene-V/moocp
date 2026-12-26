@@ -361,7 +361,7 @@ String? moodlePfadAufgeloest(Instanzadresse instanz, String basis, String roh) {
 /// Senden -- ist für jeden Aufrufer dasselbe und bleibt im Zugangsmodul.
 ///
 /// Jede Anfrage fragt ihren Aufrufer an denselben Stellen, auch ein Download:
-/// die Prüfung vor dem Senden (`_pruefePositivliste`), die Zeile danach
+/// die Prüfung vor dem Senden (`pruefePositivliste`), die Zeile danach
 /// (`_protokolliere`). Aufrufer sind die eingebauten Werkzeuge der App, für
 /// die Sperrliste und Positivliste wie in E3 gelten, ein Plugin, das über die
 /// Adresse der App liest oder schreibt (plugin/moodle_lesen.dart,

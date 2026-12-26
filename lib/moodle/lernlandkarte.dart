@@ -215,13 +215,14 @@ String? formularInhaltsstand(FormularGelesen f) {
           .toString();
     }
   }
-  return jsonEncode({
+  // Jedes Textfeld kann Dateien tragen, deren Adresse sich je Abruf ändert.
+  return normalisiert(jsonEncode({
     'name': f.name,
     'modul': f.modul,
     'felder': [
       for (final feld in f.felder)
         if (feld.feld != 'svgcode' && feld.feld != 'placestore')
-          [feld.feld, _vergleichHtml(feld.feld, feld.html)],
+          [feld.feld, feld.html],
     ],
     'editorFormate': f.editorFormate,
     'einstellungen': {
@@ -238,7 +239,7 @@ String? formularInhaltsstand(FormularGelesen f) {
           for (final e in b.dateien.entries) [e.key, e.value.bytes],
         ],
     ],
-  });
+  }));
 }
 
 bool _gleicheFelder(FormularGelesen vorher, FormularGelesen nachher) {

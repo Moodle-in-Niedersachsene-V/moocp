@@ -124,6 +124,33 @@ void main() {
     expect(moodle.platzEinfuegenVersuche, 2);
   });
 
+  test('A rejected import changes nothing, names the reason and does not lock', () async {
+    moodle.importStatus = 403;
+    final response = await replace();
+    expect(response, allOf(contains('Nichts geändert'), contains('HTTP 403'), contains('verified: false')));
+    expect(response, isNot(contains('Ausgang unklar')));
+    expect(offeneSperren(zugang), isEmpty);
+    expect(moodle.eintraege, hasLength(1));
+    expect(moodle.platzEinfuegenVersuche, 0);
+  });
+
+  for (final fall in ['lost connection', 'HTTP 500']) {
+    test('An import with $fall locks the question bank against a second import', () async {
+      if (fall == 'HTTP 500') {
+        moodle.importStatus = 500;
+      } else {
+        moodle.importOhneAntwort = true;
+      }
+      final response = await replace();
+      expect(response, allOf(contains('Ausgang unklar'), contains('verified: false')));
+      expect(response, isNot(contains('Nichts geändert')));
+      expect(offeneSperren(zugang), hasLength(1));
+      expect(await replace(), contains('aendern_status'));
+      expect(moodle.importVersuche, 1);
+      expect(moodle.platzEinfuegenVersuche, 0);
+    });
+  }
+
   test('A successful replacement is verified and unlocked', () async {
     expect(await replace(), contains('verified: true'));
     expect(offeneSperren(zugang), isEmpty);

@@ -181,6 +181,13 @@ class FragenbankDoppel {
   final List<DoppelEintrag> eintraege = [];
 
   // --- Schalter -------------------------------------------------------------
+  /// Das Absenden des Imports: Antwort mit diesem Status, ohne zu speichern.
+  int? importStatus;
+
+  /// Das Absenden des Imports speichert und reißt dann die Verbindung ab.
+  bool importOhneAntwort = false;
+  int importVersuche = 0;
+
   bool pluginDa = true;
   bool statusFeld = true;
   bool formularFehler = false;
@@ -356,6 +363,8 @@ class FragenbankDoppel {
 <input type="hidden" name="catfromfile" value="1"><input type="hidden" name="contextfromfile" value="1"><input type="hidden" name="matchgrades" value="error"><input type="hidden" name="stoponerror" value="1">
 </form>'''));
       }
+      importVersuche++;
+      if (importStatus case final status?) return _text(r, 'rejected', status: status);
       final f = Uri.splitQueryString(koerper);
       final kat = int.parse(f['category']!.split(',').first);
       final xml = utf8.decode(_hochgeladen ?? const [], allowMalformed: true);
@@ -365,6 +374,11 @@ class FragenbankDoppel {
         final roh = q.toXmlString();
         e.versionen.add(DoppelVersion(_naechsteId++, 1, beimSpeichern?.call(roh) ?? roh));
         eintraege.add(e);
+      }
+      if (importOhneAntwort) {
+        final socket = await r.response.detachSocket();
+        socket.destroy();
+        return;
       }
       return _text(r, _seite('<p>Import fertig</p>'));
     }

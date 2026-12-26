@@ -417,8 +417,8 @@ class _HauptseiteState extends State<Hauptseite> with WidgetsBindingObserver {
   bool _praesenzAngeboten = false;
 
   /// Zeigt der Brücke, dass die App läuft, auch wenn ein Profil nicht angemeldet
-  /// ist: Dann antwortet sie sofort „nicht angemeldet“, statt fünf Minuten zu
-  /// warten (#526). Erst nach den automatischen Anmeldungen beim Start: Vorher
+  /// ist: Dann antwortet sie sofort „nicht angemeldet“, statt auf die Anmeldung
+  /// zu warten (#526). Erst nach den automatischen Anmeldungen beim Start: Vorher
   /// wäre ein Profil, das sich gerade anmeldet, fälschlich als nicht angemeldet
   /// gemeldet. Ein Fehler hier ändert nichts am Start.
   void _praesenzAnbieten() {

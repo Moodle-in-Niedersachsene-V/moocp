@@ -538,7 +538,18 @@ void main() {
         aufAppWarten: const Duration(milliseconds: 400),
       );
       expect(gestartet, 1);
-      expect(r.last['result']['content'].single['text'], contains('noch nicht bereit'));
+      expect(
+        r.last['result']['content'].single['text'],
+        allOf(contains('noch nicht bereit'), contains('nicht an Moodle geschickt'), contains('Mit status nachsehen')),
+      );
+      // The default the real bridge runs with.
+      final standard = Bruecke(
+        verbinden: app.verbinden,
+        ausgabe: (_) {},
+        listeHolen: () async => null,
+        appStarten: () async => false,
+      );
+      expect(standard.aufAppWarten, const Duration(seconds: 60));
     });
 
     test('Werkzeugaufruf, moocp lässt sich nicht starten: das sagt das Ergebnis', () async {

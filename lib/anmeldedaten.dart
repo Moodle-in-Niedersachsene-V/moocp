@@ -63,6 +63,7 @@ import 'einstellungen_ort.dart';
 import 'moodle/instanzadresse.dart';
 import 'moodle/sso_anmeldung.dart' show SsoStand;
 import 'plattform/linux_schluesselbund.dart';
+import 'plattform/mac_schluesselbund.dart';
 import 'profil.dart';
 import 'testschalter.dart';
 import 'testzugang.dart';
@@ -134,12 +135,11 @@ class Anmeldedaten {
       : 'nur mit Ihrem Windows-Konto lesbar';
 
   // Ohne Rückgriff auf die Windows-Anmeldeinformationsverwaltung älterer
-  // Paketversionen: nur die DPAPI-verschlüsselte Datei. Auf dem Mac der alte
-  // Schlüsselbund statt der Datenschutz-Schlüsselbundgruppe: Die verlangt eine
-  // Team-ID zum Signieren, die ein Entwicklerbau ohne Konto nicht hat.
-  static const _sicher = FlutterSecureStorage(
-    wOptions: WindowsOptions(useBackwardCompatibility: false),
-    mOptions: MacOsOptions(usesDataProtectionKeychain: false),
+  // Paketversionen: nur die DPAPI-verschlüsselte Datei. Der Mac steht in
+  // plattform/mac_schluesselbund.dart.
+  static final _sicher = FlutterSecureStorage(
+    wOptions: const WindowsOptions(useBackwardCompatibility: false),
+    mOptions: macSchluesselbundOptionen(),
   );
 
   /// Unter Linux wartet libsecret bei einem gesperrten oder fehlenden
@@ -235,7 +235,8 @@ class Anmeldedaten {
 
   /// Ob für dieses Profil nichts gespeichert, geändert oder gelöscht wird:
   /// beim Testzugang und in einer zweiten Instanz (MOOCP_INSTANZ), die
-  /// Schlüsselbund und shared_preferences mit der normalen App teilte.
+  /// shared_preferences (und unter Linux den Schlüsselbund) mit der normalen
+  /// App teilte.
   static bool _ohneSpeicher(String kennung, String? adresse) =>
       zweiteInstanz || (adresse != null && _testprofilPasst(kennung, adresse, _testprofile));
 

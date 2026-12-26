@@ -167,6 +167,24 @@ class McpAufrufTest(unittest.TestCase):
         result = self.call(environment=env)
         self.assertEqual(self.bridge_args(), ["--profil", "probe"])
 
+    @unittest.skipUnless(os.uname().sysname == "Linux", "uname wird nachgestellt")
+    def test_instance_on_macos_reads_its_own_settings(self):
+        uname = self.root / "bin" / "uname"
+        uname.parent.mkdir()
+        uname.write_text("#!/bin/sh\necho Darwin\n", encoding="utf-8")
+        uname.chmod(0o755)
+        settings = self.home / "Library" / "Application Support" / "moocp-test"
+        settings.mkdir()
+        (settings / "einstellungen.json").write_text(
+            json.dumps({"profile": [{"name": "Probe", "mcpName": "probe", "kennung": "standard"}]}), encoding="utf-8"
+        )
+        (self.root / "instanzfaehig").touch()
+        env = {**self.environment, "MOOCP_INSTANZ": "test", "PATH": f"{uname.parent}:{os.environ['PATH']}"}
+
+        self.call(environment=env)
+
+        self.assertEqual(self.bridge_args(), ["--profil", "probe"])
+
     def test_missing_bridge_returns_transport_error(self):
         env = {**self.environment, "MOOCP_BRUECKE": str(self.root / "gibt-es-nicht")}
         result = self.call(environment=env)

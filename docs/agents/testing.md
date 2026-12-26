@@ -55,6 +55,17 @@ Tests warten wann immer möglich auf Ereignisse, nicht auf Zeitablauf. Zeitablau
 - `tool/neustart.sh` reicht diese Zuordnungen beim Mac-Neustart nur weiter, wenn `MOOCP_TESTZUGANG_PROFILE` oder die passende Legacy-Kombination `MOOCP_TESTZUGANG` und `MOOCP_TESTZUGANG_ADRESSE` ausdrücklich gesetzt ist; ohne Zuordnung startet die App mit der gespeicherten Anmeldung. Mit Zuordnung baut `tool/mac_bau.sh` mit dem Bauschalter und legt neben `moocp.app` die Marke `testbetrieb` ab (ohne Zuordnung entfernt es sie); `tool/mac_start.sh` bricht mit `START-FEHLT` ab, bevor es etwas beendet, wenn die Marke fehlt, der Bau also keinen Testbetrieb hat. Auf Windows baut `tool/neustart.sh` einen Release-Bau, der den Testbetrieb nie hat; dort geht er nur über `flutter run -d windows --dart-define=MOOCP_TESTBETRIEB=true`.
 - **Mac-Bau im Temp-Ordner.** Im iCloud-Ordner scheitert CodeSign: iCloud (File Provider) hängt an Bundle und Ressourcen die Attribute `com.apple.fileprovider.fpfs#P` und `com.apple.FinderInfo`, und CodeSign lehnt sie ab. `bash tool/mac_bau.sh` baut deshalb in einer Temp-Kopie, kopiert `moocp.app` nach `build/macos/Build/Products/Debug/` und entfernt die Kopie auch nach einem Fehler. Der Ordner `build/` ist ignoriert und liegt im Repo, wo die Person am Rechner die App findet. Anschließend lässt sich die kopierte App mit `open build/macos/Build/Products/Debug/moocp.app` starten. Mit `bash tool/mac_bau.sh release` entsteht auf demselben Weg ein Bau ohne Debugmodus unter `build/macos/Build/Products/Release/`; er hat den Testbetrieb nie und ignoriert die Testzugangs-Variablen. Die macOS-Anleitung unter Teil 4 der README beschreibt den Entwicklungsbau.
 
+## Mac: zweite Instanz
+
+Mit gesetzten `MOOCP_TESTZUGANG*`-Variablen startet `tool/mac_start.sh` den Testbau mit `MOOCP_INSTANZ=test` (ein anderer Name lässt sich setzen, auch ohne Testbetrieb, etwa um Plugins getrennt auszuprobieren). Die normale moocp läuft weiter ([E27](../adr/0027-einzelstart-mac.md)).
+
+- Einstellungen und Protokoll liegen in `~/Library/Application Support/moocp-test`. Profile der gebundenen Testzugänge legt das Skript dort an.
+- Die Instanz richtet keine KI-Werkzeuge ein und speichert keine Anmeldung. Geheimnisse von Plugins liegen unter einem eigenen Dienstnamen im Schlüsselbund. Plugins der normalen App sind dort nicht installiert.
+- Werkzeuge der Instanz ruft `MOOCP_INSTANZ=test bash tool/mcp_aufruf.sh <werkzeug> '<json>' [mcp-name]` auf.
+- **Beenden:** das Fenster der Testinstanz schließen (Titel „TESTINSTANZ“ bzw. „DEBUG TESTBETRIEB“).
+- **Normale App neben dem Testbau:** Die normale moocp sollte aus `/Applications` laufen, nicht aus `build/macos/Build/Products/Debug/`, da `tool/mac_bau.sh` diesen Ordner beim Bauen überschreibt, ohne die normale Instanz zu beenden.
+- MCP-Einträge und Skills für KI-Werkzeuge legt auf dem Mac kein Skript an.
+
 ## Linux
 
 Der Testbetrieb läuft wie auf dem Mac aus einem Debug-Bau: `bash tool/linux_bau.sh` baut ihn (mit den Variablen `MOOCP_TESTZUGANG*` gesetzt, mit Testbetrieb und der Marke `testbetrieb` neben dem Bau), `bash tool/linux_start.sh` startet ihn und wartet auf die gebundenen Profile; `tool/neustart.sh` macht beides nach `flutter analyze` und `flutter test`. Die Zugangsdatei des Testbetriebs liegt wie oben außerhalb des Repositorys.

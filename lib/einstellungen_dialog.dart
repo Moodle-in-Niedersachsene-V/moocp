@@ -333,8 +333,9 @@ class _EinstellungenDialogState extends State<EinstellungenDialog> {
     }
   }
 
-  /// Beim ersten Öffnen von „Plugins“ klappt das Menü ein, um Platz zu
-  /// schaffen; danach gilt, was die Lehrkraft wählt.
+  /// Beim ersten Wählen von „Plugins“ klappt das Menü ein, um Platz zu
+  /// schaffen; danach gilt, was die Lehrkraft wählt. Als bloße Vorauswahl
+  /// bleibt es offen, damit die Kategorien lesbar sind.
   void _platzFuerPlugins() {
     if (_gewaehlt != SettingsCategory.plugins || widget.einstellungen.einstellungenMenueEingeklappt != null) return;
     widget.einstellungen.einstellungenMenueEingeklappt = true;
@@ -347,7 +348,7 @@ class _EinstellungenDialogState extends State<EinstellungenDialog> {
     widget.laufendePlugins?.aenderungen.addListener(_pluginsGeaendert);
     // The summary and badge of „Druckaufbereitung“ follow the check.
     _printState.addListener(_printStateChanged);
-    _platzFuerPlugins();
+    if (widget.initialCategory != null || widget.lastCategory?.value != null) _platzFuerPlugins();
   }
 
   @override
@@ -514,8 +515,6 @@ class _EinstellungenDialogState extends State<EinstellungenDialog> {
         ? 0
         : plugins.eintraege.where((p) => widget.laufendePlugins?.ausgefallen(p) ?? false).length;
     return [
-      if (widget.einrichtungPruefen != null)
-        _Kategorie(SettingsCategory.aiTools, zusammenfassung: 'Verbindung und Skills', inhalt: _kiWerkzeuge),
       if (plugins != null)
         _Kategorie(
           SettingsCategory.plugins,
@@ -528,6 +527,8 @@ class _EinstellungenDialogState extends State<EinstellungenDialog> {
           inhalt: _plugins,
           vollflaeche: true,
         ),
+      if (widget.einrichtungPruefen != null)
+        _Kategorie(SettingsCategory.aiTools, zusammenfassung: 'Verbindung und Skills', inhalt: _kiWerkzeuge),
       if (moodle != null)
         _Kategorie(
           SettingsCategory.locks,

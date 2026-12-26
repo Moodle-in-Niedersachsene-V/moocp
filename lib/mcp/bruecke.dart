@@ -231,9 +231,7 @@ class Bruecke {
     this.appLaeuft,
     this.appStand,
     this.profilName = standardProfilName,
-    // Kürzer als das Zeitlimit des Clients (einrichtung.dart): Die KI soll den Hinweis
-    // „moocp ist noch nicht bereit" bekommen, nicht nur eine Zeitüberschreitung.
-    this.aufAppWarten = const Duration(minutes: 5),
+    this.aufAppWarten = const Duration(seconds: 60),
     this.anmeldeFrist = const Duration(seconds: 30),
     // Kurz: Ein KI-Werkzeug wartet beim Start nicht lange auf einen Server, und
     // danach muss noch Zeit für die Werkzeugliste bleiben.
@@ -278,9 +276,9 @@ class Bruecke {
   /// MCP-Server wartet. Der läuft erst nach der Anmeldung (E13): mit
   /// gespeicherten Anmeldedaten nach wenigen Sekunden, sonst, sobald die
   /// Lehrkraft sich angemeldet hat, nach einem Update auch erst nach dem
-  /// Dialog „KI-Werkzeuge einrichten". Kürzer als das Zeitlimit, das die App
-  /// in ein KI-Werkzeug einträgt ([clientZeitlimit]): So bekommt die KI den Hinweis,
-  /// dass moocp noch nicht bereit ist, statt nur einer Zeitüberschreitung.
+  /// Dialog „KI-Werkzeuge einrichten". Kurz: Braucht es die Lehrkraft, soll die
+  /// KI ihr das bald sagen, statt minutenlang still zu warten. Gilt nur, bis der
+  /// Aufruf bei der App ist, nicht für Aufrufe dort (Freigaben).
   final Duration aufAppWarten;
 
   /// Wie lange die Brücke nach dem Ende von stdin noch auf Antworten wartet,
@@ -598,8 +596,9 @@ class Bruecke {
           }
         }
         if (!DateTime.now().isBefore(bis)) {
-          return 'moocp ist gestartet, aber noch nicht bereit: in moocp bei Moodle anmelden (und einen offenen '
-              'Dialog dort abschließen), dann noch einmal versuchen.';
+          return 'moocp ist gestartet, aber noch nicht bereit. Der Aufruf wurde nicht an Moodle geschickt. '
+              'Die Lehrkraft muss sich in moocp bei Moodle anmelden (oder den offenen Dialog dort abschließen); '
+              'erst danach erneut aufrufen, nicht in einer Schleife wiederholen.';
         }
         await Future<void>.delayed(
           naechsterTakt(warteSchritt++, const Duration(milliseconds: 500), stufen: lokalBereitStufen),

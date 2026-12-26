@@ -80,6 +80,7 @@
 - Lehnt Moodle (oder ein Filter davor) eine Änderung mit HTTP 403 ab, meldet moocp „abgelehnt“ statt „Ausgang unklar“ und sperrt nichts, etwa bei Befragungen, Boards, Kanban-Boards, Kursblöcken, beim Sichern und beim Wiederherstellen. Bei einem Test mit Versuchen nennt die Meldung zum Entfernen einer Frage Moodles Grund als lesbaren Text.
 - Linux: Wird moocp aus einem anderen AppImage heraus gestartet, hält es sich nicht mehr selbst für ein AppImage; die KI-Werkzeuge zeigen auf die richtige Brücke.
 - Lernsituationen: Die Prüfung meldet das Verzeichnis „CLAUDE“ eines Abschnitts nicht mehr als nicht genannte Aktivität.
+- KI-Werkzeuge: Muss moocp für einen Aufruf erst starten und ist nach 60 Sekunden noch nicht bereit, erfährt die KI das jetzt (bisher erst nach fünf Minuten).
 - `status` wartet nicht mehr minutenlang: Die KI bekommt sofort, wie es um jedes Profil steht (angemeldet, wartet auf Anmeldung, wartet auf Dialog).
 - Datenschutz: `aktivitaet_lesen`, `abschnitt_lesen` und `aendern` geben die Vergleichswerte persönlicher Profilfelder in Voraussetzungen (etwa eine E-Mail-Adresse) nicht mehr an die KI; `aendern` lässt einen verborgenen Wert in Moodle unverändert.
 - Protokoll: Kennwörter eines Tests (auch das zum Beenden des Safe Exam Browsers), die die KI mitgibt, stehen nicht mehr in der Aufrufzeile des Protokolls.

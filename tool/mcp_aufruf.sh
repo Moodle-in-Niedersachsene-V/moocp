@@ -8,8 +8,8 @@
 #   bash tool/mcp_aufruf.sh kurs_uebersicht '{"kurs":43}'
 #   bash tool/mcp_aufruf.sh kurs_uebersicht '{}' moodle-test
 #
-# Unter Linux erreicht MOOCP_INSTANZ die zweite Instanz neben der normalen App
-# (tool/linux_start.sh); mit gesetzten MOOCP_TESTZUGANG*-Variablen gilt wie dort
+# Unter Linux und macOS erreicht MOOCP_INSTANZ die zweite Instanz neben der normalen App
+# (tool/linux_start.sh, tool/mac_start.sh); mit gesetzten MOOCP_TESTZUGANG*-Variablen gilt wie dort
 # „test“. Dann zählt nur eine Brücke, die Instanzen kennt (Marke
 # „instanzfaehig“ daneben): Eine ältere erreichte die normale App.
 #
@@ -27,26 +27,31 @@
 # das erste Profil. Jeder Aufruf bekommt eigene Dateien; parallele Aufrufe
 # überschreiben sich nicht.
 WURZEL="$(cd "$(dirname "$0")/.." && pwd)"
+# Die zweite Instanz (nur Linux und macOS): eigene Einstellungen, und nur die
+# Brücken der eigenen Bauten, nie die installierte.
+instanz_waehlen() {
+  INSTANZ="${MOOCP_INSTANZ:-}"
+  [ -n "$INSTANZ" ] || [ -z "${MOOCP_TESTZUGANG_PROFILE:-}${MOOCP_TESTZUGANG:-}${MOOCP_TESTZUGANG_ADRESSE:-}" ] || INSTANZ=test
+  [ -n "$INSTANZ" ] || return 0
+  [[ "$INSTANZ" =~ ^[a-z0-9][a-z0-9-]{0,15}$ ]] || { echo "MOOCP_INSTANZ ist kein gültiger Name." >&2; exit 2; }
+  export MOOCP_INSTANZ="$INSTANZ"
+  D="$D-$INSTANZ"
+  BRUECKEN=("${BRUECKEN[@]:0:2}")
+  [ -z "${MOOCP_BUNDLE:-}" ] || BRUECKEN=("$MOOCP_BUNDLE/moocp-bruecke")
+}
 case "$(uname)" in
   Darwin)
     D="$HOME/Library/Application Support/moocp"
     BRUECKEN=("$WURZEL/build/macos/Build/Products/Debug/moocp.app/Contents/MacOS/moocp-bruecke"
       "$WURZEL/build/macos/Build/Products/Release/moocp.app/Contents/MacOS/moocp-bruecke"
-      "/Applications/moocp.app/Contents/MacOS/moocp-bruecke") ;;
+      "/Applications/moocp.app/Contents/MacOS/moocp-bruecke")
+    instanz_waehlen ;;
   Linux)
     D="${XDG_CONFIG_HOME:-$HOME/.config}/moocp"
     BRUECKEN=("$WURZEL/build/linux/x64/debug/bundle/moocp-bruecke"
       "$WURZEL/build/linux/x64/release/bundle/moocp-bruecke"
       "$HOME/.local/opt/moocp/moocp-bruecke")
-    INSTANZ="${MOOCP_INSTANZ:-}"
-    [ -n "$INSTANZ" ] || [ -z "${MOOCP_TESTZUGANG_PROFILE:-}${MOOCP_TESTZUGANG:-}${MOOCP_TESTZUGANG_ADRESSE:-}" ] || INSTANZ=test
-    if [ -n "$INSTANZ" ]; then
-      [[ "$INSTANZ" =~ ^[a-z0-9][a-z0-9-]{0,15}$ ]] || { echo "MOOCP_INSTANZ ist kein gültiger Name." >&2; exit 2; }
-      export MOOCP_INSTANZ="$INSTANZ"
-      D="$D-$INSTANZ"
-      BRUECKEN=("${BRUECKEN[@]:0:2}")
-      [ -z "${MOOCP_BUNDLE:-}" ] || BRUECKEN=("$MOOCP_BUNDLE/moocp-bruecke")
-    fi ;;
+    instanz_waehlen ;;
   *)
     D="$(cygpath -u "$APPDATA")/moocp"
     BRUECKEN=("$WURZEL/build/windows/x64/runner/Debug/moocp-bruecke.exe"
@@ -89,7 +94,9 @@ if [ -z "$BRUECKE" ] || [ ! -x "$BRUECKE" ]; then
   echo "Transportfehler: Die Brücke moocp-bruecke fehlt -- erst bauen (tool/neustart.sh) oder MOOCP_BRUECKE setzen." >&2
   exit 3
 fi
-if [ -n "${INSTANZ:-}" ] && [ ! -e "$(dirname "$BRUECKE")/instanzfaehig" ]; then
+# Die Marke liegt unter Linux neben der Brücke, auf dem Mac neben moocp.app.
+if [ -n "${INSTANZ:-}" ] && [ ! -e "$(dirname "$BRUECKE")/instanzfaehig" ] &&
+  [ ! -e "$(dirname "$BRUECKE")/../../../instanzfaehig" ]; then
   echo "Transportfehler: Diese Brücke kennt keine zweite Instanz; erst neu bauen." >&2
   exit 3
 fi

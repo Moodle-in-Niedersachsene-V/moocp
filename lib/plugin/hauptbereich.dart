@@ -13,7 +13,10 @@
 
 import 'dart:isolate';
 
+import 'package:html/dom.dart' as dom;
 import 'package:html/parser.dart' as html_parser;
+
+import '../moodle/geheimfelder.dart';
 
 /// Ab dieser Länge (64 KiB) läuft die Verarbeitung in einem eigenen Isolate,
 /// damit das App-Fenster nicht angehalten wird (#722).
@@ -46,7 +49,8 @@ const _voidTags = {
 
 const _containerTags = {'div', 'section', 'main', 'article', 'aside'};
 
-/// Extrahiert `#region-main` (äußeres HTML) und entfernt den `sesskey` aus
+/// Extrahiert `#region-main` (äußeres HTML), nimmt aus HTML die Werte geheimer
+/// Felder ([geheimnisseEntfernen], E49) und entfernt den `sesskey` aus
 /// [text]. Wirft [keinHauptbereich] (über [ohneHauptbereich]), wenn eine
 /// HTML-Seite keinen Hauptbereich enthält.
 String textFuerPluginRoh({
@@ -80,6 +84,7 @@ String textFuerPluginRoh({
       aus = haupt.outerHtml;
     }
   }
+  if (inhaltstyp == 'text/html') aus = _ohneGeheimnisse(aus);
   if (_containsSesskeyCaseInsensitive(aus)) {
     aus = aus.replaceAllMapped(_sesskeyWertRe, (m) => '${m[1]}…');
   }
@@ -87,6 +92,19 @@ String textFuerPluginRoh({
     if (aus.contains(s)) aus = aus.replaceAll(s, '…');
   }
   return aus;
+}
+
+/// [html] (Hauptbereich oder Stück) ohne die Werte geheimer Felder. Ohne
+/// einen solchen Wert bleibt der Text, wie er ist. Geparst wird nur, wenn
+/// überhaupt ein Name nach Kennwort oder Schlüssel klingt; jedes Kennwortfeld
+/// enthält „password“.
+String _ohneGeheimnisse(String html) {
+  if (!kennwortSchluessel.hasMatch(html)) return html;
+  final huelle = dom.Element.tag('div')..append(html_parser.parseFragment(html, container: 'div'));
+  final vorher = huelle.innerHtml;
+  geheimnisseEntfernen(huelle);
+  final nachher = huelle.innerHtml;
+  return nachher == vorher ? html : nachher;
 }
 
 /// Wie [textFuerPluginRoh], aber ab [isolateSchwelleZeichen] auf einem eigenen

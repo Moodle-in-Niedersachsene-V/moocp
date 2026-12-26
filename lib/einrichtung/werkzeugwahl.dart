@@ -13,7 +13,7 @@ import 'antigravity.dart';
 /// Leer in einer zweiten Instanz (MOOCP_INSTANZ): Sie richtet nichts ein und
 /// trägt nichts aus, sonst träfe sie die Einträge der normalen App.
 List<KiWerkzeug> alleWerkzeuge(EinrichtungsUmgebung umgebung) =>
-    instanzName(umgebung.variablen, linux: Platform.isLinux) != null
+    instanzName(umgebung.variablen, linux: Platform.isLinux, macos: Platform.isMacOS) != null
         ? const []
         : [ClaudeCode(umgebung), CodexCli(umgebung), LmStudio(umgebung), Antigravity(umgebung)];
 

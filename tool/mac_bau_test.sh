@@ -68,6 +68,7 @@ unset MOOCP_TESTZUGANG_PROFILE MOOCP_TESTZUGANG MOOCP_TESTZUGANG_ADRESSE
 "$FIXTURE/tool/mac_bau.sh" > "$TEST_ROOT/success.log"
 APP="$FIXTURE/build/macos/Build/Products/Debug/moocp.app"
 [[ -f "$APP/result" ]]
+[[ -f "$FIXTURE/build/macos/Build/Products/Debug/instanzfaehig" ]]
 # Die Brücke liegt in der App, ausführbar, und die App wird danach neu ad hoc signiert.
 [[ -x "$APP/Contents/MacOS/moocp-bruecke" ]]
 grep -Fq -- 'tool/bruecke_bauen.dart build/bruecke/moocp-bruecke' "$MOOCP_DART_ARGS_FILE"

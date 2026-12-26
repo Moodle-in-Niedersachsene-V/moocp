@@ -455,6 +455,31 @@ void main() {
       expect(File(p.join(fremd.path, 'marker.txt')).existsSync(), isTrue);
     });
 
+    test('replaces a legacy interface 2 folder only if it names the same short name', () async {
+      final zip = _zipSchreiben(downloadOrdner, 'beispiel_linux_x64_2.0.0.moocp', [
+        _datei('plugin.json', jsonEncode(_manifest())),
+        _datei('beispiel.sh', 'ok', mode: 0x1ed),
+      ]);
+      Future<PluginArchivInstallation> install() =>
+          pluginAusArchivInstallieren(zip, pluginsOrdner: pluginsOrdner, system: 'linux', arch: 'x64');
+      final folder = Directory(p.join(pluginsOrdner.path, 'beispiel'))..createSync();
+      final marker = File(p.join(folder.path, 'marker.txt'))..writeAsStringSync('old');
+      final manifest = File(p.join(folder.path, 'plugin.json'));
+      final rejected = throwsA(isA<PluginArchivFehler>().having((e) => e.grund, 'reason', contains('nicht überschrieben')));
+
+      // Foreign folder without a manifest, then one with another short name.
+      await expectLater(install(), rejected);
+      manifest.writeAsStringSync(jsonEncode({'kurzname': 'anderes', 'schnittstelle': 2}));
+      await expectLater(install(), rejected);
+      expect(marker.existsSync(), isTrue);
+
+      manifest.writeAsStringSync(jsonEncode({'kurzname': 'beispiel', 'schnittstelle': 2}));
+      await install();
+      expect(marker.existsSync(), isFalse);
+      expect((await pluginsFinden(pluginsOrdner)).single.ladbar, isTrue);
+      expect(keineStagingReste(), isTrue);
+    });
+
     test('plugin.json muss an der Wurzel liegen und zum Kurznamen passen', () async {
       final falschWurzel = _zipSchreiben(downloadOrdner, 'beispiel_linux_x64_2.0.0.moocp', [
         _datei('beispiel/plugin.json', jsonEncode(_manifest())),

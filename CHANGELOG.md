@@ -3,7 +3,7 @@
 ## 0.16.0
 
 ### ⚠️ Nach dem Update beachten
-- Plugins: Die Beschreibungsdatei `plugin.json` hat jetzt englische Feldnamen (Schnittstellenversion 3). Ein Plugin für eine frühere Version läuft erst wieder, wenn Sie eine neue Version davon installieren.
+- Plugins: Die Beschreibungsdatei `plugin.json` hat jetzt englische Feldnamen (Schnittstellenversion 3). Ein Plugin für eine frühere Version läuft erst wieder, wenn Sie eine neue Version davon mit „Plugin aus Datei installieren …“ installieren; der alte Plugin-Ordner wird dabei ersetzt.
 - An bestehenden Aktivitäten ändert die KI nicht mehr, was Daten von Lernenden löschen würde oder sich nur beim Anlegen wählen lässt: „Kursmodule anzeigen“ der Fortschrittsliste, die Bewertung einer Befragung, Typ und Startseitentitel eines Wikis. Das stellen Sie in Moodle selbst ein.
 
 ### 🚀 Neu
@@ -15,7 +15,7 @@
 - Workshops („Gegenseitige Beurteilung“): Die KI legt sie an und ändert Einstellungen, Anweisungen und Zeiträume. Phase und Beurteilungsbogen bleiben in Moodle; Einreichungen und Beurteilungen liest moocp nie.
 - Datenbanken (die Moodle-Aktivität): Die KI legt sie an und ändert ihre Einstellungen; die Freigabe sagt etwa, dass beim Einschalten der Freigabepflicht auch ältere Einträge verborgen werden. Die KI legt Felder an und ändert sie, sortiert und schreibt die Vorlagen. Ein Feld löschen oder Optionen entfernen geht nur an einer Datenbank, die die KI gerade verborgen angelegt hat; sonst tun Sie das in Moodle. Einträge liest moocp nie.
 - H5P: Die KI legt die Aktivität mit einer .h5p-Datei aus dem Arbeitsordner an, tauscht die Datei aus und ändert die Einstellungen. Versuche bleiben stehen und werden nie gelesen.
-- Lernpakete (SCORM): Die KI legt sie mit einer ZIP-Datei aus dem Arbeitsordner an und ändert die Einstellungen. Weil ein Paket Code mitbringt, fragt moocp dabei mit der roten Codewarnung. Die Datei tauscht es nur an einer Aktivität aus, die es selbst seit der Anmeldung verborgen angelegt und nicht sichtbar geschaltet hat, weil Moodle beim Austausch Versuche löschen kann.
+- Lernpakete (SCORM): Die KI legt sie mit einer ZIP-Datei aus dem Arbeitsordner an und ändert die Einstellungen. Weil ein Paket Code mitbringt, fragt moocp dabei mit der roten Codewarnung. Die Datei tauscht es nur an einer Aktivität aus, die es selbst seit der Anmeldung verborgen angelegt und nicht sichtbar geschaltet hat, weil Moodle beim Austausch Versuche löschen kann. Auch beim Einspielen einer fremden Sicherung mit Lernpaket kommt die Codewarnung; beim Übertragen zwischen eigenen Kursen nicht.
 - Glossare: Die KI legt sie an und ändert ihre Einstellungen. Die Freigabe sagt etwa, dass beim sofortigen Freigeben auch wartende Einträge sichtbar werden; Einträge liest moocp nie.
 - Glossare: Die KI spielt Ihre Begriffe mit Erklärung, Kategorien, Synonymen, Bildern und Dateien in ein vorhandenes Glossar ein.
 - Die KI setzt jetzt auch die Zahl in Abschlussbedingungen wie „nach 5 Einträgen“, „nach 2 Beiträgen“ oder „nach 3 Versuchen“; bisher konnte sie dort nur den Haken setzen.
@@ -40,6 +40,7 @@
 - KI-Werkzeuge einrichten: zwei Schritte ohne Scrollen (erst die Werkzeuge, dann Skills und Plugins); ein Klick richtet alle Instanzprofile auf einmal ein, und ein abgewählter Skill verschwindet aus allen KI-Werkzeugen.
 - Plugins: Die Archive heißen jetzt `.moocp` (statt `.zip`), und ein Plugin kann ohne eigenes Programm auskommen und nur Skills mitbringen. Ein eigener Installer eines Plugins wird nicht mehr unterstützt.
 - Datenschutz: Trägt der Name einer Gruppe oder Gruppierung einen Namensteil von Teilnehmenden des Kurses, bekommt die KI nur noch die Nummer mit „Name zurückgehalten“. Dafür liest moocp die Teilnehmendenliste selbst; die KI bekommt sie nie zu sehen. Lässt sie sich nicht lesen, werden alle Gruppennamen zurückgehalten.
+- Datenschutz: Auch Plugins, mit und ohne Weg zur KI, bekommen beim Lesen von Moodle-Seiten keine Schlüssel und Kennwörter mehr, etwa eines externen Tools.
 - Datenschutz: Schlüssel und Kennwörter, etwa eines externen Tools, gibt moocp der KI nicht mehr; sie erfährt höchstens, ob sie gesetzt sind, und kann sie nicht ändern. Kennwörter von Test, Safe Exam Browser und Lektion, die Sie den Lernenden selbst nennen, liest sie weiterhin.
 - Fragenkategorien: Die KI kann eine leere Kategorie löschen (`kategorie_loeschen`), nach Ihrer Freigabe; mit Fragen (auch verborgenen oder Entwürfen) oder Unterkategorien darin bricht das Werkzeug ab. Dafür sichert die App die Sammlung vorher ohne Nutzerdaten.
 - Fortschrittslisten: Aus Kursaktivitäten übernommene Einträge liest die KI jetzt mit (bisher fehlten sie); sie lassen sich aus der Liste aus- und einblenden, auch mehrere auf einmal, und als Pflicht oder optional setzen, ohne die Aktivität im Kurs oder die automatische Abschlussverknüpfung anzufassen.

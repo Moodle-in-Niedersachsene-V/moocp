@@ -26,6 +26,8 @@ Ein **Wegwerfkennwort** ist ein Kennwort, das die Lehrkraft den Lernenden selbst
 
 Der Name des Felds entscheidet also nicht: `password` ist bei der Lektion ein Wegwerfkennwort und beim externen Tool ein Schlüssel. Es zählt, ob die Lehrkraft es den Lernenden nennt. Im Zweifel gilt ein Feld als geheim, bis es hier steht.
 
+**Plugins** bekommen die Werte geheimer Felder auch nicht: Die App nimmt sie aus jeder HTML-Antwort an ein Plugin, mit und ohne Weg zur KI (`textFuerPlugin`, dieselbe Regel `geheimnisseEntfernen` wie für abgelegte Kopien). Ein Plugin mit Weg zur KI könnte sie sonst weiterreichen.
+
 Im Protokoll der App stehen auch Wegwerfkennwörter nicht (A4). Dort braucht sie niemand, und eine Regel für alle Kennwortfelder kann keines vergessen.
 
 ## Verworfen

@@ -36,6 +36,7 @@ import 'package:path/path.dart' as p;
 import '../einstellungen_ort.dart';
 import '../plattform/datei_rechte.dart';
 import '../plattform/linux_schluesselbund.dart';
+import '../plattform/mac_schluesselbund.dart';
 import 'datenschutz.dart';
 
 /// Höchstlänge eines Geheimniswerts in Zeichen.
@@ -108,9 +109,9 @@ class SystemGeheimnisSpeicher implements GeheimnisSpeicher {
 
   SystemGeheimnisSpeicher._(this._linux, this._pruefer, this._entsperrer, this._innen);
 
-  static const _sicher = FlutterSecureStorage(
-    wOptions: WindowsOptions(useBackwardCompatibility: false),
-    mOptions: MacOsOptions(usesDataProtectionKeychain: false),
+  static final _sicher = FlutterSecureStorage(
+    wOptions: const WindowsOptions(useBackwardCompatibility: false),
+    mOptions: macSchluesselbundOptionen(),
   );
 
   final bool _linux;
@@ -127,9 +128,10 @@ class SystemGeheimnisSpeicher implements GeheimnisSpeicher {
     return vorgang();
   }
 
-  // Eine zweite Instanz (MOOCP_INSTANZ) fasst den Schlüsselbund nicht an: Der
-  // ganze Bestand liegt dort in einem Eintrag, den die normale App mitbenutzt.
-  bool get _gesperrt => _innen == null && zweiteInstanz;
+  // Unter Linux fasst eine zweite Instanz (MOOCP_INSTANZ) den Schlüsselbund
+  // nicht an: Der ganze Bestand liegt dort in einem Eintrag, den die normale App
+  // mitbenutzt. Auf dem Mac hat sie einen eigenen Dienstnamen.
+  bool get _gesperrt => _innen == null && _linux && zweiteInstanz;
 
   @override
   Future<String?> lesen(String schluessel) async => _gesperrt

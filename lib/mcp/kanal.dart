@@ -258,7 +258,7 @@ List<List<String>> kanalOrdnerKetten(
     // Der Pfad eines Unix-Sockets hat nur gut 100 Zeichen Platz; unter einem langen
     // Benutzernamen und mit einem langen Profilnamen reicht der Einstellungsordner
     // nicht. Dann gilt der kurze Ort, ebenso geprüft wie unter Linux.
-    final kurz = p.join(kurzesTemp ?? '/tmp', 'moocp-${s.uid}');
+    final kurz = p.join(kurzesTemp ?? '/tmp', 'moocp-${s.uid}${instanzZusatz(umgebung, linux: false, macos: true)}');
     return [
       [p.join(einstellungen ?? einstellungenOrdnerFuer(umgebung, macos: true), 'kanal')],
       [kurz, p.join(kurz, 'kanal')],
@@ -281,9 +281,9 @@ List<List<String>> kanalOrdnerKetten(
   // mit eigenem TMPDIR starten kann, müssen denselben Ort ableiten.
   // Eine zweite Instanz (MOOCP_INSTANZ) hat eigene Orte; ihre Brücke erreicht
   // so nie die normale App, auch nicht über den Rückfall.
-  final instanz = instanzName(umgebung, linux: true);
-  final ordner = instanz == null ? 'moocp' : 'moocp-$instanz';
-  final tempBasis = p.join(temp ?? '/tmp', 'moocp-${s.uid}${instanz == null ? '' : '-$instanz'}');
+  final zusatz = instanzZusatz(umgebung, linux: true, macos: false);
+  final ordner = 'moocp$zusatz';
+  final tempBasis = p.join(temp ?? '/tmp', 'moocp-${s.uid}$zusatz');
   return [
     for (final x in laufzeit)
       if (privat(x)) [x, p.join(x, ordner), p.join(x, ordner, 'kanal')],

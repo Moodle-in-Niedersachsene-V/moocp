@@ -74,6 +74,9 @@ codesign --force --deep --sign - --entitlements "$ENTITLEMENTS" "$APP_TMP"
 mkdir -p "$REPO/build/macos/Build/Products/$ZIEL"
 rm -rf "$REPO/build/macos/Build/Products/$ZIEL/moocp.app"
 cp -R "$TMP/build/macos/Build/Products/$ZIEL/moocp.app" "$REPO/build/macos/Build/Products/$ZIEL/"
+# Marke für tool/mac_start.sh und tool/mcp_aufruf.sh: Dieser Bau kennt
+# MOOCP_INSTANZ. Neben der App, nicht darin: Eine Datei mehr bräche das Siegel.
+: > "$REPO/build/macos/Build/Products/$ZIEL/instanzfaehig"
 if [[ "$TESTBETRIEB" == ja ]]; then
   : > "$REPO/build/macos/Build/Products/$ZIEL/testbetrieb"
   echo 'Bau mit Testbetrieb (MOOCP_TESTBETRIEB)'

@@ -1,5 +1,6 @@
 import '../wiederherstellung.dart';
 import '../../protokoll.dart';
+import '../../zeit_takt.dart';
 import '../artbeschreibung/arten.dart' show Aendern, artenMit;
 import '../wiederherstellung_fragen.dart';
 import '../fragen.dart';
@@ -36,6 +37,7 @@ Future<String> whWarten(
   Duration takt = const Duration(seconds: 3),
 }) async {
   final ende = jetzt().add(gesamt);
+  var abfrageSchritt = 0;
   String? letzteDiagnose;
   try {
     await vorgaenge.aktualisieren(vg, text: 'Phase: Moodle-Fortschritt abfragen.');
@@ -97,7 +99,7 @@ Future<String> whWarten(
             '${fortschritt == null ? 'unbekannt' : '${(fortschritt * 100).round()} %'}. '
             'Mit wiederherstellung_status später prüfen.';
       }
-      await schlafe(takt);
+      await schlafe(naechsterTakt(abfrageSchritt++, takt, stufen: moodleAbfrageStufen));
     }
     if (kurs == null) {
       await whUebergang(vorgaenge, vg, WiederherstellungStand.fertig,
@@ -211,13 +213,14 @@ Future<String> whGegenlesen(
   );
   final sichtbareNeue = zugeordnet == null ? const <int>[] :
       [for (final cmid in zugeordnet) if (vorVerbergen.nachCmid[cmid]!.sichtbar) cmid];
-  if (verbergen && sichtbareNeue.isNotEmpty) {
+  final verborgenGesendet = verbergen && sichtbareNeue.isNotEmpty;
+  if (verborgenGesendet) {
     vorgaenge.pruefeBindung(vg);
     await kursAktion(moodle, kurs, 'cm_hide', sichtbareNeue);
   }
 
   vorgaenge.pruefeBindung(vg);
-  final jetzt = await kursLesen(moodle, kurs);
+  final jetzt = verborgenGesendet ? await kursLesen(moodle, kurs) : vorVerbergen;
   final neue = [
     for (final a in jetzt.nachCmid.values)
       if (!vorherCmids.contains(a.cmid)) a,

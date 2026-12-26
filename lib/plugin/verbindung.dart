@@ -16,6 +16,7 @@ import '../profil.dart';
 import 'beschreibung.dart';
 import 'schnittstelle.dart';
 import 'zeitgrenze.dart';
+import '../zeit_takt.dart';
 
 export '../plattform/kindprozess.dart' show schluesselVariable;
 export 'beschreibung.dart' show werkzeugnameHoechstens;
@@ -275,6 +276,7 @@ class PluginVerbindung {
     required Completer<void> abgelaufen,
     required PluginStartFehler zeitGrund,
   }) async {
+    var verbindeSchritt = 0;
     while (true) {
       if (abgelaufen.isCompleted) throw zeitGrund;
       if (weiter != null && !weiter()) {
@@ -314,7 +316,12 @@ class PluginVerbindung {
         // kurzen Pause wieder, längstens bis zur Frist. Was es genau war, sagt
         // nichts über das Plugin, das die Lehrkraft lesen könnte.
         await _schliessen(client, transport);
-        await Future.any([Future<void>.delayed(const Duration(milliseconds: 100)), abgelaufen.future]);
+        await Future.any([
+          Future<void>.delayed(
+            naechsterTakt(verbindeSchritt++, const Duration(milliseconds: 100), stufen: lokalSchnellStufen),
+          ),
+          abgelaufen.future,
+        ]);
         continue;
       }
       try {

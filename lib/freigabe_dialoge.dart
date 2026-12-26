@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:io';
+import 'dart:math' as math;
 import 'package:material_ui/material_ui.dart';
 import 'codewarnung_dialog.dart';
 import 'datenschutz_dialog.dart';
@@ -188,6 +189,12 @@ class _FreigabeDialogState extends State<FreigabeDialog> {
     // Eine Bestätigung außerhalb der Übergabe (etwa vor dem Löschen eines
     // ganzen Kurses): Der Abschlussknopf geht erst, wenn jede abgehakt ist.
     final bestaetigen = !knoepfe && anfrage.abhaken.isNotEmpty;
+    // Die Haken zu einer Liste (etwa der Löschliste) stehen hinter ihr im selben
+    // Scrollbereich: Anklickbar sind sie erst, wenn ihr Ende sichtbar ist.
+    final linksBestaetigen = bestaetigen && anfrage.links.isNotEmpty;
+    // Mit Verweisen nimmt der Inhalt, was das Fenster hergibt, statt fester
+    // Höhe: Löschliste und Zielbeitrag sollen ohne Scrollen zu sehen sein.
+    final linksZeigen = !knoepfe && !scrollAll && anfrage.links.isNotEmpty;
     const orange = Color(0xFFE65100);
     const rot = Color(0xFFB71C1C);
     Widget linkGruppe(FreigabeLinkGruppe g) => Padding(
@@ -269,29 +276,6 @@ class _FreigabeDialogState extends State<FreigabeDialog> {
         ],
       ),
     );
-    Widget punkteUndLinks() {
-      final inhalt = Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          for (final p in anfrage.punkte) Text('•  $p'),
-          for (final g in anfrage.links) linkGruppe(g),
-        ],
-      );
-      if (anfrage.operations.isEmpty) {
-        return SingleChildScrollView(child: inhalt);
-      }
-      // Collective approval: the facts of moocp are many lines in a small box,
-      // so the scrollbar stays visible and shows that there is more.
-      return Scrollbar(
-        controller: _factsScroll,
-        thumbVisibility: true,
-        child: SingleChildScrollView(
-          controller: _factsScroll,
-          padding: const EdgeInsets.only(right: 12),
-          child: inhalt,
-        ),
-      );
-    }
     // Die Haken zum Bestätigen; jeder bleibt anklickbar, solange der Bereich scrollt.
     // Material statt DecoratedBox: Ein Hintergrund zwischen Material und ListTile
     // verdeckte dessen Tintenwirkung (Flutter weist darauf hin).
@@ -318,6 +302,30 @@ class _FreigabeDialogState extends State<FreigabeDialog> {
         ],
       ),
     );
+    Widget punkteUndLinks() {
+      final inhalt = Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          for (final p in anfrage.punkte) Text('•  $p'),
+          for (final g in anfrage.links) linkGruppe(g),
+          if (linksBestaetigen) ...[const SizedBox(height: 8), tickBox()],
+        ],
+      );
+      if (anfrage.operations.isEmpty && !linksBestaetigen) {
+        return SingleChildScrollView(child: inhalt);
+      }
+      // Collective approval and lists to be ticked off: many lines in a small
+      // box, so the scrollbar stays visible and shows that there is more.
+      return Scrollbar(
+        controller: _factsScroll,
+        thumbVisibility: true,
+        child: SingleChildScrollView(
+          controller: _factsScroll,
+          padding: const EdgeInsets.only(right: 12),
+          child: inhalt,
+        ),
+      );
+    }
     // Entschieden wird nur mit der Maus (nur_maus.dart).
     return NurMaus(
       child: AlertDialog(
@@ -368,7 +376,9 @@ class _FreigabeDialogState extends State<FreigabeDialog> {
           // Mit Haken (ohne Übergabe) bekommt der Inhalt die volle Höhe, die das
           // Fenster hergibt (SizedBox wird auf den freien Platz gekürzt): Punkte
           // und Haken scrollen in einem eigenen Bereich über den Knöpfen.
-          height: anfrage.bilder.isNotEmpty
+          height: linksZeigen
+              ? null
+              : anfrage.bilder.isNotEmpty
               ? 680
               : gross || knoepfe || bestaetigen
               ? 560
@@ -388,7 +398,9 @@ class _FreigabeDialogState extends State<FreigabeDialog> {
           child: _ScrollIf(
             scrollAll,
             Column(
-            mainAxisSize: scrollAll ? MainAxisSize.min : MainAxisSize.max,
+            mainAxisSize: scrollAll || linksZeigen
+                ? MainAxisSize.min
+                : MainAxisSize.max,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               // Collective approval: how uniform the list is, worked out by
@@ -534,12 +546,23 @@ class _FreigabeDialogState extends State<FreigabeDialog> {
                   ),
                 )
               else if (linksFuellen)
-                Expanded(child: punkteUndLinks())
+                Flexible(child: punkteUndLinks())
               else if (anfrage.operations.isNotEmpty)
                 // Takes what the list of operations leaves (a third of the
                 // room at most) and scrolls for itself; no fixed height, so
                 // nothing overflows at large text sizes.
                 _RoomFor(scrollAll, 140, punkteUndLinks(), flexible: true)
+              else if (linksZeigen)
+                // Über dem Quelltext oder den Bildern: so hoch wie nötig, in
+                // kleinen Fenstern gedeckelt, damit darunter Platz bleibt.
+                ConstrainedBox(
+                  constraints: BoxConstraints(
+                    maxHeight:
+                        math.max(0, MediaQuery.sizeOf(context).height - 300) *
+                        0.6,
+                  ),
+                  child: punkteUndLinks(),
+                )
               else
                 ConstrainedBox(
                   constraints: BoxConstraints(
@@ -551,12 +574,6 @@ class _FreigabeDialogState extends State<FreigabeDialog> {
                   ),
                   child: punkteUndLinks(),
                 ),
-              // Mit Verweisen stehen die Haken darunter, scrollen aber für sich,
-              // wenn es viele sind.
-              if (bestaetigen && anfrage.links.isNotEmpty) ...[
-                const SizedBox(height: 8),
-                Flexible(child: SingleChildScrollView(child: tickBox())),
-              ],
               if (knoepfe) ...[
                 const SizedBox(height: 8),
                 Container(

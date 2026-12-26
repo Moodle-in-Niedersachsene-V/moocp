@@ -7,8 +7,6 @@ import 'package:flutter_test/flutter_test.dart';
 const _bestand = {
   'lib/moodle/moodle_zugang.dart',
   'lib/profil_sitzungen.dart',
-  'lib/moodle/fortschrittsliste.dart',
-  'lib/moodle/formular.dart',
 };
 
 /// Skriptvorlage mit eingebettetem Text, dauerhaft ausgenommen.

@@ -61,6 +61,7 @@
 - Abgeben aus Elementen: Die KI prüft und erneuert auf Wunsch alle Abgabebausteine eines Kurses, sagt, wo einer fehlt, und wenn Ihr Moodle damit nicht erprobt ist.
 
 ### 🐛 Fehlerbehebungen
+- Plugins: Lehnt Moodle das Schreiben eines Plugins ab (etwa mit HTTP 403) oder ist der Ausgang unklar, erfährt das Plugin das jetzt in einem eigenen Feld `ausgang`, statt nur „geschrieben“ zu lesen.
 - Code in Texten: Vor dem Schreiben, Wiederherstellen und Übertragen prüft moocp jeden Text nach der Art seines Felds; STACK-Fragen, die etwas von außen laden, nennt die Prüfung einer Sicherung.
 - Board und Kanban-Board: Ändert ein Auftrag dasselbe mehrmals, prüft moocp den Endstand. Eine fehlende frühere Änderung an einer Karte wird genannt, und mehrfaches Verschieben gilt nicht mehr als Abweichung.
 - Lehnt Moodle (oder ein Filter davor) eine Änderung mit HTTP 403 ab, meldet moocp „abgelehnt“ statt „Ausgang unklar“ und sperrt nichts, etwa bei Befragungen, Boards, Kanban-Boards, Kursblöcken, beim Sichern und beim Wiederherstellen. Bei einem Test mit Versuchen nennt die Meldung zum Entfernen einer Frage Moodles Grund als lesbaren Text.

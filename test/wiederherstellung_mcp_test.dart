@@ -53,6 +53,7 @@ class _Moodle {
   Map<String, String>? backupWahl;
   String modul = 'page';
   String title = 'ZZ Blatt';
+  String kurs12 = 'ZZ Kurs';
   int downloads = 0;
   bool failProgress = false;
   bool linkAvailable = true;
@@ -187,7 +188,7 @@ class _Moodle {
           case 'core_course_get_enrolled_courses_by_timeline_classification':
             data = {
               'courses': [
-                {'id': 12, 'fullname': 'ZZ Kurs', 'shortname': 'ZZ'},
+                {'id': 12, 'fullname': kurs12, 'shortname': 'ZZ'},
                 {'id': 34, 'fullname': 'ZZ Ziel', 'shortname': 'ZZZ'},
               ],
             };
@@ -568,6 +569,14 @@ void main() {
       );
     });
   }
+
+  test('Namensprüfung liest den Kursnamen frisch, nicht aus der früheren Kursliste', () async {
+    await client.tool('meine_kurse', {});
+    external.kurs12 = 'ZZ Umbenannt';
+    final result = await client.tool('wiederherstellen_datei', arguments);
+    expect(result, contains('heißt in Moodle „ZZ Umbenannt"'));
+    expect(external.starts, 0);
+  });
 
   test('MCP speichert bei konkurrierender Aktivität keine Importzuordnung', () async {
     external.weitereQuizze = ['ZZ Fremd'];

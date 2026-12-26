@@ -348,8 +348,6 @@ class MeinKurs {
   final bool sichtbar;
 }
 
-final Map<int, String> _kursnamen = {};
-
 /// Die eigenen Kurse, wie im Block „Meine Kurse": nur Nummer und Namen.
 Future<List<MeinKurs>> meineKurse(MoodleZugang moodle, {bool probe = false}) async {
   const args = <String, Object?>{'classification': 'all', 'limit': 0, 'offset': 0, 'sort': 'fullname'};
@@ -362,9 +360,9 @@ Future<List<MeinKurs>> meineKurse(MoodleZugang moodle, {bool probe = false}) asy
       if (k is Map && _ganz(k['id']) != null)
         MeinKurs(_ganz(k['id'])!, _klartext(k['fullname']), _klartext(k['shortname']), !_wahr(k['hidden']))
   ];
-  for (final k in aus) {
-    _kursnamen[k.id] = k.name;
-  }
+  moodle.kursnamen
+    ..clear()
+    ..addEntries([for (final k in aus) MapEntry(k.id, k.name)]);
   return aus;
 }
 
@@ -384,16 +382,24 @@ Future<List<MeinKurs>> zuletztBesucht(MoodleZugang moodle, {int anzahl = 5, bool
   ];
 }
 
-/// Voller Name eines Kurses aus der eigenen Kursliste, sonst null.
+/// Voller Name eines Kurses aus der eigenen Kursliste, sonst null. Für Anzeige
+/// und Freigabetexte; eine Namensprüfung nimmt [kursnameFrisch].
 Future<String?> kursname(MoodleZugang moodle, int kurs) async {
-  if (!_kursnamen.containsKey(kurs)) {
+  if (!moodle.kursnamen.containsKey(kurs)) {
     try {
       await meineKurse(moodle);
     } on MoodleFehler {
       return null;
     }
   }
-  return _kursnamen[kurs];
+  return moodle.kursnamen[kurs];
+}
+
+/// Wie [kursname], aber jetzt aus Moodle gelesen (Namensprüfung, A3). Lässt
+/// sich die Kursliste nicht lesen, wirft es.
+Future<String?> kursnameFrisch(MoodleZugang moodle, int kurs) async {
+  await meineKurse(moodle);
+  return moodle.kursnamen[kurs];
 }
 
 /// „Kurs 12 „Beispielkurs"" -- für Meldungen und die Freigabe.

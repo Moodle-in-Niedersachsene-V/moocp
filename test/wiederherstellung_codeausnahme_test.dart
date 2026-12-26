@@ -157,7 +157,7 @@ void main() {
         await expectLater(
           Codeausnahme.mit('Die Frage soll unverändert mit', 'wiederherstellen_datei', f, (_) => aufruf(f)),
           throwsA(isA<MoodleFehler>().having(
-              (e) => e.meldung, 'meldung', yes ? contains('Nummer und Namen prüfen') : contains('Abgelehnt'))),
+              (e) => e.meldung, 'meldung', yes ? contains('core_course_get_enrolled_courses_by_timeline_classification') : contains('Abgelehnt'))),
         );
         final finding = f.warnungen.single.befunde.single;
         expect(finding.regel, CodeRegel.stackLoads);

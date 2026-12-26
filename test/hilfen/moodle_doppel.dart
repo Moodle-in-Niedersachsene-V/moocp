@@ -137,6 +137,9 @@ class MoodleDoppel {
   /// Der Basispfad der Instanzadresse, leer für ein Moodle auf der Wurzel.
   final String basispfad;
 
+  /// Der volle Name des Kurses [kurs] in der eigenen Kursliste.
+  String kurstitel = kursName;
+
   static const benutzer = 'e.mustermann';
   static const passwort = 'test-geheim-23';
   static const sesskey = 'sk23';
@@ -260,7 +263,7 @@ class MoodleDoppel {
     lesedienste['core_courseformat_get_state'] = (_) => jsonEncode(_kursstand());
     lesedienste['core_course_get_enrolled_courses_by_timeline_classification'] = (_) => {
           'courses': [
-            {'id': kurs, 'fullname': kursName, 'shortname': 'ZZ', 'hidden': false}
+            {'id': kurs, 'fullname': kurstitel, 'shortname': 'ZZ', 'hidden': false}
           ]
         };
     _server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);

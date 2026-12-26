@@ -140,6 +140,28 @@ void main() {
     }
   }
 
+  test('Live-Abgleich aktualisiert gewählte eigene Plugin-Skills und lässt fremde Ordner und Abwahl bestehen', () async {
+    beispielAnlegen();
+    final plugins = await entschieden(zugestimmt: true);
+    final erster = await pruefen(plugins, gewaehlt: const {});
+    installieren(erster);
+    await pruefen(plugins, gewaehlt: const {});
+    final fremd = File(p.join(skillOrdner(lm, 'beispiel').path, 'SKILL.md'));
+    fremd.writeAsStringSync('Eigene Anleitung');
+    einstellungen.fremdeSkillOrdner = {fremderOrdner(lm.id, 'beispiel')};
+    File(p.join(pluginsOrdner.path, 'beispiel', 'skills', 'beispiel', 'SKILL.md')).writeAsStringSync('Neue Anleitung');
+    final neu = await Plugins.laden(einstellungen, Protokoll(), pluginsOrdner);
+    await neu.entscheiden(neu.eintraege.single, zugestimmt: true, profile: {'standard'});
+    final ok = await ausgewaehltePluginSkillsSynchronisieren(
+      pruefen: () => pruefen(neu, gewaehlt: const {}),
+      gemerkt: einstellungen.pluginSkillOrdner,
+    );
+    expect(ok, isFalse, reason: 'Der fremde Ordner wird als offener Konflikt gemeldet.');
+    expect(File(p.join(skillOrdner(codex, 'beispiel').path, 'SKILL.md')).readAsStringSync(), 'Neue Anleitung');
+    expect(fremd.readAsStringSync(), 'Eigene Anleitung');
+    expect(skillOrdner(codex, 'beispiel-vorlage').existsSync(), isFalse);
+  });
+
   group('Lesen aus dem Plugin-Ordner', () {
     test('das Beispiel-Plugin bringt einen Skill, der immer dabei ist, und einen wählbaren', () async {
       final manifest =

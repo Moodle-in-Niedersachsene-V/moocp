@@ -11,9 +11,7 @@ import 'package:moocp/einstellungen.dart';
 import 'package:moocp/plugin_verwaltung.dart';
 import 'package:moocp/nur_maus.dart';
 import 'package:moocp/plugin/entscheidung.dart';
-import 'package:moocp/plugin/laufende_plugins.dart';
 import 'package:moocp/plugin/plugins.dart';
-import 'package:moocp/plugin/zustand.dart';
 import 'package:moocp/profil.dart';
 import 'package:moocp/protokoll.dart';
 import 'package:path/path.dart' as p;
@@ -63,30 +61,6 @@ String Function() _zustand(Protokoll protokoll, Plugins plugins, Einstellungen e
         'eintraege=${plugins.eintraege.map((e) => '${e.ordner}:${e.fehler}').toList()}, '
         'dir=${pluginsDir.existsSync() ? pluginsDir.listSync().map((e) => e.path).toList() : 'fehlt'}';
 
-class _LaufendeFake extends Fake implements LaufendePlugins {
-  final List<String> beendet = [];
-  final _aenderungen = ChangeNotifier();
-
-  @override
-  Listenable get aenderungen => _aenderungen;
-
-  @override
-  bool laeuft(PluginEintrag e) => true;
-
-  @override
-  bool ausgefallen(PluginEintrag e) => false;
-
-  @override
-  PluginZustandsmeldung? zustand(PluginEintrag e) => null;
-
-  @override
-  List<String> zuLangeWerkzeuge(PluginEintrag e, List<Profil> profile) => const [];
-
-  @override
-  Future<void> pluginBeenden(PluginEintrag e) async {
-    beendet.add(e.ordner);
-  }
-}
 
 void main() {
   final profil = Profil.migriert('https://moodle.schule.example');
@@ -248,76 +222,5 @@ void main() {
       expect(einstellungen.pluginHerkuenfte, isEmpty);
     });
 
-    testWidgets('falsche Prüfsumme beendet ein laufendes Plugin nicht; gültiges Archiv beendet es erst vor dem Einsetzen', (
-      tester,
-    ) async {
-      final manifestV1 = {
-        'name': 'Laufend',
-        'shortName': 'laufend',
-        'version': '2.0.0',
-        'apiVersion': 3,
-        'program': 'start.sh',
-        'publisher': 'Test-Autor',
-      };
-      final ordner = Directory(p.join(pluginsDir.path, 'laufend'))..createSync();
-      File(p.join(ordner.path, 'plugin.json')).writeAsStringSync(jsonEncode(manifestV1));
-      File(p.join(ordner.path, 'start.sh')).writeAsStringSync('#!/bin/sh\n');
-
-      final einstellungen = _EinstellungenOhneDatei();
-      final protokoll = Protokoll();
-      final plugins = (await tester.runAsync(() => Plugins.laden(einstellungen, protokoll, pluginsDir)))!;
-      final laufende = _LaufendeFake();
-
-      // 1. Falsche Prüfsumme -> laufendes Plugin wird NICHT beendet
-      final kaputt = _archivBauen(
-        downloadsDir,
-        'laufend_linux_x64_2.1.0.moocp',
-        [
-          ArchiveFile.bytes('plugin.json', utf8.encode(jsonEncode({...manifestV1, 'version': '2.1.0'}))),
-          ArchiveFile.bytes('start.sh', utf8.encode('#!/bin/sh\n')),
-        ],
-        sha256Inhalt: '${'0' * 64}  laufend_linux_x64_2.1.0.moocp\n',
-      );
-      File? ausgewaehlt = kaputt;
-
-      await tester.pumpWidget(
-        MaterialApp(
-          home: Scaffold(
-            body: PluginsBereich(
-              plugins: plugins,
-              profile: [profil],
-              laufende: laufende,
-              protokoll: protokoll,
-              pluginsOrdner: pluginsDir,
-              dateiWaehlen: () async => ausgewaehlt,
-              archivSystem: 'linux',
-              archivArch: 'x64',
-            ),
-          ),
-        ),
-      );
-
-      final zustand = _zustand(protokoll, plugins, einstellungen, pluginsDir);
-      await tester.tap(find.byKey(const Key('plugins-menue')));
-      await tester.pumpAndSettle();
-      await tester.tap(find.byKey(const Key('plugin-aus-datei-installieren')));
-      await _bisErgebnis(tester, diagnose: zustand);
-      expect(find.text('Plugin nicht installiert'), findsOneWidget, reason: zustand());
-      expect(laufende.beendet, isEmpty, reason: 'bei falscher Prüfsumme muss das Plugin weiterlaufen');
-      await tester.tap(find.text('Schließen').last);
-      await tester.pumpAndSettle();
-
-      // 2. Gültiges Archiv -> laufendes Plugin wird direkt vor dem Einsetzen beendet
-      ausgewaehlt = _archivBauen(downloadsDir, 'laufend_linux_x64_2.1.0.moocp', [
-        ArchiveFile.bytes('plugin.json', utf8.encode(jsonEncode({...manifestV1, 'version': '2.1.0'}))),
-        ArchiveFile.bytes('start.sh', utf8.encode('#!/bin/sh\n'))..mode = 0x1ed,
-      ]);
-      await tester.tap(find.byKey(const Key('plugins-menue')));
-      await tester.pumpAndSettle();
-      await tester.tap(find.byKey(const Key('plugin-aus-datei-installieren')));
-      await _bisErgebnis(tester, diagnose: zustand);
-      expect(find.text('Plugin zulassen'), findsOneWidget, reason: zustand());
-      expect(laufende.beendet, ['laufend']);
-    });
   });
 }

@@ -87,6 +87,10 @@ import 'dart:math';
 
 import 'package:flutter/foundation.dart' show ChangeNotifier, Listenable;
 
+import 'archiv.dart';
+import 'entscheidung.dart';
+import 'installationsablage.dart';
+import 'plugin_update.dart';
 import '../mcp/werkzeugquelle.dart';
 import '../moodle/moodle_zugang.dart' show MoodleFehler, MoodleZugang;
 import '../plattform/kindprozess.dart';
@@ -111,6 +115,9 @@ import 'zeitgrenze.dart';
 import 'zustand.dart';
 
 export 'verbindung.dart' show fensterGeoeffnetText, fensterNichtGeoeffnetText;
+
+part 'live_installation.dart';
+part 'prozessfamilie.dart';
 
 /// Ergebnis einer von der Lehrkraft ausgelösten Plugin-Aktion (E42, #430).
 class PluginAktionErgebnis {
@@ -485,6 +492,17 @@ class LaufendePlugins implements WerkzeugQuelle {
   /// prüft die Werkzeugnamen dagegen.
   Set<String> _eingebaut = const {};
 
+  Future<bool> Function()? skillsSynchronisieren;
+  Directory? _installationsWurzel;
+  PluginInstallationsablage? _installationsablage;
+  final _installationen = <String, VorbereitetePluginInstallation>{};
+  final _installationsFehler = <String, String>{};
+  final _installiertGerade = <String>{};
+  final _startOrdner = <String>{};
+  Future<void> _startKette = Future.value();
+  Timer? _installationsTimer;
+  bool _prueftInstallationen = false;
+
   final _laufend = <String, _Laufend>{};
   final _fehler = <String, String>{};
 
@@ -535,6 +553,12 @@ class LaufendePlugins implements WerkzeugQuelle {
   /// Warum das Plugin nicht läuft, ein Satz auf Deutsch; null, wenn es läuft
   /// oder nicht gestartet werden sollte.
   String? startfehler(PluginEintrag e) => _fehler[e.ordner];
+
+  Future<void> zugestimmteStarten() {
+    final lauf = _startKette.then((_) => _zugestimmteStarten());
+    _startKette = lauf.catchError((Object _) {});
+    return lauf;
+  }
 
   /// Ob das Plugin läuft.
   bool laeuft(PluginEintrag e) => _laufend.containsKey(e.ordner);
@@ -625,7 +649,7 @@ class LaufendePlugins implements WerkzeugQuelle {
         continue;
       }
       // Ein Plugin ohne Programm (E46) besteht nur aus Skills: nichts zu starten.
-      if (stand.zustand != PluginZustand.zugestimmt || e.ohneProgramm || _bekannt(e.ordner)) continue;
+      if (stand.zustand != PluginZustand.zugestimmt || e.ohneProgramm || _bekannt(e.ordner) || _installiertGerade.contains(e.ordner) || _installationen.containsKey(e.ordner)) continue;
       if (_angehaengt case final a? when a.plugin.kurzname == e.beschreibung!.kurzname) {
         const grund = 'In diesem Lauf ist ein Entwicklungs-Plugin mit demselben Kurznamen angehängt.';
         _fehler[e.ordner] = grund;
@@ -663,9 +687,18 @@ class LaufendePlugins implements WerkzeugQuelle {
   }
 
   bool _bekannt(String ordner) =>
-      _laufend.containsKey(ordner) || _neustart.containsKey(ordner) || _ausgefallen.containsKey(ordner);
+      _startOrdner.contains(ordner) || _laufend.containsKey(ordner) || _neustart.containsKey(ordner) || _ausgefallen.containsKey(ordner);
 
   Future<_Laufend> _starten(PluginEintrag e) async {
+    _startOrdner.add(e.ordner);
+    try {
+      return await _startenVorbereitet(e);
+    } finally {
+      _startOrdner.remove(e.ordner);
+    }
+  }
+
+  Future<_Laufend> _startenVorbereitet(PluginEintrag e) async {
     final b = e.beschreibung!;
     // Der Rückruf vor jedem Start, auch vor einem Neustart (E46).
     if (_plugins?.rueckrufGrund(e) case final grund?) throw PluginFehler('Zurückgerufen: $grund');
@@ -810,6 +843,11 @@ class LaufendePlugins implements WerkzeugQuelle {
     _offen?.pluginAbmelden(e.beschreibung!.kurzname, l.schluessel);
     unawaited(l.verbindung.schliessen());
     _protokoll.eintrag(Art.fehler, 'Plugin ${l.name} unerwartet beendet (Exit-Code $code)');
+    if (_installationen.containsKey(e.ordner)) {
+      _neustart[e.ordner] = (eintrag: e, werkzeuge: const [], fertig: _nachPluginEndeInstallieren(l));
+      zustaende.benachrichtigen();
+      return;
+    }
     final werkzeuge = l.verbindung.werkzeuge;
     final seit = _seitNeustart[e.ordner];
     if (seit != null && seit.elapsed < neustartFrist) {
@@ -1476,6 +1514,7 @@ class LaufendePlugins implements WerkzeugQuelle {
   /// Neustart, kein Ausfall.
   Future<void> beenden() async {
     _beendet = true;
+    _installationsTimer?.cancel();
     _plugins?.aenderungsHoererEntfernen(sitzungenAbgleichen);
     final alle = _laufend.values.toList();
     _laufend.clear();

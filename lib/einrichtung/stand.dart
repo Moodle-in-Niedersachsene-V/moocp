@@ -723,3 +723,28 @@ Future<EinrichtungsErgebnis> einrichtungAnwenden({
     nachpruefungStack: nachpruefungStack,
   );
 }
+
+/// Bringt ausschließlich die ausgewählten Plugin-Skills auf den geprüften
+/// Stand. Verbindungen und App-Skills bleiben unberührt; fremde Ordner sind
+/// bereits durch die Einrichtungsprüfung ausgeschlossen.
+Future<bool> ausgewaehltePluginSkillsSynchronisieren({
+  required Future<Einrichtungsstand> Function() pruefen,
+  required Set<String> gemerkt,
+}) async {
+  final stand = await pruefen();
+  final namen = {for (final s in stand.skills) if (s.herkunft == SkillHerkunft.plugin) s.name};
+  bool gehoertDazu(Werkzeugstand ws, String name) => namen.contains(name) || gemerkt.contains(werkzeugSkill(ws.werkzeug.id, name));
+  for (final ws in stand.werkzeuge) {
+    for (final s in ws.skills.where((s) => s.herkunft == SkillHerkunft.plugin)) {
+      if (ws.stand[s.name]?.aktuell == true) continue;
+      skillInstallieren(s, Directory(p.join(ws.werkzeug.skillOrdner.path, s.name)));
+    }
+    for (final name in ws.entfernen.where((n) => gehoertDazu(ws, n))) {
+      skillEntfernen(Directory(p.join(ws.werkzeug.skillOrdner.path, name)));
+    }
+  }
+  final nachher = await pruefen();
+  return nachher.skillFehler.isEmpty && nachher.werkzeuge.every((w) =>
+    w.skills.where((s) => s.herkunft == SkillHerkunft.plugin).every((s) => w.stand[s.name]?.aktuell == true) &&
+    !w.entfernen.any((n) => gehoertDazu(w, n)));
+}

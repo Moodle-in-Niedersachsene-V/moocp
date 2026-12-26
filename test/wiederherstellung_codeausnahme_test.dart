@@ -30,6 +30,17 @@ Uint8List _mbz({String? seite, String? questions}) {
   return Uint8List.fromList(const GZipEncoder().encodeBytes(TarEncoder().encodeBytes(archiv)));
 }
 
+Uint8List _scormMbz() {
+  final archiv = Archive();
+  void add(String n, String t) => archiv.addFile(ArchiveFile.bytes(n, utf8.encode(t)));
+  add('moodle_backup.xml',
+      '<moodle_backup><information><format>moodle2</format><type>activity</type></information><activities><activity>'
+      '<modulename>scorm</modulename><title>Lernpaket</title><directory>activities/scorm_7</directory></activity></activities></moodle_backup>');
+  add('files.xml', '<files></files>');
+  add('activities/scorm_7/scorm.xml', '<activity><scorm><name>Lernpaket</name></scorm></activity>');
+  return Uint8List.fromList(const GZipEncoder().encodeBytes(TarEncoder().encodeBytes(archiv)));
+}
+
 /// Zählt jeden Zugriff auf Moodle.
 class _Moodle extends MoodleZugang {
   _Moodle() : super(Protokoll());
@@ -171,4 +182,32 @@ void main() {
     expect(moodle.zugriffe, 0);
   });
 
+  group('external backup with a learning package (SCORM)', () {
+    setUp(() => File(p.join(ordner.path, 'sicherung.mbz')).writeAsBytesSync(_scormMbz()));
+
+    test('without a code exception: refused, naming the rule, nothing sent to Moodle', () async {
+      final f = _Freigaben(Protokoll(), true);
+      await expectLater(
+        Codeausnahme.angeboten(() => aufruf(f)),
+        throwsA(isA<MoodleFehler>().having((e) => e.meldung, 'meldung', allOf(
+          contains('activities/scorm_7: Lernpaket mit Code (SCORM)'),
+          contains(codeAusnahmeHinweis),
+        ))),
+      );
+      expect(f.warnungen, isEmpty);
+      expect(moodle.zugriffe, 0);
+    });
+
+    test('with a code exception: the code warning comes first, and only a yes goes on to Moodle', () async {
+      for (final yes in [false, true]) {
+        final f = _Freigaben(Protokoll(), yes);
+        await expectLater(
+          Codeausnahme.mit('The package belongs to this lesson', 'wiederherstellen_datei', f, (_) => aufruf(f)),
+          throwsA(isA<MoodleFehler>()),
+        );
+        expect(f.warnungen.single.befunde.single.regel, CodeRegel.lernpaket);
+        expect(moodle.zugriffe, yes ? greaterThan(0) : 0);
+      }
+    });
+  });
 }

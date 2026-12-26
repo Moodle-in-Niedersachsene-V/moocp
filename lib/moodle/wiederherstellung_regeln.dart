@@ -149,6 +149,7 @@ class ArchivBefund {
     this.quizUnlesbar = const {},
     this.quizTitel = const {},
     this.codeBefunde = const [],
+    this.packageFindings = const [],
     this.ungeprueft = const [],
     this.courseBadges = false,
   });
@@ -179,6 +180,11 @@ class ArchivBefund {
   /// `codeAblehnen: false` steht hier der Befund, ohne dass das Archiv abgelehnt wird.
   /// Die Befunde gehen an die Codeausnahme (`codeSchranke`, E43).
   final List<CodeBefund> codeBefunde;
+
+  /// Learning packages (SCORM) in the archive (E43). Kept apart from [codeBefunde]:
+  /// They only count for a file that is not moocp's own backup (wiederherstellung.dart);
+  /// a package from the teacher's own courses is already known to them.
+  final List<CodeBefund> packageFindings;
 
   /// Dieselben Stellen als Zeilen, für Meldungen und die Hinweise der Sicherung.
   List<String> get code => [for (final b in codeBefunde) b.zeile];
@@ -318,6 +324,7 @@ Future<ArchivBefund> archivPruefen(
     quizUnlesbar: quizUnlesbar,
     quizTitel: quizTitel,
     codeBefunde: code,
+    packageFindings: _packagesInArchive(archiv),
     ungeprueft: ungeprueft,
     courseBadges: dateien.entries.any((e) => !e.key.startsWith('files/') &&
         _basisname(e.key) == 'badges.xml' &&
@@ -548,6 +555,18 @@ List<CodeBefund> _codeImArchiv(MbzArchiv archiv) {
   }
   return aus;
 }
+
+/// One finding per learning package, by what moodle_backup.xml tells Moodle to
+/// restore. The directory is text of the archive: it is named only if it has
+/// Moodle's plain form (E11).
+List<CodeBefund> _packagesInArchive(MbzArchiv archiv) => [
+      for (final a in archiv.aktivitaeten)
+        if (a.modul == 'scorm')
+          CodeBefund(CodeRegel.lernpaket,
+              '${_packageDirectory.hasMatch(a.verzeichnis) ? a.verzeichnis : 'activities'}: ${CodeRegel.lernpaket.text} (SCORM)'),
+    ];
+
+final RegExp _packageDirectory = RegExp(r'^activities/scorm_\d+$');
 
 /// The kind of a text in questions.xml, by the `<qtype>` of the question around
 /// it. The file also holds the descriptions of the categories.

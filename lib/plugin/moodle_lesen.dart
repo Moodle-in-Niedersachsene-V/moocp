@@ -593,8 +593,9 @@ const pfadHoechstens = 2048;
 final RegExp _nutzerdateien = RegExp(r'^/pluginfile\.php/\d+/user/');
 
 /// Bekannte erste Pfadsegmente einer Moodle-Instanz (Verzeichnisse und
-/// Skripte an der Wurzel). Für Plugins ohne Weg zur KI (A1, E42) nennt das
-/// Protokoll unbekannte erste Pfadteile gar nicht.
+/// Skripte an der Wurzel). Für Plugins ohne Weg zur KI (A1, E42) und für
+/// jeden Download über eine Zusatzadresse (E36) nennt das Protokoll
+/// unbekannte erste Pfadteile gar nicht.
 const _bekannteMoodleStartsegmente = {
   'admin', 'ai', 'analytics', 'auth', 'availability', 'backup', 'badges', 'blocks', 'blog',
   'cache', 'calendar', 'cohort', 'comment', 'communication', 'competency', 'completion',
@@ -607,7 +608,8 @@ const _bekannteMoodleStartsegmente = {
   'file.php', 'help.php', 'config.php',
 };
 
-/// Kürzt [uri] für das Protokoll eines Plugins ohne Weg zur KI (A1, E42):
+/// Kürzt [uri] für das Protokoll eines Plugins ohne Weg zur KI (A1, E42)
+/// und eines Downloads über eine Zusatzadresse (E36):
 /// Skriptpfad ohne Parameternamen, bei `pluginfile.php` nur bis zum
 /// Skriptnamen, und unbekannte erste Pfadteile gar nicht genannt.
 String sichererPfadImProtokoll(Uri uri) {

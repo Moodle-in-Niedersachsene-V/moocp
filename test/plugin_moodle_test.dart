@@ -336,6 +336,7 @@ class PluginTestMoodle {
     // Beispiel-Plugin): mit einem Dateinamen, der einen Namen trägt, ohne
     // angekündigte Größe, mit Umleitung oder angehalten.
     if (pfad == '/mod/beispiel/export.php' ||
+        pfad.startsWith('/local/beispiel/abgaben/') ||
         pfad.startsWith('/pluginfile.php/950/mod_beispiel/export/')) {
       if (q['warten'] == '1') await haltenBericht?.future;
       switch (q['umleitung']) {

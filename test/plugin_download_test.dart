@@ -312,6 +312,19 @@ void main() {
       expect(_dateien(Directory(p.join(wurzel.path, 'arbeitsordner'))), isEmpty);
     });
 
+    test('an additional address without ".php": the log shows only the first directory', () async {
+      final a = await imLauf();
+      moodle.angefragt.clear();
+      protokoll.leeren();
+      final r = await laden(a.token, '/local/beispiel/abgaben/Erika_Mustermann.pdf?id=12');
+
+      expect(r.status, 200, reason: r.roh);
+      expect(moodle.angefragt, ['GET /local/beispiel/abgaben/Erika_Mustermann.pdf?id=12']);
+      expect(p.basename(r.json['datei'] as String), matches(RegExp(r'^\d+\.pdf$')));
+      expect(zeilen(), ['moodle: Plugin „Beispiel“, Zusatzadresse: GET /local/?id=… → 200']);
+      expectNoName(r.roh);
+    });
+
     test('the same address through /v1/moodle/datei and /v1/moodle/zusatz/lesen stays blocked (422)', () async {
       final a = await imLauf();
       moodle.angefragt.clear();

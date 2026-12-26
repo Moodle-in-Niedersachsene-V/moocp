@@ -366,9 +366,10 @@ class ZusatzLeser extends PluginAufrufer {
   /// ohne Lauf und ohne Bindung an Kurs oder Aktivität liest.
   final Lauf? lauf;
 
-  /// Whether every log line shows only what [sichererPfadImProtokoll] keeps
-  /// of the path: for the download, where the path behind the script name
-  /// does not go through the privacy check ([MoodleLeser.adressePruefen]).
+  /// Whether every log line and every message to the plugin shows only what
+  /// [sichererPfadImProtokoll] keeps of the path: for the download, where the
+  /// path behind the script name does not go through the privacy check
+  /// ([MoodleLeser.adressePruefen]).
   final bool safePathOnly;
 
   /// Die Zusatzadresse mit der Art „lesen“, zu der [uri] passt.

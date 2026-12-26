@@ -93,14 +93,17 @@ class MoodleAnmeldung {
 
   /// Liest `/login/index.php` der gesetzten Instanz genau einmal, ohne eine
   /// Umleitung zu verfolgen und ohne die Adresse eines Knopfs auf der Seite zu
-  /// öffnen. Dient nur Vorschlägen und Meldungen (E41).
+  /// öffnen. Die Anfrage ist die der Passwort-Anmeldung (erster Schritt), nur
+  /// ohne Formular. Nur auf einem Zugang für diesen Zweck aufrufen
+  /// ([anmeldeseitePruefen]): Die Antwort setzt Cookies (Gastsitzung) in
+  /// dessen Sitzung. Dient nur Vorschlägen und Meldungen (E41).
   Future<Anmeldeseite> anmeldeseiteLesen() async {
     if (_stand.instanz == null) throw NichtAngemeldet();
     final Antwort r;
     try {
       r = await _transport.roh('GET', _stand.adresse('/login/index.php'));
     } on SchutzPruefung {
-      throw MoodleNichtErreichbar(_schutzBeiAnmeldung);
+      throw MoodleNichtErreichbar(schutzBeiAnmeldung);
     }
     final umgeleitet = _alsWeiterleitung(r);
     final Anmeldeseite seite;
@@ -139,7 +142,9 @@ class MoodleAnmeldung {
   }
 
   /// Meldet ab. Eine SSO-Sitzung beendet es auch in Moodle (mit dem sesskey);
-  /// dem Ziel der Umleitung folgt es nie, es kann ein Anbieter sein.
+  /// dem Ziel der Umleitung folgt es nie, es kann ein Anbieter sein. Kennt die
+  /// App den sesskey nicht, bleibt es beim Verwerfen hier. Fehler dabei sind
+  /// kein Grund, die Sitzung hier zu behalten.
   Future<void> abmeldenInMoodle() async {
     // Zuerst: Weder der Cookie aus der Abmeldeantwort noch eine gleichzeitige
     // Anfrage darf das Gespeicherte wiederbeleben.
@@ -163,7 +168,10 @@ class MoodleAnmeldung {
     abmelden();
   }
 
-  /// Verwirft Sitzung und Zugangsdaten.
+  /// Verwirft Sitzung und Zugangsdaten. Aufrufe, die auf eine neue SSO-Anmeldung
+  /// warten, scheitern damit; nur [wartendeBehalten] (der Beginn einer neuen
+  /// SSO-Anmeldung, `SsoZugang._ssoDurchfuehren`) lässt sie weiter warten und behält dafür
+  /// auch die Anmeldeart.
   void abmelden({bool stillschweigend = false, bool wartendeBehalten = false}) {
     _stand.abmeldungen++;
     _stand.sitzungEndet = false;
@@ -240,7 +248,7 @@ class MoodleAnmeldung {
           : await _transport.roh('GET', _stand.adresse('/login/index.php'));
     } on SchutzPruefung {
       // Das Passwort ist noch nicht gesendet: kein Fehlversuch (neuAnmelden).
-      throw MoodleNichtErreichbar(_schutzBeiAnmeldung);
+      throw MoodleNichtErreichbar(schutzBeiAnmeldung);
     }
     // Vor dem Senden des Passworts: Leitet die Seite sofort zu einem Anbieter
     // weiter oder gibt es kein Formular, ist die Passwort-Anmeldung hier der
@@ -290,7 +298,7 @@ class MoodleAnmeldung {
       // Antwortet der Schutzdienst, kam die Anfrage nie bei Moodle an: Das
       // Passwort wurde dort nicht geprüft, also auch nicht abgelehnt -- kein
       // Fehlversuch, die Zugangsdaten bleiben (neuAnmelden).
-      throw MoodleNichtErreichbar(_schutzBeiAnmeldung);
+      throw MoodleNichtErreichbar(schutzBeiAnmeldung);
     } on MoodleNichtErreichbar catch (e) {
       // Ob das Passwort angekommen und abgelehnt worden ist, weiß hier niemand:
       // zählt wie ein Fehlversuch, nicht wie „nicht erreichbar" (neuAnmelden).
@@ -327,7 +335,8 @@ class MoodleAnmeldung {
       // Das Passwort ist hier schon angenommen (Moodle hat auf testsession
       // umgeleitet); der Schutzdienst hält nur den letzten Schritt an. Das ist
       // kein Fehlversuch und kein falsches Passwort: nicht erreichbar, die
-      // Zugangsdaten bleiben (neuAnmelden).
+      // Zugangsdaten bleiben (neuAnmelden). Die Meldung sagt es anders als
+      // bei den ersten beiden Schritten, wo das Passwort noch nicht geprüft ist.
       throw MoodleNichtErreichbar(_schutzBeimLetztenSchritt);
     } on AnfrageGesperrt {
       // Die Prüfung vor dem Senden lehnt das Ziel von testsession ab.
@@ -354,7 +363,10 @@ class MoodleAnmeldung {
     _stand.themeStylesheet = stylesheet;
   }
 
-  /// Ein Fehlversuch nach gesendetem Passwort (E7).
+  /// Ein Fehlversuch nach gesendetem Passwort (E7): wie ein abgelehntes
+  /// Passwort, damit ein gespeichertes verworfen wird (`passwortAnmelden`).
+  /// Bietet die Anmeldeseite auch SSO an ([erkannt]), sagt die Meldung,
+  /// wohin, wer kein Moodle-Passwort hat ([_ssoZusatz], E41).
   Never _fehlversuch(String zeile, Anmeldeseite erkannt) {
     _protokoll.eintrag(Art.anmeldung, zeile);
     throw MoodleAnmeldungAbgelehnt(
@@ -364,7 +376,8 @@ class MoodleAnmeldung {
   }
 
   /// Der Hinweis, wenn die Anmeldeseite SSO anbietet und ein Passwort nicht
-  /// ankam oder nicht reichte.
+  /// ankam oder nicht reichte. Nennt nur, was die Lehrkraft auf der Seite
+  /// ohnehin sieht (die Namen der Knöpfe), nie eine Adresse.
   static String _ssoZusatz(Anmeldeseite a) {
     final namen = a.optionen.map((o) => '„${o.name}“').join(', ');
     return a.optionen.isEmpty
@@ -380,7 +393,19 @@ class MoodleAnmeldung {
       : 'Diese Moodle-Instanz hat auf der Anmeldeseite kein Formular für Benutzername und Passwort, '
           'nur ${a.optionen.map((o) => '„${o.name}“').join(', ')}. Den Browser-Knopf darunter verwenden.';
 
-  /// Die Anmeldeseite beim ersten Anmelden mit Passwort (E40).
+  /// Die Anmeldeseite beim ersten Anmelden mit Passwort (E40): genau eine
+  /// Anfrage, `GET <Instanzadresse>/login/index.php`, ohne Zugangsdaten und ohne
+  /// einer Umleitung zu folgen. Die Instanzadresse ist die eingegebene,
+  /// bereinigte Adresse ([Instanzadresse.ausAnmeldung]); die App rät keinen
+  /// Ordner darüber und geht nach keiner Antwort, auch nach einem 404 nicht,
+  /// zu einer anderen Adresse. Gilt nur eine Antwort mit Status 200, `text/html`
+  /// und Moodle-Anmeldeformular oder Anbieter-Auswahl ([Anmeldeseite]); den
+  /// Inhalt prüft `passwortAnmelden` mit der Seite, die es ohnehin liest.
+  /// Leitet die Seite sofort zu einem Anbieter weiter, sagt es der Hinweis auf
+  /// die Anmeldung im Browser; leitet sie sonst um (Alias, `www.`, http zu
+  /// https), sagt die Meldung, die Adresse so einzugeben, wie Moodle sie im
+  /// Browser zeigt. Jedes Scheitern bricht ab, bevor das Passwort gesendet ist,
+  /// als [MoodleFehler], kein Fehlversuch (E7).
   Future<Antwort> _anmeldeseiteFuerPasswort() async {
     final seite = await _transport.roh('GET', _stand.adresse('/login/index.php'));
     final umgeleitet = _alsWeiterleitung(seite);
@@ -424,10 +449,6 @@ class MoodleAnmeldung {
   static const _anmeldeseiteLeitetUm =
       'Moodle leitet auf eine andere Adresse um. Die Adresse so eingeben, wie Moodle sie im Browser zeigt '
       '(Rechner, Ordner und https), zum Beispiel https://moodle.schule.example. Es wurde kein Passwort gesendet.';
-
-  static const _schutzBeiAnmeldung =
-      'Der Schutzdienst vor Moodle lässt die App gerade nicht zur Anmeldung. '
-      'Das Passwort ist nicht geprüft worden. Später noch einmal versuchen.';
 
   static const _schutzBeimLetztenSchritt =
       'Der Schutzdienst vor Moodle hat den letzten Schritt der Anmeldung angehalten. '
@@ -473,6 +494,11 @@ class MoodleAnmeldung {
       );
       c.completeError(e);
     } on MoodleAnmeldungAbgelehnt {
+      // Moodle hat das Passwort abgelehnt (inzwischen geändert): wie unten,
+      // und die Oberfläche verwirft das gespeicherte, wenn es noch dieses ist
+      // ([neuanmeldungAbgelehnt]), mit genau dem gesendeten Paar, auch wenn
+      // eine andere Anmeldung inzwischen andere Werte gesetzt hat. Verwerfen
+      // trifft nur, was noch genau so gespeichert ist.
       final benutzer = gesendetBenutzer;
       final passwort = gesendetPasswort;
       final instanzadresse = gesendetInstanz;

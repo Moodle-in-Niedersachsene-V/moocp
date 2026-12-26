@@ -34,8 +34,9 @@ class MoodleTransport {
   final Protokoll _protokoll;
   final Aufrufer Function() werkzeuge;
 
-  /// Wie vielen Umleitungen Lesen und Downloads mit `umleitungenFolgen`
-  /// höchstens folgen.
+  /// Wie vielen Umleitungen ein Download mit `umleitungenFolgen` höchstens
+  /// folgt; so viele wie das Lesen (`mitUmleitungen`) und das Schreiben
+  /// eines Plugins über eine Zusatzadresse.
   static const umleitungenHoechstens = 8;
 
   /// Ab dieser Größe von gesendeter oder empfangener Nutzlast nennt das
@@ -265,6 +266,9 @@ class MoodleTransport {
     return roh(methode, adresse, rumpf: rumpf, browser: true);
   }
 
+  // ---------------------------------------------------------------------
+  // Eine einzelne Anfrage -- hier sitzt die Positivliste
+  // ---------------------------------------------------------------------
   /// Die Sperre für eine Adresse, die nicht zur Instanz gehört, ohne ihren
   /// Pfad im Text: Er kann Daten tragen. Der Rechner nur zur Unterscheidung
   /// in der Meldung, nicht zur Entscheidung.
@@ -409,7 +413,7 @@ class MoodleTransport {
     }
     // [schicht] nennt, wer abgebrochen hat, soweit der Fehler es belegt. Drei
     // Schichten können einen langen Vorgang beenden: die Zeitgrenze dieser App
-    // je Anfrage ([_stand.antwortgrenze], 2 min), Moodle oder das Netz
+    // je Anfrage ([SitzungsStand.antwortgrenze], 2 min), Moodle oder das Netz
     // dazwischen und das Zeitlimit des KI-Werkzeugs für den ganzen Aufruf
     // ([clientZeitlimit] in einrichtung.dart, 65 min). Das Letzte sieht die App
     // nicht; kommt ein Fehler von hier, war es nicht dieses Limit. Ohne Beleg

@@ -18,16 +18,12 @@ import 'dienst.dart';
 import 'sitzung.dart';
 import 'transport.dart';
 
-/// Die Prüfung einer übernommenen Sitzung ([MoodleSso._ssoPruefen]) hat
+/// Die Prüfung einer übernommenen Sitzung (`SsoZugang._ssoPruefen`) hat
 /// eindeutig ergeben, dass sie nicht angemeldet ist: Formular, Gast oder eine
 /// Umleitung (#638).
 class _SitzungNichtAngenommen extends MoodleFehler {
   _SitzungNichtAngenommen(super.meldung);
 }
-
-const _schutzBeiAnmeldung =
-    'Der Schutzdienst vor Moodle lässt die App gerade nicht zur Anmeldung. '
-    'Das Passwort ist nicht geprüft worden. Später noch einmal versuchen.';
 
 /// Verwaltet SSO-Browser-Anmeldung, Sitzungswiederherstellung, Ablaufhinweis
 /// und den [SitzungsWaechter] für [MoodleZugang] (E41).
@@ -101,7 +97,13 @@ class MoodleSso {
     await _ssoDurchfuehren(starter, abbruch, frist: frist);
   }
 
-  /// Stellt eine gespeicherte SSO-Sitzung wieder her (E41, #638).
+  /// Stellt eine gespeicherte SSO-Sitzung wieder her (E41, #638): Cookies
+  /// setzen und mit derselben Prüfung wie nach der Rückkehr aus dem Browser
+  /// bestätigen; einer Umleitung folgt die App nicht. Wahr: angemeldet. Falsch:
+  /// Die Sitzung gilt eindeutig nicht mehr. Wirft bei einem Ausgang, der nichts
+  /// darüber sagt (Netz, Schutzdienst, Serverfehler), und [NichtAngemeldet],
+  /// wenn währenddessen abgemeldet oder neu angemeldet wurde. Ein Browser
+  /// öffnet sich nie.
   Future<bool> ssoWiederherstellen(String adresse, Map<String, String> cookies) async {
     _ssoInstanzSetzen(instanzFuerAdresse(adresse, http: _stand.testInstanz));
     abmelden(stillschweigend: true);
@@ -195,8 +197,15 @@ class MoodleSso {
     try {
       r = await _transport.roh('GET', _stand.adresse('/login/index.php'));
     } on SchutzPruefung {
-      throw MoodleNichtErreichbar(_schutzBeiAnmeldung);
+      throw MoodleNichtErreichbar(schutzBeiAnmeldung);
     }
+    // Auf dieser Seite: Moodles login/index.php zeigt einem angemeldeten
+    // Nutzer, der kein Gast ist, die Bestätigungsseite „Sie sind bereits
+    // angemeldet“ mit Status 200 und keine Anmeldung (Kern, login/index.php:
+    // `isloggedin() and !isguestuser()`); ein Gast oder niemand bekommt das
+    // Formular. Den Namen der Lehrkraft liest die Zugangsschicht dabei wie von
+    // jeder Seite in den Arbeitsspeicher, nur für die Namenssperre der Plugins
+    // (E36, [SitzungsStand.lehrkraft]); er wird nicht angezeigt, protokolliert oder gespeichert.
     if (r.status == 200 &&
         (r.text.contains('name="logintoken"') ||
             RegExp(r'"userId":1\b').hasMatch(r.text))) {
@@ -221,7 +230,9 @@ class MoodleSso {
 
   /// Die SSO-Sitzung ist weg. Es gibt kein Passwort für eine stille
   /// Neuanmeldung; die Oberfläche bittet die Lehrkraft, sich im Browser neu
-  /// anzumelden, und jeder Aufruf wartet höchstens `ssoWartefrist` darauf.
+  /// anzumelden ([ssoAbgelaufenHinweis]), und jeder Aufruf, der die Sitzung
+  /// braucht, wartet höchstens [ssoWartefrist] darauf. Ein Browser öffnet sich
+  /// nie von selbst.
   Future<void> ssoNeuAnmelden(Future<void>? abbruch) async {
     ssoAbgelaufenMelden(ssoAblaufGrund);
     final wartend = _stand.ssoErneuerung;
@@ -250,7 +261,8 @@ class MoodleSso {
   }
 
   /// Merkt den Ablauf der SSO-Sitzung, einmal je Ablauf, und sagt es der
-  /// Oberfläche.
+  /// Oberfläche. Die Sitzung gilt von da an als nicht angemeldet
+  /// ([angemeldet]), bis die Lehrkraft sich neu angemeldet oder abgemeldet hat.
   void ssoAbgelaufenMelden(String grund) {
     if (!_stand.sso) return;
     var c = _stand.ssoErneuerung;
@@ -284,7 +296,7 @@ class MoodleSso {
 }
 
 /// Der Wächter einer SSO-Sitzung ([SitzungsWaechter]) fragt Moodles eigene
-/// Sitzungsdienste (E41) über den Dienstaufrufer.
+/// Sitzungsdienste (E41) über den Zugang.
 class _SsoQuelle implements SitzungsQuelle {
   _SsoQuelle(this._stand, this._protokoll, this._dienst, this._ssoAbgelaufenMelden);
 

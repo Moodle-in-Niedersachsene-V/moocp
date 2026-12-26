@@ -195,6 +195,7 @@ class MoodleZugang implements PositivStand {
 
   final SitzungsStand _stand = SitzungsStand();
 
+  /// Der Aufrufer jeder Anfrage dieses Zugangs ([Aufrufer]).
   late final Aufrufer _werkzeuge = EingebauterAufrufer(this);
   late final Aufrufer _voraussetzungen = _Voraussetzungen(this);
   late final Aufrufer _namenssperre = _Namenssperre(this);
@@ -261,7 +262,9 @@ class MoodleZugang implements PositivStand {
       istErlaubt(positivliste, methode, uri, formular, rumpf, anhang);
 
   /// Ob eine Regel der Positivliste, die nur liest ([Erlaubt.lesend]), ein GET
-  /// auf [uri] erlaubt.
+  /// auf [uri] erlaubt. Das ist die Positivliste eines Plugins (E36): dieselben
+  /// Regeln wie für die eingebauten Werkzeuge, ohne die Schritte von
+  /// Schreibvorgängen.
   bool erlaubtZumLesen(Uri uri) => istZumLesenErlaubt(positivliste, uri);
 
   /// Ob die Regel für `voraussetzungen_setzen` ([Erlaubt.nurVoraussetzungen])
@@ -281,7 +284,9 @@ class MoodleZugang implements PositivStand {
   }
 
   /// Ob eine Regel für die eine Gruppenüberschreibung [id]
-  /// ([Erlaubt.nurGruppenueberschreibung]) diese Anfrage erlaubt.
+  /// ([Erlaubt.nurGruppenueberschreibung]) diese Anfrage erlaubt: die Nummer in
+  /// der Adresse oder, beim Löschen, im Formular muss [id] sein. Nur deren
+  /// Aufrufer fragt das.
   bool erlaubtFuerGruppenueberschreibung(String methode, Uri uri, Felder? formular, int id) =>
       istFuerGruppenueberschreibungErlaubt(positivliste, methode, uri, formular, id);
 
@@ -317,7 +322,13 @@ class MoodleZugang implements PositivStand {
   bool erlaubtFuerNamenssperre(Uri uri) => istFuerNamenssperreErlaubt(positivliste, uri);
 
   /// Liest die Teilnehmendenseite des Kurses [kurs] für die Datenschutzprüfung
-  /// (E36), mit der Sitzung dieses Zugangs.
+  /// (E36), mit der Sitzung dieses Zugangs: `/user/index.php` mit der
+  /// Kursnummer, der Seitengröße [teilnehmendeHoechstens] und leerem Filter
+  /// nach Anfangsbuchstaben. Nur diese eine Adresse; jedes Umleitungsziel
+  /// prüft derselbe Aufrufer, und was nicht genau diese Adresse ist, sperrt
+  /// er. Der Inhalt trägt die Namen von Personen: Er geht nur an die Auswertung
+  /// in teilnehmende.dart, die daraus die Namen der Prüfungen macht, und in
+  /// kein Protokoll, keine Datei, keine Antwort.
   Future<Antwort> teilnehmendenseiteLesen(int kurs) async {
     _stand.pruefeAngemeldet();
     return _lesen(
@@ -362,37 +373,65 @@ class MoodleZugang implements PositivStand {
   @visibleForTesting
   set timerFabrik(TimerFabrik v) => _stand.timerFabrik = v;
 
+  /// Der sesskey, soweit er schon bekannt ist, ohne eine Anfrage; null sonst.
+  /// Nur, um ihn aus einer Antwort an ein Plugin zu entfernen
+  /// (plugin/moodle_lesen.dart): Ein Plugin bekommt ihn auf keinem Weg.
   String? get sesskeyBekannt => _stand.sesskey;
 
+  /// Siehe [SitzungsStand.lehrkraft]; leer, solange keine Seite mit der Anmeldezeile
+  /// gelesen ist.
   List<String> get lehrkraftNamen => List.unmodifiable(_stand.lehrkraft);
 
+  /// Hörer, die nach einer erfolgreichen Anmeldung benachrichtigt werden
+  /// (etwa um Plugins über `notifications/moocp/profil` zu informieren, E42).
   void anmeldeHoererHinzufuegen(void Function() h) {
     if (!_stand.anmeldeHoerer.contains(h)) _stand.anmeldeHoerer.add(h);
   }
 
+  /// Entfernt einen zuvor angemeldeten Anmelde-Hörer.
   void anmeldeHoererEntfernen(void Function() h) => _stand.anmeldeHoerer.remove(h);
 
   void Function()? get sessionRenewed => _stand.sessionRenewed;
   set sessionRenewed(void Function()? v) => _stand.sessionRenewed = v;
 
+  /// Hörer, die beim endgültigen Abmelden benachrichtigt werden (etwa um
+  /// Plugin-Sitzungen dieses Profils sofort zu beenden).
   void abmeldeHoererHinzufuegen(void Function() h) {
     if (!_stand.abmeldeHoerer.contains(h)) _stand.abmeldeHoerer.add(h);
   }
 
+  /// Entfernt einen zuvor angemeldeten Abmelde-Hörer.
   void abmeldeHoererEntfernen(void Function() h) => _stand.abmeldeHoerer.remove(h);
 
+  /// Angemeldet und die Sitzung gilt. Während eine SSO-Sitzung abgelaufen ist
+  /// und die Neuanmeldung der Lehrkraft aussteht, ist es falsch (die
+  /// Oberfläche bietet dann die Anmeldung an).
   bool get angemeldet => _stand.angemeldet;
 
+  /// Die Anmeldung besteht, auch während eine SSO-Sitzung abgelaufen ist und die
+  /// Neuanmeldung aussteht: Prüfungen von Bindung, Plugin und Vorgängen scheitern
+  /// dann nicht sofort, der Aufruf selbst wartet ([SsoZugang.ssoNeuAnmelden]).
   bool get anmeldungBesteht => _stand.istAngemeldet;
 
+  /// Die SSO-Sitzung ist abgelaufen, die Neuanmeldung steht aus.
   bool get ssoAbgelaufen => _stand.ssoErneuerung != null;
 
+  /// Die Instanzadresse (Schema, Rechner, Port, Basispfad), sobald die
+  /// Anmeldeseite unter ihr geprüft ist; vorher null. Ohne Basispfad dieselbe Uri wie ohne E40.
   Uri? get basis => _stand.anmeldeseiteGeprueft ? _stand.instanz?.wurzel : null;
 
+  /// Die Instanzadresse (nach der Prüfung der Anmeldeseite) als [Instanzadresse], zum Bilden und Abbilden von
+  /// Adressen; vorher null.
   Instanzadresse? get instanz => _stand.anmeldeseiteGeprueft ? _stand.instanz : null;
 
+  /// Quelltext der zuletzt gelesenen Anmeldeseite (für die Prüfung der
+  /// Druckaufbereitung in `print_preparation/checker.dart`, E44); null vor der
+  /// Anmeldung und nach dem Abmelden.
   String? get anmeldeseiteHtml => _stand.anmeldeseiteHtml;
 
+  /// Pfad des Theme-Stylesheets (/theme/styles.php/…), gesehen auf der
+  /// Anmeldeseite ([themeStylesheetIn]); interaktive Elemente binden es ein
+  /// (elemente.dart). null: keins gefunden.
   String? get themeStylesheet => _stand.themeStylesheet;
 
   // ---------------------------------------------------------------------
@@ -400,7 +439,17 @@ class MoodleZugang implements PositivStand {
   // ---------------------------------------------------------------------
 
   /// Ein Zugang gegen eine lokale Testinstanz (Test-Doppel auf 127.0.0.1), mit
-  /// derselben Anmeldung wie [anmelden], aber ohne die https-Pflicht.
+  /// derselben Anmeldung wie [anmelden], aber ohne die https-Pflicht. Der
+  /// einzige Weg, http zu erlauben; die Prüfung vor dem Senden lässt http nur
+  /// für genau diese Adresse und diesen Port zu ([Instanzadresse.relativ]).
+  /// [basis] darf einen Basispfad tragen und wird wie bei [anmelden] bereinigt.
+  /// Mit [anmeldeseiteVorPruefen] prüft die Anmeldung die Anmeldeseite wie
+  /// [anmelden] (`_anmeldeseiteFuerPasswort` (anmeldung.dart)); ohne gilt sie als geprüft.
+  /// [erwarteteInstanzadresse] wie bei [anmelden], hier auch mit http.
+  ///
+  /// Ohne den Bauschalter des Testbetriebs (testschalter.dart) wirft die Methode,
+  /// bevor etwas geschieht -- im Release-Bau ohnehin, im Debug-Bau der
+  /// Lehrkraft auch.
   @visibleForTesting
   static Future<MoodleZugang> fuerTest(
     Protokoll protokoll,
@@ -471,7 +520,14 @@ class MoodleZugang implements PositivStand {
   /// für „Erneut prüfen“ der Druckaufbereitung (E44).
   Future<Antwort> anmeldeseiteAbrufen() => _anmeldung.anmeldeseiteAbrufen();
 
-  /// Meldet an [adresse] mit Benutzername und Passwort an (E7, E40).
+  /// Meldet an [adresse] an. Die Adresse wird roh gelesen und um ein `/login`
+  /// oder `/login/index.php` am Ende bereinigt ([Instanzadresse.ausAnmeldung]);
+  /// sie ist die Instanzadresse. Bevor das Passwort hinausgeht, liest die App
+  /// die Anmeldeseite unter ihr (`_anmeldeseiteFuerPasswort` (anmeldung.dart)).
+  /// [erwarteteInstanzadresse]: Kommt das Passwort aus dem Speicher, die
+  /// Instanzadresse, zu der es gehört (anmeldedaten.dart, als Text); ist die
+  /// des Profils eine andere, bricht die Anmeldung ab, bevor das Passwort
+  /// gesendet ist. Das ist kein Fehlversuch (E7, E40).
   Future<void> anmelden(
     String adresse,
     String benutzer,
@@ -485,11 +541,18 @@ class MoodleZugang implements PositivStand {
         erwarteteInstanzadresse: erwarteteInstanzadresse,
       );
 
-  /// Liest die Anmeldeseite der Instanz [adresse] über einen eigenen Zugang.
+  /// Liest die Anmeldeseite der Instanz [adresse] und erkennt, wie man sich
+  /// dort anmelden kann (SSO-Knöpfe, Formular, sofortige Weiterleitung),
+  /// ohne sich anzumelden. Für den Vorschlag der Anmeldeart beim Eingeben der
+  /// Adresse (E41). Läuft über einen eigenen, danach verworfenen Zugang: Eine
+  /// laufende Anmeldung oder Sitzung eines Profils (Adresse, Cookies,
+  /// sesskey, Stylesheet) bleibt unberührt, auch wenn beides gleichzeitig läuft.
   static Future<Anmeldeseite> anmeldeseitePruefen(Protokoll protokoll, String adresse) =>
       _anmeldeseitePruefen(protokoll, adresse, http: false);
 
-  /// Das Erkennen der Anmeldeseite für das Adressfeld des Anmeldefensters.
+  /// Das Erkennen der Anmeldeseite für das Adressfeld des Anmeldefensters:
+  /// [anmeldeseitePruefen] mit eigenem Zugang, nie mit der Sitzung dieses
+  /// Zugangs. Eine Methode, damit ein Test-Doppel sie ersetzen kann.
   Future<Anmeldeseite> anmeldeseiteErkennen(String adresse) => anmeldeseitePruefen(protokoll, adresse);
 
   /// Wie [anmeldeseitePruefen] gegen eine Testinstanz auf http://127.0.0.1.
@@ -508,7 +571,11 @@ class MoodleZugang implements PositivStand {
   /// Liest `/login/index.php` der gesetzten Instanz genau einmal (E41).
   Future<Anmeldeseite> anmeldeseiteLesen() => _anmeldung.anmeldeseiteLesen();
 
-  /// Meldet über den Browser der App an (E41).
+  /// Meldet über den Browser der App an (E41): Der Browser öffnet die
+  /// Anmeldeseite von [adresse], die Lehrkraft meldet sich dort an, die App
+  /// nimmt die Cookies der Instanz und prüft sie mit einer eigenen Anfrage.
+  /// Gelingt das nicht, bleibt nichts zurück; ein zweiter Versuch geschieht
+  /// nie von selbst. Ein Passwort gibt es auf diesem Weg nicht.
   Future<void> ssoAnmelden(
     String adresse, {
     required AnmeldeBrowserStarter starter,
@@ -516,7 +583,9 @@ class MoodleZugang implements PositivStand {
   }) =>
       _sso.ssoAnmelden(adresse, starter: starter, abbruch: abbruch);
 
-  /// Wie [ssoAnmelden] gegen die Testinstanz von [fuerTestOhneAnmeldung].
+  /// Wie [ssoAnmelden] gegen die Testinstanz von [fuerTestOhneAnmeldung]. Mit
+  /// [adresse] wie [ssoAnmelden] (`instanzFuerAdresse` (sso.dart)), hier mit http; ohne gilt die
+  /// Instanz des Testzugangs.
   @visibleForTesting
   Future<void> ssoAnmeldenFuerTest({
     required AnmeldeBrowserStarter starter,
@@ -550,12 +619,18 @@ class MoodleZugang implements PositivStand {
 
   /// Liest eine Adresse mit der Sitzung. Landet die Anfrage auf der
   /// Anmeldeseite, wird einmal neu angemeldet und wiederholt.
+  ///
+  /// [abbruch]: Erfüllt es sich, schließt die App die laufende Anfrage und
+  /// bricht mit [MoodleAbgebrochen] ab, statt bis zur Zeitgrenze zu warten.
   Future<Antwort> lesen(String pfadMitQuery, {Future<void>? abbruch}) async {
     _stand.pruefeAngemeldet();
     return _lesen(_stand.adresse(pfadMitQuery), _werkzeuge, abbruch: abbruch);
   }
 
-  /// Liest [uri] wie [lesen], für [aufrufer].
+  /// Liest [uri] wie [lesen], für [aufrufer]: Die Adresse und jedes
+  /// Umleitungsziel prüft dessen Listen, und die Protokollzeilen nennt er. Mehr
+  /// als [hoechstens] Bytes liest es nicht ([AntwortZuGross]). Eine abgelaufene
+  /// Sitzung meldet die App selbst neu an, genau einmal, wie bei [lesen].
   Future<Antwort> lesenAls(Aufrufer aufrufer, Uri uri, {int? hoechstens}) async {
     _stand.pruefeAngemeldet();
     return _lesen(_stand.ausUri(uri), aufrufer, hoechstens: hoechstens);
@@ -584,11 +659,15 @@ class MoodleZugang implements PositivStand {
     await sesskey();
   }
 
-  /// Ruft einen Moodle-AJAX-Dienst auf (lib/ajax/service.php).
+  /// Ruft einen Moodle-AJAX-Dienst auf (lib/ajax/service.php) und gibt das
+  /// Ergebnis zurück. Nur Dienste aus [dienste]. Bei abgelaufener Sitzung
+  /// einmal neu anmelden und wiederholen, außer mit `wiederanmelden: false`
+  /// (der Wächter der SSO-Sitzung will den Ablauf erfahren, nicht warten).
   Future<Object?> dienst(String name, Map<String, Object?> args, {Future<void>? abbruch}) =>
       _dienst.aufrufen(name, args, abbruch: abbruch);
 
-  /// Wie [dienst], für [aufrufer].
+  /// Wie [dienst], für [aufrufer]: Dessen Listen prüfen die Anfrage und der
+  /// Aufrufer bestimmt die Protokollzeile (z. B. Kursbadge-Schaltdienste).
   Future<Object?> dienstAls(Aufrufer aufrufer, String name, Map<String, Object?> args, {Future<void>? abbruch}) =>
       _dienst.aufrufen(name, args, abbruch: abbruch, aufrufer: aufrufer);
 
@@ -606,7 +685,14 @@ class MoodleZugang implements PositivStand {
   // Schreiben, Hochladen & Download
   // ---------------------------------------------------------------------
 
-  /// Sendet ein Formular (application/x-www-form-urlencoded).
+  /// Sendet ein Formular (application/x-www-form-urlencoded). Folgt keiner
+  /// Umleitung -- die Antwort samt Location-Kopf geht an den Aufrufer.
+  /// Landet es auf der Anmeldeseite: neu anmelden und SitzungAbgelaufen
+  /// werfen; der Aufrufer baut den Vorgang neu auf.
+  ///
+  /// Ein Einstellungsformular einer Aktivität geht nur durch die letzte
+  /// Kontrolle (formular_kontrolle.dart): [aendert] nennt die Felder, die sich
+  /// ändern sollen. [nurNachladen]: Der gedrückte Knopf speichert nicht.
   Future<Antwort> senden(String pfad, Felder formular, {Set<String>? aendert, bool nurNachladen = false}) async {
     _stand.pruefeAngemeldet();
     if (!nurNachladen) await _vorDemSpeichern(pfad, formular, aendert);
@@ -615,7 +701,13 @@ class MoodleZugang implements PositivStand {
     return r;
   }
 
-  /// Sendet ein Formular wie [senden], für [aufrufer].
+  /// Sendet ein Formular wie [senden], für [aufrufer] (ein Plugin, das über
+  /// eine Zusatzadresse schreibt, plugin/moodle_schreiben.dart): Dessen Listen
+  /// prüfen die Adresse, seine Zeile steht im Protokoll, und mehr als
+  /// [hoechstens] Bytes Antwort liest es nicht. Folgt keiner Umleitung und
+  /// wiederholt nichts: Ob ein Formular angekommen ist, weiß nach einem Fehler
+  /// niemand. Landet es auf der Anmeldeseite, meldet die App neu an und wirft
+  /// [SitzungAbgelaufen]; gesendet wird dann nichts mehr.
   Future<Antwort> sendenAls(Aufrufer aufrufer, Uri uri, Felder formular, {int? hoechstens}) async {
     _stand.pruefeAngemeldet();
     final r = await _transport.roh('POST', _stand.ausUri(uri), formular: formular, aufrufer: aufrufer, hoechstens: hoechstens);
@@ -627,7 +719,10 @@ class MoodleZugang implements PositivStand {
     if (pfad.split('?').first.endsWith('/course/modedit.php')) await letzteKontrolle(lesen, formular, aendert);
   }
 
-  /// Ruft eine Adresse per GET auf, ohne Umleitungen zu folgen.
+  /// Ruft eine Adresse per GET auf, ohne Umleitungen zu folgen: für Aktionen,
+  /// die Moodle als Link mit sesskey anbietet und nach denen es auf eine
+  /// Ansichtsseite umleitet (etwa Buchkapitel löschen). Der Umleitung zu
+  /// folgen hieße, eine Seite abzurufen, die niemand braucht.
   Future<Antwort> aufrufen(String pfadMitQuery) async {
     _stand.pruefeAngemeldet();
     final r = await _transport.roh('GET', _stand.adresse(pfadMitQuery));
@@ -643,7 +738,10 @@ class MoodleZugang implements PositivStand {
     return r;
   }
 
-  /// Lädt eine Datei hoch (multipart/form-data).
+  /// Lädt eine Datei hoch (multipart/form-data). Eine Sicherungsdatei (.mbz) darf
+  /// nur die Wiederherstellung hochladen ([sicherung]: true), und dann muss es auch
+  /// eine sein: Sonst hinge der allgemeine Upload eine Sicherung an eine Aktivität,
+  /// an der Prüfung des Archivs vorbei. Die Positivliste sieht das Ziel nicht.
   Future<Antwort> hochladen(
     String pfadMitQuery,
     Felder felder,
@@ -670,13 +768,34 @@ class MoodleZugang implements PositivStand {
     return r;
   }
 
-  /// Downloads a backup file (path with `?forcedownload=1`) as a stream to [ziel].
+  /// Downloads a backup file (path with `?forcedownload=1`) as a stream to
+  /// [ziel]. It is written to `<ziel>.teil` first and renamed only when the
+  /// response has ended properly: with an announced size, the bytes received
+  /// must match it; without one, the file is taken only from a chunked
+  /// response, whose end mark shows that the connection was not cut off. That
+  /// does not prove that the server sent the whole file; the caller checks the
+  /// archive (`archivPruefen`). On every error the part file is removed. An
+  /// existing file is never overwritten. Returns the number of bytes. It loads
+  /// no more than [maxBytes]: an announced size is checked before loading, and
+  /// every piece counts while loading, so that a file delivering more than
+  /// announced cannot fill the disk ([DownloadZuGross]).
+  ///
   Future<int> herunterladen(String pfadMitQuery, File ziel, {int maxBytes = archivGrenzeStandard}) async {
     _stand.pruefeAngemeldet();
     return _transport.herunterladen(_stand.adresse(pfadMitQuery), ziel, maxBytes, _werkzeuge, null);
   }
 
-  /// Wie [herunterladen], für [aufrufer].
+  /// Wie [herunterladen], für [aufrufer] (ein Plugin, plugin/moodle_lesen.dart):
+  /// Dessen Listen prüfen die Adresse, und seine Zeile steht im Protokoll.
+  /// Erfüllt sich [abbruch], hört das Laden beim nächsten Stück auf, und der
+  /// Teil verschwindet. Mit [groesseNoetig] false nimmt es auch eine Datei
+  /// ohne angekündigte Größe an (ein Skript, das eine Datei erzeugt, nennt
+  /// sie oft nicht); [maxBytes] zählt dann beim Laden mit. Mit
+  /// [umleitungenFolgen] folgt es Umleitungen, höchstens
+  /// [umleitungenHoechstens], und prüft jedes Ziel vor dem Senden mit den
+  /// Listen des [aufrufer], wie die Adresse selbst; ein Ziel, das sie nicht
+  /// zulassen, oder die Anmeldeseite beendet den Download als Fehler, bevor
+  /// etwas abgelegt ist. Ohne folgt es keiner, wie [herunterladen].
   Future<int> herunterladenAls(
     Aufrufer aufrufer,
     Uri uri,
@@ -702,7 +821,11 @@ class MoodleZugang implements PositivStand {
   /// null ohne Umleitung.
   Uri? umleitungsziel(Antwort r) => _transport.umleitungsziel(r);
 
-  /// Eine Anfrage des Browsers für ein Bildschirmfoto (bildschirmfoto.dart).
+  /// Eine Anfrage des Browsers für ein Bildschirmfoto (bildschirmfoto.dart):
+  /// geprüft gegen die Liste für Bildschirmfotos (browserliste.dart) statt
+  /// gegen die Positivliste, gestellt mit der Sitzung der App -- das Cookie
+  /// verlässt die App nicht. Umleitungen gehen an den Browser zurück; er
+  /// folgt ihnen mit einer neuen Anfrage, die wieder hier geprüft wird.
   Future<Antwort> fuerBrowser(
     String methode,
     String adresse, {

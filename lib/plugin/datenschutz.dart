@@ -9,8 +9,9 @@
 // Hier steht, was geprüft und gefunden wird, ohne Flutter und ohne Ein- und
 // Ausgabe: die Namen und Pfade je Plugin ([Datenschutzpruefung]) und die
 // Treffer mit Herkunft und Umgebung ([Fund]). Die Regel für Wörter steht in
-// ../namenssperre.dart; wo geprüft und gefragt wird, in laufende_plugins.dart
-// (Antworten) und app_adresse.dart (Protokollzeilen).
+// ../namenssperre.dart; wo geprüft und gefragt wird, in
+// laufende_plugins/aufruf_ausfuehrung.dart (Antworten) und
+// app_adresse/endpunkte.dart (Protokollzeilen).
 //
 // Pfade: Wer den Pfad eines Ordners kennt, kann die Dateien darin mit eigenen
 // Mitteln lesen, an moocp vorbei. Es gibt zwei Quellen, beide in

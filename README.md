@@ -303,7 +303,7 @@ falsche Objekt getroffen wird, nennt jede Freigabe Kurs und Namen, und
 Werkzeuge, die Bestehendes verschieben, verbergen oder löschen, brechen ab,
 wenn Nummer und Name nicht zusammenpassen.
 
-**Einstellungen.** Das Zahnrad oben rechts öffnet die Einstellungen als ganze Seite: links die Kategorien, rechts die gewählte – „KI-Werkzeuge“, „Plugins“ (wenn es welche gibt), „Offene Sperren“, „Updates“, „Druckaufbereitung“, „Moodle-Instanzen“ und „Über moocp“ (dorthin führt auch das i-Symbol). Eine Zahl neben einer Kategorie zeigt, was auf Sie wartet, etwa ein Plugin, über das Sie noch nicht entschieden haben, oder eine offene Sperre. Was Sie ändern, gilt sofort; der Pfeil oben links oder Escape führt zurück ins Hauptfenster. Beim nächsten Öffnen steht die Kategorie da, die Sie zuletzt gewählt hatten. In einem schmalen Fenster kommen Liste und Kategorie nacheinander, und der Pfeil führt erst zur Liste zurück. Die Stufe der Bestätigungen bleibt in der Titelzeile, Profile wählen und bearbeiten Sie im Hauptfenster.
+**Einstellungen.** Das Zahnrad oben rechts öffnet die Einstellungen als ganze Seite: links die Kategorien, rechts die gewählte – „Plugins“ (wenn es welche gibt), „KI-Werkzeuge“, „Offene Sperren“, „Updates“, „Druckaufbereitung“, „Moodle-Instanzen“ und „Über moocp“ (dorthin führt auch das i-Symbol). Eine Zahl neben einer Kategorie zeigt, was auf Sie wartet, etwa ein Plugin, über das Sie noch nicht entschieden haben, oder eine offene Sperre. Was Sie ändern, gilt sofort; der Pfeil oben links oder Escape führt zurück ins Hauptfenster. Beim nächsten Öffnen steht die Kategorie da, die Sie zuletzt gewählt hatten. In einem schmalen Fenster kommen Liste und Kategorie nacheinander, und der Pfeil führt erst zur Liste zurück. Die Stufe der Bestätigungen bleibt in der Titelzeile, Profile wählen und bearbeiten Sie im Hauptfenster.
 
 ### Claude Code, Codex (ChatGPT-App oder CLI), LM Studio und Antigravity
 
@@ -812,7 +812,7 @@ skills/  (Wissen: Didaktik, Regeln,        moocp (Flutter, Windows)
 | `lib/mcp/bereiche/uebertragen.dart` | das Werkzeug für die Übertragung in einem Auftrag (`uebertragen`): Beschreibung, Parameter, Lesen der Argumente |
 | `lib/mcp/bruecke.dart`, `bin/moocp_bruecke.dart` | die Brücke `moocp-bruecke` für alle KI-Werkzeuge (siehe Architektur), gebaut von `windows/bruecke.cmake`, `linux/bruecke.cmake` und `tool/mac_bau.sh` |
 | `lib/mcp/kanal.dart`, `lib/mcp/kanal_windows.dart`, `lib/plattform/datei_rechte.dart` | der Kanal zwischen Brücke und App: Unix-Socket in einem privaten Ordner (Linux, Mac) oder Named Pipe nur für das eigene Konto (Windows), Prüfung der Gegenseite auf beiden Seiten |
-| `lib/moodle/moodle_zugang.dart` | Sitzung, Anmeldung, `sesskey`, Aufruf der Moodle-Dienste; prüft jede Anfrage gegen Sperr- und Positivliste |
+| `lib/moodle/moodle_zugang.dart`, `lib/moodle/moodle_zugang/` | Sitzung, Anmeldung (auch SSO), `sesskey`, Aufruf der Moodle-Dienste; prüft jede Anfrage gegen Sperr- und Positivliste |
 | `lib/moodle/positivliste/` | Positivliste, eine Datei je Bereich; `erlaubt.dart` sagt, was eine Regel ist, `positivliste.dart` setzt sie zusammen |
 | `lib/moodle/artbeschreibung/` | Artbeschreibungen: was die App über eine Aktivitätsart weiß; `arten.dart` führt sie zusammen (siehe [Eine Aktivitätsart aufnehmen](#eine-aktivitätsart-aufnehmen)) |
 | `lib/moodle/sperrliste.dart` | Sperrliste, Personenfelder |

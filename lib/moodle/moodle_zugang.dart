@@ -235,6 +235,7 @@ class MoodleZugang implements PositivStand {
   int? get eigeneId => _stand.eigeneId;
 
   Set<int> get selbstAngelegt => _stand.selbstAngelegt;
+  Map<int, String> get kursnamen => _stand.kursnamen;
   Set<int> get gezeigt => _stand.gezeigt;
   Set<int> get ohneLinkVorherVerborgen => _stand.ohneLinkVorherVerborgen;
   Map<int, Set<int>> get unterkapitelVorherVerborgen => _stand.unterkapitelVorherVerborgen;

@@ -16,6 +16,7 @@ import 'package:moocp/main.dart'
 import 'package:moocp/mcp/mcp_dienst.dart';
 import 'package:moocp/mcp/werkzeugquelle.dart';
 import 'package:moocp/moodle/moodle_zugang.dart';
+import 'package:moocp/moodle/zeilenvergleich.dart';
 import 'package:moocp/plugin/adressmuster.dart';
 import 'package:moocp/plugin/beschreibung.dart';
 import 'package:moocp/plugin/datenschutz.dart';
@@ -247,6 +248,85 @@ void main() {
       await tester.pumpAndSettle();
       expect(await antwort, isFalse);
     });
+  });
+
+  group('hohe Dialoge: Löschliste und Zielbeitrag sind sichtbar (#765)', () {
+    const knopf = 'Löschen und wiederherstellen';
+    final adresse = Uri.parse('https://moodle.schule.example/mod/page/view.php?id=5');
+
+    FreigabeAnfrage loeschen(int anzahl) => FreigabeAnfrage(
+      titel: 'Vorhandene Inhalte löschen und wiederherstellen?',
+      punkte: [for (var i = 1; i <= 8; i++) 'Angabe $i zum Wiederherstellen, mit einem Satz, der über die Breite des Dialogs hinaus umbricht und so mehrere Zeilen belegt.'],
+      vergleich: const [],
+      knopf: knopf,
+      abhaken: const ['Ich habe die Liste geprüft. Alle Inhalte des Kurses „ZZ Kurs" werden gelöscht.'],
+      links: [
+        FreigabeLinkGruppe('Aktivitäten, die gelöscht werden ($anzahl)', [
+          for (var i = 1; i <= anzahl; i++) FreigabeLink('„ZZ Seite $i" (Textseite)', adresse),
+        ]),
+      ],
+      ab: Bestaetigungen.keine,
+    );
+
+    Future<Freigaben> oeffnen(WidgetTester tester, FreigabeAnfrage anfrage, Size groesse) async {
+      tester.view.physicalSize = groesse;
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      final f = Freigaben(Protokoll(), stufe: Bestaetigungen.keine);
+      await tester.pumpWidget(_fenster(f));
+      unawaited(f.anfragen(anfrage));
+      await tester.pumpAndSettle();
+      await tester.pump(Sperrzeit.dauerVorgabe);
+      expect(tester.takeException(), isNull, reason: 'kein Überlauf');
+      return f;
+    }
+
+    CheckboxListTile haken(WidgetTester tester) => tester.widget(find.byType(CheckboxListTile));
+
+    testWidgets('Ersetzen: die ganze Liste ist ohne Scrollen zu sehen, der Haken sofort frei', (tester) async {
+      final f = await oeffnen(tester, loeschen(10), const Size(1400, 1000));
+      final letzte = find.textContaining('„ZZ Seite 10"', findRichText: true);
+      expect(letzte.hitTestable(), findsOneWidget);
+      expect(haken(tester).onChanged, isNotNull);
+      f.entscheiden(false);
+    });
+
+    testWidgets('kleines Fenster: der Haken geht erst, wenn das Ende der Liste sichtbar war', (tester) async {
+      final f = await oeffnen(tester, loeschen(30), const Size(800, 600));
+      expect(haken(tester).onChanged, isNull);
+      expect(find.textContaining('Ende der Liste'), findsOneWidget);
+      final letzte = find.textContaining('„ZZ Seite 30"', findRichText: true);
+      await Scrollable.ensureVisible(tester.element(letzte), alignment: 1);
+      await tester.pumpAndSettle();
+      await tester.drag(letzte, const Offset(0, -200));
+      await tester.pumpAndSettle();
+      expect(letzte.hitTestable(), findsOneWidget);
+      expect(haken(tester).onChanged, isNotNull);
+      await tester.tap(find.byType(CheckboxListTile));
+      await tester.pump();
+      expect(_knopfFrei(tester, knopf), isTrue);
+      f.entscheiden(false);
+    });
+
+    for (final groesse in const [Size(1400, 1000), Size(800, 600)]) {
+      testWidgets('Forumsantwort bei ${groesse.width.round()} px: Zielbeitrag ohne Scrollen sichtbar', (tester) async {
+        final f = await oeffnen(
+          tester,
+          FreigabeAnfrage(
+            titel: 'Forumsantwort veröffentlichen?',
+            punkte: [for (var i = 1; i <= (groesse.height > 700 ? 6 : 1); i++) 'Angabe $i zur Forumsantwort, mit einem Satz, der über die Breite des Dialogs hinaus umbricht und so mehrere Zeilen belegt, auch wenn das Fenster breit ist.'],
+            links: [FreigabeLinkGruppe('Zielbeitrag', [FreigabeLink('Beitrag 7 im Thema 3', adresse)])],
+            vergleich: const [Zeile(ZeilenArt.neu, '<p>ZZ Antwort</p>')],
+            knopf: 'Veröffentlichen',
+            ab: Bestaetigungen.keine,
+          ),
+          groesse,
+        );
+        expect(find.textContaining('Beitrag 7 im Thema 3', findRichText: true).hitTestable(), findsOneWidget);
+        expect(find.textContaining('ZZ Antwort').hitTestable(), findsOneWidget);
+        f.entscheiden(false);
+      });
+    }
   });
 
   group('Dialoge eines Plugins', () {

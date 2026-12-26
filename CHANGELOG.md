@@ -65,6 +65,7 @@
 - Abgeben aus Elementen: Die KI prüft und erneuert auf Wunsch alle Abgabebausteine eines Kurses, sagt, wo einer fehlt, und wenn Ihr Moodle damit nicht erprobt ist.
 
 ### 🐛 Fehlerbehebungen
+- Freigaben: Beim Ersetzen eines Kurses und bei Forumsantworten sind Löschliste und Zielbeitrag sichtbar, wenn das Fenster Platz hat. Reicht er nicht, geht der Haken zum Löschen erst, wenn Sie die Liste bis zum Ende gesehen haben.
 - Plugins: Lehnt Moodle das Schreiben eines Plugins ab (etwa mit HTTP 403) oder ist der Ausgang unklar, erfährt das Plugin das jetzt in einem eigenen Feld `ausgang`, statt nur „geschrieben“ zu lesen.
 - Frage ersetzen: Bricht die Verbindung beim Import ab, sperrt moocp die Fragensammlung, damit ein zweiter Versuch die Frage nicht doppelt anlegt. Lehnt Moodle den Import ab, heißt es „nichts geändert“ mit Grund.
 - Tests mit Versuchen: Was Moodle dann nicht mehr zulässt (Fragen hinzufügen, ersetzen, entfernen oder verschieben, Seiten neu aufteilen, neue Testabschnitte), lehnt moocp jetzt ab, bevor etwas gesendet wird, mit „nichts geändert“ und ohne den Test zu sperren. Punkte und beste Bewertung lassen sich weiter ändern.

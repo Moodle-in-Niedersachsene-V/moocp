@@ -357,6 +357,8 @@ class PluginTestMoodle {
           return weiter('/pluginfile.php/950/mod_beispiel/export/0/Liste_Klasse_7b.csv?forcedownload=1');
         case '9':
           return weiter('/login/index.php');
+        case '10':
+          return weiter('/mod/beispiel/anders/Erika_Mustermann.pdf?id=501');
       }
       r.headers.set('content-disposition', 'attachment; filename="Erika_Mustermann.csv"');
       if (q['warten'] == 'koerper') {

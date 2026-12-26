@@ -7,9 +7,7 @@ import 'package:flutter_test/flutter_test.dart';
 const _bestand = {
   'lib/moodle/moodle_zugang.dart',
   'lib/profil_sitzungen.dart',
-  'lib/plugin/laufende_plugins.dart',
   'lib/moodle/fortschrittsliste.dart',
-  'lib/plugin/app_adresse.dart',
   'lib/moodle/formular.dart',
 };
 

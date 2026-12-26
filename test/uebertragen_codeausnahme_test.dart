@@ -18,6 +18,8 @@ import 'package:moocp/protokoll.dart';
 import 'package:moocp/uebertragung_lauf.dart';
 import 'package:path/path.dart' as p;
 
+import 'eigene_sicherung.dart';
+
 Uint8List _mbz(String code) {
   final archiv = Archive();
   void add(String n, String t) => archiv.addFile(ArchiveFile.bytes(n, utf8.encode(t)));
@@ -31,6 +33,19 @@ Uint8List _mbz(String code) {
     'activities/page_7/page.xml',
     '<activity><page><content>&lt;p&gt;Hallo&lt;/p&gt;&lt;script&gt;$code()&lt;/script&gt;</content></page></activity>',
   );
+  return Uint8List.fromList(const GZipEncoder().encodeBytes(TarEncoder().encodeBytes(archiv)));
+}
+
+Uint8List _scormMbz() {
+  final archiv = Archive();
+  void add(String n, String t) => archiv.addFile(ArchiveFile.bytes(n, utf8.encode(t)));
+  add(
+    'moodle_backup.xml',
+    '<moodle_backup><information><format>moodle2</format><type>activity</type></information><activities><activity>'
+        '<modulename>scorm</modulename><title>Lernpaket</title><directory>activities/scorm_7</directory></activity></activities></moodle_backup>',
+  );
+  add('files.xml', '<files></files>');
+  add('activities/scorm_7/scorm.xml', '<activity><scorm><name>Lernpaket</name></scorm></activity>');
   return Uint8List.fromList(const GZipEncoder().encodeBytes(TarEncoder().encodeBytes(archiv)));
 }
 
@@ -133,5 +148,23 @@ void main() {
     expect(f.warnungen, 1);
     expect(moodle.zugriffe, 0);
     await keineSperre();
+  });
+
+  test('own backup with a learning package (SCORM): no code warning, not blocked, goes on to Moodle', () async {
+    File(p.join(ordner.path, 'sicherung.mbz')).writeAsBytesSync(_scormMbz());
+    alsEigeneSicherung(ordner, 'sicherung.mbz');
+    final f = _Freigaben(Protokoll(), true);
+    final text = await Codeausnahme.angeboten(() => lauf(f));
+    expect(text, isNot(contains('Lernpaket mit Code')));
+    expect(f.warnungen, 0);
+    expect(moodle.zugriffe, greaterThan(0));
+  });
+
+  test('foreign file with a learning package (SCORM): refused like a restore', () async {
+    File(p.join(ordner.path, 'sicherung.mbz')).writeAsBytesSync(_scormMbz());
+    final f = _Freigaben(Protokoll(), true);
+    final text = await Codeausnahme.angeboten(() => lauf(f));
+    expect(text, contains('Lernpaket mit Code (SCORM)'));
+    expect(moodle.zugriffe, 0);
   });
 }

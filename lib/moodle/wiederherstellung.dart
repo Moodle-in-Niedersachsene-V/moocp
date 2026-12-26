@@ -140,22 +140,26 @@ Future<String> wiederherstellen(
   if (befund.codeBefunde.any((b) => b.regel == CodeRegel.ungeprueft)) {
     throw MoodleFehler('Archiv abgelehnt, nichts hochgeladen: ${archivCodeGrund(befund.code)}');
   }
-  if (befund.codeBefunde.isNotEmpty) {
-    await codeSchranke(
-      befund.codeBefunde,
-      (_) => 'Archiv abgelehnt, nichts hochgeladen: ${archivCodeGrund(befund.code)}',
-      sicherung: true,
-      // Die Zustimmung gilt für dieses Archiv: Beim Übertragen liest jedes Ziel es neu von der Platte.
-      bindung: pruefsumme,
-    );
-  }
-
   // Woher die Datei kommt: Eine Sicherung, die moocp selbst heruntergeladen und geprüft hat und
   // die sich seitdem nicht geändert hat, ist eigen. Alles andere kann Nutzerdaten und Inhalte
   // enthalten, die die Prüfung des Archivs nicht sieht (A1, ADR 0029 Punkt 5): Die Rückfrage
   // kommt auf jeder Stufe der Bestätigungen und braucht ein ausdrückliches Abhaken.
   final herkunftDatei = await vorgaenge.herkunft(datei, pruefsumme);
   final fremd = herkunftDatei != SicherungsHerkunft.eigen;
+
+  // A learning package asks only for a file that is not moocp's own backup: between the teacher's own
+  // courses (uebertragen) the package is already in Moodle (E22).
+  final findings = [...befund.codeBefunde, if (fremd) ...befund.packageFindings];
+  if (findings.isNotEmpty) {
+    String reason() => 'Archiv abgelehnt, nichts hochgeladen: ${archivCodeGrund([for (final b in findings) b.zeile])}';
+    await codeSchranke(
+      findings,
+      (_) => reason(),
+      sicherung: true,
+      // Die Zustimmung gilt für dieses Archiv: Beim Übertragen liest jedes Ziel es neu von der Platte.
+      bindung: pruefsumme,
+    );
+  }
 
   // 3. Zielweg und Angaben, bevor Moodle gelesen wird. Keine Rückfrage wird geraten.
   final wahl = zielwegPruefen(

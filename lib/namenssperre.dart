@@ -72,10 +72,10 @@ import 'datenschutzwarnung.dart' show Herkunft;
 /// Ein Wort im Sinn der Sperre (siehe oben).
 final _wort = RegExp(r'[\p{L}\p{N}\p{M}\p{Cf}]+', unicode: true);
 
-/// Schnelle Latin-1-Klassifikation (0..255):
+/// Schnelle Latin-1-Klassifikation (0..255), exakt abgeleitet aus [_wort]:
 /// 1 = ASCII-Wortzeichen (0-9, A-Z, a-z),
-/// 2 = Latin-1-Buchstabe (0xC0..0xFF außer × 0xD7 und ÷ 0xF7),
-/// 0 = Trenner (oder 0xAD weiches Trennzeichen -> Sonderfall).
+/// 2 = sonstiges Latin-1-Wortzeichen (exakt wie `\p{L}\p{N}\p{M}`, u. a. Umlaute, ª, º, µ, ², ½),
+/// 0 = Trenner (0xAD weiches Trennzeichen bleibt 0 und geht in den Sonderfall).
 final Uint8List _latin1Wort = () {
   final t = Uint8List(256);
   for (var c = 0x30; c <= 0x39; c++) {
@@ -87,8 +87,8 @@ final Uint8List _latin1Wort = () {
   for (var c = 0x61; c <= 0x7A; c++) {
     t[c] = 1;
   }
-  for (var c = 0xC0; c <= 0xFF; c++) {
-    if (c != 0xD7 && c != 0xF7) t[c] = 2;
+  for (var c = 0x80; c <= 0xFF; c++) {
+    if (c != 0xAD && _wort.hasMatch(String.fromCharCode(c))) t[c] = 2;
   }
   return t;
 }();
@@ -251,7 +251,7 @@ String _htmlReferenzenAufgeloest(String s) {
           }
           break;
         }
-        if (_latin1Wort[ch] != 1) break;
+        if (ch >= 128 || _latin1Wort[ch] != 1) break;
         j++;
       }
     }

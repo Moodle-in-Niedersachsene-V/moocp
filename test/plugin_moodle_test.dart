@@ -1076,5 +1076,21 @@ void main() {
       expect(aus, contains('id="region-main"'));
       expect(aus, contains('<p>Text</p>'));
     });
+
+    test('fällt bei kreuzender Verschachtelung und numerisch kodiertem sesskey sicher auf html_parser zurück', () {
+      const gekreuzt = '<html><body><div><section id="region-main">Kurs</div><aside>PRIVAT</aside></section></body></html>';
+      expect(extractRegionMainFast(gekreuzt), isNull);
+      final r1 = Antwort(200, Uri.parse('https://moodle.schule.example/mod/page/view.php?id=1'), Uint8List.fromList(utf8.encode(gekreuzt)), 'text/html');
+      final aus1 = textFuerPlugin(r1, zusatzadresse: false);
+      expect(aus1, contains('Kurs'));
+      expect(aus1, isNot(contains('PRIVAT')));
+
+      const kodiert = '<html><body><section id="region-main"><input value="abc&#100;efghij" name="sesskey"></section></body></html>';
+      final r2 = Antwort(200, Uri.parse('https://moodle.schule.example/mod/page/view.php?id=1'), Uint8List.fromList(utf8.encode(kodiert)), 'text/html');
+      final aus2 = textFuerPlugin(r2, zusatzadresse: false, sesskeys: const ['abcdefghij']);
+      expect(aus2, isNot(contains('abcdefghij')));
+      expect(aus2, isNot(contains('&#100;')));
+      expect(aus2, contains('value="…"'));
+    });
   });
 }

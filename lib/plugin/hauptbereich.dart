@@ -44,6 +44,8 @@ const _voidTags = {
   'wbr',
 };
 
+const _containerTags = {'div', 'section', 'main', 'article', 'aside', 'form', 'td', 'th'};
+
 /// Extrahiert `#region-main` (äußeres HTML) und entfernt den `sesskey` aus
 /// [text]. Wirft [keinHauptbereich] (über [ohneHauptbereich]), wenn eine
 /// HTML-Seite keinen Hauptbereich enthält.
@@ -66,7 +68,10 @@ String textFuerPluginRoh({
 
   var aus = text;
   if (inhaltstyp == 'text/html' && (!zusatzadresse || _bodyTagRe.hasMatch(aus))) {
-    final schnell = extractRegionMainFast(aus);
+    // Enthält die Seite numerische Zeichenreferenzen (`&#…;`), könnten diese
+    // einen bekannten sesskey in einem Attribut maskieren; dann dekodiert
+    // `html_parser.parse` (im Isolate) exakt wie bisher.
+    final schnell = (schluessel.isNotEmpty && aus.contains('&#')) ? null : extractRegionMainFast(aus);
     if (schnell != null) {
       aus = schnell;
     } else {
@@ -187,7 +192,7 @@ String? extractRegionMainFast(String html) {
     if (tag == null) return null;
 
     if (tag.isRegionMain) {
-      if (tag.selfClosing || _voidTags.contains(tagName) || _rawTextTags.contains(tagName)) {
+      if (tag.selfClosing || !_containerTags.contains(tagName)) {
         return null;
       }
       return _scanMatchingClose(html, lt, tag.end + 1, tagName);
@@ -206,9 +211,11 @@ String? extractRegionMainFast(String html) {
 
 String? _scanMatchingClose(String html, int start, int bodyStart, String targetTag) {
   final n = html.length;
-  final targetLen = targetTag.length;
   var pos = bodyStart;
-  var depth = 1;
+  // Offener Tag-Stapel innerhalb von #region-main: schließt ein Tag, das
+  // innerhalb von #region-main gar nicht geöffnet wurde (etwa ein äußeres
+  // `</div>`), brechen wir mit `null` ab und überlassen den Fall `html_parser`.
+  final stapel = <String>[targetTag];
 
   while (pos < n) {
     final lt = html.indexOf('<', pos);
@@ -239,10 +246,27 @@ String? _scanMatchingClose(String html, int start, int bodyStart, String targetT
       final nameEnd = _scanTagNameEnd(html, nameStart);
       final gt = html.indexOf('>', nameEnd);
       if (gt < 0) return null;
-      if (nameEnd - nameStart == targetLen && _equalsAsciiLower(html, nameStart, targetTag)) {
-        depth--;
-        if (depth == 0) return html.substring(start, gt + 1);
+      final closeTag = html.substring(nameStart, nameEnd).toLowerCase();
+      if (_voidTags.contains(closeTag)) {
+        pos = gt + 1;
+        continue;
       }
+      // Tag muss im inneren Stapel offen sein; ein fremdes End-Tag könnte ein
+      // umschließendes Element außerhalb von #region-main schließen.
+      var matchIdx = -1;
+      for (var k = stapel.length - 1; k >= 0; k--) {
+        if (stapel[k] == closeTag) {
+          matchIdx = k;
+          break;
+        }
+      }
+      if (matchIdx < 0) return null;
+      // Wenn ein inneres Tag noch offen ist und targetTag selbst geschlossen
+      // werden soll, oder ein äußeres Element geschlossen wird: sauber trennen.
+      if (matchIdx == 0) {
+        return stapel.length == 1 ? html.substring(start, gt + 1) : null;
+      }
+      stapel.length = matchIdx;
       pos = gt + 1;
       continue;
     }
@@ -259,11 +283,6 @@ String? _scanMatchingClose(String html, int start, int bodyStart, String targetT
     final selfClosing = tagEnd > nameEnd && html.codeUnitAt(tagEnd - 1) == 0x2F;
 
     if (!selfClosing) {
-      if (nameLen == targetLen && _equalsAsciiLower(html, nameStart, targetTag)) {
-        depth++;
-        pos = tagEnd + 1;
-        continue;
-      }
       if (nameLen >= 3 && nameLen <= 8) {
         final raw = _matchRawTextTag(html, nameStart, nameLen);
         if (raw != null) {
@@ -272,6 +291,10 @@ String? _scanMatchingClose(String html, int start, int bodyStart, String targetT
           pos = afterRaw;
           continue;
         }
+      }
+      final openTag = html.substring(nameStart, nameEnd).toLowerCase();
+      if (!_voidTags.contains(openTag)) {
+        stapel.add(openTag);
       }
     }
     pos = tagEnd + 1;

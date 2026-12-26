@@ -1129,6 +1129,27 @@ void main() {
       return (laufende: l, client: client, plugins: plugins, prozesse: prozesse, starts: starts);
     }
 
+    test('Deinstallieren während des Starts lässt keinen Prozess zurück', () async {
+      final profil = beispielProfil('eins', 'moodle-eins', await freierPort());
+      final prozesse = <Process>[];
+      final l = laufendePlugins(starter: (programm, argumente, {required umgebung, required arbeitsordner}) async {
+        final prozess = await diag.starter(programm, argumente, umgebung: umgebung, arbeitsordner: arbeitsordner);
+        prozesse.add(prozess);
+        return prozess;
+      });
+      final plugins = await beispielAngenommen([profil]);
+      final eintrag = plugins.eintraege.single;
+      laufende.add(l);
+      final start = l.starten(plugins, eingebaut: eingebaut);
+      await diag.warten('das Programm ist gestartet', () => prozesse.isNotEmpty);
+      expect(l.laeuft(eintrag), isFalse);
+      await l.deinstallieren(plugins, eintrag);
+      await start;
+      expect(l.laeuft(eintrag), isFalse);
+      expect(Directory(eintrag.pfad).existsSync(), isFalse);
+      expect(await prozessLaeuft(prozesse.single.pid), isFalse);
+    });
+
     test('Ein laufendes Plugin behält sein Update bis zum Prozessende; ein anderes läuft unverändert weiter', () async {
       final profil = beispielProfil('eins', 'moodle-eins', await freierPort());
       final leer = File(p.join(wurzel.path, 'leer.dart'))..writeAsStringSync(r"""

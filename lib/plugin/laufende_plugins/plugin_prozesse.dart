@@ -125,6 +125,14 @@ class PluginProzesse {
   bool bekannt(String ordner) =>
       startet(ordner) || _laufend.containsKey(ordner) || _neustart.containsKey(ordner) || _ausgefallen.containsKey(ordner);
 
+  /// Wartet, bis ein laufender Start oder Neustart im Ordner abgeschlossen
+  /// ist. Danach ist der Prozess eingetragen und lässt sich beenden.
+  Future<void> startAbwarten(String ordner) async {
+    while (startet(ordner) || _neustart.containsKey(ordner)) {
+      await Future<void>.delayed(const Duration(milliseconds: 50));
+    }
+  }
+
   /// Trägt den wartenden Versionswechsel nach dem Programmende aus.
   void neustartAustragen(String ordner) => _neustart.remove(ordner);
 

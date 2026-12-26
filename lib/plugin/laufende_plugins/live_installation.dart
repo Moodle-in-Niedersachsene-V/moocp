@@ -79,11 +79,21 @@ extension PluginLiveInstallationen on LaufendePlugins {
   /// Verwirft vor dem Beenden und Entfernen jeden vorbereiteten Auftrag.
   /// Der gemeinsame Installationskanal verhindert eine Neuinstallation durch
   /// einen gleichzeitig laufenden Timer.
-  Future<void> deinstallieren(Plugins plugins, PluginEintrag e) => _installationSerialisiert(() async {
-    await _installationVerwerfenSerial(e, wiederherstellen: false);
-    await pluginBeenden(e);
-    await plugins.deinstallieren(e);
-  });
+  Future<void> deinstallieren(Plugins plugins, PluginEintrag e) async {
+    await _installationSerialisiert(() async {
+      await _installationVerwerfenSerial(e, wiederherstellen: false);
+      // Sperrt neue Starts, solange das Plugin entfernt wird.
+      _installiertGerade.add(e.ordner);
+    });
+    try {
+      // Außerhalb der Installationskette: Ein Neustart kann auf sie warten.
+      await _prozesse.startAbwarten(e.ordner);
+      await pluginBeenden(e);
+      await plugins.deinstallieren(e);
+    } finally {
+      _installiertGerade.remove(e.ordner);
+    }
+  }
 
   bool installationWartet(PluginEintrag e) => _installationen.containsKey(e.ordner);
 

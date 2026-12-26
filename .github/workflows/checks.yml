@@ -1,6 +1,6 @@
 # Die Prüfungen, die jede Änderung durchlaufen muss (CONTRIBUTING.md, „Repository settings“).
-# Die Namen der beiden Aufträge sind die Namen der erforderlichen Statusprüfungen
-# im Regelsatz von `main`: nicht umbenennen, ohne den Regelsatz anzupassen.
+# GitHub erzwingt sie beim Merge bewusst nicht. Der Release-Workflow sucht die beiden
+# Aufträge aber beim Namen (`tool/ci_release.py`): nur zusammen mit ihm umbenennen.
 name: Checks
 on:
   # `edited`: Wird bei gestapelten Pull Requests die Basis auf `main` umgehängt,

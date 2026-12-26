@@ -148,23 +148,20 @@ List<({String aktion, Felder felder, Set<String> ziele})> restoreFormulare(Antwo
 /// würde das Leeren Einschreibungen, Rollen und Gruppen mitlöschen, deshalb setzt die
 /// App sie beim Ersetzen immer und bricht ab, wo sie fehlen.
 ///
-/// UNGEMESSEN: die Namen. Moodle nennt Einstellungen des Wurzelschritts
-/// `setting_root_<Name>`; gesucht wird nach dem Namensteil, damit eine andere
-/// Vorsilbe nicht stumm zum Abbruch führt. Gefunden wird nach dem Namen im Quelltext
-/// der Seite, nicht in den Feldern: Ein nicht angekreuztes Kontrollkästchen steht
-/// nicht in den Feldern, ist aber angeboten. Ist eines der gleichnamigen Felder
-/// gesperrt (`disabled`, etwa weil die Verwaltung die Einstellung festlegt), gilt
-/// die Einstellung als nicht angeboten: Moodle würde den Wert nicht annehmen.
+/// Am Moodle-Quelltext 5.1 belegt, nicht live gemessen: Beide sind Kurs-Einstellungen
+/// (`setting_course_<Name>`, `restore_course_task`). Sie stehen deshalb auf der
+/// Schema-Seite, nicht auf der Einstellungsseite, und sind je eine Auswahl `<select>`.
+/// Eine nicht änderbare Einstellung (nicht löschender Weg oder von der Verwaltung
+/// gesperrt) steht nur als verstecktes Feld da; sie und eine gesperrte (`disabled`)
+/// Auswahl gelten als nicht angeboten: Moodle würde den Wert nicht annehmen.
 ({String? rollen, String? gruppen}) behaltenFelder(Antwort r) {
   String? finde(RegExp muster) {
     for (final form in html_parser.parse(r.text).querySelectorAll('form')) {
       if (!(form.attributes['action'] ?? '').contains('/backup/restore.php')) continue;
-      final felder = [
-        for (final e in form.querySelectorAll('input'))
-          if (muster.hasMatch(e.attributes['name'] ?? '')) e,
-      ];
-      if (felder.isNotEmpty && !felder.any((e) => e.attributes.containsKey('disabled'))) {
-        return felder.first.attributes['name'];
+      for (final e in form.querySelectorAll('select')) {
+        if (muster.hasMatch(e.attributes['name'] ?? '') && !e.attributes.containsKey('disabled')) {
+          return e.attributes['name'];
+        }
       }
     }
     return null;

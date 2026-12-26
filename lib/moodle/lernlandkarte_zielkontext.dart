@@ -220,10 +220,11 @@ class KartenZielkontext {
       moodle, arbeitsordner, ziel,
       gesperrteAktivitaet: gesperrteAktivitaet,
     );
-    String beleg(Map b) => jsonEncode({
+    // Das SVG in `kartendaten` kann Entwurfsadressen tragen.
+    String beleg(Map b) => normalisiert(jsonEncode({
       for (final e in b.entries)
         if (e.key != 'inhalt' && e.key != 'ordner') e.key: e.value,
-    });
+    }));
     String vergleich(Map s) => jsonEncode({
       for (final e in s.entries)
         e.key: const {'karte', 'quellkarte', 'quelle'}.contains(e.key)

@@ -60,6 +60,9 @@ class LessonDoppel extends MoodleDoppel {
 
   final pages = <ZzPage>[];
   bool custom = true;
+
+  /// Moodle puts new pages first instead of where the request says.
+  bool newPagesFirst = false;
   int maxAnswers = 4;
 
   /// The list as the user last chose to see it.
@@ -190,7 +193,7 @@ class LessonDoppel extends MoodleDoppel {
       p = page(pageid);
     } else {
       p = ZzPage(_next++, qtype, '');
-      pages.insert(pageid == 0 ? 0 : pages.indexOf(page(pageid)) + 1, p);
+      pages.insert(pageid == 0 || newPagesFirst ? 0 : pages.indexOf(page(pageid)) + 1, p);
     }
     if (const {20, 1, 2, 3, 5, 8, 10}.contains(qtype) && (f['title'] ?? '').isEmpty) {
       throw const MoodleFehlerAntwort(200, '<form><input name="_qf__lesson_add_page_form_x">Pflichtfeld</form>');

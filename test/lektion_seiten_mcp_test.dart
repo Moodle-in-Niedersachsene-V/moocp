@@ -277,6 +277,12 @@ void _cases(String basispfad) {
     expect(moodle.schreibversuche, isEmpty);
   });
 
+  test('a new page that does not end up where asked is not verified', () async {
+    moodle.newPagesFirst = true;
+    final answer = await change([{'art': 'seite_neu', 'typ': 'freitext', 'titel': 'ZZ Hinten', 'text': 'x'}]);
+    expect(answer, allOf(contains('verified: false'), contains('nicht am Ende')), reason: answer);
+  });
+
   test('a success that changes nothing is not verified', () async {
     moodle.schreibenOhneWirkung = true;
     final answer = await change([{'art': 'seite_aendern', 'seite': 1, 'titel': 'ZZ Anders'}]);

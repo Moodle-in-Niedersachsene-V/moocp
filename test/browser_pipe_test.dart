@@ -279,7 +279,7 @@ void main() {
       await expectLater(
         lauf(st, geholt: geholt, anlauf: const Duration(milliseconds: 300)),
         throwsA(
-          isA<MoodleFehler>().having(
+          isA<BrowserAnlaufFrist>().having(
             (e) => '$e',
             'Text',
             allOf(

@@ -21,6 +21,7 @@ import 'einstellungen_ort.dart';
 import 'freigabe.dart';
 import 'mcp/kanal.dart';
 import 'mcp/mcp_dienst.dart';
+import 'moodle/account_privileges.dart';
 import 'moodle/anmelde_browser.dart';
 import 'moodle/anmelde_browser_gesteuert.dart';
 import 'moodle/anmeldeseite.dart';
@@ -62,15 +63,17 @@ class LoginMessage {
   }
 }
 
-/// Ein Profil zur Laufzeit: Zugang, Freigaben, MCP-Server (E31) und
-/// Druckaufbereitungs-Prüfer (E44).
+/// Ein Profil zur Laufzeit: Zugang, Freigaben, MCP-Server (E31),
+/// Druckaufbereitungs-Prüfer (E44) und Kontorechte (#328).
 class Instanz {
   Instanz(this.moodle, this.freigaben, this.dienst, {PrintPreparationChecker? printPreparation})
-      : printPreparation = printPreparation ?? PrintPreparationChecker(moodle);
+      : printPreparation = printPreparation ?? PrintPreparationChecker(moodle),
+        privileges = AccountPrivilegeChecker(moodle);
   final MoodleZugang moodle;
   final Freigaben freigaben;
   final McpDienst dienst;
   final PrintPreparationChecker printPreparation;
+  final AccountPrivilegeChecker privileges;
 }
 
 /// Eingaben einer Anmeldung, festgehalten bevor sie asynchron beginnt.
@@ -283,6 +286,7 @@ class SitzungsRueckfragen {
     this.aufListeAblegen,
     this.aufListeEntfernen,
     this.aufPrintHinweis,
+    this.onPrivilege,
     this.startDialogOffen,
   });
 
@@ -318,6 +322,9 @@ class SitzungsRueckfragen {
   /// Meldet einen neuen Druckaufbereitungs-Stand einer Instanz an die
   /// Oberfläche.
   final void Function(Instanz instanz)? aufPrintHinweis;
+
+  /// Reports a new result of the account rights check of an instance.
+  final void Function(Instanz instanz)? onPrivilege;
 
   /// Ob beim Start gerade ein modaler Dialog den Ablauf aufhält (für `status`).
   final bool Function()? startDialogOffen;
@@ -423,6 +430,7 @@ class ProfilSitzungen {
 
   final _pluginProfilHoerer = <Instanz, void Function()>{};
   final _printHoerer = <Instanz, void Function()>{};
+  final _privilegeListeners = <Instanz, void Function()>{};
   final _hoerer = <void Function()>{};
 
   // --- Beobachtbarer Zustand ---
@@ -1678,6 +1686,7 @@ class ProfilSitzungen {
     _neuanmeldungHaken(instanz);
     _pluginProfilHaken(instanz);
     _printNoticeHook(instanz);
+    _privilegeHook(instanz);
     instanz.dienst.profilStaende = profilStaende;
   }
 
@@ -1685,6 +1694,8 @@ class ProfilSitzungen {
     _pluginProfilHoerer.remove(instanz)?.call();
     final printHoerer = _printHoerer.remove(instanz);
     if (printHoerer != null) instanz.printPreparation.state.removeListener(printHoerer);
+    final privilegeListener = _privilegeListeners.remove(instanz);
+    if (privilegeListener != null) instanz.privileges.state.removeListener(privilegeListener);
     instanz.moodle.ssoStandGeaendert = null;
     instanz.moodle.ssoWarnung = null;
     instanz.moodle.ssoAbgelaufenHinweis = null;
@@ -1709,6 +1720,17 @@ class ProfilSitzungen {
     void listener() => rueckfragen.aufPrintHinweis?.call(instanz);
     _printHoerer[instanz] = listener;
     instanz.printPreparation.state.addListener(listener);
+  }
+
+  void _privilegeHook(Instanz instanz) {
+    if (_privilegeListeners.containsKey(instanz)) return;
+    void listener() {
+      _benachrichtigen();
+      rueckfragen.onPrivilege?.call(instanz);
+    }
+
+    _privilegeListeners[instanz] = listener;
+    instanz.privileges.state.addListener(listener);
   }
 
   void _neuanmeldungHaken(Instanz instanz) {

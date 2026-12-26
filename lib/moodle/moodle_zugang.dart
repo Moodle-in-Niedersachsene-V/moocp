@@ -616,6 +616,11 @@ class MoodleZugang implements PositivStand {
     }
   }
 
+  /// Called after a silent new login with the stored password (the account
+  /// rights are checked again, #328). Not a sign-in by the teacher, so the
+  /// listeners above are not called.
+  void Function()? sessionRenewed;
+
   /// Hörer, die beim endgültigen Abmelden benachrichtigt werden (etwa um
   /// Plugin-Sitzungen dieses Profils sofort zu beenden).
   final _abmeldeHoerer = <void Function()>[];
@@ -1340,6 +1345,7 @@ class MoodleZugang implements PositivStand {
         },
       );
       c.complete();
+      sessionRenewed?.call();
     } on MoodleNichtErreichbar catch (e) {
       // Das Passwort ist nicht gesendet (_anmelden): Die Zugangsdaten bleiben,
       // die App gilt weiter als angemeldet, und die nächste Anfrage meldet
@@ -1587,6 +1593,11 @@ class MoodleZugang implements PositivStand {
     if (_sesskey == null) throw MoodleFehler('$name: ohne sesskey.');
     return _dienst(name, args, wiederanmelden: false);
   }
+
+  /// The course search only site administrators may run (#328), without a new
+  /// login like the requests above.
+  Future<Object?> probeSystemSearch() =>
+      _probeService(moodle_dienste.systemSearchService, moodle_dienste.systemSearchArgs);
 
   /// Reads [uri] for [caller] during that search; the login page is an error.
   Future<Antwort> probeRead(Uri uri, {Aufrufer? caller}) async {

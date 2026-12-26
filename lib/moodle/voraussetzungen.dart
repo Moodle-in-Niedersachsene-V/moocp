@@ -17,6 +17,7 @@
 import 'dart:convert';
 
 import '../freigabe.dart';
+import 'artbeschreibung/forum.dart' show singleDiscussionNote;
 import 'formular.dart' show gleicheWahlgruppen, setze;
 import 'formular_kontrolle.dart' show abweichungsText, uebrigeFelderAbweichung;
 import 'formular_transport.dart';
@@ -554,6 +555,8 @@ typedef _Stand = ({
   Baum baum,
   String json,
   Voraussetzungsangebot? angebot,
+  /// Saving such a forum overwrites its first post.
+  bool einzelneDiskussion,
 });
 
 String _wasText(_Stand s) => s.cm != null ? '${typName(s.cm!.modul)} „${s.cm!.name}"' : 'Abschnitt „${s.abschnitt!.titel}"';
@@ -586,6 +589,7 @@ Future<_Stand> _lesen(MoodleZugang moodle, int kurs, int? cmid, int? abschnittId
     baum: baumLesen(json),
     json: json,
     angebot: angebot,
+    einzelneDiskussion: cm?.modul == 'forum' && wertIn(f.felder, 'type') == 'single',
   );
 }
 
@@ -658,6 +662,7 @@ Future<String> voraussetzungenSetzen(
               if (_hatBewertung(geplant))
                 'Mindest- und Höchstwert einer Bewertung sind Prozentwerte (0 bis 100 %), keine Punkte.',
               'Bedingungen, die nicht genannt sind, bleiben unverändert.',
+              if (s.einzelneDiskussion) singleDiscussionNote,
             ],
             vergleich: const [],
             knopf: 'Speichern',

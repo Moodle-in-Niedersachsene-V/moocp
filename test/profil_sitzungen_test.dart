@@ -307,11 +307,18 @@ Instanz _instanz(
 
 void main() {
   test('ProfilSitzungen ist Flutter-frei', () {
-    final datei = File('lib/profil_sitzungen.dart');
+    final dateien = [
+      File('lib/profil_sitzungen.dart'),
+      for (final f in Directory('lib/profil_sitzungen').listSync(recursive: true).whereType<File>())
+        if (f.path.endsWith('.dart')) f,
+    ];
+    expect(dateien.length, greaterThan(1));
     final importRe = RegExp(r'''^\s*(?:import|export)\s+['"]([^'"]+)['"]''', multiLine: true);
-    final importe = [for (final m in importRe.allMatches(datei.readAsStringSync())) m.group(1)!];
-    expect(importe, isNot(anyElement(startsWith('package:flutter/'))));
-    expect(importe, isNot(anyElement(startsWith('package:material_ui/'))));
+    for (final datei in dateien) {
+      final importe = [for (final m in importRe.allMatches(datei.readAsStringSync())) m.group(1)!];
+      expect(importe, isNot(anyElement(startsWith('package:flutter/'))), reason: datei.path);
+      expect(importe, isNot(anyElement(startsWith('package:material_ui/'))), reason: datei.path);
+    }
   });
 
   group('Start- und Hintergrund-Anmeldung (E7, E32)', () {

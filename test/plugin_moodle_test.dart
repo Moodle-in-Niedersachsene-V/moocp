@@ -10,6 +10,7 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:moocp/codewarnung.dart' show Codewarnung;
@@ -20,6 +21,7 @@ import 'package:moocp/plugin/datenschutz.dart' show DatenschutzAusgang, Datensch
 import 'package:moocp/moodle/moodle_zugang.dart';
 import 'package:moocp/moodle/sperrliste.dart';
 import 'package:moocp/plugin/app_adresse.dart';
+import 'package:moocp/plugin/hauptbereich.dart';
 import 'package:moocp/plugin/moodle_lesen.dart';
 import 'package:moocp/profil.dart';
 import 'package:moocp/protokoll.dart';
@@ -1041,4 +1043,38 @@ void main() {
       });
     });
   }
+
+  group('Schneller Hauptbereich-Scanner (#722)', () {
+    test('überspringt Kommentare, Skripte und iframe-srcdoc ohne fremde Bereiche mitzunehmen', () {
+      const seite =
+          '<!DOCTYPE html><html><head><script>M.cfg={"sesskey":"GeheimKey123"};</script></head><body>'
+          '<nav>Erika Mustermann</nav>'
+          '<!-- <div id="region-main">Falsch im Kommentar</div> -->'
+          '<div id="region-main">'
+          '<script>const x = "</div>";</script>'
+          '<!-- </div> -->'
+          '<iframe srcdoc="&lt;div&gt;Inhalt</div>"></iframe>'
+          '<a href="/mod/page/view.php?sesskey=GeheimKey123&amp;id=1">Link</a>'
+          '</div>'
+          '<footer>Lehrkraft Name</footer></body></html>';
+      final r = Antwort(200, Uri.parse('https://moodle.schule.example/mod/page/view.php?id=1'), Uint8List.fromList(utf8.encode(seite)), 'text/html');
+      final aus = textFuerPlugin(r, zusatzadresse: false, sesskeys: const ['GeheimKey123']);
+      expect(aus, startsWith('<div id="region-main">'));
+      expect(aus, endsWith('</div>'));
+      expect(aus, isNot(contains('Erika Mustermann')));
+      expect(aus, isNot(contains('Lehrkraft Name')));
+      expect(aus, isNot(contains('GeheimKey123')));
+      expect(aus, contains('sesskey=…'));
+      expect(extractRegionMainFast(seite), isNotNull);
+    });
+
+    test('fällt bei ungeschlossenem Tag sicher auf html_parser zurück', () {
+      const ungeschlossen = '<html><body><div id="region-main"><p>Text</body></html>';
+      expect(extractRegionMainFast(ungeschlossen), isNull);
+      final r = Antwort(200, Uri.parse('https://moodle.schule.example/mod/page/view.php?id=1'), Uint8List.fromList(utf8.encode(ungeschlossen)), 'text/html');
+      final aus = textFuerPlugin(r, zusatzadresse: false);
+      expect(aus, contains('id="region-main"'));
+      expect(aus, contains('<p>Text</p>'));
+    });
+  });
 }

@@ -187,7 +187,7 @@ Future<String> wiederherstellen(
     int? kategorie;
     if (zielweg.brauchtKurs) {
       final k = kurs!;
-      kursName = await kursname(moodle, k) ?? '';
+      kursName = await kursnameFrisch(moodle, k) ?? '';
       if ((name ?? '').trim().isEmpty) throw MoodleFehler('Der Kursname (name) fehlt. Nichts geändert.');
       nameBestaetigen(name!, kursName, 'Kurs $k');
       final vorher = await kursLesen(moodle, k);

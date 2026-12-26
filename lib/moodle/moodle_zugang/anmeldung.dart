@@ -187,6 +187,7 @@ class MoodleAnmeldung {
     _stand.eigeneId = null;
     _stand.lehrkraft.clear();
     _stand.selbstAngelegt.clear();
+    _stand.kursnamen.clear();
     _stand.gezeigt.clear();
     _stand.ohneLinkVorherVerborgen.clear();
     _stand.unterkapitelVorherVerborgen.clear();

@@ -5,40 +5,56 @@ SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 TEST_ROOT="$(mktemp -d /tmp/moocp-mac-start-test.XXXXXX)"
 trap 'rm -rf "$TEST_ROOT"' EXIT
 MOCKS="$TEST_ROOT/bin"
-TEST_LOG="$TEST_ROOT/protokoll.log"
-mkdir -p "$MOCKS"
+export HOME="$TEST_ROOT/home"
+TEST_LOG="$HOME/Library/Application Support/moocp/protokoll.log"
+mkdir -p "$MOCKS" "$HOME/Library/Application Support/moocp"
 : > "$TEST_LOG"
 BAU="$TEST_ROOT/repo/build/macos/Build/Products/Debug"
 mkdir -p "$BAU"
-sed -e "s|^L=.*|L=\"$TEST_LOG\"|" -e "s|^REPO=.*|REPO=\"$TEST_ROOT/repo\"|" \
-  "$SCRIPT_DIR/mac_start.sh" > "$TEST_ROOT/mac_start.sh"
+sed -e "s|^REPO=.*|REPO=\"$TEST_ROOT/repo\"|" "$SCRIPT_DIR/mac_start.sh" > "$TEST_ROOT/mac_start.sh"
+mkdir -p "$TEST_ROOT/repo/tool"
+cp "$SCRIPT_DIR/testinstanz_einstellungen.py" "$TEST_ROOT/repo/tool/"
+: > "$BAU/instanzfaehig"
 
 cat > "$MOCKS/open" <<'MOCK'
 #!/usr/bin/env bash
+ordner=moocp
 while (($#)); do
   if [[ "$1" == --env ]]; then
     printf '%s\n' "$2" >> "$MOOCP_OPEN_ARGS_FILE"
+    [[ "$2" != MOOCP_INSTANZ=* ]] || ordner="moocp-${2#*=}"
     shift 2
   else
     shift
   fi
 done
+MOOCP_TEST_LOG="$HOME/Library/Application Support/$ordner/protokoll.log"
+mkdir -p "$(dirname "$MOOCP_TEST_LOG")"
 printf 'MCP-Server läuft auf 127.0.0.1\n' >> "$MOOCP_TEST_LOG"
 if [[ -n "${MOOCP_TESTZUGANG_PROFILE:-}" ]]; then
   python3 -c 'import json,os; print("\n".join("MCP-Server bereit ["+k+"]" for k in json.loads(os.environ["MOOCP_TESTZUGANG_PROFILE"]) if k != os.environ.get("MOOCP_FEHLEND")))' >> "$MOOCP_TEST_LOG"
 fi
 MOCK
-cat > "$MOCKS/pkill" <<'MOCK'
+# pgrep und ps: die „laufenden“ Prozesse stehen in $MOOCP_PROZESSE, je Zeile
+# „<pid> <Befehl samt Umgebung>“.
+cat > "$MOCKS/pgrep" <<'MOCK'
 #!/usr/bin/env bash
-exit 0
+cut -d' ' -f1 "$MOOCP_PROZESSE"
+MOCK
+cat > "$MOCKS/ps" <<'MOCK'
+#!/usr/bin/env bash
+grep "^${@: -1} " "$MOOCP_PROZESSE" | cut -d' ' -f2-
 MOCK
 cat > "$MOCKS/sleep" <<'MOCK'
 #!/usr/bin/env bash
 exit 0
 MOCK
-chmod +x "$MOCKS/open" "$MOCKS/pkill" "$MOCKS/sleep"
+chmod +x "$MOCKS/open" "$MOCKS/pgrep" "$MOCKS/ps" "$MOCKS/sleep"
+export MOOCP_PROZESSE="$TEST_ROOT/prozesse"
+: > "$MOOCP_PROZESSE"
 
 export PATH="$MOCKS:$PATH"
+unset MOOCP_INSTANZ
 export MOOCP_TEST_LOG="$TEST_LOG"
 export MOOCP_OPEN_ARGS_FILE="$TEST_ROOT/open-args"
 : > "$MOOCP_OPEN_ARGS_FILE"
@@ -94,5 +110,28 @@ export MOOCP_TESTZUGANG='/tmp/legacy-testzugang.env'
 export MOOCP_TESTZUGANG_ADRESSE='https://moodle.schule.example'
 assert_env_args 'MOOCP_TESTZUGANG=/tmp/legacy-testzugang.env'
 grep -Fq -- 'MOOCP_TESTZUGANG_ADRESSE=https://moodle.schule.example' "$MOOCP_OPEN_ARGS_FILE"
+
+# Beendet wird nur die eigene Instanz: mit Testbetrieb „test“, ohne ihn nie
+# eine zweite Instanz. Als Prozesse dienen echte, selbst gestartete sleep.
+beendet_pruefen() {
+  local erwartet="$1" normal zweite
+  /bin/sleep 30 & normal=$!
+  /bin/sleep 30 & zweite=$!
+  printf '%s /x/moocp HOME=/h\n%s /x/moocp MOOCP_INSTANZ=test HOME=/h\n' "$normal" "$zweite" > "$MOOCP_PROZESSE"
+  bash "$TEST_ROOT/mac_start.sh" > "$TEST_ROOT/start.log"
+  /bin/sleep 0.2
+  local beendet="$normal" bleibt="$zweite"
+  [[ "$erwartet" != zweite ]] || { beendet="$zweite"; bleibt="$normal"; }
+  if ! kill -0 "$bleibt" 2>/dev/null || kill -0 "$beendet" 2>/dev/null; then
+    echo "Falsche Instanz beendet (erwartet: $erwartet)" >&2
+    exit 1
+  fi
+  kill "$normal" "$zweite" 2>/dev/null || true
+  : > "$MOOCP_PROZESSE"
+}
+assert_env_args 'MOOCP_INSTANZ=test'
+beendet_pruefen zweite
+unset MOOCP_TESTZUGANG MOOCP_TESTZUGANG_ADRESSE
+beendet_pruefen normale
 
 echo 'mac_start smoke test passed'

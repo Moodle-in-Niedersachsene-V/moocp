@@ -18,6 +18,7 @@ import 'dart:io';
 
 import 'package:path/path.dart' as p;
 
+import 'einstellungen_ort.dart';
 import 'plattform/privater_ordner.dart';
 
 class Arbeitsordner {
@@ -54,6 +55,7 @@ class Arbeitsordner {
   static (Arbeitsordner, int) einrichten({
     String? temp,
     bool? linux,
+    bool? macos,
     Map<String, String>? umgebung,
     PrivatSystem? system,
   }) {
@@ -68,7 +70,10 @@ class Arbeitsordner {
       );
       return (a, a.leeren());
     }
-    final d = Directory(p.join(temp ?? Directory.systemTemp.path, ordnername))..createSync(recursive: true);
+    // Auf dem Mac teilen sich alle Instanzen des Kontos den Temp-Ordner; eine
+    // zweite (MOOCP_INSTANZ) darf den der normalen App nicht leeren.
+    final zusatz = instanzZusatz(umgebung ?? Platform.environment, linux: false, macos: macos ?? Platform.isMacOS);
+    final d = Directory(p.join(temp ?? Directory.systemTemp.path, '$ordnername$zusatz'))..createSync(recursive: true);
     final a = Arbeitsordner(d.resolveSymbolicLinksSync());
     return (a, a.leeren());
   }

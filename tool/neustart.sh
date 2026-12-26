@@ -25,8 +25,7 @@ if [ "$(uname)" = Darwin ]; then
   "$PY" skills/build.py
   flutter analyze
   flutter test
-  pkill -x moocp >/dev/null 2>&1 || true
-  sleep 2
+  # Beendet wird erst in tool/mac_start.sh, und nur die eigene Instanz.
   bash tool/mac_bau.sh
   bash tool/mac_start.sh
   exit 0

@@ -27,6 +27,7 @@ import 'dart:io';
 import 'package:crypto/crypto.dart';
 import 'package:path/path.dart' as p;
 
+import '../einstellungen_ort.dart';
 import '../plattform/privater_ordner.dart';
 
 /// Die Endungen, die eine heruntergeladene Datei tragen kann; alles andere
@@ -61,6 +62,7 @@ class PluginDownloads {
   static (PluginDownloads, int) einrichten({
     String? basis,
     bool? linux,
+    bool? macos,
     Map<String, String>? umgebung,
     PrivatSystem? system,
   }) {
@@ -77,7 +79,9 @@ class PluginDownloads {
       );
       return (pd, pd.leeren());
     }
-    final roh = p.normalize(p.absolute(basis ?? Directory.systemTemp.path, ordnername));
+    // Wie beim Arbeitsordner: eine zweite Instanz auf dem Mac leert ihren eigenen.
+    final zusatz = instanzZusatz(umgebung ?? Platform.environment, linux: false, macos: macos ?? Platform.isMacOS);
+    final roh = p.normalize(p.absolute(basis ?? Directory.systemTemp.path, '$ordnername$zusatz'));
     final d = Directory(roh)..createSync(recursive: true);
     final lang = d.resolveSymbolicLinksSync();
     final pd = PluginDownloads._(lang, {lang, roh}, null);

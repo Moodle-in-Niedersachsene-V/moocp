@@ -70,10 +70,9 @@ class _FreigabeDialogState extends State<FreigabeDialog> {
   final _operationsScroll = ScrollController();
   final _factsScroll = ScrollController();
 
-  /// Whether the list of operations of a collective approval, or the list of
-  /// links to be ticked off as checked, has been scrolled to its end once (or
-  /// fits without scrolling): "Freigeben" and the ticks wait for it, so nothing
-  /// is approved unseen.
+  /// Whether the list of operations of a collective approval has been scrolled
+  /// to its end once (or fits without scrolling): "Freigeben" waits for it, so
+  /// no operation is approved unseen.
   bool _listEnd = false;
 
   void _noteListMetrics(ScrollMetrics m) {
@@ -160,7 +159,20 @@ class _FreigabeDialogState extends State<FreigabeDialog> {
     }
 
     final summary = CollectiveSummary(anfrage.operations);
+    final listOk = anfrage.operations.isEmpty || _listEnd;
     final scrollAll = anfrage.operations.isNotEmpty;
+    // A list that fits sends no scroll notification worth waiting for: look
+    // once it is laid out.
+    if (!listOk) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted &&
+            !_listEnd &&
+            _operationsScroll.hasClients &&
+            _operationsScroll.position.maxScrollExtent <= 1) {
+          setState(() => _listEnd = true);
+        }
+      });
+    }
     final gross =
         anfrage.vergleich.isNotEmpty ||
         anfrage.bilder.isNotEmpty ||
@@ -177,40 +189,12 @@ class _FreigabeDialogState extends State<FreigabeDialog> {
     // Eine Bestätigung außerhalb der Übergabe (etwa vor dem Löschen eines
     // ganzen Kurses): Der Abschlussknopf geht erst, wenn jede abgehakt ist.
     final bestaetigen = !knoepfe && anfrage.abhaken.isNotEmpty;
-    // Die Liste, die vor dem Haken gesehen sein muss (etwa die Löschliste).
+    // Die Haken zu einer Liste (etwa der Löschliste) stehen hinter ihr im selben
+    // Scrollbereich: Anklickbar sind sie erst, wenn ihr Ende sichtbar ist.
     final linksBestaetigen = bestaetigen && anfrage.links.isNotEmpty;
-    final listOk = (!scrollAll && !linksBestaetigen) || _listEnd;
-    // A list that fits sends no scroll notification worth waiting for: look
-    // once it is laid out.
-    if (!listOk) {
-      final liste = scrollAll ? _operationsScroll : _factsScroll;
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted &&
-            !_listEnd &&
-            liste.hasClients &&
-            liste.position.maxScrollExtent <= 1) {
-          setState(() => _listEnd = true);
-        }
-      });
-    }
     // Mit Verweisen nimmt der Inhalt, was das Fenster hergibt, statt fester
     // Höhe: Löschliste und Zielbeitrag sollen ohne Scrollen zu sehen sein.
     final linksZeigen = !knoepfe && !scrollAll && anfrage.links.isNotEmpty;
-    final fensterHoehe = MediaQuery.sizeOf(context).height;
-    Widget bisZumEnde(Widget liste) =>
-        NotificationListener<ScrollMetricsNotification>(
-          onNotification: (n) {
-            _noteListMetrics(n.metrics);
-            return false;
-          },
-          child: NotificationListener<ScrollNotification>(
-            onNotification: (n) {
-              _noteListMetrics(n.metrics);
-              return false;
-            },
-            child: liste,
-          ),
-        );
     const orange = Color(0xFFE65100);
     const rot = Color(0xFFB71C1C);
     Widget linkGruppe(FreigabeLinkGruppe g) => Padding(
@@ -292,30 +276,6 @@ class _FreigabeDialogState extends State<FreigabeDialog> {
         ],
       ),
     );
-    Widget punkteUndLinks() {
-      final inhalt = Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          for (final p in anfrage.punkte) Text('•  $p'),
-          for (final g in anfrage.links) linkGruppe(g),
-        ],
-      );
-      if (!scrollAll && !linksBestaetigen) {
-        return SingleChildScrollView(child: inhalt);
-      }
-      // Collective approval and lists to be checked: many lines in a small box,
-      // so the scrollbar stays visible and shows that there is more.
-      final leiste = Scrollbar(
-        controller: _factsScroll,
-        thumbVisibility: true,
-        child: SingleChildScrollView(
-          controller: _factsScroll,
-          padding: const EdgeInsets.only(right: 12),
-          child: inhalt,
-        ),
-      );
-      return linksBestaetigen ? bisZumEnde(leiste) : leiste;
-    }
     // Die Haken zum Bestätigen; jeder bleibt anklickbar, solange der Bereich scrollt.
     // Material statt DecoratedBox: Ein Hintergrund zwischen Material und ListTile
     // verdeckte dessen Tintenwirkung (Flutter weist darauf hin).
@@ -333,7 +293,7 @@ class _FreigabeDialogState extends State<FreigabeDialog> {
                 text,
                 style: const TextStyle(fontWeight: FontWeight.bold),
               ),
-              onChanged: !_abhakenFrei || !listOk
+              onChanged: !_abhakenFrei
                   ? null
                   : (an) => setState(
                       () => an == true ? _abgehakt.add(i) : _abgehakt.remove(i),
@@ -342,6 +302,30 @@ class _FreigabeDialogState extends State<FreigabeDialog> {
         ],
       ),
     );
+    Widget punkteUndLinks() {
+      final inhalt = Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          for (final p in anfrage.punkte) Text('•  $p'),
+          for (final g in anfrage.links) linkGruppe(g),
+          if (linksBestaetigen) ...[const SizedBox(height: 8), tickBox()],
+        ],
+      );
+      if (anfrage.operations.isEmpty && !linksBestaetigen) {
+        return SingleChildScrollView(child: inhalt);
+      }
+      // Collective approval and lists to be ticked off: many lines in a small
+      // box, so the scrollbar stays visible and shows that there is more.
+      return Scrollbar(
+        controller: _factsScroll,
+        thumbVisibility: true,
+        child: SingleChildScrollView(
+          controller: _factsScroll,
+          padding: const EdgeInsets.only(right: 12),
+          child: inhalt,
+        ),
+      );
+    }
     // Entschieden wird nur mit der Maus (nur_maus.dart).
     return NurMaus(
       child: AlertDialog(
@@ -573,7 +557,9 @@ class _FreigabeDialogState extends State<FreigabeDialog> {
                 // kleinen Fenstern gedeckelt, damit darunter Platz bleibt.
                 ConstrainedBox(
                   constraints: BoxConstraints(
-                    maxHeight: math.max(0, fensterHoehe - 300) * 0.6,
+                    maxHeight:
+                        math.max(0, MediaQuery.sizeOf(context).height - 300) *
+                        0.6,
                   ),
                   child: punkteUndLinks(),
                 )
@@ -588,24 +574,6 @@ class _FreigabeDialogState extends State<FreigabeDialog> {
                   ),
                   child: punkteUndLinks(),
                 ),
-              // Mit Verweisen stehen die Haken darunter, scrollen aber für sich,
-              // wenn es viele sind; die Liste bekommt den übrigen Platz.
-              if (linksBestaetigen) ...[
-                const SizedBox(height: 8),
-                // Sagt, warum der Haken noch nicht geht.
-                if (!listOk)
-                  Semantics(
-                    liveRegion: true,
-                    child: const Text(
-                      'Der Haken geht erst nach dem Ende der Liste.',
-                      style: TextStyle(fontWeight: FontWeight.bold),
-                    ),
-                  ),
-                ConstrainedBox(
-                  constraints: BoxConstraints(maxHeight: fensterHoehe * 0.25),
-                  child: SingleChildScrollView(child: tickBox()),
-                ),
-              ],
               if (knoepfe) ...[
                 const SizedBox(height: 8),
                 Container(
@@ -811,7 +779,7 @@ class _FreigabeDialogState extends State<FreigabeDialog> {
               children: [
                 // Says why the button is locked, for the eyes and for screen
                 // readers alike; beside the buttons, so it takes no height.
-                if (!listOk && scrollAll)
+                if (!listOk)
                   Flexible(
                     child: Padding(
                       padding: const EdgeInsets.only(right: 12),
@@ -833,7 +801,7 @@ class _FreigabeDialogState extends State<FreigabeDialog> {
                 ),
                 const SizedBox(width: 8),
                 Tooltip(
-                  message: listOk || !scrollAll
+                  message: listOk
                       ? ''
                       : 'Erst die Liste bis zum Ende scrollen.',
                   child: FilledButton(

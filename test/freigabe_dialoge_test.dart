@@ -268,10 +268,12 @@ void main() {
       ab: Bestaetigungen.keine,
     );
 
-    Future<Freigaben> oeffnen(WidgetTester tester, FreigabeAnfrage anfrage, Size groesse) async {
+    Future<Freigaben> oeffnen(WidgetTester tester, FreigabeAnfrage anfrage, Size groesse, {double schrift = 1}) async {
       tester.view.physicalSize = groesse;
       tester.view.devicePixelRatio = 1;
+      tester.platformDispatcher.textScaleFactorTestValue = schrift;
       addTearDown(tester.view.reset);
+      addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
       final f = Freigaben(Protokoll(), stufe: Bestaetigungen.keine);
       await tester.pumpWidget(_fenster(f));
       unawaited(f.anfragen(anfrage));
@@ -281,32 +283,28 @@ void main() {
       return f;
     }
 
-    CheckboxListTile haken(WidgetTester tester) => tester.widget(find.byType(CheckboxListTile));
+    final haken = find.byType(CheckboxListTile);
 
-    testWidgets('Ersetzen: die ganze Liste ist ohne Scrollen zu sehen, der Haken sofort frei', (tester) async {
+    testWidgets('Ersetzen: die ganze Liste ist ohne Scrollen zu sehen, samt Haken', (tester) async {
       final f = await oeffnen(tester, loeschen(10), const Size(1400, 1000));
       final letzte = find.textContaining('„ZZ Seite 10"', findRichText: true);
       expect(letzte.hitTestable(), findsOneWidget);
-      expect(haken(tester).onChanged, isNotNull);
+      expect(haken.hitTestable(), findsOneWidget);
       f.entscheiden(false);
     });
 
-    testWidgets('kleines Fenster: der Haken geht erst, wenn das Ende der Liste sichtbar war', (tester) async {
-      final f = await oeffnen(tester, loeschen(30), const Size(800, 600));
-      expect(haken(tester).onChanged, isNull);
-      expect(find.textContaining('Ende der Liste'), findsOneWidget);
-      final letzte = find.textContaining('„ZZ Seite 30"', findRichText: true);
-      await Scrollable.ensureVisible(tester.element(letzte), alignment: 1);
-      await tester.pumpAndSettle();
-      await tester.drag(letzte, const Offset(0, -200));
-      await tester.pumpAndSettle();
-      expect(letzte.hitTestable(), findsOneWidget);
-      expect(haken(tester).onChanged, isNotNull);
-      await tester.tap(find.byType(CheckboxListTile));
-      await tester.pump();
-      expect(_knopfFrei(tester, knopf), isTrue);
-      f.entscheiden(false);
-    });
+    for (final schrift in [1.0, 1.25]) {
+      testWidgets('kleines Fenster, Schrift ${(schrift * 100).round()} %: der Haken liegt hinter dem Ende der Liste', (tester) async {
+        final f = await oeffnen(tester, loeschen(30), const Size(900, 600), schrift: schrift);
+        expect(haken.hitTestable(), findsNothing);
+        await tester.ensureVisible(haken);
+        await tester.pumpAndSettle();
+        await tester.tap(haken);
+        await tester.pump();
+        expect(_knopfFrei(tester, knopf), isTrue);
+        f.entscheiden(false);
+      });
+    }
 
     for (final groesse in const [Size(1400, 1000), Size(800, 600)]) {
       testWidgets('Forumsantwort bei ${groesse.width.round()} px: Zielbeitrag ohne Scrollen sichtbar', (tester) async {

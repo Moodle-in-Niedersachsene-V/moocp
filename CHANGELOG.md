@@ -66,7 +66,7 @@
 
 ### 🐛 Fehlerbehebungen
 
-- Freigaben: Beim Ersetzen eines Kurses und bei Forumsantworten sind Löschliste und Zielbeitrag sichtbar, wenn das Fenster Platz hat. Reicht er nicht, geht der Haken zum Löschen erst, wenn Sie die Liste bis zum Ende gesehen haben.
+- Freigaben: Beim Ersetzen eines Kurses und bei Forumsantworten sind Löschliste und Zielbeitrag sichtbar, wenn das Fenster Platz hat. Reicht er nicht, steht der Haken zum Löschen am Ende der Liste.
 - Mehrere Moodle-Profile: moocp verwechselt nicht mehr die Kursnamen zweier Instanzen mit gleicher Kursnummer, weder in Freigaben noch bei der Namensprüfung vor Sichern und Wiederherstellen.
 - Lernlandkarte: Orte lassen sich jetzt auch mit Aktivitäten verknüpfen, deren Texte Bilder oder Dateien enthalten; bisher brach das mit „Zielinhalt hat sich geändert“ ab.
 - Plugins: Lehnt Moodle das Schreiben eines Plugins ab (etwa mit HTTP 403) oder ist der Ausgang unklar, erfährt das Plugin das jetzt in einem eigenen Feld `ausgang`, statt nur „geschrieben“ zu lesen.

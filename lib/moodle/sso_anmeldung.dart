@@ -11,6 +11,7 @@
 import 'dart:async';
 
 import 'anmelde_browser.dart';
+import 'ausfuellhilfe.dart';
 import 'instanzadresse.dart';
 import 'moodle_antwort.dart' show MoodleFehler;
 
@@ -65,12 +66,14 @@ const ssoFristStandard = Duration(minutes: 15);
 /// [MoodleFehler].
 ///
 /// Die Adresse der Anmeldeseite ist die der Instanz; ihr Ziel öffnet die App nie
-/// selbst, und geklickt wird nur von der Lehrkraft.
+/// selbst, und geklickt wird nur von der Lehrkraft. Mit [ausfuellen] trägt die
+/// App die hinterlegten Zugangsdaten des Anbieters ein (ausfuellhilfe.dart).
 Future<Map<String, String>> ssoBrowserAnmelden({
   required Uri basis,
   required AnmeldeBrowserStarter starter,
   Future<void>? abbruch,
   Duration frist = ssoFristStandard,
+  AusfuellAuftrag? ausfuellen,
 }) async {
   final instanz = Instanzadresse.ausEingabe('$basis', http: basis.scheme == 'http') ??
       (throw MoodleFehler('Ungültige Moodle-Adresse für die Anmeldung im Browser.'));
@@ -99,6 +102,9 @@ Future<Map<String, String>> ssoBrowserAnmelden({
     uhr = Timer(frist, () {
       if (!ende.isCompleted) ende.complete(SsoAbbruchGrund.zeit);
     });
+    if (ausfuellen != null) {
+      unawaited(ausfuellhilfe(browser, basis, ausfuellen, ende.future));
+    }
     final grund = await ende.future;
     if (grund != null) throw SsoAbgebrochen(grund);
     final cookies = await browser.cookies(basis);
@@ -109,6 +115,8 @@ Future<Map<String, String>> ssoBrowserAnmelden({
     }
     return cookies;
   } finally {
+    // Auch nach einem Fehler endet die Ausfüllhilfe.
+    if (!ende.isCompleted) ende.complete(SsoAbbruchGrund.inDerApp);
     uhr?.cancel();
     await abo?.cancel();
     await browser.schliessen();

@@ -8,6 +8,7 @@ import 'package:html/parser.dart' as html_parser;
 import '../../freigabe.dart' show Freigaben;
 import '../../protokoll.dart';
 import '../anmelde_browser.dart' show AnmeldeBrowserStarter;
+import '../ausfuellhilfe.dart' show AusfuellAuftrag;
 import '../instanzadresse.dart';
 import '../moodle_antwort.dart';
 import '../positivliste/dienste.dart' as moodle_dienste;
@@ -69,9 +70,10 @@ class MoodleSso {
     String adresse, {
     required AnmeldeBrowserStarter starter,
     Future<void>? abbruch,
+    AusfuellAuftrag? ausfuellen,
   }) async {
     _ssoInstanzSetzen(instanzFuerAdresse(adresse, http: false));
-    await _ssoDurchfuehren(starter, abbruch);
+    await _ssoDurchfuehren(starter, abbruch, ausfuellen: ausfuellen);
   }
 
   /// Setzt die Instanz der SSO-Anmeldung. Eine andere als die, auf deren
@@ -89,12 +91,13 @@ class MoodleSso {
     Future<void>? abbruch,
     Duration frist = ssoFristStandard,
     String? adresse,
+    AusfuellAuftrag? ausfuellen,
   }) async {
     if (!_stand.testInstanz || _stand.instanz == null) {
       throw StateError('Nur für den Testzugang.');
     }
     if (adresse != null) _ssoInstanzSetzen(instanzFuerAdresse(adresse, http: true));
-    await _ssoDurchfuehren(starter, abbruch, frist: frist);
+    await _ssoDurchfuehren(starter, abbruch, frist: frist, ausfuellen: ausfuellen);
   }
 
   /// Stellt eine gespeicherte SSO-Sitzung wieder her (E41, #638): Cookies
@@ -133,6 +136,7 @@ class MoodleSso {
     AnmeldeBrowserStarter starter,
     Future<void>? abbruch, {
     Duration frist = ssoFristStandard,
+    AusfuellAuftrag? ausfuellen,
   }) async {
     // Nur Anfang, Ende und Grund; Adressen des Anbieters, Codes und Cookies
     // sieht die App hier nicht und schreibt sie nie ins Protokoll (A4, E11).
@@ -151,6 +155,7 @@ class MoodleSso {
         starter: starter,
         abbruch: abbruch,
         frist: frist,
+        ausfuellen: ausfuellen,
       );
       _stand.cookies
         ..clear()

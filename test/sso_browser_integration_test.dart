@@ -22,6 +22,7 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:moocp/moodle/anmelde_browser.dart';
 import 'package:moocp/moodle/anmelde_browser_gesteuert.dart';
+import 'package:moocp/moodle/ausfuellhilfe.dart';
 import 'package:moocp/moodle/gesteuerter_browser.dart';
 import 'package:moocp/moodle/moodle_zugang.dart';
 import 'package:moocp/moodle/sso_anmeldung.dart';
@@ -176,6 +177,11 @@ class _Moodle {
 /// Anbieter-Doppel auf `localhost`: setzt ein eigenes Cookie und schickt den
 /// Browser zurück, als `form_post` (POST an Moodle) oder mit Adresse.
 class _Anbieter {
+  /// Zeigt vor dem Rücksprung ein Anmeldeformular; [zweiSchritte]: erst nur
+  /// der Benutzername, dann das Passwort.
+  var formular = false;
+  var zweiSchritte = false;
+  final gesendet = <Map<String, String>>[];
   late HttpServer server;
   final anfragen = <String>[];
 
@@ -186,6 +192,24 @@ class _Anbieter {
     server.listen((req) async {
       final r = req.response;
       anfragen.add('${req.method} ${req.uri.path}');
+      if (formular && req.uri.path == '/authorize') {
+        final f = req.method == 'POST' ? Uri.splitQueryString(await utf8.decodeStream(req)) : <String, String>{};
+        if (f.isNotEmpty) gesendet.add(f);
+        final weiter = (f['_password'] ?? '').isNotEmpty;
+        if (!weiter) {
+          final ersterSchritt = zweiSchritte && !f.containsKey('_username');
+          r
+            ..headers.contentType = ContentType.html
+            ..write(
+              '<html><body><form method="post">'
+              '${!zweiSchritte || ersterSchritt ? '<input type="text" name="_username">' : ''}'
+              '${ersterSchritt ? '' : '<input type="password" name="_password">'}'
+              '<button id="ab">Anmelden</button></form></body></html>',
+            );
+          await r.close();
+          return;
+        }
+      }
       if (req.uri.path != '/authorize') {
         // Etwa das Symbol der Seite.
         r.statusCode = 404;
@@ -222,9 +246,18 @@ const _klick =
     "(()=>{if(location.pathname!=='/login/index.php'||document.readyState!=='complete')return false;"
     "const a=document.querySelector('a[href*=\"/auth/\"]');if(!a)return false;a.click();return true;})()";
 
+/// Die „Lehrkraft" sendet das Formular des Anbieters ab, sobald es ausgefüllt
+/// ist.
+const _absenden =
+    "(()=>{const b=document.querySelector('#ab');if(!b||document.readyState!=='complete')return false;"
+    "const f=[...document.querySelectorAll('input')];if(f.some(e=>!e.value))return false;b.click();return true;})()";
+
 /// Öffnet den echten Browser und lässt einen „Klick der Lehrkraft" folgen.
 class _MitKlick implements AnmeldeBrowserStarter {
-  _MitKlick(this.innen, {this.fensterZu = false});
+  _MitKlick(this.innen, {this.fensterZu = false, this.absenden = 0});
+
+  /// So oft sendet die „Lehrkraft" danach ein ausgefülltes Formular ab.
+  final int absenden;
   final GesteuerterAnmeldeStarter innen;
 
   /// Statt zu klicken schließt die „Lehrkraft" das Fenster.
@@ -245,6 +278,10 @@ class _MitKlick implements AnmeldeBrowserStarter {
         final fertig = await b.skriptFuerTest(_klick);
         if (fertig == true) {
           if (fensterZu) await b.fensterSchliessenFuerTest();
+          for (var n = 0, j = 0; n < absenden && j < 300; j++) {
+            await Future<void>.delayed(const Duration(milliseconds: 100));
+            if (await b.skriptFuerTest(_absenden) == true) n++;
+          }
           return;
         }
       } catch (_) {
@@ -347,6 +384,43 @@ void main() {
         expect(log, isNot(contains('localhost')));
         expect(log, isNot(contains('geheim')));
         expect(log, isNot(contains('user-')));
+      },
+      skip: skip,
+      timeout: const Timeout(Duration(minutes: 2)),
+    );
+  }
+
+  for (final zweiSchritte in [false, true]) {
+    test(
+      'Ausfüllhilfe füllt das Formular des Anbieters ${zweiSchritte ? 'in zwei Schritten ' : ''}aus, '
+      'die Lehrkraft sendet ab',
+      () async {
+        anbieter
+          ..formular = true
+          ..zweiSchritte = zweiSchritte;
+        final m = await moodle('oidc');
+        final zugang = MoodleZugang.fuerTestOhneAnmeldung(protokoll, Uri.parse(m.basis));
+        final gefragt = <String>[];
+        final gemerkt = <String>[];
+        await zugang.ssoAnmeldenFuerTest(
+          starter: _MitKlick(chrome(), absenden: zweiSchritte ? 2 : 1),
+          ausfuellen: AusfuellAuftrag(
+            benutzer: 'e.mustermann',
+            passwort: 'Zz-"geheim"\\ ä',
+            herkunft: null,
+            bestaetigen: (h, _) async {
+              gefragt.add(h);
+              return true;
+            },
+            merken: (h) async => gemerkt.add(h),
+            takt: const Duration(milliseconds: 100),
+          ),
+        );
+        expect(zugang.angemeldet, isTrue);
+        expect(anbieter.gesendet.last['_password'], 'Zz-"geheim"\\ ä');
+        expect(anbieter.gesendet.first['_username'], 'e.mustermann');
+        expect(gefragt, [anbieter.basis]);
+        expect(gemerkt, [anbieter.basis]);
       },
       skip: skip,
       timeout: const Timeout(Duration(minutes: 2)),

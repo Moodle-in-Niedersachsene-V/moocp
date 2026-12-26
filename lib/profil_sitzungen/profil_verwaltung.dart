@@ -221,6 +221,11 @@ class ProfilVerwaltung {
       protokoll.eintrag(Art.fehler, 'Gespeicherte Anmeldedaten nicht gelöscht (${e.runtimeType})');
     }
     try {
+      await speicher.anbieterLoeschen(kennung: zielProfil.kennung, adresse: zielProfil.adresse);
+    } catch (e) {
+      protokoll.eintrag(Art.fehler, 'Hinterlegte Anbieter-Zugangsdaten nicht gelöscht (${e.runtimeType})');
+    }
+    try {
       await speicher.sitzungLoeschen(kennung: zielProfil.kennung, adresse: zielProfil.adresse);
     } catch (e) {
       protokoll.eintrag(Art.fehler, 'Gespeicherte SSO-Sitzung nicht gelöscht (${e.runtimeType})');

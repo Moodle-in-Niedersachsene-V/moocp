@@ -49,7 +49,8 @@ bool installerVerlangt(List<String> a) => a.contains(installierenSchalter) || a.
 Future<void> alleAnmeldedatenLoeschen(InstallerOrte orte) async {
   final kennungen = <(String, String?)>{(Profil.standardKennung, null)};
   try {
-    final j = jsonDecode(await File(p.join(orte.einstellungen, 'einstellungen.json')).readAsString()) as Map<String, dynamic>;
+    final j =
+        jsonDecode(await File(p.join(orte.einstellungen, 'einstellungen.json')).readAsString()) as Map<String, dynamic>;
     final standard = Einstellungen(moodleAdresse: '');
     for (final pr in Einstellungen.aus(j, standard).profile) {
       kennungen.add((pr.kennung, pr.adresse));
@@ -66,6 +67,10 @@ Future<void> alleAnmeldedatenLoeschen(InstallerOrte orte) async {
     try {
       // Auch die gespeicherte SSO-Sitzung (E41).
       await Anmeldedaten.sitzungLoeschen(kennung: k, adresse: a);
+    } catch (_) {}
+    try {
+      // Und die Zugangsdaten beim Anbieter (Ausfüllhilfe, E41).
+      await Anmeldedaten.anbieterLoeschen(kennung: k, adresse: a);
     } catch (_) {}
   }
 }

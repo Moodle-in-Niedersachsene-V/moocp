@@ -45,6 +45,14 @@ abstract interface class AnmeldedatenSpeicher {
 
   Future<void> sitzungLoeschen({required String kennung, required String adresse});
 
+  Future<AnbieterStand?> anbieterStand({required String kennung, required String adresse});
+
+  Future<AnbieterZugang?> anbieterLaden({required String kennung, required String adresse});
+
+  Future<bool> anbieterSpeichern(AnbieterZugang zugang, {required String kennung, required String adresse});
+
+  Future<void> anbieterLoeschen({required String kennung, required String adresse});
+
   Future<void> vorgaengeAbwarten();
 
   bool testzugangAktivFuer(Profil profil);
@@ -118,6 +126,22 @@ class StandardAnmeldedatenSpeicher implements AnmeldedatenSpeicher {
   @override
   Future<void> sitzungLoeschen({required String kennung, required String adresse}) =>
       Anmeldedaten.sitzungLoeschen(kennung: kennung, adresse: adresse);
+
+  @override
+  Future<AnbieterStand?> anbieterStand({required String kennung, required String adresse}) =>
+      Anmeldedaten.anbieterStand(kennung: kennung, adresse: adresse);
+
+  @override
+  Future<AnbieterZugang?> anbieterLaden({required String kennung, required String adresse}) =>
+      Anmeldedaten.anbieterLaden(kennung: kennung, adresse: adresse);
+
+  @override
+  Future<bool> anbieterSpeichern(AnbieterZugang zugang, {required String kennung, required String adresse}) =>
+      Anmeldedaten.anbieterSpeichern(zugang, kennung: kennung, adresse: adresse);
+
+  @override
+  Future<void> anbieterLoeschen({required String kennung, required String adresse}) =>
+      Anmeldedaten.anbieterLoeschen(kennung: kennung, adresse: adresse);
 
   @override
   Future<void> vorgaengeAbwarten() => Anmeldedaten.vorgaengeAbwarten();

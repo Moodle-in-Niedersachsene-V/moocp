@@ -4,9 +4,7 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 
 /// Bestand über der Grenze; die Liste schrumpft, sie wächst nicht.
-const _bestand = {
-  'lib/profil_sitzungen.dart',
-};
+const _bestand = <String>{};
 
 /// Skriptvorlage mit eingebettetem Text, dauerhaft ausgenommen.
 const _ausgenommen = {'lib/moodle/submission_block_script.dart'};

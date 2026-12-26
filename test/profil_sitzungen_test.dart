@@ -307,11 +307,18 @@ Instanz _instanz(
 
 void main() {
   test('ProfilSitzungen ist Flutter-frei', () {
-    final datei = File('lib/profil_sitzungen.dart');
+    final dateien = [
+      File('lib/profil_sitzungen.dart'),
+      for (final f in Directory('lib/profil_sitzungen').listSync(recursive: true).whereType<File>())
+        if (f.path.endsWith('.dart')) f,
+    ];
+    expect(dateien.length, greaterThan(1));
     final importRe = RegExp(r'''^\s*(?:import|export)\s+['"]([^'"]+)['"]''', multiLine: true);
-    final importe = [for (final m in importRe.allMatches(datei.readAsStringSync())) m.group(1)!];
-    expect(importe, isNot(anyElement(startsWith('package:flutter/'))));
-    expect(importe, isNot(anyElement(startsWith('package:material_ui/'))));
+    for (final datei in dateien) {
+      final importe = [for (final m in importRe.allMatches(datei.readAsStringSync())) m.group(1)!];
+      expect(importe, isNot(anyElement(startsWith('package:flutter/'))), reason: datei.path);
+      expect(importe, isNot(anyElement(startsWith('package:material_ui/'))), reason: datei.path);
+    }
   });
 
   group('Start- und Hintergrund-Anmeldung (E7, E32)', () {
@@ -732,6 +739,50 @@ void main() {
         expect(z1.ssoStandGeaendert, isNull);
         sitzungen.dispose();
       }
+    });
+
+    test('Löschen des letzten aktiven Profils hält aktiv/profil während Werkzeugbereinigung gültig', () async {
+      final p1 = _profil(Profil.standardKennung, 'Moodle', 'moodle', 47811);
+      final p2 = _profil('k2', 'Moodle Test', 'moodle-test', 47812);
+      final einstellungen = _EinstellungenSpeicher(profile: [p1, p2]);
+      final protokoll = Protokoll();
+      final speicher = _FakeSpeicher();
+      final bereinigungGestartet = Completer<void>();
+      final bereinigungBeenden = Completer<List<String>>();
+      final sitzungen = ProfilSitzungen(
+        einstellungen: einstellungen,
+        protokoll: protokoll,
+        instanzen: [
+          _instanz(einstellungen, protokoll, p1, _FakeZugang(protokoll.fuer(p1.name))),
+          _instanz(einstellungen, protokoll, p2, _FakeZugang(protokoll.fuer(p2.name))),
+        ],
+        speicher: speicher,
+        rueckfragen: SitzungsRueckfragen(
+          profilLoeschenBestaetigen: (_, {required letztes}) async => true,
+          werkzeugEintraegeEntfernen: (_) {
+            bereinigungGestartet.complete();
+            return bereinigungBeenden.future;
+          },
+        ),
+      );
+      addTearDown(sitzungen.dispose);
+
+      await sitzungen.profilWaehlen(1);
+      expect(sitzungen.profil.kennung, p2.kennung);
+
+      final loeschen = sitzungen.profilLoeschen();
+      await bereinigungGestartet.future;
+
+      // Während die asynchrone Bereinigung läuft, muss der aktive Index bereits
+      // auf das verbleibende Profil zeigen (kein RangeError bei Neuaufbau/status).
+      expect(sitzungen.instanzen, hasLength(1));
+      expect(sitzungen.profil.kennung, p1.kennung);
+      expect(sitzungen.aktiv.dienst.profil.kennung, p1.kennung);
+      expect(sitzungen.profilStaende(), contains('Moodle'));
+
+      bereinigungBeenden.complete(const []);
+      await loeschen;
+      expect(sitzungen.profil.kennung, p1.kennung);
     });
   });
 }

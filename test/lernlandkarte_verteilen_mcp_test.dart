@@ -325,7 +325,7 @@ class _Moodle {
         <input name="update" value="${x.cmid}"><input name="modulename" value="page"><input name="name" value="${x.name}">
         <input name="cmidnumber" value="${x.idnummer ?? ''}">
         <select name="visible"><option value="0" ${x.sichtbar ? '' : 'selected'}>Verborgen</option><option value="1" ${x.sichtbar ? 'selected' : ''}>Sichtbar</option></select>
-        <textarea name="page[text]">${const HtmlEscape().convert(x.html ?? '<p>${x.name}</p>')}</textarea><input name="page[format]" value="${x.format}"><input name="page[itemid]" value="9">
+        <textarea name="page[text]">${const HtmlEscape().convert((x.html ?? '<p>${x.name}</p>').replaceAll('ENTWURF', '$entwurf'))}</textarea><input name="page[format]" value="${x.format}"><input name="page[itemid]" value="9">
         <div class="fitem row" id="fitem_id_completionexpected"><div class="col-form-label">Erwarteter Abschluss</div><div class="felement" data-fieldtype="date_time_selector">
         <select name="completionexpected[year]"><option value="2026" selected>2026</option></select>
         <select name="completionexpected[month]"><option value="10" selected>10</option></select>
@@ -548,6 +548,11 @@ class _Moodle {
       } else if (path == '/draftfile.php/55/user/draft/9/background.png') {
         r.response.headers.contentType = ContentType.binary;
         r.response.add([1, 2, 3, 4]);
+        await r.response.close();
+        return;
+      } else if (RegExp(r'^/draftfile\.php/55/user/draft/\d+/zz-bild\.png$').hasMatch(path)) {
+        r.response.headers.contentType = ContentType.binary;
+        r.response.add([5, 6, 7]);
         await r.response.close();
         return;
       } else if (path == '/repository/draftfiles_ajax.php') {
@@ -1075,6 +1080,54 @@ void _tests(String basispfad) {
     expect(links(karte)['p2'], moodle.seiteB.cmid);
     expect(moodle.restoreStarts, 1, reason: 'kein zusätzlicher Kopierauftrag');
     expect(moodle.akt.where((a) => a.kurs == 31 && a.modul == 'page').length, 1);
+  });
+
+  // #760: Moodle vergibt die Entwurfsnummer der Bildadresse bei jedem Lesen neu.
+  String mitBild(String text) =>
+      '<p>$text</p><img src="${moodle.basis}/draftfile.php/55/user/draft/ENTWURF/zz-bild.png" alt="ZZ Bild">';
+
+  test('ein Ziel mit Bild im Text lässt sich trotz neuer Entwurfsnummer zuordnen', () async {
+    moodle.seiteB.html = mitBild('ZZ Lerngegenstand');
+    final kontext = await zielkontext(kandidaten: [moodle.seiteB.cmid]);
+    final ergebnis = await kandidatSetzen(kontext, moodle.seiteB.cmid);
+    expect(ergebnis, contains('verified: true'));
+    expect(links(moodle.karte)['p1'], moodle.seiteB.cmid);
+  });
+
+  test('eine echte Änderung an einem Ziel mit Bild verhindert die Zuordnung', () async {
+    moodle.seiteB.html = mitBild('ZZ Lerngegenstand');
+    final kontext = await zielkontext(kandidaten: [moodle.seiteB.cmid]);
+    beiKartenfreigabe = () => moodle.seiteB.html = mitBild('ZZ Anderer Lerngegenstand');
+    final ergebnis = await kandidatSetzen(kontext, moodle.seiteB.cmid);
+    expect(ergebnis, contains('seit dem Vorschlag geändert'));
+    expect(moodle.kartenSpeicherungen, 0);
+    expect(links(moodle.karte)['p1'], moodle.seiteA.cmid);
+  });
+
+  test('auch ohne Zielkontext gelingt die Zuordnung zu einem Ziel mit Bild', () async {
+    moodle.seiteB.html = mitBild('ZZ Lerngegenstand');
+    final ergebnis = await client.tool('lernlandkarte_verknuepfungen_setzen', {
+      'cmid': moodle.karte.cmid,
+      'name': moodle.karte.name,
+      'zuordnungen': [
+        {'ort': 'p1', 'aktuell': moodle.seiteA.cmid, 'ziel': moodle.seiteB.cmid},
+      ],
+    });
+    expect(ergebnis, contains('verified: true'));
+    expect(links(moodle.karte)['p1'], moodle.seiteB.cmid);
+  });
+
+  test('ein Hintergrundbild im SVG der Karte verhindert die Zuordnung über den Zielkontext nicht', () async {
+    moodle.karte
+      ..backgroundImage = true
+      ..svgcode = moodle.karte.svgcode.replaceFirst(
+        '<svg>',
+        '<svg><image href="${moodle.basis}/draftfile.php/55/user/draft/ENTWURF/background.png"/>',
+      );
+    final kontext = await zielkontext(kandidaten: [moodle.seiteB.cmid]);
+    final ergebnis = await kandidatSetzen(kontext, moodle.seiteB.cmid);
+    expect(ergebnis, contains('verified: true'));
+    expect(links(moodle.karte)['p1'], moodle.seiteB.cmid);
   });
 
   test('ein veränderter aktiver Abschlusstermin verhindert weiterhin die Zuordnung', () async {

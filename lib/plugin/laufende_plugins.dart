@@ -845,6 +845,7 @@ class LaufendePlugins implements WerkzeugQuelle {
     _protokoll.eintrag(Art.fehler, 'Plugin ${l.name} unerwartet beendet (Exit-Code $code)');
     if (_installationen.containsKey(e.ordner)) {
       _neustart[e.ordner] = (eintrag: e, werkzeuge: const [], fertig: _nachPluginEndeInstallieren(l));
+      _werkzeugeMelden();
       zustaende.benachrichtigen();
       return;
     }

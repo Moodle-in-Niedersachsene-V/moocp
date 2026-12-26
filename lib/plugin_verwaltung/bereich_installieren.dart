@@ -282,7 +282,7 @@ extension _PluginsBereichInstallieren on _PluginsBereichState {
               automatisch: automatisch, system: widget.archivSystem, arch: widget.archivArch);
             _updates.remove(o);
             if (!eingesetzt) {
-              meldungen.add('„${e.anzeigename}“: ${laufende.installationsHinweis(e) ?? 'Installation noch nicht abgeschlossen.'}');
+              meldungen.add('„${e.anzeigename}“: Installation vorgemerkt. Den aktuellen Stand sehen Sie beim Plugin.');
               continue;
             }
             final neuEintrag = widget.plugins.eintraege.where((x) => x.ordner == o).firstOrNull;

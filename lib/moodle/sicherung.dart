@@ -383,7 +383,8 @@ Future<String> auswahlSichern(
 
   // Namen prüfen, bevor etwas bei Moodle geschieht.
   final k = await kursLesen(moodle, kurs);
-  nameBestaetigen(name, await kursname(moodle, kurs) ?? '', 'Kurs $kurs');
+  final kursName = await kursnameFrisch(moodle, kurs) ?? '';
+  nameBestaetigen(name, kursName, 'Kurs $kurs');
   // Die Fragensammlungen nur lesen, wenn es auf sie ankommt: beim ganzen Kurs
   // (die Auswahlseite führt sie) und bei einer Nummer, die die Kursstruktur nicht kennt.
   final mitSammlungen = ganzerKurs || aktivitaeten.any((a) => !k.nachCmid.containsKey(a.cmid));
@@ -479,7 +480,6 @@ Future<String> auswahlSichern(
   // sagt die Freigabe.
   final rahmen = wahl.rahmenAbschnitte.toList()..sort();
   final luecken = inhaltsLuecken(ausgewaehlt.map((a) => a.modul));
-  final kursName = await kursname(moodle, kurs) ?? '';
   final ordner = p.join(vorgaenge.ordner, ziel);
   await Directory(ordner).create(recursive: true);
   final dateiName = await freierName(ordner, kursSicherungsName(kurs, DateTime.now()));

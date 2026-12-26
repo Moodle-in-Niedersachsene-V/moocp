@@ -187,6 +187,14 @@ List<({String datei, int zeile, String art, String schluessel})> _adressbauInMoo
 /// Erlaubter Adressbau: (Datei, Art, Schlüssel) -> wie oft er vorkommt und
 /// warum. Die Anzahl fängt eine weitere Stelle mit demselben Text.
 final Map<(String, String, String), ({int soll, String grund})> _adressbauAusnahmen = {
+  ('ausfuellhilfe.dart', 'origin', 'u.origin'): (
+    soll: 1,
+    grund: 'Ausfüllhilfe: Herkunft der Anbieterseite, keine Moodle-Adresse (E41, #746)'
+  ),
+  ('ausfuellhilfe.dart', 'origin', 'instanz.origin'): (
+    soll: 1,
+    grund: 'Ausfüllhilfe: nie auf der Herkunft der Instanz ausfüllen, auch außerhalb ihres Basispfads (E41)'
+  ),
   ('anmeldeseite.dart', 'resolve', 'seite.resolve(href)'): (
     soll: 1,
     grund: 'SSO: Ziel eines Links der Anmeldeseite, nur zum Erkennen der Knöpfe, nie geöffnet (E41, #197)'

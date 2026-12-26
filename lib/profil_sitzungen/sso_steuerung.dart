@@ -3,8 +3,10 @@
 
 import 'dart:async';
 
+import '../anmeldedaten.dart' show AnbieterZugang;
 import '../freigabe.dart';
 import '../moodle/anmelde_browser_gesteuert.dart';
+import '../moodle/ausfuellhilfe.dart';
 import '../moodle/moodle_zugang.dart';
 import '../moodle/sso_anmeldung.dart' show SsoStand;
 import '../plattform/linux_schluesselbund.dart' show SchluesselbundFehler;
@@ -190,14 +192,69 @@ class SsoSteuerung {
   }
 
   /// Öffnet den Browser für die Anmeldung von [instanz] an [zielAdresse].
-  Future<void> browserAnmelden(Instanz instanz, String zielAdresse, {required Future<void> abbruch}) {
+  Future<void> browserAnmelden(Instanz instanz, String zielAdresse, {required Future<void> abbruch}) async {
+    final ausfuellen = await _ausfuellAuftrag(instanz, zielAdresse);
     final starter = rueckfragen.ssoStarter?.call(instanz) ??
         GesteuerterAnmeldeStarter(
           arbeitsordner: instanz.dienst.arbeitsordner,
           protokoll: instanz.dienst.protokoll,
         );
-    return instanz.moodle.ssoAnmelden(zielAdresse, starter: starter, abbruch: abbruch);
+    await instanz.moodle.ssoAnmelden(zielAdresse, starter: starter, abbruch: abbruch, ausfuellen: ausfuellen);
   }
+
+  /// Die Ausfüllhilfe dieser Anmeldung, wenn Zugangsdaten hinterlegt sind
+  /// (E41). Ohne lesbaren Speicher meldet die Lehrkraft sich ohne sie an.
+  Future<AusfuellAuftrag?> _ausfuellAuftrag(Instanz instanz, String zielAdresse) async {
+    final kennung = instanz.dienst.profil.kennung;
+    final log = instanz.dienst.protokoll;
+    final AnbieterZugang? z;
+    try {
+      z = await speicher.anbieterLaden(kennung: kennung, adresse: zielAdresse);
+    } catch (e) {
+      log.eintrag(Art.fehler, 'Ausfüllhilfe: Speicher nicht erreichbar (${e.runtimeType})');
+      return null;
+    }
+    if (z == null) return null;
+    return AusfuellAuftrag(
+      benutzer: z.benutzer,
+      passwort: z.passwort,
+      herkunft: z.herkunft,
+      bestaetigen: (herkunft, ende) => _herkunftBestaetigen(instanz, herkunft, ende),
+      // Die Herkunft des Anbieters steht nie im Protokoll (A4, E41).
+      merken: (herkunft) async {
+        try {
+          await speicher.anbieterSpeichern(
+            (benutzer: z!.benutzer, passwort: z.passwort, herkunft: herkunft),
+            kennung: kennung,
+            adresse: zielAdresse,
+          );
+        } catch (e) {
+          log.eintrag(Art.fehler, 'Ausfüllhilfe: Rechner des Anbieters nicht gespeichert (${e.runtimeType})');
+        }
+      },
+      ausgefuellt: () => log.eintrag(Art.anmeldung, 'Ausfüllhilfe: Anmeldeformular ausgefüllt'),
+    );
+  }
+
+  Future<bool> _herkunftBestaetigen(Instanz instanz, String herkunft, Future<void> ende) => Freigaben.mitAbbruch(
+        ende,
+        () => instanz.freigaben.anfragen(
+          FreigabeAnfrage(
+            titel: 'Zugangsdaten auf dieser Seite ausfüllen?',
+            punkte: [
+              herkunft,
+              'Ist das die Anmeldeseite Ihres Anbieters? Vergleichen Sie die Adresse mit der im Browser.',
+              'Ab jetzt füllt moocp Benutzername und Passwort nur auf genau diesem Rechner aus. '
+                  'Absenden müssen Sie selbst.',
+            ],
+            vergleich: const [],
+            knopf: 'Hier ausfüllen',
+            ablehnen: 'Nicht ausfüllen',
+            ohneEntscheidung: 'wird nichts ausgefüllt',
+            ab: Bestaetigungen.keine,
+          ),
+        ),
+      );
 
   /// Löscht gespeicherte Passwort-Zugangsdaten vor dem Wechsel auf SSO (E7,
   /// E41). Scheitert das Löschen, meldet eine schon gelungene Browser-Sitzung

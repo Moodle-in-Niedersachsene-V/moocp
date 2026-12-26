@@ -18,7 +18,8 @@ const _courseBadgesUnchecked = 'Kursbadges nicht geprüft: Die App liest nicht z
     'angelegt und ausgeschaltet hat; verified gilt nicht für sie.';
 
 /// Fragt den Hintergrundauftrag ab. Dann liest sie den Kurs zurück. Bei neuer_kurs
-/// ist die Kursnummer unbekannt (UNGEMESSEN): dann wird nicht gegengelesen.
+/// bestimmt sie die Kursnummer über den Kurznamen; gelingt das nicht, wird weder verborgen
+/// noch gegengelesen.
 /// Stillstand wird bei jeder Beobachtung geprüft, auch innerhalb desselben Aufrufs.
 Future<String> whWarten(
   MoodleZugang moodle,
@@ -32,7 +33,6 @@ Future<String> whWarten(
   required List<ArchivAktivitaet> wiederherstellungAktivitaeten,
   Map<String, List<QuizFrage>>? quizQuellen,
   bool herkunftEigen = false,
-  bool sichtbarGesetzt = false,
   Duration gesamt = const Duration(minutes: 10),
   Duration takt = const Duration(seconds: 3),
 }) async {
@@ -101,18 +101,18 @@ Future<String> whWarten(
       }
       await schlafe(naechsterTakt(abfrageSchritt++, takt, stufen: moodleAbfrageStufen));
     }
-    if (kurs == null) {
-      await whUebergang(vorgaenge, vg, WiederherstellungStand.fertig,
-          text: 'Neuer Kurs: Die Kursnummer ist nicht bekannt (UNGEMESSEN); Aktivitäten nicht gegengelesen. '
-              'Im Kursverzeichnis prüfen und ob der Kurs verborgen ist.'
-              '${vg.courseBadges ? ' $_courseBadgesUnchecked' : ''}',
-          verified: false);
-      return 'Neuer Kurs angelegt (Nummer ${vg.id}). Die Kursnummer ist nicht bekannt; Kurs bitte in Moodle prüfen '
-          '(nicht verifiziert).${sichtbarGesetzt ? ' Verborgen gesetzt, sofern das Formular es bot.' : ''}'
-          '${vg.courseBadges ? ' $_courseBadgesUnchecked' : ''}';
+    final ziel = kurs ?? await whNeuerKurs(moodle, vg);
+    if (ziel == null) {
+      final befund = 'Die Kursnummer des neuen Kurses ist nicht eindeutig bestimmbar (kein oder mehrere neue eigene '
+          'Kurse mit dem Kurznamen). '
+          '${vg.sichtbarkeit == WiederherstellungsSichtbarkeit.verborgen ? 'Die Aktivitäten wurden NICHT verborgen. ' : ''}'
+          'Aktivitäten nicht gegengelesen; Kursnummer, Kategorie und Sichtbarkeit des Kurses nicht geprüft. '
+          'Kurs bitte in Moodle prüfen.${vg.courseBadges ? ' $_courseBadgesUnchecked' : ''}';
+      await whUebergang(vorgaenge, vg, WiederherstellungStand.fertig, text: befund, verified: false);
+      return 'Neuer Kurs angelegt (Nummer ${vg.id}), nicht verifiziert. $befund';
     }
     await vorgaenge.aktualisieren(vg, text: 'Phase: Zielkurs und Dateien gegenlesen.');
-    return await whGegenlesen(moodle, vorgaenge, vg, kurs: kurs, vorherCmids: vorherCmids,
+    return await whGegenlesen(moodle, vorgaenge, vg, kurs: ziel, vorherCmids: vorherCmids,
         vorherAbschnitte: vorherAbschnitte,
         erwartet: wiederherstellungAktivitaeten, quizQuellen: quizQuellen, herkunftEigen: herkunftEigen);
   } catch (e) {
@@ -205,14 +205,18 @@ Future<String> whGegenlesen(
   // Erneut aufrufbar (nach „unklar"): Verborgenes wird nicht noch einmal angefasst.
   vorgaenge.pruefeBindung(vg);
   final verbergen = vg.sichtbarkeit == WiederherstellungsSichtbarkeit.verborgen;
+  // In a course this restore created, everything comes from the backup, matched by title or not.
+  final neuerKurs = vg.kurs == 0;
   final vorVerbergen = await kursLesen(moodle, kurs);
   final zugeordnet = importierteCmidsEindeutig(
     erwartet: erwartet,
     vorher: vorherCmids.toSet(),
     aktuell: [for (final a in vorVerbergen.nachCmid.values) (cmid: a.cmid, modul: a.modul, titel: a.name)],
   );
-  final sichtbareNeue = zugeordnet == null ? const <int>[] :
-      [for (final cmid in zugeordnet) if (vorVerbergen.nachCmid[cmid]!.sichtbar) cmid];
+  final sichtbareNeue = [
+    for (final cmid in neuerKurs ? vorVerbergen.nachCmid.keys : zugeordnet ?? const <int>[])
+      if (vorVerbergen.nachCmid[cmid]!.sichtbar) cmid
+  ];
   final verborgenGesendet = verbergen && sichtbareNeue.isNotEmpty;
   if (verborgenGesendet) {
     vorgaenge.pruefeBindung(vg);
@@ -245,8 +249,10 @@ Future<String> whGegenlesen(
   );
   final zuordnungUnveraendert = zugeordnet != null && abschliessendZugeordnet != null &&
       zugeordnet.toSet().containsAll(abschliessendZugeordnet) && abschliessendZugeordnet.toSet().containsAll(zugeordnet);
-  final alleVerborgen = zuordnungUnveraendert && zugeordnet.isNotEmpty &&
-      zugeordnet.every((cmid) => jetzt.nachCmid[cmid]?.sichtbar == false);
+  final alleVerborgen = neuerKurs
+      ? neue.isNotEmpty && neue.every((a) => !a.sichtbar)
+      : zuordnungUnveraendert && zugeordnet.isNotEmpty &&
+          zugeordnet.every((cmid) => jetzt.nachCmid[cmid]?.sichtbar == false);
   final sichtbarkeitOk = !verbergen || alleVerborgen;
   final liste = neue.map((a) => '„${a.name}" (${a.modul}${a.sichtbar ? ', sichtbar' : ', verborgen'})').join(', ');
   // Ersetzen: Das Alte muss weg sein. Verglichen wird mit der Liste von vor dem Lauf (der, die die
@@ -291,9 +297,9 @@ Future<String> whGegenlesen(
   final texte = lesbar.isEmpty
       ? null
       : await textePruefen(moodle, vorgaenge, vg, zuPruefen, quelle: quelle);
-  final basis = zugeordnet == null
+  final basis = !neuerKurs && zugeordnet == null
       ? 'Importierte Aktivitäten konnten nicht eindeutig von anderen neuen Aktivitäten unterschieden werden. Keine Aktivität wurde verborgen; bitte prüfen.'
-      : !zuordnungUnveraendert
+      : !neuerKurs && !zuordnungUnveraendert
           ? 'Beim Gegenlesen kamen weitere oder mehrdeutige neue Aktivitäten hinzu. '
               '${verbergen ? 'Nur zuvor eindeutig zugeordnete Importaktivitäten wurden verborgen; ' : ''}bitte prüfen.'
       : neue.isEmpty
@@ -357,6 +363,9 @@ Future<String> whGegenlesen(
           'im Zielkurs: ${leereNeueAbschnitte.map((a) => 'Abschnitt ${a.nummer} [id ${a.id}]${a.titel.isEmpty ? '' : ' „${a.titel}"'}').join(', ')} '
           '(mögliche Füllabschnitte von Moodle; bei Bedarf prüfen oder entfernen).';
   final zusatz = [
+    if (neuerKurs) await whNeuerKursAngaben(moodle, kurs),
+    if (neuerKurs && !zuordnungUnveraendert)
+      'Die Aktivitäten ließen sich nicht eindeutig der Sicherung zuordnen; bitte prüfen.',
     gruppierungsHinweis,
     ?fuellAbschnitteText,
     ?loeschText,

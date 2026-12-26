@@ -206,7 +206,7 @@ Liefert ein Plugin ein interaktives Element, mit dem Lernende eine Aufgabe löse
 
 Die Zusage gilt unverändert: Personenbezogene Daten erreichen nie die KI. Es gibt keinen Weg an der Prüfung vorbei; bei jeder Datenschutzwarnung entscheidet die Lehrkraft.
 
-Neu ist nur, wo sie greift: **an der Grenze zur KI.** Antworten eines Plugins an die KI werden geprüft wie bisher, gegen alle Namen und Pfade, die seit dem Start von moocp für das Plugin geladen sind, gleich in welchem Kontext. Lesen und Anzeigen im eigenen Fenster lösen nie eine Warnung aus. Wie in Version 1 ersetzt moocp außerdem Protokollzeilen mit Treffer durch einen Platzhalter und lehnt Anfragen an die Adresse der App ab, deren Namen und Pfade ins Protokoll kämen (422).
+Neu ist nur, wo sie greift: **an der Grenze zur KI.** Antworten eines Plugins an die KI werden geprüft wie bisher, gegen alle Namen und Pfade, die seit dem Start von moocp für das Plugin geladen sind, gleich in welchem Kontext. Lesen und Anzeigen im eigenen Fenster lösen nie eine Warnung aus. Wie in Version 1 ersetzt moocp außerdem Protokollzeilen mit Treffer durch einen Platzhalter und lehnt Anfragen an die Adresse der App ab, deren Namen und Pfade ins Protokoll kämen (422). Beim Download über eine Zusatzadresse (`/v1/moodle/zusatz/datei`) kommt vom Pfad höchstens der Teil bis zum Skriptnamen ins Protokoll; ein Name dahinter, etwa im Dateinamen einer Abgabe, sperrt den Download deshalb nicht.
 
 Was ein Plugin in seinen Unterordner im Arbeitsordner legt, kann die KI lesen; moocp prüft keine Dateien.
 

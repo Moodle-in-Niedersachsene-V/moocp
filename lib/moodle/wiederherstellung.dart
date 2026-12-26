@@ -369,6 +369,8 @@ Future<String> wiederherstellen(
       quizTitel: befund.quizTitel,
       archivQuizTitel: [for (final a in befund.aktivitaeten) if (a.modul == 'quiz') a.titel],
     );
+    // neuer_kurs: the own courses before the start, to tell the new one apart afterwards.
+    final vorherKurse = zielweg == Zielweg.neuerKurs ? [for (final k in await meineKurse(moodle)) k.id] : null;
     // 6. Vorgang anlegen und Datei hochladen (jedes Mal neu, nie eine alte Kennung).
     final vg = await vorgaenge.neuWiederherstellung(
         kurs: kurs ?? 0, datei: datei, fingerabdruck: fp, wiederholungVon: wiederholungVon,
@@ -377,7 +379,9 @@ Future<String> wiederherstellen(
         sichtbarkeit: sichtbarkeit,
         loeschend: zielweg.loescht,
         herkunftEigen: herkunft.eigen,
-        courseBadges: courseBadges);
+        courseBadges: courseBadges,
+        kurzname: kurzname,
+        vorherKurse: vorherKurse);
     whLaufendeWiederherstellungen.add(vg.id);
     // Die Nummer geht nur an den Aufrufer, damit er das Ergebnis je Ziel
     // zuordnen kann (uebertragen). Ohne Rückruf unverändert.

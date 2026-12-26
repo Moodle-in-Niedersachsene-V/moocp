@@ -189,6 +189,15 @@ extension _HauptseiteOberflaeche on _HauptseiteState {
                     aufAufrechterhalten: _sitzungen.aufrechterhaltenAendern,
                     aufBrowserAnmelden: _sitzungen.eingerichtet && _addressUsable ? _ssoAnmeldenKlick : null,
                     aufAbbrechen: _sitzungen.ssoLaeuft ? _sitzungen.ssoAbbrechen : null,
+                    // Neu geladen bei anderem Profil, anderer Adresse und nach
+                    // einer Anmeldung (dann ist der Rechner bestätigt).
+                    ausfuellhilfe: AusfuellhilfeBereich(
+                      key: ValueKey((_profil.kennung, _profil.adresse, angemeldet, _sitzungen.beschaeftigt)),
+                      laden: _sitzungen.ausfuellhilfeStand,
+                      speichern: _sitzungen.ausfuellhilfeSpeichern,
+                      entfernen: _sitzungen.ausfuellhilfeEntfernen,
+                      gesperrt: _sitzungen.beschaeftigt || _sitzungen.wartet || !_addressUsable,
+                    ),
                     passwortTeil: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [

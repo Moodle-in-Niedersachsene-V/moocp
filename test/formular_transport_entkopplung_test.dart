@@ -16,9 +16,21 @@ final _importRe = RegExp(r'''^\s*(?:import|export)\s+['"]([^'"]+)['"]''', multiL
 List<String> _directives(String path) =>
     [for (final m in _importRe.allMatches(File(path).readAsStringSync())) m.group(1)!];
 
+/// Die Verweise einer Datei und, wo sie ein Ordner gleichen Namens ergänzt
+/// (`ordner_aendern.dart` und `ordner_aendern/`), die der Dateien darin.
+List<String> _familie(String path) {
+  final ordner = Directory(path.replaceAll(RegExp(r'\.dart$'), ''));
+  return [
+    ..._directives(path),
+    if (ordner.existsSync())
+      for (final d in ordner.listSync(recursive: true).whereType<File>())
+        if (d.path.endsWith('.dart')) ..._directives(d.path),
+  ];
+}
+
 void main() {
   test('formular_transport.dart has no dependency on formular_lesen, write workflows, kurs, or kurs_aendern', () {
-    final directives = _directives('lib/moodle/formular_transport.dart');
+    final directives = _familie('lib/moodle/formular_transport.dart');
     expect(directives, isNot(anyElement(contains('formular_lesen.dart'))));
     expect(directives, isNot(anyElement(contains('formular_schreiben.dart'))));
     expect(directives, isNot(anyElement(contains('aktivitaet_anlegen.dart'))));
@@ -29,15 +41,15 @@ void main() {
   });
 
   test('import cycle between moodle_zugang, formular_kontrolle, formular_lesen, write workflows, and kurs_aendern is broken', () {
-    expect(_directives('lib/moodle/formular_kontrolle.dart'), isNot(anyElement(contains('moodle_zugang.dart'))));
-    expect(_directives('lib/moodle/formular_kontrolle.dart'), isNot(anyElement(contains('formular_lesen.dart'))));
-    expect(_directives('lib/moodle/formular_kontrolle.dart'), isNot(anyElement(contains('ordner_aendern.dart'))));
-    expect(_directives('lib/moodle/formular_lesen.dart'), isNot(anyElement(contains('ordner_aendern.dart'))));
-    expect(_directives('lib/moodle/aktivitaet_anlegen.dart'), isNot(anyElement(contains('kurs_aendern.dart'))));
-    expect(_directives('lib/moodle/ordner_aendern.dart'), isNot(anyElement(contains('kurs_aendern.dart'))));
-    expect(_directives('lib/moodle/schutzdienst_uebergabe.dart'), isNot(anyElement(contains('kurs_aendern.dart'))));
-    expect(_directives('lib/moodle/schreibdatensatz.dart'), isNot(anyElement(contains('formular_lesen.dart'))));
-    expect(_directives('lib/moodle/kurs_aendern.dart'), isNot(anyElement(contains('ordner_aendern.dart'))));
+    expect(_familie('lib/moodle/formular_kontrolle.dart'), isNot(anyElement(contains('moodle_zugang.dart'))));
+    expect(_familie('lib/moodle/formular_kontrolle.dart'), isNot(anyElement(contains('formular_lesen.dart'))));
+    expect(_familie('lib/moodle/formular_kontrolle.dart'), isNot(anyElement(contains('ordner_aendern.dart'))));
+    expect(_familie('lib/moodle/formular_lesen.dart'), isNot(anyElement(contains('ordner_aendern.dart'))));
+    expect(_familie('lib/moodle/aktivitaet_anlegen.dart'), isNot(anyElement(contains('kurs_aendern.dart'))));
+    expect(_familie('lib/moodle/ordner_aendern.dart'), isNot(anyElement(contains('kurs_aendern.dart'))));
+    expect(_familie('lib/moodle/schutzdienst_uebergabe.dart'), isNot(anyElement(contains('kurs_aendern.dart'))));
+    expect(_familie('lib/moodle/schreibdatensatz.dart'), isNot(anyElement(contains('formular_lesen.dart'))));
+    expect(_familie('lib/moodle/kurs_aendern.dart'), isNot(anyElement(contains('ordner_aendern.dart'))));
   });
 
   test('Formularziel JSON and ordnerName serialization stay byte-compatible for all Zielart values (E37)', () {

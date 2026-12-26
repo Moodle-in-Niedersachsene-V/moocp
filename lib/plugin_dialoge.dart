@@ -1,4 +1,11 @@
-part of 'main.dart';
+import 'dart:async';
+import 'dart:io';
+import 'package:material_ui/material_ui.dart';
+import 'package:path/path.dart' as p;
+import 'freigabe.dart';
+import 'nur_maus.dart';
+import 'plattform/plattform.dart' show benutzerordner;
+import 'plugin/dialoge.dart';
 
 // Die Dialoge der Plugins in der Oberfläche (plugin/dialoge.dart): Ein Plugin
 // beschreibt, moocp zeigt. Oben steht immer das Plugin als Absender, alles,

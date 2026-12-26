@@ -913,6 +913,8 @@ void main() {
 
     test('Zustimmung, Entwicklungs-Plugin, Schnittstelle und Update kennen den Testbetrieb nicht', () {
       for (final datei in [
+        for (final f in Directory('lib/plugin_verwaltung').listSync().whereType<File>())
+          if (f.path.endsWith('.dart')) f.path,
         'lib/plugin/entscheidung.dart',
         'lib/plugin/plugins.dart',
         'lib/plugin/entwicklung.dart',

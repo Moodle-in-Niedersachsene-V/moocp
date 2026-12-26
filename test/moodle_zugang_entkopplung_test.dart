@@ -11,11 +11,23 @@ final _importRe = RegExp(r'''^\s*(?:import|export)\s+['"]([^'"]+)['"]''', multiL
 List<String> _directives(String path) =>
     [for (final m in _importRe.allMatches(File(path).readAsStringSync())) m.group(1)!];
 
+/// Die Verweise einer Datei und, wo sie ein Ordner gleichen Namens ergänzt
+/// (`ordner_aendern.dart` und `ordner_aendern/`), die der Dateien darin.
+List<String> _familie(String path) {
+  final ordner = Directory(path.replaceAll(RegExp(r'\.dart$'), ''));
+  return [
+    ..._directives(path),
+    if (ordner.existsSync())
+      for (final d in ordner.listSync(recursive: true).whereType<File>())
+        if (d.path.endsWith('.dart')) ..._directives(d.path),
+  ];
+}
+
 void main() {
   test('moodle_antwort.dart is a pure leaf without MoodleZugang or Flutter', () {
     final file = File('lib/moodle/moodle_antwort.dart');
     expect(file.existsSync(), isTrue);
-    final directives = _directives(file.path);
+    final directives = _familie(file.path);
     expect(directives, isNot(anyElement(contains('moodle_zugang.dart'))));
     expect(directives, isNot(anyElement(startsWith('package:flutter/'))));
   });
@@ -26,13 +38,13 @@ void main() {
       'lib/moodle/sso_anmeldung.dart',
       'lib/moodle/lernsituation_pruefung.dart',
     ]) {
-      final directives = _directives(path);
+      final directives = _familie(path);
       expect(directives, isNot(anyElement(contains('moodle_zugang.dart'))), reason: path);
     }
   });
 
   test('moodle_zugang.dart has no Flutter UI, print_preparation, or client page dependencies', () {
-    final directives = _directives('lib/moodle/moodle_zugang.dart');
+    final directives = _familie('lib/moodle/moodle_zugang.dart');
     expect(directives, isNot(anyElement(startsWith('package:flutter/'))));
     expect(directives, isNot(anyElement(contains('print_preparation'))));
     expect(directives, isNot(anyElement(contains('course_badge_pages.dart'))));

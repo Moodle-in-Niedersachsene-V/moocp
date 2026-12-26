@@ -70,16 +70,19 @@ void main() {
     ordner.deleteSync(recursive: true);
   });
 
-  Future<String> replace() => client.tool('frage_ersetzen', {
+  Future<String> replace({
+    List<Map<String, Object>>? tests,
+    bool loeschen = false,
+  }) => client.tool('frage_ersetzen', {
     'sammlung': FragenbankDoppel.sammlung,
     'kategorie': 'ZZ Probe',
     'frage': alt.neueste.id,
     'name': 'ZZ Alt',
     'datei': 'neu.xml',
-    'tests': [
+    'tests': tests ?? [
       {'cmid': 40, 'name': 'ZZ Test'},
     ],
-    'loeschen': false,
+    'loeschen': loeschen,
   });
 
   test('A locked quiz prevents all writes', () async {
@@ -155,5 +158,46 @@ void main() {
     expect(await replace(), contains('verified: true'));
     expect(offeneSperren(zugang), isEmpty);
     expect(moodle.testPlaetze[40]!.single.frage, isNot(alt.neueste.id));
+  });
+
+  group('Quiz with attempts (#745)', () {
+    test('Rejects before approval, backup and import, without locking', () async {
+      moodle.quizzesWithAttempts.add(40);
+      // loeschen: true normally creates a backup and asks on every approval level.
+      final response = await replace(loeschen: true);
+      expect(response, allOf(contains('nichts geändert'), contains('ZZ Test'), contains('Versuche')));
+      expect(response, isNot(contains('Ausgang unklar')));
+      expect(moodle.importVersuche, 0);
+      expect(moodle.platzEinfuegenVersuche, 0);
+      expect(moodle.eintraege, hasLength(1));
+      expect(offeneSperren(zugang), isEmpty);
+      final backups = Directory(p.join(ordner.path, 'sicherungen'));
+      expect(backups.existsSync() ? backups.listSync() : const [], isEmpty);
+    });
+
+    test('Rejects when any target quiz has attempts without touching earlier quizzes', () async {
+      moodle.legeTestAn(41, 'ZZ Test 2', [(alt, 1, 2.0)]);
+      moodle.quizzesWithAttempts.add(41);
+      final response = await replace(
+        tests: [
+          {'cmid': 40, 'name': 'ZZ Test'},
+          {'cmid': 41, 'name': 'ZZ Test 2'},
+        ],
+      );
+      expect(response, allOf(contains('nichts geändert'), contains('ZZ Test 2'), contains('Versuche')));
+      expect(moodle.importVersuche, 0);
+      expect(moodle.platzEinfuegenVersuche, 0);
+      expect(moodle.testPlaetze[40]!.single.frage, alt.neueste.id);
+      expect(offeneSperren(zugang), isEmpty);
+    });
+
+    test('Attempts appear between two slots: the second slot is not sent and no lock stays', () async {
+      moodle.testPlaetze[40]!.add(DoppelPlatz(600, alt.neueste.id, 1, 2));
+      moodle.beiPlatzEinfuegen = () => moodle.quizzesWithAttempts.add(40);
+      final response = await replace();
+      expect(response, allOf(contains('Versuche'), contains('verified: false')));
+      expect(moodle.platzEinfuegenVersuche, 1);
+      expect(offeneSperren(zugang), isEmpty);
+    });
   });
 }

@@ -19,6 +19,8 @@ void registerSubmissionBlockTool(WerkzeugBereich bereich) {
         'Knöpfen. Das Werkzeug liest die Beschreibung selbst frisch und schreibt nur den Baustein und die nötigen '
         'Einstellungen (Abgabetaste, Online-Text ohne Wortgrenze, Beschreibung immer anzeigen, keine Zeitbegrenzung); '
         'Gruppenabgabe ist erlaubt, die Antwort weist darauf hin, dass dabei der zuletzt gespeicherte Stand gilt. '
+        'Der Baustein bietet über dem Element „Großansicht“ an, die seinen Rahmen das Browserfenster füllen lässt: Das '
+        'Element soll ihn dann ausfüllen und braucht dafür kein zusätzliches Recht (allowfullscreen). '
         'Skript weder lesen noch mitgeben. einfuegen braucht genau ein Element, das den '
         'Nachrichtenkanal benutzt (Skill moodle: references/elemente.md), tauschen ebenso; tauschen ist das Mittel, wenn die Lehrkraft meldet, '
         'dass das Abgeben aus dem Element nicht mehr geht. Fehlt der Baustein beim Tauschen, gibt es mehrere oder lässt '

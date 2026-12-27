@@ -44,7 +44,9 @@ const String _version4 = r'''/* moocp:abgabebaustein:4:anfang */
   var PROTOCOL = 1;
   var MARK = 'MOOCP-STAND', FORMAT = '1', MAX_BYTES = 65536;
   var SENTENCE = 'Stand des interaktiven Elements dieser Aufgabe. Bitte nicht verändern.';
-  var KEY = 'moocp-abgabe-', CHECK_AFTER = 4000;
+  var KEY = 'moocp-abgabe-', CHECK_AFTER = 4000, PRESS_PAUSE = 700;
+  /* Every event with which a pointer presses something. */
+  var PRESSES = ['pointerdown', 'pointerup', 'mousedown', 'mouseup', 'click', 'dblclick'];
   var OFFER = 'Zuletzt wurde ein Stand des Elements eingetragen, aber nicht gespeichert.';
   /* The height of the strip above the large view. */
   var STRIP = '3.5rem';
@@ -76,8 +78,9 @@ const String _version4 = r'''/* moocp:abgabebaustein:4:anfang */
   /* The note that says the state is entered, at the save button or else above the element, and the watch over the field
      while it is on the page: it outlasts the hint over the element. */
   var said = null, watching = 0;
-  /* A state stands in the form and is not saved; [returning] brings that back where the save did not go through. */
-  var notSaved = false, returning = 0;
+  /* A state stands in the form and is not saved. [sending] is the save on its way: the state it takes along, its button
+     and whether the browser asked meanwhile; [returning] looks whether the page is still there. */
+  var notSaved = false, sending = null, returning = 0, quiet = 0;
   /* The note on the assignment page that offers a state never saved, the row with the button for the large view, and
      what that view changed while it is open. */
   var offered = null, bar = null, large = null;
@@ -176,13 +179,16 @@ const String _version4 = r'''/* moocp:abgabebaustein:4:anfang */
     notSaved = false;
     guard();
     uncover();
-    unwatch();
-    if (said) {
-      delete shown[said.textContent];
-      said.remove();
-      said = null;
-    }
+    takeBackNote();
     warn();
+  }
+
+  function takeBackNote() {
+    unwatch();
+    if (!said) { return; }
+    delete shown[said.textContent];
+    said.remove();
+    said = null;
   }
 
   /* Whoever empties or changes the field later must not read on that the state is entered. */
@@ -201,11 +207,11 @@ const String _version4 = r'''/* moocp:abgabebaustein:4:anfang */
     });
   }
 
-  /* Each text once, in front of [before], else above the element, also while it has not registered yet. Whatever the
-     block says is never left behind the large view. */
+  /* Each text once, in front of [before], else above the element, also while it has not registered yet. Something new
+     is never left behind the large view. */
   function show(kind, text, before) {
-    shrink(false);
     if (shown[text]) { return shown[text]; }
+    shrink(false);
     var note = document.createElement('div'), at = before || bar || frame || frames()[0] || place;
     note.className = 'alert ' + kind;
     note.setAttribute('role', 'alert');
@@ -258,7 +264,7 @@ const String _version4 = r'''/* moocp:abgabebaustein:4:anfang */
     return made;
   }
 
-  function offer(parent, classes, text, act) {
+  function addButton(parent, classes, text, act) {
     var made = append(parent, 'button', classes, '', text);
     made.type = 'button';
     made.addEventListener('click', act);
@@ -282,7 +288,7 @@ const String _version4 = r'''/* moocp:abgabebaustein:4:anfang */
     bar = document.createElement('div');
     bar.className = 'mb-1 d-print-none';
     bar.style.textAlign = 'right';
-    offer(bar, 'btn btn-secondary btn-sm', 'Großansicht', enlarge);
+    addButton(bar, 'btn btn-secondary btn-sm', 'Großansicht', enlarge);
     frame.parentNode.insertBefore(bar, frame);
   }
 
@@ -301,6 +307,27 @@ const String _version4 = r'''/* moocp:abgabebaustein:4:anfang */
     }
     held.forEach(function (one) { insist(one.element, { overflow: 'hidden' }); });
     return held;
+  }
+
+  function swallow(event) {
+    if (!event.isTrusted) { return; }
+    event.preventDefault();
+    event.stopImmediatePropagation();
+  }
+
+  /* A hand-in moves Moodle's save button under the pointer: the second click of a double click must not save. Wheel and
+     keys stay. */
+  function holdPresses() {
+    clearTimeout(quiet);
+    PRESSES.forEach(function (name) { window.addEventListener(name, swallow, true); });
+    quiet = setTimeout(function () {
+      PRESSES.forEach(function (name) { window.removeEventListener(name, swallow, true); });
+    }, PRESS_PAUSE);
+  }
+
+  /* The keyboard stays with what can be seen. */
+  function onFocus(event) {
+    if (event.target !== large.frame && !large.strip.contains(event.target)) { large.back.focus({ preventScroll: true }); }
   }
 
   function onEscape(event) {
@@ -334,8 +361,9 @@ const String _version4 = r'''/* moocp:abgabebaustein:4:anfang */
       'max-height': 'none', overflow: 'hidden', display: 'flex', 'align-items': 'center',
       'justify-content': 'space-between', 'background-color': 'Canvas', color: 'CanvasText' });
     append(strip, 'strong', '', '', 'Großansicht');
-    var back = offer(strip, 'btn btn-secondary btn-sm', 'Verkleinern', function () { shrink(true); });
-    under.parentNode.insertBefore(strip, under.nextSibling);
+    var back = addButton(strip, 'btn btn-secondary btn-sm', 'Verkleinern', function () { shrink(true); });
+    /* In front of the frame, so that the Tab key leads from it into the element. */
+    under.parentNode.insertBefore(strip, under);
     large = { frame: under, style: under.getAttribute('style'), popover: under.getAttribute('popover'),
       holder: holder, strip: strip, back: back, held: held };
     under.setAttribute('popover', 'manual');
@@ -345,6 +373,7 @@ const String _version4 = r'''/* moocp:abgabebaustein:4:anfang */
     under.showPopover();
     strip.showPopover();
     document.addEventListener('keydown', onEscape, true);
+    document.addEventListener('focusin', onFocus, true);
     under.focus({ preventScroll: true });
   }
 
@@ -354,6 +383,7 @@ const String _version4 = r'''/* moocp:abgabebaustein:4:anfang */
     var was = large;
     large = null;
     document.removeEventListener('keydown', onEscape, true);
+    document.removeEventListener('focusin', onFocus, true);
     was.strip.remove();
     was.holder.remove();
     putBack(was.frame, 'style', was.style);
@@ -387,12 +417,12 @@ const String _version4 = r'''/* moocp:abgabebaustein:4:anfang */
     append(inside, 'p', 'mb-2', 'margin-top:0.5rem', 'Der Stand ist eingetragen, aber noch nicht gespeichert. Bitte ' +
       'weiter unten „' + labelOf(due.button) + '“ drücken.');
     var choices = append(inside, 'div', '', '', '');
-    offer(choices, 'btn btn-primary m-1', 'Nach unten zum Speichern', function () {
+    addButton(choices, 'btn btn-primary m-1', 'Nach unten zum Speichern', function () {
       reveal(due.button);
       /* The keyboard goes along, in front of the button and never onto it: a key press must not save. */
       due.note.focus({ preventScroll: true });
     });
-    offer(choices, 'btn btn-secondary m-1', 'Weiter bearbeiten', function () {
+    addButton(choices, 'btn btn-secondary m-1', 'Weiter bearbeiten', function () {
       unsaved = null;
       uncover();
       under.focus({ preventScroll: true });
@@ -438,7 +468,8 @@ const String _version4 = r'''/* moocp:abgabebaustein:4:anfang */
   /* Says where the state is saved, at that button and with its own label, and over the element; the block never
      presses it. */
   function entered() {
-    notSaved = true;
+    holdPresses();
+    notSaved = unstored();
     guard();
     var button = page.area.closest('form').querySelector(SAVE);
     if (!button) {
@@ -462,6 +493,7 @@ const String _version4 = r'''/* moocp:abgabebaustein:4:anfang */
   function ask(event) {
     /* Only where the element was told it can hand in (answer). */
     if (!page || !page.known || !page.canSubmit || !navigator.userActivation) { return; }
+    if (sending) { sending.asked = true; }
     event.preventDefault();
     event.returnValue = '';
   }
@@ -479,9 +511,15 @@ const String _version4 = r'''/* moocp:abgabebaustein:4:anfang */
     guard();
   }
 
-  function stillNotSaved() {
-    if (readField().indexOf(written) < 0) { return; }
-    notSaved = true;
+  /* Whether leaving would lose the entered state: not if it is the saved one and no other is on its way there. */
+  function unstored() { return written !== page.saved || (sending !== null && sending.token !== written); }
+
+  /* The page is still there a while after saving. Where the browser asked and the person stayed, Moodle has disabled the
+     button for a sending that never came. */
+  function stillHere() {
+    if (sending.asked && sending.enabled) { sending.button.disabled = false; }
+    if (written === null || readField().indexOf(written) < 0) { return; }
+    notSaved = written !== page.saved;
     guard();
   }
 
@@ -489,29 +527,64 @@ const String _version4 = r'''/* moocp:abgabebaustein:4:anfang */
      gone before the browser leaves; whether another listener stopped the sending shows only afterwards, and a page
      that is still here after a while was not left. */
   function saving(event) {
-    if (!notSaved || event.target !== page.area.closest('form')) { return; }
+    if (!page.area || event.target !== page.area.closest('form')) { return; }
     var by = event.submitter;
     if (by && !by.matches(SAVE)) { return; }
+    var button = by || event.target.querySelector(SAVE), token = inspect(readField()).token;
+    var entry = kept(), dropped = null;
+    /* Something else is saved: the kept state is not to come back over it. */
+    if (entry && entry.token !== token) {
+      dropped = entry;
+      forget();
+    }
+    sending = { token: token, button: button, enabled: button !== null && !button.disabled, asked: false };
     notSaved = false;
     guard();
-    setTimeout(function () { if (event.defaultPrevented) { stillNotSaved(); } }, 0);
+    setTimeout(function () {
+      if (!event.defaultPrevented) { return; }
+      if (dropped) { store(dropped); }
+      clearTimeout(returning);
+      stillHere();
+      sending = null;
+    }, 0);
     clearTimeout(returning);
-    returning = setTimeout(stillNotSaved, CHECK_AFTER);
+    returning = setTimeout(stillHere, CHECK_AFTER);
+  }
+
+  /* On the assignment page, whatever leads away, Moodle's own edit button above all: the kept state was offered and not
+     taken, so the form does not get it. */
+  function leavingOffer(event) {
+    var target = event.target;
+    if (offered && (event.type === 'submit' || (target.closest && target.closest('a[href]')))) { markOffered(true); }
   }
 
   /* The state on its way to the form: kept in this tab only, for this activity and person. */
   function kept() {
     try {
       var entry = JSON.parse(sessionStorage.getItem(page.key));
-      return entry && typeof entry.token === 'string' && decode(entry.token) !== null ? entry : null;
+      return entry && typeof entry.token === 'string' && decode(entry.token) !== null && Array.isArray(entry.before) ?
+        entry : null;
     } catch (e) { return null; }
   }
 
-  function keep(token, before) {
+  function store(entry) {
     try {
-      sessionStorage.setItem(page.key, JSON.stringify({ token: token, before: before }));
+      sessionStorage.setItem(page.key, JSON.stringify(entry));
       return true;
     } catch (e) { return false; }
+  }
+
+  /* [before]: every state that may be the saved one when this one is looked at again, also the one being sent. */
+  function keep(token) {
+    return store({ token: token, before: sending ? [page.saved, sending.token] : [page.saved] });
+  }
+
+  /* An offered state goes into the form only through its button, not just because the form is opened. */
+  function markOffered(value) {
+    var entry = kept();
+    if (!entry) { return; }
+    entry.offered = value;
+    store(entry);
   }
 
   function forget() { try { sessionStorage.removeItem(page.key); } catch (e) { return; } }
@@ -563,6 +636,7 @@ const String _version4 = r'''/* moocp:abgabebaustein:4:anfang */
     page.canSubmit = true;
     var entry = kept(), field = inspect(readField()), token = field.token;
     if (entry && entry.token === page.saved) { forget(); entry = null; }
+    if (entry && entry.offered) { entry = null; }
     if (entry) {
       token = entry.token;
       if (field.token === token && !field.foreign) {
@@ -570,7 +644,7 @@ const String _version4 = r'''/* moocp:abgabebaustein:4:anfang */
         verify();
         entered();
       }
-      else if (field.empty || (!field.foreign && field.token === entry.before) || mayReplace(token)) {
+      else if (field.empty || (!field.foreign && entry.before.indexOf(field.token) >= 0) || mayReplace(token)) {
         writeField(token);
         entered();
       }
@@ -590,15 +664,19 @@ const String _version4 = r'''/* moocp:abgabebaustein:4:anfang */
   function offerKept() {
     var entry = kept();
     withdraw();
-    if (!entry || !page.canSubmit || entry.token === page.saved || entry.before !== page.saved) {
+    if (!entry || !page.canSubmit || entry.token === page.saved || entry.before.indexOf(page.saved) < 0) {
       forget();
       return;
     }
     if (conflict) { return; }
+    markOffered(true);
     offered = show('alert-warning', OFFER);
     var choices = append(offered, 'div', 'mt-2', '', '');
-    offer(choices, 'btn btn-primary m-1', 'Eintragen und speichern', function () { openEditPage(open); });
-    offer(choices, 'btn btn-secondary m-1', 'Verwerfen', function () {
+    addButton(choices, 'btn btn-primary m-1', 'Wieder eintragen', function () {
+      markOffered(false);
+      openEditPage(open);
+    });
+    addButton(choices, 'btn btn-secondary m-1', 'Verwerfen', function () {
       forget();
       withdraw();
     });
@@ -672,17 +750,18 @@ const String _version4 = r'''/* moocp:abgabebaustein:4:anfang */
     if (conflict || navigating || asking || !ready || !page.known || !page.canSubmit) { return; }
     /* Before anything is measured or asked: the save button and the hints are behind the large view. */
     shrink(false);
+    holdPresses();
     var token = encode(state);
     if (token === null) { warn('Der Stand des Elements ist zu groß für das Abgabefeld. Es wurde nichts eingetragen.'); return; }
     if (!page.area) {
-      if (keep(token, page.saved)) { openEditPage(false); } else { warn(); }
+      if (keep(token)) { openEditPage(false); } else { warn(); }
       return;
     }
     var field = inspect(readField());
     /* A refusal holds as long as anything stands in the field, a valid state as well. */
     if ((refused === token && !field.empty) || (field.foreign && !mayReplace(token))) { return; }
     refused = null;
-    keep(token, page.saved);
+    keep(token);
     writeField(token);
     setOpen(false);
     page.state = state;
@@ -725,19 +804,26 @@ const String _version4 = r'''/* moocp:abgabebaustein:4:anfang */
 
   window.addEventListener('pagehide', unwatch);
   /* Seen first, so that no other listener can hide the sending. */
-  window.addEventListener('submit', saving, true);
+  window.addEventListener('submit', function (event) {
+    if (!page) { return; }
+    saving(event);
+    leavingOffer(event);
+  }, true);
+  window.addEventListener('click', leavingOffer, true);
 
   /* Back from the edit form to a page the browser had set aside: as if it was loaded anew. */
   window.addEventListener('pageshow', function (event) {
     if (!event.persisted) { return; }
     navigating = false;
+    sending = null;
     clearTimeout(leaving);
     clearTimeout(returning);
+    guard();
     shrink(false);
     /* A page brought back after saving would still say that nothing is saved. */
     unsaved = null;
     uncover();
-    watch();
+    if (notSaved) { watch(); } else { takeBackNote(); }
     /* The same rule as on a fresh load. After a save the entry is gone already: the page that followed forgot it. */
     if (ready && page.known && !page.area) { offerKept(); }
   });

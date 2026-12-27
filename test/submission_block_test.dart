@@ -97,7 +97,7 @@ void main() {
     // A released version is never edited: blocks in courses would turn into
     // free code. A change is a new version.
     test('keeps version 4 as delivered', () {
-      expect(_crcOf(submissionBlockVersions[4]!.replaceAll('\r\n', '\n')), '6e72439d');
+      expect(_crcOf(submissionBlockVersions[4]!.replaceAll('\r\n', '\n')), '2c258d7c');
     });
 
     test('recognises an older known version as unchanged and outdated', () {

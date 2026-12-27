@@ -819,6 +819,8 @@ class ProfilSitzungen {
   /// zu [frist] auf das Löschen einer gespeicherten SSO-Sitzung.
   Future<void> abmelden({Duration frist = const Duration(seconds: 5)}) async {
     final instanz = aktiv;
+    // Sonst meldete ihr Browser das Profil danach wieder an.
+    await _sso.selbstBeenden(instanz);
     await instanz.moodle.abmeldenInMoodle();
     final hinweis = await _sso.speichernAbwartenMitFrist(instanz, frist);
     if (_disposed) return;

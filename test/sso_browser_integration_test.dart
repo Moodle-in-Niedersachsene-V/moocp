@@ -200,6 +200,9 @@ class _Anbieter {
 
   /// Nach dem Passwort kommt eine Seite für den zweiten Faktor.
   var zweiterFaktor = false;
+
+  /// Absendeziel des Formulars; null: dieselbe Seite.
+  String? absendeziel;
   final gesendet = <Map<String, String>>[];
   late HttpServer server;
   final anfragen = <String>[];
@@ -228,7 +231,7 @@ class _Anbieter {
           r
             ..headers.contentType = ContentType.html
             ..write(
-              '<html><body><form method="post">'
+              '<html><body><form method="post"${absendeziel == null ? '' : ' action="$absendeziel"'}>'
               '${!zweiSchritte || ersterSchritt ? '<input type="text" name="_username">' : ''}'
               '${ersterSchritt ? '' : '<input type="password" name="_password">'}'
               '<button id="ab">Anmelden</button></form></body></html>',
@@ -707,6 +710,47 @@ void main() {
         expect(abgesendet(), 1);
         s.aktiv.freigaben.entscheiden(false);
         expect(ordner.listSync(), isEmpty);
+      },
+      skip: skip,
+      timeout: const Timeout(Duration(minutes: 2)),
+    );
+
+    test(
+      'Formular mit fremdem Absendeziel: nichts abgesendet, Übergabe an die Lehrkraft',
+      () async {
+        final m = await moodle('oidc');
+        await einrichten(m);
+        anbieter.absendeziel = '${m.basis}/login/index.php';
+
+        final s = start(m);
+        await s.startAnmeldung();
+        await bis(() => s.aktiv.freigaben.aktuell?.knopf == 'Im Browser anmelden');
+        // Ohne Sperre ging das Passwort nicht ab.
+        expect((await stand(m))?.ruht, isFalse);
+        s.aktiv.freigaben.entscheiden(false);
+      },
+      skip: skip,
+      timeout: const Timeout(Duration(minutes: 2)),
+    );
+
+    test(
+      'Abmelden beendet eine laufende Selbstanmeldung',
+      () async {
+        final m = await moodle('oidc');
+        await einrichten(m);
+        final s = start(m);
+        await s.startAnmeldung();
+        anbieter.zweiterFaktor = true;
+        m.benutzer.clear();
+        final aufruf = s.aktiv.moodle.lesen('/course/view.php?id=12').then((_) {}, onError: (_) {});
+        await bis(() => abgesendet() == 2);
+
+        await s.abmelden();
+        expect(s.selbstLaeuft, isFalse);
+        expect(ordner.listSync(), isEmpty);
+        await aufruf;
+        expect(s.aktiv.moodle.angemeldet, isFalse);
+        expect(s.aktiv.freigaben.aktuell, isNull);
       },
       skip: skip,
       timeout: const Timeout(Duration(minutes: 2)),

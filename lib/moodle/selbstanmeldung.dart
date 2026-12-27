@@ -7,8 +7,9 @@
 // Die Grenzen:
 //   - Geklickt wird nur auf der Anmeldeseite der Instanz und nur ein Knopf, der
 //     eindeutig der gemerkte ist.
-//   - Ausgefüllt und abgesendet wird nur auf der bestätigten Herkunft; das
-//     Skript prüft sie unmittelbar davor selbst.
+//   - Ausgefüllt und abgesendet wird nur auf der bestätigten Herkunft und nur,
+//     wenn das Formular auch dorthin sendet; das Skript prüft beides
+//     unmittelbar davor selbst.
 //   - Das Passwort geht je Anmeldung höchstens einmal ab, und erst, nachdem
 //     die Sperre gespeichert ist ([SelbstAuftrag.vorDemPasswort]).
 //   - Ins Protokoll kommen nur feste Texte.
@@ -158,13 +159,23 @@ String _klickSkript(String seite, String ziel) =>
   return true;
 })()''';
 
-/// Die Felder des Anmeldeformulars und sein einer Absende-Knopf.
+/// Die Felder des Anmeldeformulars, sein einer Absende-Knopf und ob es an die
+/// Herkunft der Seite sendet. Über `getAttribute`, weil ein Feld namens
+/// `action` die Eigenschaft des Formulars verdeckt.
 const _formular =
     '''
 $felderSkript
   const formular = (p || b) ? (p || b).form : null;
   const knoepfe = formular ? [...formular.elements].filter(e => e.type === 'submit' &&
       e.getClientRects().length > 0 && getComputedStyle(e).visibility !== 'hidden') : [];
+  const eigenesZiel = () => {
+    const ziel = knoepfe[0].getAttribute('formaction') || formular.getAttribute('action');
+    try {
+      return !ziel || new URL(ziel, document.baseURI).origin === location.origin;
+    } catch (_) {
+      return false;
+    }
+  };
 ''';
 
 String _bereit(String herkunft) =>
@@ -175,11 +186,11 @@ String _bereit(String herkunft) =>
   }
   $_formular
   if (!p && !b) return '';
-  return knoepfe.length === 1 ? (b ? 'b' : '') + (p ? 'p' : '') : 'unklar';
+  return knoepfe.length === 1 && eigenesZiel() ? (b ? 'b' : '') + (p ? 'p' : '') : 'unklar';
 })()''';
 
 /// Füllt die leeren Felder und klickt den Absende-Knopf, in einem Zug: Die
-/// Herkunft wird unmittelbar davor geprüft.
+/// Herkunft und Absendeziel werden unmittelbar davor geprüft.
 String _absendeSkript(String herkunft, {required String benutzer, String? passwort}) {
   final werte = jsonEncode({'herkunft': herkunft, 'benutzer': benutzer, 'passwort': passwort});
   return '''
@@ -187,7 +198,7 @@ String _absendeSkript(String herkunft, {required String benutzer, String? passwo
   const w = $werte;
   if (window !== window.top || location.origin !== w.herkunft) return '';
   $_formular
-  if (knoepfe.length !== 1 || (w.passwort === null) !== (p === null)) return '';
+  if (knoepfe.length !== 1 || !eigenesZiel() || (w.passwort === null) !== (p === null)) return '';
   const setzen = (e, wert) => {
     if (!e || wert === null || e.value !== '') return;
     Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(e, wert);

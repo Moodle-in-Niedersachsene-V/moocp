@@ -433,7 +433,7 @@ Wie sich ein Instanzprofil bei Moodle anmeldet: mit Benutzername und Passwort in
 _Englisch_: sign-in method
 
 **SSO-Anmeldung**
-Die Anmeldung über einen Knopf auf der Anmeldeseite von Moodle, der zu einem anderen Anbieter führt (etwa IServ, Bildungscloud oder ein anderer OpenID-Connect-Anbieter). Die Lehrkraft meldet sich in einem Browser an, den die App startet und danach schließt; den Knopf drückt sie selbst. Ein Passwort kennt die App dabei nur, wenn die Lehrkraft es für die Ausfüllhilfe hinterlegt hat.
+Die Anmeldung über einen Knopf auf der Anmeldeseite von Moodle, der zu einem anderen Anbieter führt (etwa IServ, Bildungscloud oder ein anderer OpenID-Connect-Anbieter). Die Lehrkraft meldet sich in einem Browser an, den die App startet und danach schließt; den Knopf drückt sie selbst, außer bei der Selbstanmeldung. Ein Passwort kennt die App dabei nur, wenn die Lehrkraft es für die Ausfüllhilfe hinterlegt hat.
 _Englisch_: SSO sign-in
 _Vermeiden_: OIDC-Login, Webanmeldung
 
@@ -443,8 +443,14 @@ _Englisch_: autofill
 _Vermeiden_: automatische Anmeldung, Passwortmanager
 _Nicht zu verwechseln mit_: Anmeldedaten speichern (Benutzername und Passwort für Moodle selbst).
 
+**Selbstanmeldung**
+Die freiwillige Stufe über der Ausfüllhilfe: Mit ihrem Haken klickt die App beim Start und nach Ablauf der Sitzung in einem unsichtbaren Browser den gemerkten Anbieter-Knopf, füllt aus und sendet selbst ab. Sie ruht, wenn ein abgesendetes Passwort keine Anmeldung brachte.
+_Englisch_: automatic sign-in
+_Vermeiden_: Auto-Login, Vollautomatik
+_Nicht zu verwechseln mit_: Ausfüllhilfe (nur ausfüllen), Anmeldung aufrechterhalten (nur die Sitzung halten).
+
 **Anmeldung aufrechterhalten**
-Die Wahl der Lehrkraft, dass die App eine Moodle-Sitzung nach SSO-Anmeldung am Leben hält und sie über Neustart und Update hinweg behält. Dafür speichert die App nur die Sitzungscookies der Instanz im sicheren Speicher des Systems; ist die Sitzung bei Moodle inzwischen abgelaufen, meldet sich die Lehrkraft neu an.
+Die Wahl der Lehrkraft, dass die App eine Moodle-Sitzung nach SSO-Anmeldung am Leben hält und sie über Neustart und Update hinweg behält. Dafür speichert die App nur die Sitzungscookies der Instanz im sicheren Speicher des Systems; ist die Sitzung bei Moodle inzwischen abgelaufen, meldet sich die Lehrkraft neu an (oder die Selbstanmeldung).
 _Englisch_: keep session alive
 _Nicht zu verwechseln mit_: Anmeldedaten speichern (bei Benutzername und Passwort).
 

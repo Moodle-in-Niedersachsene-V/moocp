@@ -32,13 +32,13 @@ class GesteuerterAnmeldeStarter implements AnmeldeBrowserStarter {
     this.anlaufgrenze = const Duration(seconds: 30),
     this.hartBeenden,
   }) {
-    // [browserWahl], [adapter], [zusatzArgumente] und [ohneFenster] sind nur für
-    // Tests da (main.dart gibt sie nie mit) und werfen außerhalb des
-    // Testbetriebs. Sie öffnen so keinen Weg im Betrieb: Der Browser bleibt
-    // sichtbar und an der Pipe. Ein Port für die Fernsteuerung (E18) ist nie
-    // erlaubt, auch im Test nicht: Er erreichte jedes Konto des Rechners.
-    if (!testbetriebAktiv && (ohneFenster || browserWahl != null || adapter != null || zusatzArgumente.isNotEmpty)) {
-      throw StateError('Browserwahl, Zusatzschalter und ein Anmelde-Browser ohne Fenster gibt es nur im Test.');
+    // [browserWahl], [adapter] und [zusatzArgumente] sind nur für Tests da
+    // (main.dart gibt sie nie mit) und werfen außerhalb des Testbetriebs. Sie
+    // öffnen so keinen Weg im Betrieb: Der Browser bleibt an der Pipe. Ein Port
+    // für die Fernsteuerung (E18) ist nie erlaubt, auch im Test nicht: Er
+    // erreichte jedes Konto des Rechners.
+    if (!testbetriebAktiv && (browserWahl != null || adapter != null || zusatzArgumente.isNotEmpty)) {
+      throw StateError('Browserwahl und Zusatzschalter gibt es nur im Test.');
     }
     if (zusatzArgumente.any(fernsteuerungOhnePipe)) {
       throw StateError('Der Anmelde-Browser wird nie über einen Port gesteuert.');
@@ -55,7 +55,7 @@ class GesteuerterAnmeldeStarter implements AnmeldeBrowserStarter {
   /// Fertig gewählter Browser (Tests); sonst die Suche ([browserWaehlen]).
   final BrowserWahl? browserWahl;
 
-  /// Nur im Test: Der Browser läuft ohne Fenster.
+  /// Der Browser läuft ohne Fenster: nur für die Selbstanmeldung (E41).
   final bool ohneFenster;
 
   /// Weitere Schalter (im Test `--no-sandbox` als Container-Benutzer).
@@ -97,8 +97,7 @@ class GesteuerterAnmeldeBrowser implements AnmeldeBrowser {
   var _beendet = false;
 
   /// Nur im Test (testschalter.dart): führt ein Skript in der Seite aus. Der
-  /// Integrationstest klickt damit den Anmeldeknopf, den im Betrieb die
-  /// Lehrkraft klickt; die App selbst klickt und tippt nie.
+  /// Integrationstest spielt damit die Lehrkraft.
   @visibleForTesting
   Future<Object?> skriptFuerTest(String js) {
     if (!testbetriebAktiv) throw StateError('Nur im Test.');
@@ -122,6 +121,9 @@ class GesteuerterAnmeldeBrowser implements AnmeldeBrowser {
 
   @override
   Stream<Uri> get navigationen => _browser.navigationen;
+
+  @override
+  Stream<({String seite, String ziel})> get anforderungen => _browser.anforderungen;
 
   @override
   Future<void> get geschlossenVonLehrkraft => _zu.future;

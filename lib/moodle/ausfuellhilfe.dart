@@ -1,6 +1,7 @@
 // Die Ausfüllhilfe der SSO-Anmeldung (E41): Hat die Lehrkraft Benutzername und
-// Passwort ihres Anbieters hinterlegt, trägt die App sie im Anmelde-Browser
-// ein. Sie klickt nichts und sendet nichts ab; das tut die Lehrkraft.
+// Passwort ihres Anbieters hinterlegt, trägt die App sie im sichtbaren
+// Anmelde-Browser ein. Sie klickt dabei nichts und sendet nichts ab; das tut
+// die Lehrkraft. Absenden kann nur die Selbstanmeldung (selbstanmeldung.dart).
 //
 // Ohne hinterlegte Daten läuft hier kein Skript. Ausgefüllt wird nur im
 // obersten Rahmen, nur auf genau der Herkunft (Schema, Rechner, Port), die die
@@ -45,6 +46,12 @@ class AusfuellAuftrag {
   /// Abstand, in dem die Seite auf ein Anmeldeformular geprüft wird; ein
   /// Anbieter kann es erst nach dem Laden aufbauen.
   final Duration takt;
+
+  /// Ergebnis für die Selbstanmeldung: ob das Passwort ausgefüllt wurde, und
+  /// der Anbieter-Knopf, über den die gelungene Anmeldung ging
+  /// (selbstanmeldung.dart); leer: ohne Knopf, null: nicht erkannt.
+  bool passwortAusgefuellt = false;
+  String? knopf;
 }
 
 /// Prüft die Seite im [browser], bis [ende] sich erfüllt oder beide Felder
@@ -62,7 +69,7 @@ Future<void> ausfuellhilfe(AnmeldeBrowser browser, Uri instanz, AusfuellAuftrag 
     try {
       // Leer, wenn die Seite kein Anmeldeformular zeigt.
       final seite = await browser.auswerten(_pruefen);
-      if (seite is String && !vorbei && _erlaubt(seite, instanz) && !abgelehnt.contains(seite)) {
+      if (seite is String && !vorbei && herkunftErlaubt(seite, instanz) && !abgelehnt.contains(seite)) {
         if (herkunft == null) {
           if (await auftrag.bestaetigen(seite, ende) && !vorbei) {
             herkunft = seite;
@@ -82,6 +89,7 @@ Future<void> ausfuellhilfe(AnmeldeBrowser browser, Uri instanz, AusfuellAuftrag 
           if (getan is String) {
             benutzerDa = benutzerDa || getan.contains('b');
             passwortDa = passwortDa || getan.contains('p');
+            auftrag.passwortAusgefuellt = passwortDa;
             if (!gemeldet && getan.isNotEmpty) {
               gemeldet = true;
               auftrag.ausgefuellt?.call();
@@ -100,7 +108,8 @@ Future<void> ausfuellhilfe(AnmeldeBrowser browser, Uri instanz, AusfuellAuftrag 
   }
 }
 
-bool _erlaubt(String herkunft, Uri instanz) {
+/// Ob auf [herkunft] ausgefüllt werden darf: https und nie die der Instanz.
+bool herkunftErlaubt(String herkunft, Uri instanz) {
   final u = Uri.tryParse(herkunft);
   if (u == null || u.host.isEmpty) return false;
   if (u.scheme != 'https' && !(u.scheme == 'http' && instanz.scheme == 'http')) return false;
@@ -110,7 +119,7 @@ bool _erlaubt(String herkunft, Uri instanz) {
 /// Findet die Felder eines Anmeldeformulars: genau ein sichtbares Passwortfeld
 /// (zwei oder mehr sind ein Passwortwechsel) mit dem Textfeld davor, oder, bei
 /// Anbietern mit zwei Schritten, ein als Benutzername erkennbares Feld allein.
-const _felder = r'''
+const felderSkript = r'''
   const sichtbar = e => !e.disabled && !e.readOnly && e.getClientRects().length > 0 &&
       getComputedStyle(e).visibility !== 'hidden';
   const alle = [...document.querySelectorAll('input')].filter(sichtbar);
@@ -130,7 +139,7 @@ const _felder = r'''
   }
 ''';
 
-const _pruefen = '(() => {$_felder return window === window.top && (p || b) ? location.origin : "";})()';
+const _pruefen = '(() => {$felderSkript return window === window.top && (p || b) ? location.origin : "";})()';
 
 /// Trägt die Werte in leere Felder ein und meldet, welche Felder gesetzt sind
 /// (`b`, `p`). Die Herkunft prüft das Skript selbst noch einmal, damit ein
@@ -141,7 +150,7 @@ String ausfuellSkript({required String herkunft, String? benutzer, String? passw
 (() => {
   const w = $werte;
   if (window !== window.top || location.origin !== w.herkunft) return '';
-  $_felder
+  $felderSkript
   const setzen = (e, wert) => {
     if (!e || wert === null) return false;
     if (e.value === '') {

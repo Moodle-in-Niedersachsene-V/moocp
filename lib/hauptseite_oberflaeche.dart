@@ -192,10 +192,12 @@ extension _HauptseiteOberflaeche on _HauptseiteState {
                     // Neu geladen bei anderem Profil, anderer Adresse und nach
                     // einer Anmeldung (dann ist der Rechner bestätigt).
                     ausfuellhilfe: AusfuellhilfeBereich(
-                      key: ValueKey((_profil.kennung, _profil.adresse, angemeldet, _sitzungen.beschaeftigt)),
+                      key: ValueKey(
+                          (_profil.kennung, _profil.adresse, angemeldet, _sitzungen.beschaeftigt, _sitzungen.selbstLaeuft)),
                       laden: _sitzungen.ausfuellhilfeStand,
                       speichern: _sitzungen.ausfuellhilfeSpeichern,
                       entfernen: _sitzungen.ausfuellhilfeEntfernen,
+                      automatik: _sitzungen.ausfuellhilfeAutomatik,
                       gesperrt: _sitzungen.beschaeftigt || _sitzungen.wartet || !_addressUsable,
                     ),
                     passwortTeil: Column(

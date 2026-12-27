@@ -134,8 +134,8 @@ enum BrowserArt {
   /// im Ordner [profil]. Nie ein Port: Die Steuerung läuft über die Pipe
   /// (`--remote-debugging-pipe`, fd 3 und 4). Der Browser startet mit
   /// about:blank: Die Steuerung steht, bevor eine Seite geladen wird.
-  /// [ohneFenster] gilt nur für die Anmeldung und nur im Integrationstest; ein
-  /// Bildschirmfoto hat nie ein Fenster.
+  /// [ohneFenster] gilt nur für die Anmeldung und nur für die Selbstanmeldung
+  /// (E41); ein Bildschirmfoto hat nie ein Fenster.
   ///
   /// Ein Bildschirmfoto braucht [proxy], die Adresse des gesperrten Proxys der
   /// App (netzsperre.dart): Alles, was der Browser am Abfangen vorbei aufbauen

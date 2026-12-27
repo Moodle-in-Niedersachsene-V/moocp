@@ -55,8 +55,9 @@ String pluginProtokollName(PluginEintrag e) => '„${e.anzeigename}“ ${e.besch
 /// Was die KI von dem Aufruf bekommt, der beim Absturz lief. Er sagt nicht,
 /// das Plugin sei ausgefallen: Das steht erst nach dem Neustart fest, und
 /// meist arbeitet es einen Augenblick später wieder.
-String absturzText(PluginEintrag e) =>
-    'Das Plugin „${e.anzeigename}“ hat sich während dieses Aufrufs unerwartet beendet. '
+/// [forUpdate]: the app ended it to install an update the teacher asked for.
+String absturzText(PluginEintrag e, {bool forUpdate = false}) =>
+    '${forUpdate ? 'moocp hat das Plugin „${e.anzeigename}“ während dieses Aufrufs für ein Update beendet. ' : 'Das Plugin „${e.anzeigename}“ hat sich während dieses Aufrufs unerwartet beendet. '}'
     'Der Aufruf ist nicht zu Ende gelaufen und wird nicht wiederholt; ob davor schon '
     'etwas geschehen ist, ist offen. moocp startet das Plugin neu; gelingt das nicht, '
     'melden seine Werkzeuge den Ausfall.';
@@ -88,10 +89,13 @@ class LaufendesPlugin {
   /// Geheim: in keinem Protokoll.
   final String schluessel;
 
-  /// Erfüllt sich, wenn das Programm unerwartet endet; ein laufender Aufruf
+  /// Erfüllt sich, wenn das Programm unerwartet oder für ein Update endet; ein laufender Aufruf
   /// bekommt dann sofort den Fehler, statt auf eine Antwort zu warten, die
   /// nicht mehr kommt.
   final abgestuerzt = Completer<void>();
+
+  /// Whether the app is ending the program to install an update.
+  bool endedForUpdate = false;
 
   String get name => pluginProtokollName(eintrag);
 }

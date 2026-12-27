@@ -49,7 +49,7 @@ Status: gilt (2026-12-16), ab Schnittstellenversion 2; der Anmeldebrowser ist no
 **Nicht Teil dieser Version.** Vorlagen von Plugins für Interaktive Elemente (E22) haben ein eigenes Issue.
 
 
-**Installation im laufenden Betrieb.** Neue Plugins starten nach Zustimmung ohne App-Neustart. Bei einem vorbereiteten Update ersetzt der sichere Versionswechsel den üblichen Absturz-Neustart; solange bekannte Programme weiterlaufen oder der Wechsel scheitert, bleibt der Auftrag ausstehend und lässt sich verwerfen. Verfahren, Prozesskennungen, Skills und Grenzen: [E46](0046-plugin-marketplace.md).
+**Installation im laufenden Betrieb.** Neue Plugins starten nach Zustimmung ohne App-Neustart. Ein Update beendet das Plugin, ersetzt es und startet es wieder; gelingt das nicht, bleibt es ausstehend und lässt sich verwerfen. Verfahren, Prozesskennungen, Skills und Grenzen: [E46](0046-plugin-marketplace.md).
 
 ## Verworfen
 

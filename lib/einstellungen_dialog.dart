@@ -56,6 +56,9 @@ enum EinstellungenErgebnis {
   /// Ein Update wird installiert: Die App muss sich jetzt beenden.
   beenden,
 
+  /// The app quits and starts again, to finish the update of a plugin.
+  restart,
+
   /// Das aktuell ausgewählte MCP-Profil entfernen.
   profilLoeschen,
 
@@ -410,7 +413,7 @@ class _EinstellungenDialogState extends State<EinstellungenDialog> {
 
   /// Closes the settings. A check still running in „KI-Werkzeuge“ is awaited
   /// first: if it finds no tool set up, the app must not go on without one
-  /// (E13), so every result but „Beenden“ becomes [EinstellungenErgebnis.einrichten].
+  /// (E13), so every result that does not quit the app becomes [EinstellungenErgebnis.einrichten].
   Future<void> _schliessen(EinstellungenErgebnis ergebnis) async {
     if (_schliesst) return;
     _schliesst = true;
@@ -421,7 +424,9 @@ class _EinstellungenDialogState extends State<EinstellungenDialog> {
     final ohneWerkzeug = _einrichtungGeprueft && e != null && !e.bereit;
     Navigator.pop(
       context,
-      ohneWerkzeug && ergebnis != EinstellungenErgebnis.beenden ? EinstellungenErgebnis.einrichten : ergebnis,
+      ohneWerkzeug && ergebnis != EinstellungenErgebnis.beenden && ergebnis != EinstellungenErgebnis.restart
+          ? EinstellungenErgebnis.einrichten
+          : ergebnis,
     );
   }
 
@@ -627,6 +632,7 @@ class _EinstellungenDialogState extends State<EinstellungenDialog> {
         einstellungen: widget.einstellungen,
         updatefaehig: widget.pluginUpdatefaehig,
         suche: _pluginSuche,
+        onRestartApp: () => unawaited(_schliessen(EinstellungenErgebnis.restart)),
         // The count beside „Plugins“ follows the list.
         onChanged: _pluginsGeaendert,
       );

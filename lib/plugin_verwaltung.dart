@@ -73,8 +73,13 @@ class PluginsBereich extends StatefulWidget {
     this.einstellungen,
     this.updatefaehig = false,
     this.suche,
+    this.onRestartApp,
     super.key,
   });
+
+  /// Restarts moocp, offered when an update could not replace a plugin; null
+  /// where the app cannot do it.
+  final VoidCallback? onRestartApp;
 
   /// Der Marketplace (E46); ohne ihn zeigt die Ansicht nur Installiertes.
   final Marketplace? marketplace;
@@ -183,11 +188,19 @@ class _PluginsBereichState extends State<PluginsBereich> {
   Profil? get _gewaehltesProfil =>
       widget.aktuellesProfil ?? (widget.profile.isNotEmpty ? widget.profile.first : null);
 
-  /// Die gefundenen Updates, ohne die, die seither zurückgerufen sind.
+  /// Die gefundenen Updates, ohne die, die seither zurückgerufen oder
+  /// eingesetzt sind oder schon ausstehen (LaufendePlugins.pendingVersion).
   Map<String, PluginUpdatePruefung> get _funde => {
     for (final MapEntry(:key, :value) in _updates.entries)
-      if (value.neu case final neu? when !_zurueckgerufen(value.eintrag, neu.version)) key: value,
+      if (value.neu case final neu?
+          when !_zurueckgerufen(value.eintrag, neu.version) &&
+              _installedVersion(key) != neu.version &&
+              widget.laufende?.pendingVersion(key) != neu.version)
+        key: value,
   };
+
+  String? _installedVersion(String folder) =>
+      widget.plugins.eintraege.where((e) => e.ordner == folder).firstOrNull?.beschreibung?.version;
 
   bool _zurueckgerufen(PluginEintrag e, String version) {
     final kurzname = e.beschreibung?.kurzname;
@@ -329,6 +342,7 @@ class _PluginsBereichState extends State<PluginsBereich> {
       final text = angebote[kurzname]?.beschreibung.kurzbeschreibung ?? e.beschreibung?.kurzbeschreibung;
       if (!suchePasst(_suche.text, [e.anzeigename, kurzname, text])) continue;
       final update = _funde[e.ordner]?.neu?.version;
+      final pending = widget.laufende?.pendingVersion(e.ordner);
       final problem = _hatProblem(s);
       final auffaellig = problem ||
           s.zustand == PluginZustand.offen ||
@@ -336,12 +350,12 @@ class _PluginsBereichState extends State<PluginsBereich> {
           s.zustand == PluginZustand.zurueckgerufen ||
           widget.plugins.eingestelltGrund(e) != null;
       // Was Aufmerksamkeit braucht, verbirgt die Zielgruppe nicht.
-      if (!auffaellig && update == null && !zielgruppePasst(eintrag?.zielgruppen ?? const {}, _zielgruppe)) continue;
-      (auffaellig || update != null ? aufmerksamkeit : vorhanden).add(
+      if (!auffaellig && update == null && pending == null && !zielgruppePasst(eintrag?.zielgruppen ?? const {}, _zielgruppe)) continue;
+      (auffaellig || update != null || pending != null ? aufmerksamkeit : vorhanden).add(
         PluginZeile(
           id: 'i:${e.ordner}',
           name: e.anzeigename,
-          unterzeile: _installiertUnterzeile(s, problem: problem, update: update),
+          unterzeile: _installiertUnterzeile(s, problem: problem, update: update, pending: pending),
           auffaellig: auffaellig,
           update: update,
           onUpdate: widget.pluginsOrdner == null ? null : () => unawaited(_updatesEinspielen([e.ordner])),

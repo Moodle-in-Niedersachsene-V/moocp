@@ -483,11 +483,11 @@ class PluginAufrufAusfuehrung {
   }
 
   Future<String> _aufrufenBei(LaufendesPlugin l, WerkzeugAufruf aufruf, Future<void> abbruch) async {
-    final text = absturzText(l.eintrag);
+    String text() => absturzText(l.eintrag, forUpdate: l.endedForUpdate);
     try {
       return await Future.any([
         l.verbindung.aufrufen(aufruf, abbruch: abbruch),
-        l.abgestuerzt.future.then<String>((_) => throw MoodleFehler(text)),
+        l.abgestuerzt.future.then<String>((_) => throw MoodleFehler(text())),
       ]);
     } on MoodleFehler {
       rethrow;
@@ -495,7 +495,7 @@ class PluginAufrufAusfuehrung {
       final weg = await l.abgestuerzt.future
           .then((_) => true)
           .timeout(const Duration(seconds: 2), onTimeout: () => false);
-      if (weg) throw MoodleFehler(text);
+      if (weg) throw MoodleFehler(text());
       rethrow;
     }
   }
@@ -507,11 +507,11 @@ class PluginAufrufAusfuehrung {
     required String token,
     required Future<void> abbruch,
   }) async {
-    final text = absturzText(l.eintrag);
+    String text() => absturzText(l.eintrag, forUpdate: l.endedForUpdate);
     try {
       return await Future.any([
         l.verbindung.aktionAusloesen(kennung: kennung, profil: profil, token: token, abbruch: abbruch),
-        l.abgestuerzt.future.then<AktionAntwort>((_) => throw MoodleFehler(text)),
+        l.abgestuerzt.future.then<AktionAntwort>((_) => throw MoodleFehler(text())),
       ]);
     } on MoodleFehler {
       rethrow;
@@ -519,7 +519,7 @@ class PluginAufrufAusfuehrung {
       final weg = await l.abgestuerzt.future
           .then((_) => true)
           .timeout(const Duration(seconds: 2), onTimeout: () => false);
-      if (weg) throw MoodleFehler(text);
+      if (weg) throw MoodleFehler(text());
       rethrow;
     }
   }

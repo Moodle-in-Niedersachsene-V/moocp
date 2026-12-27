@@ -27,6 +27,7 @@ import 'mcp/mcp_dienst.dart';
 import 'moodle/account_privileges.dart';
 import 'moodle/instanzadresse.dart';
 import 'moodle/moodle_zugang.dart';
+import 'plattform/neustart.dart';
 import 'plattform/window_placement_keeper.dart';
 import 'plugin/entwicklung.dart';
 import 'plugin/laufende_plugins.dart';
@@ -545,6 +546,8 @@ class _HauptseiteState extends State<Hauptseite> with WidgetsBindingObserver {
     switch (ergebnis) {
       case EinstellungenErgebnis.beenden:
         await _beenden();
+      case EinstellungenErgebnis.restart:
+        await _restartApp();
       case EinstellungenErgebnis.einrichten:
         await _einrichtungPruefen(immer: true);
       case EinstellungenErgebnis.profilLoeschen:
@@ -642,6 +645,27 @@ class _HauptseiteState extends State<Hauptseite> with WidgetsBindingObserver {
       _schliessen = true;
       appFenster()?.close();
     }
+  }
+
+  /// Quits moocp and starts it again. If the helper that starts it cannot run,
+  /// the app stays open and says so.
+  Future<void> _restartApp() async {
+    try {
+      await appNeustartVorbereiten();
+    } catch (x) {
+      widget.protokoll.eintrag(Art.fehler, 'moocp nicht neu gestartet (${x.runtimeType})');
+      if (!mounted) return;
+      await showDialog<void>(
+        context: context,
+        builder: (c) => AlertDialog(
+          title: const Text('moocp ließ sich nicht neu starten'),
+          content: const Text('Bitte beenden Sie moocp und starten Sie es selbst wieder.'),
+          actions: [FilledButton(onPressed: () => Navigator.pop(c), child: const Text('Schließen'))],
+        ),
+      );
+      return;
+    }
+    await _beenden();
   }
 
   Future<void> _profilBearbeiten({bool neu = false}) async {

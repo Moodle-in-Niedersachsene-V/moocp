@@ -178,7 +178,10 @@ class LaufendePlugins implements WerkzeugQuelle {
       werkzeugeMelden: () => _werkzeuge.melden(),
       istBeendet: () => _beendet,
       installationWartet: _installationen.containsKey,
-      startGesperrt: (ordner) => _installiertGerade.contains(ordner) || _installationen.containsKey(ordner),
+      // After a failed update the previous version keeps running.
+      startGesperrt: (ordner) =>
+          _installiertGerade.contains(ordner) ||
+          (_installationen.containsKey(ordner) && !_installationsFehler.containsKey(ordner)),
       nachPluginEnde: _nachPluginEndeInstallieren,
     );
     _werkzeuge = PluginWerkzeugliste(

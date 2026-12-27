@@ -15,8 +15,8 @@ extension PluginLiveInstallationen on LaufendePlugins {
     final fehler = _installationsFehler[ordner];
     if (fehler != null) return fehler;
     if (_installationen.containsKey(ordner)) {
-      final weiter = (_prozesse.laufendFuer(ordner) != null) ? 'Das Plugin arbeitet weiter. ' : '';
-      return 'Update vorbereitet. ${weiter}Die Installation wartet auf das Ende der bekannten Programme; offene Fenster und Hintergrundarbeit werden nicht unterbrochen.';
+      return 'Update vorbereitet. Programme, die das Plugin geöffnet hat, laufen noch. '
+          'Schließen Sie sie; moocp setzt das Update dann von selbst ein und startet das Plugin.';
     }
     return _installationsInfo[ordner];
   }
@@ -57,6 +57,7 @@ extension PluginLiveInstallationen on LaufendePlugins {
 
   Future<void> _alteVersionWiederherstellen(PluginEintrag e) async {
     if (_beendet ||
+        e.ohneProgramm ||
         _prozesse.startet(e.ordner) ||
         (_prozesse.neustartFuer(e.ordner) != null) ||
         (_prozesse.laufendFuer(e.ordner) != null)) {
@@ -95,17 +96,54 @@ extension PluginLiveInstallationen on LaufendePlugins {
     }
   }
 
+  /// Whether the prepared installation in [folder] failed, rather than waiting
+  /// for programs the plugin has opened.
+  bool installationFailed(String folder) => _installationsFehler.containsKey(folder);
+
   bool installationWartet(PluginEintrag e) => _installationen.containsKey(e.ordner);
 
-  Future<void> installationFortsetzen(PluginEintrag e) async {
+  /// The version waiting to be installed for [folder]; null if none is.
+  String? pendingVersion(String folder) {
+    final order = _installationen[folder];
+    return order == null ? null : PluginArchivName.ausDateiname(order.archiv.uri.pathSegments.last)?.version;
+  }
+
+  /// Installs the waiting update of [e] now and starts the plugin. Returns
+  /// whether the new version is in place.
+  Future<bool> installationFortsetzen(PluginEintrag e) async {
     final wurzel = _installationsWurzel;
-    if (wurzel == null || !_installationen.containsKey(e.ordner)) return;
+    if (wurzel == null || !_installationen.containsKey(e.ordner)) return false;
     _installationsFehler.remove(e.ordner);
-    if (await _installationAnwenden(e.ordner, wurzel)) {
+    final installed = await _replaceRunning(e.ordner, wurzel);
+    if (installed) {
       await zugestimmteStarten();
       _installationsBereitschaftMelden(e.ordner);
     }
     zustaende.benachrichtigen();
+    return installed;
+  }
+
+  /// Ends the running plugin in [folder] and installs its waiting order. If
+  /// that fails, the previous version runs again and the order stays.
+  Future<bool> _replaceRunning(String folder, Directory pluginsOrdner) async {
+    // Outside the installation chain: a restart may be waiting for it.
+    await _prozesse.startAbwarten(folder);
+    if (_prozesse.laufendFuer(folder) case final running?) {
+      await _prozesse.pluginBeenden(running.eintrag, forUpdate: true);
+    }
+    // Child programs end a moment after the plugin; the timer may also have
+    // installed the order in the meantime.
+    for (var attempt = 0; attempt < 10; attempt++) {
+      await _installationAnwenden(folder, pluginsOrdner);
+      if (_beendet || !_installationen.containsKey(folder) || _installationsFehler.containsKey(folder)) break;
+      await Future<void>.delayed(const Duration(milliseconds: 300));
+    }
+    if (!_installationen.containsKey(folder)) return true;
+    if (_installationsFehler.containsKey(folder)) {
+      final previous = _plugins?.eintraege.where((e) => e.ordner == folder).firstOrNull;
+      if (previous != null) await _alteVersionWiederherstellen(previous);
+    }
+    return false;
   }
 
   /// Liest dauerhaft vorbereitete Aufträge vor dem normalen Plugin-Start.
@@ -137,10 +175,13 @@ extension PluginLiveInstallationen on LaufendePlugins {
     }
   }
 
-  /// Bereitet ein Archiv vor und setzt es nur ein, wenn kein Programm des
-  /// Plugins läuft oder startet. Die Schnittstelle belegt keine Ruhe von
-  /// Hintergrundarbeit; ein laufendes Programm bleibt deshalb unangetastet.
-  /// true: eingesetzt; false: dauerhaft vorgemerkt.
+  /// Prüft ein Archiv, beendet das laufende Plugin und setzt den neuen Stand
+  /// ein; starten lässt ihn der Aufrufer ([zugestimmteStarten]). Der Klick der
+  /// Lehrkraft ist das Ja zum Beenden (E46). Scheitert die Prüfung, läuft das
+  /// Plugin unverändert weiter.
+  /// true: eingesetzt; false: vorgemerkt, weil ein vom Plugin geöffnetes
+  /// Programm weiterläuft oder das Einsetzen scheiterte
+  /// ([installationFailed], [installationsHinweisFuerOrdner]).
   Future<bool> archivInstallieren(
     File datei, {
     required Plugins plugins,
@@ -150,20 +191,26 @@ extension PluginLiveInstallationen on LaufendePlugins {
     bool automatisch = false,
     String? system,
     String? arch,
-  }) => _installationSerialisiert(
-    () => _archivVorbereiten(
-      datei,
-      plugins: plugins,
-      pluginsOrdner: pluginsOrdner,
-      herkunft: herkunft,
-      update: update,
-      automatisch: automatisch,
-      system: system,
-      arch: arch,
-    ),
-  );
+  }) async {
+    final folder = await _installationSerialisiert(
+      () => _archivVorbereiten(
+        datei,
+        plugins: plugins,
+        pluginsOrdner: pluginsOrdner,
+        herkunft: herkunft,
+        update: update,
+        automatisch: automatisch,
+        system: system,
+        arch: arch,
+      ),
+    );
+    return _replaceRunning(folder, pluginsOrdner);
+  }
 
-  Future<bool> _archivVorbereiten(
+  /// Checks the archive and stores it as an order that survives a restart of
+  /// the app. An order already waiting for the same plugin is replaced.
+  /// Returns the plugin folder.
+  Future<String> _archivVorbereiten(
     File datei, {
     required Plugins plugins,
     required Directory pluginsOrdner,
@@ -179,9 +226,7 @@ extension PluginLiveInstallationen on LaufendePlugins {
     final name = PluginArchivName.ausDateiname(datei.uri.pathSegments.last);
     if (name == null) throw const PluginFehler('Ungültiger Plugin-Archivname.');
     final ziel = update?.ordner ?? name.kurzname;
-    if (_installationen.containsKey(ziel)) {
-      throw const PluginFehler('Für dieses Plugin ist bereits eine Installation vorbereitet.');
-    }
+    final waiting = _installationen[ziel];
     String? vorher;
     if (update != null) vorher = await pluginPruefsumme(Directory(update.pfad));
     // Erst vollständig prüfen und entpacken; der vorhandene Stand bleibt bis
@@ -213,7 +258,7 @@ extension PluginLiveInstallationen on LaufendePlugins {
       vorher: vorher,
       herkunft: herkunft.schluessel,
       automatisch: automatisch,
-      prozesse: familie,
+      prozesse: {...?waiting?.prozesse, ...familie},
       system: system,
       arch: arch,
     );
@@ -221,13 +266,10 @@ extension PluginLiveInstallationen on LaufendePlugins {
     _installationsInfo.remove(ziel);
     _installationsSkillFehler.remove(ziel);
     _installationen[ziel] = a;
+    if (waiting != null) await _installationsablage!.entfernen(waiting);
     _installationsTimerPflegen();
     zustaende.benachrichtigen();
-    if (_prozesse.bekannt(ziel) &&
-        ((_prozesse.laufendFuer(ziel) != null) || (_prozesse.neustartFuer(ziel) != null) || _prozesse.startet(ziel))) {
-      return false;
-    }
-    return _installationAnwendenSerial(ziel, pluginsOrdner);
+    return ziel;
   }
 
   void _installationsRechtePruefen(PluginBeschreibung b, String ziel, bool automatisch) {
@@ -301,7 +343,7 @@ extension PluginLiveInstallationen on LaufendePlugins {
       return false;
     } catch (x) {
       _installationsFehler[ziel] =
-          'Die vorbereitete Installation ist fehlgeschlagen (${x.runtimeType}). Der Auftrag bleibt erhalten.';
+          'Die Installation ist fehlgeschlagen: ${x is PluginFehler ? x.grund : '${x.runtimeType}.'}';
       _protokoll.eintrag(Art.fehler, 'Vorbereitete Plugin-Installation fehlgeschlagen (${x.runtimeType})');
       zustaende.benachrichtigen();
       return false;

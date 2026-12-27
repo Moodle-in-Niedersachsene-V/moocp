@@ -138,6 +138,9 @@ class _Anfrage extends Fake implements HttpClientRequest {
 }
 
 class _Klient extends Fake implements HttpClient {
+  @override
+  set badCertificateCallback(bool Function(X509Certificate cert, String host, int port)? wert) {}
+
   _Klient(this.github);
   final _GitHub github;
 

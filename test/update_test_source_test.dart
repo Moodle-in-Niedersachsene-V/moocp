@@ -108,11 +108,11 @@ void main() {
     expect(github.gefragt, isNotEmpty);
   });
 
-  for (final (when, testMode, instance) in [
+  for (final (situation, testMode, instance) in [
     ('without test mode', false, true),
     ('in the normal instance', true, false),
   ]) {
-    test('$when the variable has no effect', () async {
+    test('$situation the variable has no effect', () async {
       useFolder(instance: instance);
       testbetriebFuerTestsSetzen(testMode);
       await markt().laden();

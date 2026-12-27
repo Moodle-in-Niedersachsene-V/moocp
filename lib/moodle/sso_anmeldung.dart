@@ -14,6 +14,7 @@ import 'anmelde_browser.dart';
 import 'ausfuellhilfe.dart';
 import 'instanzadresse.dart';
 import 'moodle_antwort.dart' show MoodleFehler;
+import 'selbstanmeldung.dart';
 
 /// Was von einer SSO-Sitzung gespeichert wird (E41, anmeldedaten.dart): die
 /// Cookies der Instanz und die Instanzadresse, an die allein sie gehen.
@@ -23,7 +24,8 @@ typedef SsoStand = ({String instanzadresse, Map<String, String> cookies});
 enum SsoAbbruchGrund {
   browserGeschlossen('Browser geschlossen'),
   inDerApp('in der App abgebrochen'),
-  zeit('Zeit abgelaufen');
+  zeit('Zeit abgelaufen'),
+  uebergabe('an die Lehrkraft übergeben');
 
   const SsoAbbruchGrund(this.text);
 
@@ -31,7 +33,7 @@ enum SsoAbbruchGrund {
   final String text;
 }
 
-/// Die Lehrkraft hat die Anmeldung beendet, ohne dass sie gelang.
+/// Die Anmeldung endete, ohne dass sie gelang.
 class SsoAbgebrochen extends MoodleFehler {
   SsoAbgebrochen(this.grund)
     : super(
@@ -65,25 +67,39 @@ const ssoFristStandard = Duration(minutes: 15);
 /// [SsoAbgebrochen], wenn die Lehrkraft aufgibt oder die [frist] abläuft, sonst
 /// [MoodleFehler].
 ///
-/// Die Adresse der Anmeldeseite ist die der Instanz; ihr Ziel öffnet die App nie
-/// selbst, und geklickt wird nur von der Lehrkraft. Mit [ausfuellen] trägt die
-/// App die hinterlegten Zugangsdaten des Anbieters ein (ausfuellhilfe.dart).
+/// Die Adresse der Anmeldeseite ist die der Instanz. Mit [ausfuellen] trägt die
+/// App die hinterlegten Zugangsdaten des Anbieters ein (ausfuellhilfe.dart);
+/// geklickt und abgesendet wird von der Lehrkraft. Nur mit [selbst] tut die App
+/// beides selbst (selbstanmeldung.dart).
 Future<Map<String, String>> ssoBrowserAnmelden({
   required Uri basis,
   required AnmeldeBrowserStarter starter,
   Future<void>? abbruch,
   Duration frist = ssoFristStandard,
   AusfuellAuftrag? ausfuellen,
+  SelbstAuftrag? selbst,
 }) async {
   final instanz = Instanzadresse.ausEingabe('$basis', http: basis.scheme == 'http') ??
       (throw MoodleFehler('Ungültige Moodle-Adresse für die Anmeldung im Browser.'));
   final browser = await starter.oeffnen(Uri.parse(instanz.absolut('/login/index.php')));
   final ende = Completer<SsoAbbruchGrund?>();
   StreamSubscription<Uri>? abo;
+  StreamSubscription<({String seite, String ziel})>? anforderungen;
   Timer? uhr;
+  // Für den Anbieter-Knopf: ob die Anmeldeseite sich vor dem Anbieter gezeigt
+  // hat (sonst leitet sie sofort weiter), und welcher Knopf angefordert wurde.
+  var anbieterErreicht = false;
+  var anmeldeseiteGesehen = false;
+  String? knopf;
+  bool anmeldeseite(String adresse) => instanz.relativ(adresse)?.split('?').first == '/login/index.php';
   try {
     abo = browser.navigationen.listen((u) {
+      if (u.host.isNotEmpty && instanz.relativ('$u') == null) anbieterErreicht = true;
+      if (!anbieterErreicht && anmeldeseite('$u')) anmeldeseiteGesehen = true;
       if (!ende.isCompleted && ssoAbgeschlossen(u, basis)) ende.complete(null);
+    });
+    anforderungen = browser.anforderungen.listen((a) {
+      if (anmeldeseite(a.seite)) knopf = anbieterKnopf(a.ziel, instanz) ?? knopf;
     });
     unawaited(
       browser.geschlossenVonLehrkraft.then((_) {
@@ -105,6 +121,13 @@ Future<Map<String, String>> ssoBrowserAnmelden({
     if (ausfuellen != null) {
       unawaited(ausfuellhilfe(browser, basis, ausfuellen, ende.future));
     }
+    if (selbst != null) {
+      unawaited(
+        selbstAnmelden(browser, instanz, selbst, ende.future).then((aufgegeben) {
+          if (aufgegeben && !ende.isCompleted) ende.complete(SsoAbbruchGrund.uebergabe);
+        }),
+      );
+    }
     final grund = await ende.future;
     if (grund != null) throw SsoAbgebrochen(grund);
     final cookies = await browser.cookies(basis);
@@ -113,12 +136,14 @@ Future<Map<String, String>> ssoBrowserAnmelden({
         'Nach der Anmeldung hat der Browser kein Cookie der Moodle-Seite.',
       );
     }
+    ausfuellen?.knopf = anmeldeseiteGesehen ? knopf : '';
     return cookies;
   } finally {
     // Auch nach einem Fehler endet die Ausfüllhilfe.
     if (!ende.isCompleted) ende.complete(SsoAbbruchGrund.inDerApp);
     uhr?.cancel();
     await abo?.cancel();
+    await anforderungen?.cancel();
     await browser.schliessen();
   }
 }

@@ -70,11 +70,16 @@ import 'testzugang.dart';
 
 /// Die hinterlegten Zugangsdaten beim Anbieter der SSO-Anmeldung
 /// (Ausfüllhilfe, E41). [herkunft]: die von der Lehrkraft bestätigte Herkunft
-/// der Anmeldeseite des Anbieters, null vor der ersten Bestätigung.
-typedef AnbieterZugang = ({String benutzer, String passwort, String? herkunft});
+/// der Anmeldeseite des Anbieters, null vor der ersten Bestätigung. [knopf]:
+/// der Anbieter-Knopf der letzten gelungenen Anmeldung (selbstanmeldung.dart).
+typedef AnbieterZugang = ({String benutzer, String passwort, String? herkunft, String? knopf});
 
-/// Was davon ohne den sicheren Speicher bekannt ist, für die Anzeige.
-typedef AnbieterStand = ({String benutzer, String? herkunft});
+/// Was davon ohne den sicheren Speicher bekannt ist, für Anzeige und
+/// Selbstanmeldung (E41). [automatik]: der Haken „moocp meldet sich selbst an“.
+/// [ruht]: Ein abgesendetes Passwort brachte (noch) keine Anmeldung. [bereit]:
+/// Rechner und Knopf sind aus einer gelungenen Anmeldung bekannt. Ältere
+/// Versionen lesen nur Benutzername und Herkunft (E39).
+typedef AnbieterStand = ({String benutzer, String? herkunft, bool automatik, bool ruht, bool bereit});
 
 class Anmeldedaten {
   static const _merken = 'anmeldung.merken';
@@ -427,7 +432,13 @@ class Anmeldedaten {
   static AnbieterStand? _anbieterStandLesen(SharedPreferences prefs, String kennung) {
     try {
       final j = jsonDecode(prefs.getString(_schluessel(_anbieterStand, kennung)) ?? '') as Map<String, dynamic>;
-      return (benutzer: j['benutzer'] as String, herkunft: j['herkunft'] as String?);
+      return (
+        benutzer: j['benutzer'] as String,
+        herkunft: j['herkunft'] as String?,
+        automatik: j['automatik'] == true,
+        ruht: j['ruht'] == true,
+        bereit: j['bereit'] == true,
+      );
     } catch (_) {
       return null;
     }
@@ -449,6 +460,7 @@ class Anmeldedaten {
               benutzer: j['benutzer'] as String,
               passwort: j['passwort'] as String,
               herkunft: j['herkunft'] as String?,
+              knopf: j['knopf'] as String?,
             );
           }
         } catch (_) {
@@ -459,30 +471,96 @@ class Anmeldedaten {
       });
 
   /// Hinterlegt die Zugangsdaten beim Anbieter für die Instanz unter
-  /// [adresse]. Falsch: Nichts gespeichert (Testzugang, zweite Instanz oder
-  /// keine gültige Adresse).
+  /// [adresse], ohne Selbstanmeldung. Falsch: Nichts gespeichert (Testzugang,
+  /// zweite Instanz oder keine gültige Adresse).
   static Future<bool> anbieterSpeichern(AnbieterZugang z, {required String kennung, required String adresse}) =>
       _nacheinander(kennung, () async {
         if (_ohneSpeicher(kennung, adresse)) return false;
         final instanz = Instanzadresse.ausAnmeldung(adresse, http: testbetriebAktiv)?.anzeige;
         if (instanz == null) return false;
         final prefs = await SharedPreferences.getInstance();
-        // Erst als unvollständig merken: Scheitert das Schreiben, gilt nichts
-        // als hinterlegt, und Löschen findet trotzdem den Rest.
-        await _geschrieben(prefs.setString(_schluessel(_anbieterStand, kennung), '{}'));
-        await _zugriff(() => _sicher.write(
-              key: _schluessel(_anbieter, kennung),
-              value: jsonEncode({
-                'benutzer': z.benutzer,
-                'passwort': z.passwort,
-                'herkunft': z.herkunft,
-                'instanzadresse': instanz,
-              }),
-            ));
-        await _geschrieben(prefs.setString(
-          _schluessel(_anbieterStand, kennung),
-          jsonEncode({'benutzer': z.benutzer, 'herkunft': z.herkunft}),
+        await _anbieterSchreiben(prefs, kennung, z, instanz, automatik: false, ruht: false);
+        return true;
+      });
+
+  /// Merkt sich aus einer Anmeldung die bestätigte Herkunft und den
+  /// Anbieter-Knopf; Haken und Ruhe bleiben. Nur, solange noch hinterlegt ist,
+  /// was [z] nennt.
+  static Future<void> anbieterMerken(AnbieterZugang z, {required String kennung, required String adresse}) =>
+      _nacheinander(kennung, () async {
+        if (_ohneSpeicher(kennung, adresse)) return;
+        final instanz = Instanzadresse.ausAnmeldung(adresse, http: testbetriebAktiv)?.anzeige;
+        final prefs = await SharedPreferences.getInstance();
+        final stand = _anbieterStandLesen(prefs, kennung);
+        if (instanz == null || stand == null || stand.benutzer != z.benutzer) return;
+        await _anbieterSchreiben(prefs, kennung, z, instanz, automatik: stand.automatik, ruht: stand.ruht);
+      });
+
+  static Future<void> _anbieterSchreiben(
+    SharedPreferences prefs,
+    String kennung,
+    AnbieterZugang z,
+    String instanz, {
+    required bool automatik,
+    required bool ruht,
+  }) async {
+    // Erst als unvollständig merken: Scheitert das Schreiben, gilt nichts als
+    // hinterlegt, und Löschen findet trotzdem den Rest.
+    await _geschrieben(prefs.setString(_schluessel(_anbieterStand, kennung), '{}'));
+    await _zugriff(() => _sicher.write(
+          key: _schluessel(_anbieter, kennung),
+          value: jsonEncode({
+            'benutzer': z.benutzer,
+            'passwort': z.passwort,
+            'herkunft': z.herkunft,
+            'knopf': z.knopf,
+            'instanzadresse': instanz,
+          }),
         ));
+    await _anbieterStandSchreiben(prefs, kennung, (
+      benutzer: z.benutzer,
+      herkunft: z.herkunft,
+      automatik: automatik,
+      ruht: ruht,
+      bereit: z.herkunft != null && z.knopf != null,
+    ));
+  }
+
+  static Future<void> _anbieterStandSchreiben(SharedPreferences prefs, String kennung, AnbieterStand s) =>
+      _geschrieben(prefs.setString(
+        _schluessel(_anbieterStand, kennung),
+        jsonEncode({
+          'benutzer': s.benutzer,
+          'herkunft': s.herkunft,
+          'automatik': s.automatik,
+          'ruht': s.ruht,
+          'bereit': s.bereit,
+        }),
+      ));
+
+  /// Setzt den Haken „moocp meldet sich selbst an“; nur mit hinterlegten Daten.
+  static Future<void> anbieterAutomatik(bool an, {required String kennung, required String adresse}) =>
+      _nacheinander(kennung, () async {
+        if (_ohneSpeicher(kennung, adresse)) return;
+        final prefs = await SharedPreferences.getInstance();
+        final s = _anbieterStandLesen(prefs, kennung);
+        if (s == null) return;
+        await _anbieterStandSchreiben(
+            prefs, kennung, (benutzer: s.benutzer, herkunft: s.herkunft, automatik: an, ruht: s.ruht, bereit: s.bereit));
+      });
+
+  /// Sperrt die Selbstanmeldung ([ruht] wahr, vor dem Absenden des Passworts)
+  /// oder hebt die Sperre auf. Prüfen und Schreiben in einem Vorgang: Wahr
+  /// nur, wenn sich damit etwas geändert hat, also höchstens einer von zwei
+  /// gleichzeitigen Versuchen absenden darf; gesperrt wird nur mit dem Haken.
+  static Future<bool> anbieterRuhe(bool ruht, {required String kennung, required String adresse}) =>
+      _nacheinander(kennung, () async {
+        if (_ohneSpeicher(kennung, adresse)) return false;
+        final prefs = await SharedPreferences.getInstance();
+        final s = _anbieterStandLesen(prefs, kennung);
+        if (s == null || s.ruht == ruht || (ruht && !s.automatik)) return false;
+        await _anbieterStandSchreiben(
+            prefs, kennung, (benutzer: s.benutzer, herkunft: s.herkunft, automatik: s.automatik, ruht: ruht, bereit: s.bereit));
         return true;
       });
 

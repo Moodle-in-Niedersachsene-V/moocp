@@ -8,6 +8,7 @@ import '../freigabe.dart';
 import '../moodle/anmelde_browser_gesteuert.dart';
 import '../moodle/ausfuellhilfe.dart';
 import '../moodle/moodle_zugang.dart';
+import '../moodle/selbstanmeldung.dart';
 import '../moodle/sso_anmeldung.dart' show SsoStand;
 import '../plattform/linux_schluesselbund.dart' show SchluesselbundFehler;
 import '../profil.dart';
@@ -36,7 +37,22 @@ class SsoSteuerung {
   Completer<void>? _ssoAbbruch;
   Completer<void>? _ssoZu;
 
+  /// Laufende Selbstanmeldungen (E41), höchstens eine je Profil.
+  final _selbst = <Instanz, ({Completer<void> abbruch, Future<bool?> ergebnis})>{};
+
   bool get laeuft => _ssoAbbruch != null;
+
+  bool selbstLaeuft(Instanz instanz) => _selbst.containsKey(instanz);
+  bool get irgendeineSelbstLaeuft => _selbst.isNotEmpty;
+
+  /// Bricht die Selbstanmeldung von [instanz] ab und wartet, bis ihr Browser zu
+  /// ist.
+  Future<void> selbstBeenden(Instanz instanz) async {
+    final s = _selbst[instanz];
+    if (s == null) return;
+    if (!s.abbruch.isCompleted) s.abbruch.complete();
+    await s.ergebnis;
+  }
 
   String? hinweisFuer(Instanz instanz) => _sitzungHinweis[instanz];
   void hinweisEntfernen(Instanz instanz) => _sitzungHinweis.remove(instanz);
@@ -56,12 +72,94 @@ class SsoSteuerung {
     if (a != null && !a.isCompleted) a.complete();
   }
 
-  /// Bricht eine laufende SSO-Anmeldung vor dem Leeren des Arbeitsordners ab.
+  /// Bricht laufende SSO-Anmeldungen vor dem Leeren des Arbeitsordners ab.
   Future<void> vorBeendenAbbrechen() async {
     final sso = _ssoZu;
-    if (sso == null) return;
+    if (sso == null && _selbst.isEmpty) return;
     abbrechen();
-    await sso.future.timeout(const Duration(seconds: 8), onTimeout: () {});
+    await Future.wait([
+      ?sso?.future,
+      for (final i in [..._selbst.keys]) selbstBeenden(i),
+    ]).timeout(const Duration(seconds: 8), onTimeout: () => const []);
+  }
+
+  /// Meldet [instanz] ohne Zutun der Lehrkraft an, wenn ihr Haken gesetzt und
+  /// nichts gesperrt ist (E41). Null: kein Versuch; sonst, ob er gelang. Zwei
+  /// Auslöser zugleich teilen sich denselben Versuch.
+  Future<bool?> selbstAnmelden(Instanz instanz, {required void Function() beginnt}) {
+    final laufend = _selbst[instanz];
+    if (laufend != null) return laufend.ergebnis;
+    final abbruch = Completer<void>();
+    // Erst eintragen, dann beginnen: So trifft jeder Abbruch diesen Versuch.
+    final ergebnis = Completer<bool?>();
+    _selbst[instanz] = (abbruch: abbruch, ergebnis: ergebnis.future);
+    unawaited(
+      _selbstVersuch(instanz, abbruch.future, beginnt).catchError((Object e) {
+        instanz.dienst.protokoll.eintrag(Art.fehler, 'Selbstanmeldung fehlgeschlagen (${e.runtimeType})');
+        return false;
+      }).then((gelungen) {
+        _selbst.remove(instanz);
+        ergebnis.complete(gelungen);
+      }),
+    );
+    return ergebnis.future;
+  }
+
+  Future<bool?> _selbstVersuch(Instanz instanz, Future<void> abbruch, void Function() beginnt) async {
+    var abgebrochen = false;
+    unawaited(abbruch.then((_) => abgebrochen = true));
+    final p = instanz.dienst.profil;
+    final log = instanz.dienst.protokoll;
+    if (p.anmeldeart != Anmeldeart.sso || p.adresse.isEmpty || instanz.moodle.angemeldet) return null;
+    final stand = await speicher.anbieterStand(kennung: p.kennung, adresse: p.adresse);
+    if (stand == null || !stand.automatik) return null;
+    if (stand.ruht) {
+      log.eintrag(Art.anmeldung, 'Selbstanmeldung ruht, bis Sie sich selbst im Browser angemeldet haben');
+      return null;
+    }
+    final z = await speicher.anbieterLaden(kennung: p.kennung, adresse: p.adresse);
+    final herkunft = z?.herkunft;
+    final knopf = z?.knopf;
+    if (z == null || herkunft == null || knopf == null || abgebrochen) return null;
+    beginnt();
+    log.eintrag(Art.anmeldung, 'Selbstanmeldung gestartet');
+    instanz.moodle.ssoAufrechterhalten = p.anmeldungAufrechterhalten;
+    final starter = rueckfragen.ssoStarter?.call(instanz) ??
+        GesteuerterAnmeldeStarter(
+          arbeitsordner: instanz.dienst.arbeitsordner,
+          protokoll: log,
+          ohneFenster: true,
+        );
+    try {
+      await instanz.moodle.ssoAnmelden(
+        p.adresse,
+        starter: starter,
+        abbruch: abbruch,
+        selbst: SelbstAuftrag(
+          benutzer: z.benutzer,
+          passwort: z.passwort,
+          herkunft: herkunft,
+          knopf: knopf,
+          vorDemPasswort: () => speicher.anbieterRuhe(true, kennung: p.kennung, adresse: p.adresse),
+          meldung: (text) => log.eintrag(Art.anmeldung, text),
+          frist: rueckfragen.selbstFrist ?? selbstFristStandard,
+        ),
+      );
+    } on MoodleFehler {
+      // Grund steht schon im Protokoll.
+      return false;
+    }
+    await _ruheAufheben(instanz, p.adresse);
+    return true;
+  }
+
+  /// Nach jeder gelungenen Anmeldung im Browser darf die Selbstanmeldung wieder.
+  Future<void> _ruheAufheben(Instanz instanz, String adresse) async {
+    try {
+      await speicher.anbieterRuhe(false, kennung: instanz.dienst.profil.kennung, adresse: adresse);
+    } catch (e) {
+      instanz.dienst.protokoll.eintrag(Art.fehler, 'Selbstanmeldung: Sperre nicht aufgehoben (${e.runtimeType})');
+    }
   }
 
   /// Stellt eine gespeicherte SSO-Sitzung im Hintergrund wieder her (höchstens
@@ -193,18 +291,71 @@ class SsoSteuerung {
 
   /// Öffnet den Browser für die Anmeldung von [instanz] an [zielAdresse].
   Future<void> browserAnmelden(Instanz instanz, String zielAdresse, {required Future<void> abbruch}) async {
-    final ausfuellen = await _ausfuellAuftrag(instanz, zielAdresse);
+    final hilfe = await _ausfuellAuftrag(instanz, zielAdresse);
+    final ausfuellen = hilfe?.auftrag;
     final starter = rueckfragen.ssoStarter?.call(instanz) ??
         GesteuerterAnmeldeStarter(
           arbeitsordner: instanz.dienst.arbeitsordner,
           protokoll: instanz.dienst.protokoll,
         );
     await instanz.moodle.ssoAnmelden(zielAdresse, starter: starter, abbruch: abbruch, ausfuellen: ausfuellen);
+    await hilfe?.knopfMerken();
+    await _ruheAufheben(instanz, zielAdresse);
+  }
+
+  /// Hinterlegt die Zugangsdaten beim Anbieter. Liefert einen Fehlertext oder
+  /// null.
+  Future<String?> anbieterHinterlegen(
+    Instanz instanz,
+    Profil p,
+    String adresse,
+    String benutzer,
+    String passwort,
+  ) async {
+    final log = instanz.dienst.protokoll;
+    try {
+      final gespeichert = await speicher.anbieterSpeichern(
+        (benutzer: benutzer, passwort: passwort, herkunft: null, knopf: null),
+        kennung: p.kennung,
+        adresse: adresse,
+      );
+      if (!gespeichert) return 'Hier wird nichts gespeichert (Testbetrieb oder zweite Instanz).';
+      log.eintrag(Art.anmeldung, 'Ausfüllhilfe: Zugangsdaten gespeichert');
+      return null;
+    } catch (e) {
+      log.eintrag(Art.fehler, 'Ausfüllhilfe: nicht gespeichert (${e.runtimeType})');
+      return e is SchluesselbundFehler ? 'Nicht gespeichert. ${e.meldung}' : 'Die Zugangsdaten ließen sich nicht speichern.';
+    }
+  }
+
+  Future<String?> anbieterEntfernen(Instanz instanz, Profil p) async {
+    await selbstBeenden(instanz);
+    try {
+      await speicher.anbieterLoeschen(kennung: p.kennung, adresse: p.adresse);
+      return null;
+    } catch (e) {
+      instanz.dienst.protokoll.eintrag(Art.fehler, 'Ausfüllhilfe: nicht gelöscht (${e.runtimeType})');
+      return 'Die gespeicherten Zugangsdaten ließen sich nicht löschen.';
+    }
+  }
+
+  Future<String?> selbstHaken(Instanz instanz, Profil p, String adresse, bool an) async {
+    try {
+      if (!an) await selbstBeenden(instanz);
+      await speicher.anbieterAutomatik(an, kennung: p.kennung, adresse: adresse);
+      return null;
+    } catch (e) {
+      instanz.dienst.protokoll.eintrag(Art.fehler, 'Selbstanmeldung: Haken nicht gespeichert (${e.runtimeType})');
+      return 'Die Einstellung ließ sich nicht speichern.';
+    }
   }
 
   /// Die Ausfüllhilfe dieser Anmeldung, wenn Zugangsdaten hinterlegt sind
   /// (E41). Ohne lesbaren Speicher meldet die Lehrkraft sich ohne sie an.
-  Future<AusfuellAuftrag?> _ausfuellAuftrag(Instanz instanz, String zielAdresse) async {
+  Future<({AusfuellAuftrag auftrag, Future<void> Function() knopfMerken})?> _ausfuellAuftrag(
+    Instanz instanz,
+    String zielAdresse,
+  ) async {
     final kennung = instanz.dienst.profil.kennung;
     final log = instanz.dienst.protokoll;
     final AnbieterZugang? z;
@@ -215,24 +366,39 @@ class SsoSteuerung {
       return null;
     }
     if (z == null) return null;
-    return AusfuellAuftrag(
+    var herkunft = z.herkunft;
+    Future<void> merken(String? knopf) async {
+      try {
+        await speicher.anbieterMerken(
+          (benutzer: z!.benutzer, passwort: z.passwort, herkunft: herkunft, knopf: knopf),
+          kennung: kennung,
+          adresse: zielAdresse,
+        );
+      } catch (e) {
+        log.eintrag(Art.fehler, 'Ausfüllhilfe: Anmeldeweg nicht gespeichert (${e.runtimeType})');
+      }
+    }
+
+    final auftrag = AusfuellAuftrag(
       benutzer: z.benutzer,
       passwort: z.passwort,
       herkunft: z.herkunft,
-      bestaetigen: (herkunft, ende) => _herkunftBestaetigen(instanz, herkunft, ende),
+      bestaetigen: (h, ende) => _herkunftBestaetigen(instanz, h, ende),
       // Die Herkunft des Anbieters steht nie im Protokoll (A4, E41).
-      merken: (herkunft) async {
-        try {
-          await speicher.anbieterSpeichern(
-            (benutzer: z!.benutzer, passwort: z.passwort, herkunft: herkunft),
-            kennung: kennung,
-            adresse: zielAdresse,
-          );
-        } catch (e) {
-          log.eintrag(Art.fehler, 'Ausfüllhilfe: Rechner des Anbieters nicht gespeichert (${e.runtimeType})');
-        }
+      merken: (h) {
+        herkunft = h;
+        return merken(z!.knopf);
       },
       ausgefuellt: () => log.eintrag(Art.anmeldung, 'Ausfüllhilfe: Anmeldeformular ausgefüllt'),
+    );
+    return (
+      auftrag: auftrag,
+      // Nur nach einer Anmeldung, in der das Passwort auf dieser Herkunft
+      // stand: So gehören Knopf und Rechner zusammen.
+      knopfMerken: () async {
+        final knopf = auftrag.knopf;
+        if (auftrag.passwortAusgefuellt && knopf != null) await merken(knopf);
+      },
     );
   }
 
@@ -245,7 +411,7 @@ class SsoSteuerung {
               herkunft,
               'Ist das die Anmeldeseite Ihres Anbieters? Vergleichen Sie die Adresse mit der im Browser.',
               'Ab jetzt füllt moocp Benutzername und Passwort nur auf genau diesem Rechner aus. '
-                  'Absenden müssen Sie selbst.',
+                  'Diesmal senden Sie selbst ab; moocp tut es nur, wenn Sie „moocp meldet sich selbst an“ wählen.',
             ],
             vergleich: const [],
             knopf: 'Hier ausfüllen',
@@ -304,11 +470,17 @@ class SsoSteuerung {
     );
   }
 
-  Future<bool> abgelaufenAnfragen(Instanz instanz, String grund, Future<void> erledigt) => Freigaben.mitAbbruch(
+  Future<bool> abgelaufenAnfragen(
+    Instanz instanz,
+    String grund,
+    Future<void> erledigt, {
+    String titel = 'Sitzung abgelaufen – im Browser anmelden',
+  }) =>
+      Freigaben.mitAbbruch(
         erledigt,
         () => instanz.freigaben.anfragen(
           FreigabeAnfrage(
-            titel: 'Sitzung abgelaufen – im Browser anmelden',
+            titel: titel,
             punkte: [
               grund,
               'Wartende Aufträge der KI warten bis zu fünf Minuten auf Ihre Anmeldung. '
@@ -317,7 +489,7 @@ class SsoSteuerung {
             vergleich: const [],
             knopf: 'Im Browser anmelden',
             ablehnen: 'Später',
-            ohneEntscheidung: 'bleibt die Sitzung abgelaufen',
+            ohneEntscheidung: 'bleiben Sie abgemeldet',
             ab: Bestaetigungen.keine,
           ),
         ),

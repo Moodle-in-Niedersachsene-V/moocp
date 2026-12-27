@@ -8,6 +8,7 @@
 
 ### 🚀 Neu
 - Anmeldung über einen Anbieter: Auf Wunsch hinterlegen Sie Benutzername und Passwort Ihres Anbieters, und moocp füllt sie im Anmelde-Browser aus, nur auf der Seite, die Sie einmal bestätigt haben. Absenden und zweiter Faktor bleiben bei Ihnen. Vorgabe aus.
+- Anmeldung über einen Anbieter: Mit dem eigenen Haken „moocp meldet sich selbst an“ (Vorgabe aus) meldet moocp sich beim Start und nach Ablauf der Sitzung ohne Handgriff an: unsichtbarer Browser, Knopf Ihres Anbieters, Ausfüllen und Absenden. Das Passwort geht je Versuch höchstens einmal ab; kommt die Anmeldung nicht durch, ruht die Selbstanmeldung, bis Sie sich selbst angemeldet haben, und moocp bittet Sie um die Anmeldung im Browser. An einem echten Anbieter noch nicht geprüft.
 - Plugins: Neue Plugins werden nach der Zustimmung ohne App-Neustart aktiv. Updates werden vorbereitet und warten bei laufendem Plugin auf dessen Prozessende; andere Plugins und die Moodle-Anmeldung bleiben bestehen. Gewählte Plugin-Skills werden synchronisiert.
 - Einstellungen: Plugins stehen im Menü vor den KI-Werkzeugen; die zuletzt gewählte Kategorie bleibt erhalten.
 - Konten mit Rechten für die ganze Moodle-Instanz: Meldet sich ein Website-Administrationskonto an, warnt moocp einmal und kennzeichnet das Profil violett; bei Konten, die Kursbereiche auf Systemebene verwalten dürfen, steht ein Hinweis beim Profil. Gesperrt wird nichts.

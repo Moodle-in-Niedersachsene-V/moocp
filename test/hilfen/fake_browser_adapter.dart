@@ -195,6 +195,9 @@ class FakeAdapter implements BrowserAdapter {
   Future<void> navigationenVerfolgen() async => log.add('navigationenVerfolgen');
 
   @override
+  Stream<({String seite, String ziel})> get anforderungen => const Stream.empty();
+
+  @override
   Stream<Uri> get navigationen => _navigationen.stream;
 
   @override

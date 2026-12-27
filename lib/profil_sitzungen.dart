@@ -32,7 +32,6 @@ import 'profil_sitzungen/ports.dart';
 import 'profil_sitzungen/profil_verwaltung.dart';
 import 'profil_sitzungen/sso_steuerung.dart';
 import 'profil_sitzungen/typen.dart';
-import 'plattform/linux_schluesselbund.dart' show SchluesselbundFehler;
 import 'protokoll.dart';
 import 'testzugang.dart';
 
@@ -124,6 +123,11 @@ class ProfilSitzungen {
   bool _mcpVersucht = false;
   bool _disposed = false;
 
+  /// Der zuletzt selbst versuchte Ablauf und die offene Bitte beim Start je
+  /// Profil (E41).
+  final _versuchterAblauf = <Instanz, Object>{};
+  final _startBitte = <Instanz, Completer<void>>{};
+
   /// Profil, dessen Formular gerade geladen wird und nichts annimmt.
   Instanz? _wartet;
   int _wechselNr = 0;
@@ -160,10 +164,12 @@ class ProfilSitzungen {
   bool get eingerichtet => _eingerichtet;
   bool get mcpVersucht => _mcpVersucht;
   bool get ssoLaeuft => _sso.laeuft;
+  bool get selbstLaeuft => _sso.selbstLaeuft(aktiv);
   bool get kannProfilLoeschen => !beschaeftigt && (mehrere || rueckfragen.instanzErstellen != null);
   bool get arbeitLaeuft =>
       _beschaeftigt ||
       wartet ||
+      _sso.irgendeineSelbstLaeuft ||
       _instanzen.any((i) => i.freigaben.aktuell != null || i.freigaben.laufendeAufrufe > 0);
 
   Profil profilFuer(Instanz instanz) {
@@ -297,7 +303,7 @@ class ProfilSitzungen {
       final dialog = startDialog || i.freigaben.aktuell != null;
       if (i.moodle.anmeldungBesteht) return dialog ? 'angemeldet, wartet auf Dialog' : 'angemeldet';
       if (dialog) return 'wartet auf Dialog';
-      if (_passwortZustand.hatLaufendenStartVersuch(i) || (identical(i, aktiv) && _beschaeftigt)) {
+      if (_passwortZustand.hatLaufendenStartVersuch(i) || _sso.selbstLaeuft(i) || (identical(i, aktiv) && _beschaeftigt)) {
         return 'meldet sich gerade an';
       }
       return _eingerichtet ? 'wartet auf Anmeldung' : 'moocp startet noch';
@@ -316,6 +322,7 @@ class ProfilSitzungen {
     final zielProfil = profil;
     if (zielProfil.anmeldeart == Anmeldeart.sso) {
       await _ssoSitzungStarten(instanz);
+      await _beimStartSelbstAnmelden(instanz);
       if (!_disposed && identical(aktiv, instanz) && !instanz.moodle.angemeldet) {
         unawaited(anmeldeseiteErkennen());
       }
@@ -359,6 +366,7 @@ class ProfilSitzungen {
       if (zielProfil.adresse.isEmpty || _testzugangFuer(zielProfil) != null) continue;
       if (zielProfil.anmeldeart == Anmeldeart.sso) {
         await _sso.hintergrundVersuch(instanz);
+        await _beimStartSelbstAnmelden(instanz);
         continue;
       }
       final Anmeldedaten d;
@@ -622,11 +630,56 @@ class ProfilSitzungen {
 
   void ssoAbbrechen() => _sso.abbrechen();
 
-  /// Öffnet nach dem Klick der Lehrkraft den Browser der App mit der
+  /// Die Selbstanmeldung (E41): null ohne Versuch, sonst ob er gelang. Die
+  /// Oberfläche bleibt beim gewählten Profil und seinem Formular.
+  Future<bool?> _selbstAnmelden(Instanz instanz) async {
+    final gelungen = await _sso.selbstAnmelden(
+      instanz,
+      beginnt: () {
+        if (!_disposed && identical(instanz, aktiv)) {
+          _meldung = const LoginMessage.progress('moocp meldet sich selbst an …');
+        }
+        _benachrichtigen();
+      },
+    );
+    if (_disposed || gelungen == null) return gelungen;
+    if (gelungen) _sso.hinweisEntfernen(instanz);
+    if (identical(instanz, aktiv) && !_beschaeftigt) {
+      _meldung = gelungen ? const LoginMessage.success('Selbst im Browser angemeldet.') : null;
+    }
+    _benachrichtigen();
+    return gelungen;
+  }
+
+  /// Nach dem Start: selbst anmelden, und wenn das nicht durchkommt, wie nach
+  /// einem Ablauf um die Anmeldung im sichtbaren Fenster bitten.
+  Future<void> _beimStartSelbstAnmelden(Instanz instanz) async {
+    if (_disposed || await _selbstAnmelden(instanz) != false || _disposed || _beschaeftigt) return;
+    final erledigt = _startBitte[instanz] = Completer<void>();
+    unawaited(
+      _umAnmeldungBitten(
+        instanz,
+        'moocp konnte sich nicht selbst anmelden.',
+        erledigt.future,
+        titel: 'Anmeldung nötig – im Browser anmelden',
+      ),
+    );
+  }
+
+  /// Öffnet nach dem Klick der Lehrkraft den Browser der App sichtbar mit der
   /// Anmeldeseite (E41). Nie beim Start, nie auf einen Auftrag der KI.
   Future<void> ssoAnmelden() async {
     if (_beschaeftigt || aktiv.moodle.angemeldet) return;
     final instanz = aktiv;
+    final bitte = _startBitte.remove(instanz);
+    if (bitte != null) bitte.complete();
+    // Der Klick der Lehrkraft geht vor.
+    if (_sso.selbstLaeuft(instanz)) {
+      _beschaeftigt = true;
+      await _sso.selbstBeenden(instanz);
+      _beschaeftigt = false;
+      if (_disposed || !identical(instanz, aktiv) || instanz.moodle.angemeldet) return;
+    }
     final zielProfil = profil;
     final zielAdresse = _adresse.trim();
     instanz.moodle.ssoAufrechterhalten = zielProfil.anmeldungAufrechterhalten;
@@ -680,6 +733,7 @@ class ProfilSitzungen {
     }
     final instanz = aktiv;
     final altesProfil = profil;
+    await _sso.selbstBeenden(instanz);
     if (instanz.moodle.ssoAbgelaufen) instanz.moodle.abmelden(stillschweigend: true);
 
     Future<void> umstellen() async {
@@ -706,7 +760,7 @@ class ProfilSitzungen {
     }
 
     if (art != Anmeldeart.sso) {
-      final fehler = await _ausfuellhilfeLoeschen(altesProfil, instanz);
+      final fehler = await _sso.anbieterEntfernen(instanz, altesProfil);
       if (fehler != null) {
         // Sonst verschwände mit dem Abschnitt auch der Weg zum Löschen.
         if (!_disposed) {
@@ -743,35 +797,15 @@ class ProfilSitzungen {
 
   /// Hinterlegt Benutzername und Passwort des Anbieters; der Rechner wird beim
   /// nächsten Ausfüllen neu bestätigt. Liefert einen Fehlertext oder null.
-  Future<String?> ausfuellhilfeSpeichern(String benutzer, String passwort) async {
-    final instanz = aktiv;
-    try {
-      final gespeichert = await speicher.anbieterSpeichern(
-        (benutzer: benutzer, passwort: passwort, herkunft: null),
-        kennung: profil.kennung,
-        adresse: _adresse.trim(),
-      );
-      if (!gespeichert) return 'Hier wird nichts gespeichert (Testbetrieb oder zweite Instanz).';
-      instanz.dienst.protokoll.eintrag(Art.anmeldung, 'Ausfüllhilfe: Zugangsdaten gespeichert');
-      return null;
-    } catch (e) {
-      instanz.dienst.protokoll.eintrag(Art.fehler, 'Ausfüllhilfe: nicht gespeichert (${e.runtimeType})');
-      return e is SchluesselbundFehler ? 'Nicht gespeichert. ${e.meldung}' : 'Die Zugangsdaten ließen sich nicht speichern.';
-    }
-  }
+  Future<String?> ausfuellhilfeSpeichern(String benutzer, String passwort) =>
+      _sso.anbieterHinterlegen(aktiv, profil, _adresse.trim(), benutzer, passwort);
 
   /// Entfernt die hinterlegten Zugangsdaten. Liefert einen Fehlertext oder null.
-  Future<String?> ausfuellhilfeEntfernen() => _ausfuellhilfeLoeschen(profil, aktiv);
+  Future<String?> ausfuellhilfeEntfernen() => _sso.anbieterEntfernen(aktiv, profil);
 
-  Future<String?> _ausfuellhilfeLoeschen(Profil p, Instanz instanz) async {
-    try {
-      await speicher.anbieterLoeschen(kennung: p.kennung, adresse: p.adresse);
-      return null;
-    } catch (e) {
-      instanz.dienst.protokoll.eintrag(Art.fehler, 'Ausfüllhilfe: nicht gelöscht (${e.runtimeType})');
-      return 'Die gespeicherten Zugangsdaten ließen sich nicht löschen.';
-    }
-  }
+  /// Der Haken „moocp meldet sich selbst an“ (E41). Liefert einen Fehlertext
+  /// oder null.
+  Future<String?> ausfuellhilfeAutomatik(bool an) => _sso.selbstHaken(aktiv, profil, _adresse.trim(), an);
 
   /// Schaltet „Anmeldung aufrechterhalten“ für das aktive SSO-Profil um (E41).
   Future<void> aufrechterhaltenAendern(bool an) async {
@@ -795,7 +829,21 @@ class ProfilSitzungen {
   }
 
   Future<void> _ssoAbgelaufen(Instanz instanz, String grund, Future<void> erledigt) async {
-    final anmelden = await _sso.abgelaufenAnfragen(instanz, grund, erledigt);
+    // Ein Versuch je Ablauf: Weitere Aufrufe der KI führen nur zum Dialog.
+    final ablauf = instanz.moodle.ssoAblauf;
+    if (ablauf != null && !identical(_versuchterAblauf[instanz], ablauf)) {
+      _versuchterAblauf[instanz] = ablauf;
+      final gelungen = await _selbstAnmelden(instanz);
+      // Meldet die Lehrkraft sich gerade selbst an, kommt kein Dialog dazwischen.
+      if (gelungen == true || _disposed || instanz.moodle.angemeldet || _beschaeftigt) return;
+    }
+    await _umAnmeldungBitten(instanz, grund, erledigt);
+  }
+
+  Future<void> _umAnmeldungBitten(Instanz instanz, String grund, Future<void> erledigt, {String? titel}) async {
+    final anmelden = titel == null
+        ? await _sso.abgelaufenAnfragen(instanz, grund, erledigt)
+        : await _sso.abgelaufenAnfragen(instanz, grund, erledigt, titel: titel);
     if (!anmelden ||
         _disposed ||
         instanz.moodle.angemeldet ||
@@ -857,6 +905,7 @@ class ProfilSitzungen {
   /// Übernimmt ein neues oder geändertes Profil aus dem Profil-Dialog.
   Future<void> profilUebernehmen(Profil geaendert) async {
     if (_beschaeftigt) return;
+    await _sso.selbstBeenden(aktiv);
     final ergebnis = await _verwaltung.profilUebernehmen(
       instanzen: _instanzen,
       aktuellesProfil: profil,
@@ -886,6 +935,7 @@ class ProfilSitzungen {
   /// Löscht das aktive Profil nach Bestätigung über [SitzungsRueckfragen] (E32).
   Future<void> profilLoeschen() async {
     if (!kannProfilLoeschen) return;
+    await _sso.selbstBeenden(aktiv);
     final ergebnis = await _verwaltung.profilLoeschen(
       instanzen: _instanzen,
       zielProfil: profil,
@@ -931,7 +981,10 @@ class ProfilSitzungen {
   void dispose() {
     if (_disposed) return;
     _disposed = true;
-    ssoAbbrechen();
+    _sso.abbrechen();
+    for (final i in _instanzen) {
+      unawaited(_sso.selbstBeenden(i));
+    }
     _haken.alleEntfernen(_instanzen);
     _hoerer.clear();
   }

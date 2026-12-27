@@ -60,7 +60,7 @@ class _FakeSpeicher implements AnmeldedatenSpeicher {
   @override
   Future<AnbieterStand?> anbieterStand({required String kennung, required String adresse}) async {
     final z = anbieter[kennung];
-    return z == null ? null : (benutzer: z.benutzer, herkunft: z.herkunft);
+    return z == null ? null : (benutzer: z.benutzer, herkunft: z.herkunft, automatik: false, ruht: false, bereit: false);
   }
 
   @override
@@ -76,6 +76,17 @@ class _FakeSpeicher implements AnmeldedatenSpeicher {
   Future<void> anbieterLoeschen({required String kennung, required String adresse}) async {
     anbieter.remove(kennung);
   }
+
+  @override
+  Future<void> anbieterMerken(AnbieterZugang zugang, {required String kennung, required String adresse}) async {
+    anbieter[kennung] = zugang;
+  }
+
+  @override
+  Future<void> anbieterAutomatik(bool an, {required String kennung, required String adresse}) async {}
+
+  @override
+  Future<bool> anbieterRuhe(bool ruht, {required String kennung, required String adresse}) async => false;
 
   String? passwortFuer(String kennung) => _daten[kennung]?.passwort;
   bool merkenFuer(String kennung) => _daten[kennung]?.merken ?? false;

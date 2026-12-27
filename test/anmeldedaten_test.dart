@@ -24,14 +24,25 @@ void main() {
   test('Anbieter-Zugangsdaten gelten nur für die Instanz, für die sie hinterlegt wurden (E41)', () async {
     SharedPreferences.setMockInitialValues({});
     FlutterSecureStorage.setMockInitialValues({});
-    const z = (benutzer: 'e.mustermann', passwort: 'geheim', herkunft: 'https://sso.schule.example');
+    const z = (benutzer: 'e.mustermann', passwort: 'geheim', herkunft: 'https://sso.schule.example', knopf: null);
     const instanz = 'https://moodle.schule.example';
     expect(await Anmeldedaten.anbieterSpeichern(z, kennung: 'p', adresse: instanz), isTrue);
     expect(await Anmeldedaten.anbieterLaden(kennung: 'p', adresse: instanz), z);
     expect(await Anmeldedaten.anbieterStand(kennung: 'p', adresse: instanz),
-        (benutzer: 'e.mustermann', herkunft: 'https://sso.schule.example'));
+        (benutzer: 'e.mustermann', herkunft: 'https://sso.schule.example', automatik: false, ruht: false, bereit: false));
     final prefs = await SharedPreferences.getInstance();
     expect(prefs.getKeys().map(prefs.get).join(), isNot(contains('geheim')));
+
+    // Selbstanmeldung: gesperrt wird nur mit Haken, und nur einer von zwei
+    // gleichzeitigen Versuchen darf absenden.
+    Future<bool> ruhe() => Anmeldedaten.anbieterRuhe(true, kennung: 'p', adresse: instanz);
+    expect(await ruhe(), isFalse);
+    await Anmeldedaten.anbieterAutomatik(true, kennung: 'p', adresse: instanz);
+    expect(await Future.wait([ruhe(), ruhe()]), [true, false]);
+    // Merken aus einer Anmeldung lässt Haken und Ruhe stehen.
+    await Anmeldedaten.anbieterMerken(z, kennung: 'p', adresse: instanz);
+    final stand = await Anmeldedaten.anbieterStand(kennung: 'p', adresse: instanz);
+    expect((stand?.automatik, stand?.ruht), (true, true));
 
     // Andere Adresse: nicht herausgegeben und gelöscht.
     expect(await Anmeldedaten.anbieterLaden(kennung: 'p', adresse: 'https://andere.schule.example'), isNull);
@@ -43,7 +54,7 @@ void main() {
     SharedPreferences.setMockInitialValues({});
     FlutterSecureStoragePlatform.instance = _AnbieterMitSchreibfehler();
     addTearDown(() => FlutterSecureStorage.setMockInitialValues({}));
-    const z = (benutzer: 'e.mustermann', passwort: 'geheim', herkunft: null);
+    const z = (benutzer: 'e.mustermann', passwort: 'geheim', herkunft: null, knopf: null);
     const instanz = 'https://moodle.schule.example';
     await expectLater(Anmeldedaten.anbieterSpeichern(z, kennung: 'q', adresse: instanz), throwsA(anything));
     expect(await Anmeldedaten.anbieterStand(kennung: 'q', adresse: instanz), isNull);

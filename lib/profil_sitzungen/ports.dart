@@ -53,6 +53,12 @@ abstract interface class AnmeldedatenSpeicher {
 
   Future<void> anbieterLoeschen({required String kennung, required String adresse});
 
+  Future<void> anbieterMerken(AnbieterZugang zugang, {required String kennung, required String adresse});
+
+  Future<void> anbieterAutomatik(bool an, {required String kennung, required String adresse});
+
+  Future<bool> anbieterRuhe(bool ruht, {required String kennung, required String adresse});
+
   Future<void> vorgaengeAbwarten();
 
   bool testzugangAktivFuer(Profil profil);
@@ -144,6 +150,18 @@ class StandardAnmeldedatenSpeicher implements AnmeldedatenSpeicher {
       Anmeldedaten.anbieterLoeschen(kennung: kennung, adresse: adresse);
 
   @override
+  Future<void> anbieterMerken(AnbieterZugang zugang, {required String kennung, required String adresse}) =>
+      Anmeldedaten.anbieterMerken(zugang, kennung: kennung, adresse: adresse);
+
+  @override
+  Future<void> anbieterAutomatik(bool an, {required String kennung, required String adresse}) =>
+      Anmeldedaten.anbieterAutomatik(an, kennung: kennung, adresse: adresse);
+
+  @override
+  Future<bool> anbieterRuhe(bool ruht, {required String kennung, required String adresse}) =>
+      Anmeldedaten.anbieterRuhe(ruht, kennung: kennung, adresse: adresse);
+
+  @override
   Future<void> vorgaengeAbwarten() => Anmeldedaten.vorgaengeAbwarten();
 
   @override
@@ -158,6 +176,7 @@ class SitzungsRueckfragen {
     this.einrichtungPruefen,
     this.werkzeugEintraegeEntfernen,
     this.ssoStarter,
+    this.selbstFrist,
     this.instanzErstellen,
     this.testzugang,
     this.aufListeAblegen,
@@ -181,6 +200,9 @@ class SitzungsRueckfragen {
 
   /// Erzeugt den Browser-Starter für eine SSO-Anmeldung (E41).
   final AnmeldeBrowserStarter Function(Instanz instanz)? ssoStarter;
+
+  /// Zeitgrenze der Selbstanmeldung; nur Tests setzen sie.
+  final Duration? selbstFrist;
 
   /// Erzeugt eine neue [Instanz] beim Hinzufügen oder beim Zurücksetzen des
   /// letzten gelöschten Profils.

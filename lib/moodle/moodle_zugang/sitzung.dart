@@ -196,7 +196,8 @@ class SitzungsStand {
   /// Ablauf, auch bei mehreren wartenden Aufrufen), mit dem Grund. [erledigt]
   /// erfüllt sich, wenn die Lehrkraft sich neu angemeldet hat, abgemeldet wurde
   /// oder die Lage sich sonst erledigt hat: Der Dialog schließt sich dann. Die
-  /// Oberfläche öffnet den Browser nie selbst, nur nach dem Klick der Lehrkraft.
+  /// Oberfläche öffnet den Browser sichtbar nur nach dem Klick der Lehrkraft;
+  /// ohne Fenster nur für deren Selbstanmeldung (E41).
   ///
   /// Der Rückgabewert erfüllt sich, wenn der Dialog zu ist (beantwortet,
   /// verworfen oder geschlossen). Ist er zu, die Sitzung aber noch abgelaufen,

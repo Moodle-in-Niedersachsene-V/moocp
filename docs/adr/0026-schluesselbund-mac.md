@@ -4,7 +4,7 @@ Status: gilt. Ergänzt [E7](0007-anmeldedaten.md) für macOS und Linux; unter Wi
 
 ## Entscheidung
 
-Auf dem Mac liegt das Passwort im Schlüsselbund des Benutzers, über `flutter_secure_storage` mit `usesDataProtectionKeychain: false` (`lib/plattform/mac_schluesselbund.dart`). Der Haken und der Benutzername liegen wie unter Windows in `shared_preferences`. Es gelten dieselben Grenzen wie in E7: das Moodle-Passwort wird nur nach einer erfolgreichen Anmeldung gespeichert (die Zugangsdaten der Ausfüllhilfe, sobald die Lehrkraft sie hinterlegt, E41), und das Passwort geht nie über MCP hinaus und nie ins Protokoll (A2). Die gespeicherte SSO-Sitzung ([E41](0041-sso-anmeldung-ueber-die-moodle-seite.md)) liegt im selben Speicher.
+Auf dem Mac liegt das Passwort im Schlüsselbund des Benutzers, über `flutter_secure_storage` mit `usesDataProtectionKeychain: false` (`lib/plattform/mac_schluesselbund.dart`). Der Haken und der Benutzername liegen wie unter Windows in `shared_preferences`. Es gelten dieselben Grenzen wie in E7: das Moodle-Passwort wird nur nach einer erfolgreichen Anmeldung gespeichert (die Zugangsdaten der Ausfüllhilfe und Selbstanmeldung, sobald die Lehrkraft sie hinterlegt, E41), und das Passwort geht nie über MCP hinaus und nie ins Protokoll (A2). Die gespeicherte SSO-Sitzung ([E41](0041-sso-anmeldung-ueber-die-moodle-seite.md)) liegt im selben Speicher.
 
 Eine zweite Instanz (`MOOCP_INSTANZ`, [E27](0027-einzelstart-mac.md)) hat auf dem Mac einen eigenen Dienstnamen im Schlüsselbund.
 

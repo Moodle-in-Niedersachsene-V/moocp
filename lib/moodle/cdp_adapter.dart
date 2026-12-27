@@ -40,6 +40,8 @@ class CdpAdapter implements BrowserAdapter {
   late final String _zielId;
   final _geladen = StreamController<void>.broadcast();
   final _navigationen = StreamController<Uri>();
+  final _anforderungen = StreamController<({String seite, String ziel})>();
+  var _seitenAdresse = '';
   final _zu = Completer<void>();
   final _abos = <StreamSubscription<Object?>>[];
 
@@ -358,11 +360,17 @@ try {
     );
     _abos.add(
       _seite.ereignisse.listen((e) {
+        final p = e['params'] as Map?;
+        // Die Kennung des obersten Rahmens ist die des Ziels.
+        if (e['method'] == 'Page.frameRequestedNavigation' && p?['frameId'] == _zielId) {
+          if (!_anforderungen.isClosed) _anforderungen.add((seite: _seitenAdresse, ziel: '${p?['url']}'));
+        }
         if (e['method'] != 'Page.frameNavigated') return;
         final rahmen = ((e['params'] as Map?)?['frame'] as Map?);
         // Nur der oberste Rahmen; eingebettete (iframe) zählen nicht.
         if (rahmen == null || rahmen['parentId'] != null) return;
-        final u = Uri.tryParse('${rahmen['url']}');
+        _seitenAdresse = '${rahmen['url']}';
+        final u = Uri.tryParse(_seitenAdresse);
         if (u != null && !_navigationen.isClosed) _navigationen.add(u);
       }),
     );
@@ -380,6 +388,9 @@ try {
 
   @override
   Stream<Uri> get navigationen => _navigationen.stream;
+
+  @override
+  Stream<({String seite, String ziel})> get anforderungen => _anforderungen.stream;
 
   @override
   Future<void> get seiteGeschlossen => _zu.future;
@@ -425,6 +436,7 @@ try {
     }
     // Nicht warten: Ohne Zuhörer erfüllt sich close() nie.
     unawaited(_navigationen.close());
+    unawaited(_anforderungen.close());
     unawaited(_geladen.close());
   }
 }

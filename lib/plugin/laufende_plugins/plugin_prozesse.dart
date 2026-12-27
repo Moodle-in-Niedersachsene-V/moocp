@@ -425,8 +425,9 @@ class PluginProzesse {
 
   /// Beendet ein einzelnes laufendes Plugin (etwa vor dem Deinstallieren),
   /// meldet seinen Schlüssel an der Adresse der App ab und verwirft seinen
-  /// Fehler- oder Ausfallzustand.
-  Future<void> pluginBeenden(PluginEintrag e) async {
+  /// Fehler- oder Ausfallzustand. With [forUpdate], a call still running ends
+  /// with the message that it is not repeated.
+  Future<void> pluginBeenden(PluginEintrag e, {bool forUpdate = false}) async {
     final l = _laufend.remove(e.ordner);
     _aktiveProfileEntfernen(e.ordner);
     _fehler.remove(e.ordner);
@@ -435,6 +436,10 @@ class PluginProzesse {
     _aktionsMeldungEntfernen(e.ordner);
     _werkzeugeMelden();
     if (l == null) return;
+    if (forUpdate && !l.abgestuerzt.isCompleted) {
+      l.endedForUpdate = true;
+      l.abgestuerzt.complete();
+    }
     if (e.beschreibung case final b?) _offenAdresse()?.pluginAbmelden(b.kurzname, l.schluessel);
     await l.verbindung.endeMelden();
     await l.verbindung.schliessen();

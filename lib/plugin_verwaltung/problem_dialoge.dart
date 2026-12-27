@@ -109,6 +109,44 @@ class _PluginProblemBerichtDialogState extends State<PluginProblemBerichtDialog>
   }
 }
 
+/// Says that the new version is not in place, why, and what to do. A failed
+/// switch offers the restart of moocp; while a program opened by the plugin is
+/// still running, a restart would not help, so there is only „Schließen“.
+/// Closes with true for the restart; the update stays pending otherwise.
+class PluginUpdateFailedDialog extends StatelessWidget {
+  const PluginUpdateFailedDialog({
+    required this.name,
+    required this.reason,
+    required this.canRestart,
+    super.key,
+  });
+
+  final String name;
+  final String reason;
+  final bool canRestart;
+
+  @override
+  Widget build(BuildContext context) => AlertDialog(
+        title: Text('„$name“ ist noch nicht aktualisiert'),
+        content: SizedBox(
+          width: 460,
+          child: Text([
+            reason,
+            if (canRestart)
+              'Beim nächsten Start setzt moocp das Update ein. Möchten Sie moocp jetzt neu starten? '
+                  'Was die KI gerade tut, wird dabei abgebrochen.',
+          ].join('\n\n')),
+        ),
+        actions: [
+          if (canRestart) ...[
+            TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Später')),
+            FilledButton(onPressed: () => Navigator.pop(context, true), child: const Text('moocp jetzt neu starten')),
+          ] else
+            FilledButton(onPressed: () => Navigator.pop(context, false), child: const Text('Schließen')),
+        ],
+      );
+}
+
 class PluginDeinstallierenDialog extends StatefulWidget {
   const PluginDeinstallierenDialog({
     super.key,

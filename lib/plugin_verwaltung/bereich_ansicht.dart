@@ -240,11 +240,13 @@ extension _PluginsBereichAnsicht on _PluginsBereichState {
           Text('Installiert über: ${widget.plugins.herkunft(e).anzeige}', style: klein),
           Text('Ordner: ${e.ordner}', style: klein),
           if (e.ohneProgramm) Text('Ohne Programm: nur Skills.', style: klein),
+          if (laufende?.pendingVersion(e.ordner) case final version?)
+            Text('Update $version ausstehend', style: const TextStyle(fontWeight: FontWeight.bold)),
           if (laufende?.installationsHinweis(e) case final hinweis?) Text(hinweis, key: Key('plugin-installation-${e.ordner}')),
-          if (laufende != null && laufende.installationWartet(e))
+          if (laufende != null && laufende.installationWartet(e) && _laeuft.isEmpty)
             Wrap(children: [
-              TextButton(onPressed: () => unawaited(laufende.installationFortsetzen(e)), child: const Text('Installation erneut prüfen')),
-              TextButton(onPressed: () async { await laufende.installationVerwerfen(e); }, child: const Text('Vorbereitetes Update verwerfen')),
+              TextButton(onPressed: () => unawaited(_installPending(laufende, e)), child: const Text('Update jetzt einsetzen')),
+              TextButton(onPressed: () async { await laufende.installationVerwerfen(e); }, child: const Text('Update verwerfen')),
             ]),
           if (update != null)
             Padding(
@@ -455,10 +457,11 @@ extension _PluginsBereichAnsicht on _PluginsBereichState {
     );
   }
 
-  String _installiertUnterzeile(PluginStand s, {required bool problem, String? update}) {
+  String _installiertUnterzeile(PluginStand s, {required bool problem, String? update, String? pending}) {
     if (s.zustand == PluginZustand.offen) return 'Noch nicht entschieden';
     if (s.zustand == PluginZustand.zurueckgerufen) return 'Zurückgerufen';
     if (s.zustand == PluginZustand.nichtGeladen) return 'Wird nicht geladen';
+    if (pending != null && update == null) return 'Update $pending ausstehend';
     if (problem) return 'Problem';
     if (widget.plugins.eingestelltGrund(s.eintrag) != null) return 'Eingestellt';
     if (update != null) return 'Update $update verfügbar';

@@ -45,7 +45,7 @@ Die eingebauten Werkzeuge bleiben fester Code der App. Sie laufen nicht über di
 **Plugins kommen in diesem Projekt nicht vor.** In diesem Repository, seinen Issues und Pull Requests steht nichts über ein bestimmtes Plugin und nichts über Funktionen, die nur ein Plugin hätte: Was moocp selbst nicht tut, wird hier weder geplant noch beschrieben, und für ein Plugin steht sein eigenes Projekt ein. So bleibt klar, wofür moocp einsteht, und die Schnittstelle wird nach dem beschrieben, was sie allgemein leistet, nicht nach einem Anwendungsfall. Ein Verbot eines Themas ist das nicht: Wer eine Funktion in moocp selbst haben will, schlägt sie hier vor ([CONTRIBUTING.md](../../CONTRIBUTING.md)); dann ist sie moocp und wird hier besprochen. Das Beispiel-Plugin ist keine Ausnahme davon: Es hat keine eigene Funktion und zeigt nur die Schnittstelle.
 
 
-**Installation im laufenden Betrieb.** Neue Plugins starten nach Zustimmung ohne App-Neustart. Bei einem vorbereiteten Update ersetzt der sichere Versionswechsel den üblichen Absturz-Neustart; solange bekannte Programme weiterlaufen oder der Wechsel scheitert, bleibt der Auftrag ausstehend und lässt sich verwerfen. Verfahren, Prozesskennungen, Skills und Grenzen: [E46](0046-plugin-marketplace.md).
+**Installation im laufenden Betrieb.** Neue Plugins starten nach Zustimmung ohne App-Neustart. Ein Update beendet das Plugin, ersetzt es und startet es wieder; gelingt das nicht, bleibt es ausstehend und lässt sich verwerfen. Verfahren, Prozesskennungen, Skills und Grenzen: [E46](0046-plugin-marketplace.md).
 
 ## Verworfen
 

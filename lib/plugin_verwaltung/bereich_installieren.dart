@@ -110,6 +110,47 @@ extension _PluginsBereichInstallieren on _PluginsBereichState {
     );
   }
 
+  /// Tells the teacher in a window why the new version in [folder] is not in
+  /// place, and restarts moocp if they want. Nothing if it is in place by now.
+  Future<void> _showUpdateFailed(LaufendePlugins laufende, String folder) async {
+    final entry = widget.plugins.eintraege.where((e) => e.ordner == folder).firstOrNull;
+    final reason = laufende.installationsHinweisFuerOrdner(folder);
+    final failed = laufende.installationFailed(folder);
+    if (!mounted || reason == null || (entry != null && !laufende.installationWartet(entry))) return;
+    final restart = widget.onRestartApp;
+    final restartNow = await showDialog<bool>(
+      context: context,
+      barrierDismissible: false,
+      builder: (_) => PluginUpdateFailedDialog(
+        name: entry?.anzeigename ?? folder,
+        reason: reason,
+        canRestart: failed && restart != null,
+      ),
+    );
+    if (restartNow ?? false) restart?.call();
+  }
+
+  /// Installs the pending update of [e] now and asks for consent if the new
+  /// version needs it.
+  Future<void> _installPending(LaufendePlugins laufende, PluginEintrag e) async {
+    final row = 'i:${e.ordner}';
+    if (_laeuft.isNotEmpty || _sucht) return;
+    _laeuft.add(row);
+    setState(() => _meldung = null);
+    var installed = false;
+    try {
+      installed = await laufende.installationFortsetzen(e);
+    } finally {
+      _laeuft.remove(row);
+      if (mounted) setState(() {});
+    }
+    if (!installed) return _showUpdateFailed(laufende, e.ordner);
+    final entry = widget.plugins.eintraege.where((x) => x.ordner == e.ordner).firstOrNull;
+    if (entry == null || !mounted) return;
+    final state = widget.plugins.stand(entry);
+    if (state.zustand != PluginZustand.zugestimmt) await _entscheiden(state);
+  }
+
   /// Installiert das Archiv und führt in die Zustimmung (E35). [woher] steht im
   /// Protokoll.
   Future<void> _archivInstallieren(File datei, PluginInstallationsherkunft herkunft, {required String woher}) async {
@@ -120,11 +161,11 @@ extension _PluginsBereichInstallieren on _PluginsBereichState {
       try {
         final eingesetzt = await laufende.archivInstallieren(datei, plugins: widget.plugins,
           pluginsOrdner: zielOrdner, herkunft: herkunft, system: widget.archivSystem, arch: widget.archivArch);
+        final name = PluginArchivName.ausDateiname(datei.uri.pathSegments.last)?.kurzname;
         if (!eingesetzt) {
-          if (mounted) setState(() => _meldung = laufende.installationsHinweisFuerOrdner(PluginArchivName.ausDateiname(datei.uri.pathSegments.last)?.kurzname ?? '') ?? 'Die Installation ist noch nicht abgeschlossen.');
+          if (name != null) await _showUpdateFailed(laufende, name);
           return;
         }
-        final name = PluginArchivName.ausDateiname(datei.uri.pathSegments.last)?.kurzname;
         final e = widget.plugins.eintraege.where((e) => e.ordner == name).firstOrNull;
         if (e != null && mounted) await _entscheiden(widget.plugins.stand(e));
       } on PluginFehler catch (f) {
@@ -249,10 +290,16 @@ extension _PluginsBereichInstallieren on _PluginsBereichState {
             (nur == null || nur.ordner == ordner))
           ordner,
     ];
+    final pending = [
+      for (final e in nur == null ? widget.plugins.eintraege : [nur])
+        if (widget.laufende?.pendingVersion(e.ordner) case final version?)
+          '„${e.anzeigename}“: Update $version ist geladen und steht noch aus.',
+    ];
     final meldung = [
       if (_funde.isNotEmpty) _funde.length == 1 ? 'Ein Update gefunden.' : '${_funde.length} Updates gefunden.'
       else if (geprueft == 0) 'Kein Plugin, für das sich suchen lässt (Zustimmung und Update-Quelle nötig).'
-      else if (fehler.isEmpty && ohneErsatz.isEmpty) 'Alle Plugins sind aktuell.',
+      else if (fehler.isEmpty && ohneErsatz.isEmpty && pending.isEmpty) 'Alle Plugins sind aktuell.',
+      ...pending,
       ...ohneErsatz,
       ...fehler,
     ].join(' ');
@@ -265,7 +312,8 @@ extension _PluginsBereichInstallieren on _PluginsBereichState {
 
   /// Lädt und installiert die gefundenen Updates von [ordner] nacheinander.
   /// Erst danach wird gefragt: die Zustimmung, wo sich Rechte ändern (E42),
-  /// und höchstens ein Neustart. Was geschah, steht gesammelt in [_meldung].
+  /// und höchstens ein Neustart. Was geschah, steht gesammelt in [_meldung];
+  /// was nicht gelang, nach einem Klick auch in einem Fenster.
   Future<void> _updatesEinspielen(List<String> ordner, {bool automatisch = false, String? vorab}) async {
     final zielOrdner = widget.pluginsOrdner;
     if (zielOrdner == null || _laeuft.isNotEmpty || _sucht) return;
@@ -275,6 +323,8 @@ extension _PluginsBereichInstallieren on _PluginsBereichState {
     final meldungen = <String>[?vorab];
     final eingespielt = <PluginEintrag>[];
     final fragen = <String>[];
+    final notReplaced = <String>[];
+    final errors = <String>[];
     try {
       for (final o in ordner) {
         final pruefung = _funde[o];
@@ -289,11 +339,11 @@ extension _PluginsBereichInstallieren on _PluginsBereichState {
             final eingesetzt = await laufende.archivInstallieren(datei, plugins: widget.plugins,
               pluginsOrdner: zielOrdner, herkunft: widget.plugins.herkunft(e), update: e,
               automatisch: automatisch, system: widget.archivSystem, arch: widget.archivArch);
-            _updates.remove(o);
             if (!eingesetzt) {
-              meldungen.add('„${e.anzeigename}“: Installation vorgemerkt. Den aktuellen Stand sehen Sie beim Plugin.');
+              notReplaced.add(o);
               continue;
             }
+            _updates.remove(o);
             final neuEintrag = widget.plugins.eintraege.where((x) => x.ordner == o).firstOrNull;
             if (neuEintrag != null) {
               if (widget.plugins.stand(neuEintrag).zustand == PluginZustand.zugestimmt) {
@@ -355,19 +405,20 @@ extension _PluginsBereichInstallieren on _PluginsBereichState {
             fragen.add(o);
           }
         } on PluginFehler catch (f) {
-          meldungen.add('Update von „${e.anzeigename}“ nicht möglich: ${f.grund}');
+          errors.add('Update von „${e.anzeigename}“ nicht möglich: ${f.grund}');
         } on UpdateFehler catch (f) {
           protokoll.eintrag(
             Art.fehler,
             '${pluginUpdateName(e.beschreibung!)}: Installation fehlgeschlagen (${f.meldung})',
           );
-          meldungen.add('Update von „${e.anzeigename}“ nicht möglich: ${f.meldung}');
+          errors.add('Update von „${e.anzeigename}“ nicht möglich: ${f.meldung}');
         } catch (x) {
           protokoll.eintrag(Art.fehler, '${pluginUpdateName(e.beschreibung!)}: Installation fehlgeschlagen (${x.runtimeType})');
-          meldungen.add('Update von „${e.anzeigename}“ nicht möglich (${x.runtimeType}).');
+          errors.add('Update von „${e.anzeigename}“ nicht möglich (${x.runtimeType}).');
         }
         if (mounted) setState(() {});
       }
+      meldungen.addAll(errors);
       if (!mounted) return;
       setState(() => _meldung = meldungen.isEmpty ? null : meldungen.join('\n'));
       for (final o in fragen) {
@@ -380,6 +431,16 @@ extension _PluginsBereichInstallieren on _PluginsBereichState {
     } finally {
       _laeuft.removeAll(zeilen);
       if (mounted) setState(() {});
+    }
+    // Only now: While something is running, the settings cannot close for the
+    // restart of moocp.
+    if (errors.isNotEmpty && !automatisch) {
+      await _installationsFehler(errors.join('\n'), titel: 'Update nicht installiert');
+    }
+    final laufende = widget.laufende;
+    if (laufende == null) return;
+    for (final folder in notReplaced) {
+      await _showUpdateFailed(laufende, folder);
     }
   }
 

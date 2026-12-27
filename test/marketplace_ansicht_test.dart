@@ -10,6 +10,7 @@ import 'package:moocp/einstellungen.dart';
 import 'package:moocp/marketplace/marketplace.dart';
 import 'package:moocp/plugin/entscheidung.dart';
 import 'package:moocp/plugin/laufende_plugins.dart';
+import 'package:moocp/plugin/installationsablage.dart';
 import 'package:moocp/plugin/plugins.dart';
 import 'package:moocp/plugin_verwaltung.dart';
 import 'package:moocp/profil.dart';
@@ -92,6 +93,7 @@ void main() {
     bool updatefaehig = false,
     LaufendePlugins? laufende,
     Future<File?> Function()? dateiWaehlen,
+    VoidCallback? onRestartApp,
   }) async {
     tester.view.physicalSize = Size(breite, 900);
     tester.view.devicePixelRatio = 1;
@@ -112,6 +114,7 @@ void main() {
             imBrowserOeffnen: (u) async => geoeffnet.add(u),
             laufende: laufende,
             dateiWaehlen: dateiWaehlen,
+            onRestartApp: onRestartApp,
           ),
         ),
       ),
@@ -270,6 +273,76 @@ void main() {
       diagnose: () => '${protokoll.eintraege.map((e) => e.text).toList()}',
     );
     expect(plugins.eintraege.single.beschreibung!.version, '1.1.0');
+  });
+
+  /// Running plugins with version 1.1.0 of „anna“ pending; [damaged] makes its
+  /// installation fail. The consent of the old version does not carry over.
+  Future<LaufendePlugins> withPending(WidgetTester tester, Plugins plugins, {required bool damaged}) async {
+    // Created in real time: its queue of installations is awaited there.
+    late final LaufendePlugins laufende;
+    await tester.runAsync(() async {
+      laufende = LaufendePlugins(protokoll);
+      const name = 'anna_1.1.0.moocp';
+      final bytes = pluginArchivBytes({...beispielBeschreibung(kurzname: 'anna', name: 'Muster-anna', version: '1.1.0')});
+      final source = File(p.join(wurzel.path, name))..writeAsBytesSync(bytes);
+      File('${source.path}.sha256').writeAsStringSync('${sha256.convert(bytes)}  $name\n');
+      final order = await PluginInstallationsablage(Directory('${pluginsDir.path}.wartend'))
+          .vormerken(source, ziel: 'anna', geprueft: true);
+      final archive = order.archiv.readAsBytesSync();
+      // Damaged while loading, which would install it at once.
+      order.archiv.writeAsBytesSync([0]);
+      await laufende.installationenLaden(plugins, pluginsDir);
+      if (!damaged) order.archiv.writeAsBytesSync(archive);
+    });
+    return laufende;
+  }
+
+  testWidgets('installing a pending update asks for consent when the new version needs it', (tester) async {
+    github.liste([]);
+    mitUpdate('anna', programm: false);
+    final plugins = (await tester.runAsync(alleZugestimmt))!;
+    final laufende = await withPending(tester, plugins, damaged: false);
+    await zeigen(tester, plugins, updatefaehig: true, laufende: laufende);
+    await tester.tap(find.text('Update jetzt einsetzen'));
+    await bisGefunden(tester, find.byType(PluginZustimmungDialog));
+    expect(plugins.eintraege.single.beschreibung?.version, '1.1.0');
+  });
+
+  testWidgets('a pending update is marked, not offered again, and a failure opens a window with the restart', (tester) async {
+    github.liste([]);
+    mitUpdate('anna', programm: false);
+    final plugins = (await tester.runAsync(alleZugestimmt))!;
+    final laufende = await withPending(tester, plugins, damaged: true);
+    var restarts = 0;
+    await zeigen(tester, plugins, updatefaehig: true, laufende: laufende, onRestartApp: () => restarts++);
+
+    await suchen(tester, find.textContaining('steht noch aus'));
+    expect(find.byKey(const Key('plugin-update-pfeil-i:anna')), findsNothing);
+    expect(find.byKey(const Key('plugin-update-jetzt-anna')), findsNothing);
+    expect(find.text('Update 1.1.0 ausstehend'), findsNWidgets(2), reason: 'list and details');
+
+    Future<void> install() async {
+      await tester.tap(find.text('Update jetzt einsetzen'));
+      await bisGefunden(tester, find.text('moocp jetzt neu starten'));
+      await tester.pumpAndSettle();
+      expect(find.text('„Muster-anna“ ist noch nicht aktualisiert'), findsOneWidget);
+    }
+
+    await install();
+    await tester.tap(find.text('Später'));
+    await tester.pumpAndSettle();
+    expect(restarts, 0);
+    expect(find.text('Update 1.1.0 ausstehend'), findsNWidgets(2));
+    await install();
+    await tester.tap(find.text('moocp jetzt neu starten'));
+    await tester.pumpAndSettle();
+    expect(restarts, 1);
+
+    // Discarded, the update is offered again.
+    await tester.tap(find.text('Update verwerfen'));
+    await bisGefunden(tester, find.byKey(const Key('plugin-update-pfeil-i:anna')));
+    expect(find.text('Update 1.1.0 ausstehend'), findsNothing);
+    expect(laufende.ausgefallen(plugins.eintraege.single), isFalse, reason: 'only skills, nothing to start');
   });
 
   testWidgets('die Zustimmung nennt den täglichen Abruf bei GitHub', (tester) async {

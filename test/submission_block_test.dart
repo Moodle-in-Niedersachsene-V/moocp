@@ -319,6 +319,10 @@ void main() {
       expect(note(null, 'boost'), allOf(contains('nicht lesen'), isNot(contains('nicht geprüft'))));
     });
 
+    test('adds no note for version 4 on Moodle 5.1 with Boost', () {
+      expect(submissionBlockInstanceNote(4, (branch: '5.1', theme: 'boost')), isNull);
+    });
+
     test('lists what was tested for delivered versions only', () {
       expect(submissionBlockTestedWith.keys, everyElement(isIn(submissionBlockVersions.keys)));
     });

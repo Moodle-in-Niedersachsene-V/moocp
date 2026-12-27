@@ -5,6 +5,8 @@ import 'dart:async';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:moocp/moodle/ausfuellhilfe.dart';
+import 'package:moocp/moodle/instanzadresse.dart';
+import 'package:moocp/moodle/selbstanmeldung.dart';
 
 import 'hilfen/fake_anmelde_browser.dart';
 
@@ -53,6 +55,15 @@ void main() {
     );
     return (ausgefuellt: ausgefuellt, gefragt: gefragt);
   }
+
+  test('der Anbieter-Knopf wird ohne sesskey und Rücksprungziel wiedererkannt', () {
+    final instanz = Instanzadresse.ausEingabe('https://moodle.schule.example/schule')!;
+    String? knopf(String pfad) => anbieterKnopf('https://moodle.schule.example/schule$pfad', instanz);
+    expect(knopf('/auth/oauth2/login.php?sesskey=alt&wantsurl=%2F&id=2'), '/auth/oauth2/login.php?id=2');
+    expect(knopf('/auth/oauth2/login.php?id=1&sesskey=neu'), isNot('/auth/oauth2/login.php?id=2'));
+    expect(knopf('/login/forgot_password.php'), isNull);
+    expect(anbieterKnopf('https://fremd.example/schule/auth/oidc/', instanz), isNull);
+  });
 
   test('nur auf der bestätigten Herkunft, nie auf Moodle, nie ohne https', () async {
     final r = await lauf([

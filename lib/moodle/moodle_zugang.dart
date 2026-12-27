@@ -43,6 +43,7 @@ import '../protokoll.dart';
 import '../testschalter.dart';
 import 'anmelde_browser.dart' show AnmeldeBrowserStarter;
 import 'ausfuellhilfe.dart' show AusfuellAuftrag;
+import 'selbstanmeldung.dart' show SelbstAuftrag;
 import 'anmeldeseite.dart';
 import 'formular.dart' show wieBrowser;
 import 'formular_kontrolle.dart';
@@ -418,6 +419,10 @@ class MoodleZugang implements PositivStand {
   /// Die SSO-Sitzung ist abgelaufen, die Neuanmeldung steht aus.
   bool get ssoAbgelaufen => _stand.ssoErneuerung != null;
 
+  /// Kennung des laufenden Ablaufs der SSO-Sitzung: bleibt über missglückte
+  /// Anmeldeversuche gleich, sonst null.
+  Object? get ssoAblauf => _stand.ssoErneuerung;
+
   /// Die Instanzadresse (Schema, Rechner, Port, Basispfad), sobald die
   /// Anmeldeseite unter ihr geprüft ist; vorher null. Ohne Basispfad dieselbe Uri wie ohne E40.
   Uri? get basis => _stand.anmeldeseiteGeprueft ? _stand.instanz?.wurzel : null;
@@ -577,14 +582,16 @@ class MoodleZugang implements PositivStand {
   /// Anmeldeseite von [adresse], die Lehrkraft meldet sich dort an, die App
   /// nimmt die Cookies der Instanz und prüft sie mit einer eigenen Anfrage.
   /// Gelingt das nicht, bleibt nichts zurück; ein zweiter Versuch geschieht
-  /// nie von selbst. Ein Passwort gibt es auf diesem Weg nicht.
+  /// nie von selbst. Ein Passwort kennt der Zugang auf diesem Weg nicht; das des
+  /// Anbieters geht nur in den Browser.
   Future<void> ssoAnmelden(
     String adresse, {
     required AnmeldeBrowserStarter starter,
     Future<void>? abbruch,
     AusfuellAuftrag? ausfuellen,
+    SelbstAuftrag? selbst,
   }) =>
-      _sso.ssoAnmelden(adresse, starter: starter, abbruch: abbruch, ausfuellen: ausfuellen);
+      _sso.ssoAnmelden(adresse, starter: starter, abbruch: abbruch, ausfuellen: ausfuellen, selbst: selbst);
 
   /// Wie [ssoAnmelden] gegen die Testinstanz von [fuerTestOhneAnmeldung]. Mit
   /// [adresse] wie [ssoAnmelden] (`instanzFuerAdresse` (sso.dart)), hier mit http; ohne gilt die
@@ -596,9 +603,16 @@ class MoodleZugang implements PositivStand {
     Duration frist = ssoFristStandard,
     String? adresse,
     AusfuellAuftrag? ausfuellen,
+    SelbstAuftrag? selbst,
   }) =>
       _sso.ssoAnmeldenFuerTest(
-          starter: starter, abbruch: abbruch, frist: frist, adresse: adresse, ausfuellen: ausfuellen);
+        starter: starter,
+        abbruch: abbruch,
+        frist: frist,
+        adresse: adresse,
+        ausfuellen: ausfuellen,
+        selbst: selbst,
+      );
 
   /// Stellt eine gespeicherte SSO-Sitzung wieder her (E41, #638).
   Future<bool> ssoWiederherstellen(String adresse, Map<String, String> cookies) =>

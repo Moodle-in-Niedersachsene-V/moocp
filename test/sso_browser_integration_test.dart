@@ -13,13 +13,18 @@
 //   - `oauth2`: Knopf `/auth/oauth2/login.php` mit dem sesskey der
 //     Gastsitzung, Rücksprung über `/admin/oauth2callback.php`; der Knopf geht
 //     nur im Cookie-Topf, der die Anmeldeseite lieferte.
-// Den Klick auf den Knopf macht der Test mit einem Skript in der Seite (nur
-// hier; die App klickt nie, die Lehrkraft tut es).
+// Als „Lehrkraft“ klickt der Test mit einem Skript in der Seite; in der
+// Selbstanmeldung klickt und sendet die App selbst.
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:moocp/anmeldedaten.dart';
+import 'package:moocp/einstellungen.dart';
+import 'package:moocp/freigabe.dart';
+import 'package:moocp/mcp/mcp_dienst.dart';
 import 'package:moocp/moodle/anmelde_browser.dart';
 import 'package:moocp/moodle/anmelde_browser_gesteuert.dart';
 import 'package:moocp/moodle/ausfuellhilfe.dart';
@@ -27,7 +32,11 @@ import 'package:moocp/moodle/gesteuerter_browser.dart';
 import 'package:moocp/moodle/moodle_zugang.dart';
 import 'package:moocp/moodle/sso_anmeldung.dart';
 import 'package:moocp/plattform/browser_art.dart';
+import 'package:moocp/plattform/linux_schluesselbund.dart';
+import 'package:moocp/profil.dart';
+import 'package:moocp/profil_sitzungen.dart';
 import 'package:moocp/protokoll.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 /// Moodle-Doppel: Anmeldeseite mit einem SSO-Knopf, Sitzungen im Speicher.
 class _Moodle {
@@ -163,6 +172,10 @@ class _Moodle {
       } else {
         html('Sitzung passt nicht', status: 400);
       }
+    } else if (pfad == '/lib/ajax/service.php') {
+      r
+        ..headers.contentType = ContentType.json
+        ..write('[{"error":false,"data":{"userid":42,"timeremaining":28800}}]');
     } else if (drin) {
       html(
         '<html><body>Kurs 12 <script>M.cfg = {"sesskey":"abc123","userId":42};</script></body></html>',
@@ -181,6 +194,15 @@ class _Anbieter {
   /// der Benutzername, dann das Passwort.
   var formular = false;
   var zweiSchritte = false;
+
+  /// Nur dieses Passwort gilt; null: jedes.
+  String? richtig;
+
+  /// Nach dem Passwort kommt eine Seite für den zweiten Faktor.
+  var zweiterFaktor = false;
+
+  /// Absendeziel des Formulars; null: dieselbe Seite.
+  String? absendeziel;
   final gesendet = <Map<String, String>>[];
   late HttpServer server;
   final anfragen = <String>[];
@@ -195,13 +217,21 @@ class _Anbieter {
       if (formular && req.uri.path == '/authorize') {
         final f = req.method == 'POST' ? Uri.splitQueryString(await utf8.decodeStream(req)) : <String, String>{};
         if (f.isNotEmpty) gesendet.add(f);
-        final weiter = (f['_password'] ?? '').isNotEmpty;
+        final passwort = f['_password'] ?? '';
+        final weiter = passwort.isNotEmpty && (richtig == null || passwort == richtig);
+        if (weiter && zweiterFaktor) {
+          r
+            ..headers.contentType = ContentType.html
+            ..write('<html><body><form method="post"><input type="text" name="otp"><button>Prüfen</button></form></body></html>');
+          await r.close();
+          return;
+        }
         if (!weiter) {
           final ersterSchritt = zweiSchritte && !f.containsKey('_username');
           r
             ..headers.contentType = ContentType.html
             ..write(
-              '<html><body><form method="post">'
+              '<html><body><form method="post"${absendeziel == null ? '' : ' action="$absendeziel"'}>'
               '${!zweiSchritte || ersterSchritt ? '<input type="text" name="_username">' : ''}'
               '${ersterSchritt ? '' : '<input type="password" name="_password">'}'
               '<button id="ab">Anmelden</button></form></body></html>',
@@ -488,4 +518,249 @@ void main() {
     skip: skip,
     timeout: const Timeout(Duration(minutes: 2)),
   );
+
+  // Die Selbstanmeldung durch die App selbst: ProfilSitzungen mit dem
+  // echten Speicher (im Arbeitsspeicher) und echtem Chrome.
+  group('Selbstanmeldung', () {
+    const passwort = 'Zz-"geheim"\\ ä';
+    final zugaenge = <MoodleZugang>[];
+    var selbstGeoeffnet = 0;
+
+    setUp(() {
+      SharedPreferences.setMockInitialValues({});
+      FlutterSecureStorage.setMockInitialValues({});
+      Anmeldedaten.schluesselbundPruefer = () async => Schluesselbund.bereit;
+      zugaenge.clear();
+      selbstGeoeffnet = 0;
+      anbieter.formular = true;
+    });
+
+    tearDown(() {
+      for (final z in zugaenge) {
+        z.abmelden(stillschweigend: true);
+      }
+    });
+
+    /// Eine neu gestartete App. Nur beim Einrichten spielt [_MitKlick] die
+    /// Lehrkraft; danach klickt niemand außer der App, und jeder geöffnete
+    /// Browser ist eine Selbstanmeldung.
+    ProfilSitzungen start(_Moodle m, {int? lehrkraftSendet}) {
+      final p = Profil(
+        kennung: 'p',
+        name: 'p',
+        adresse: m.basis,
+        port: 47811,
+        mcpName: 'p',
+        anmeldeart: Anmeldeart.sso,
+      );
+      final einstellungen = _EinstellungenOhneDatei(profile: [p]);
+      final zugang = MoodleZugang.fuerTestOhneAnmeldung(protokoll, Uri.parse(m.basis));
+      zugaenge.add(zugang);
+      final freigaben = Freigaben(protokoll);
+      final dienst = McpDienst(einstellungen, zugang, protokoll, freigaben, ordner.path, profil: p);
+      final s = ProfilSitzungen(
+        einstellungen: einstellungen,
+        protokoll: protokoll,
+        instanzen: [Instanz(zugang, freigaben, dienst)],
+        rueckfragen: SitzungsRueckfragen(
+          ssoStarter: (i) {
+            if (lehrkraftSendet != null) return _MitKlick(chrome(), absenden: lehrkraftSendet);
+            selbstGeoeffnet++;
+            return chrome();
+          },
+          selbstFrist: const Duration(seconds: 8),
+        ),
+      );
+      addTearDown(s.dispose);
+      return s;
+    }
+
+    /// Die Lehrkraft meldet sich im Fenster an (mit Ausfüllhilfe) und setzt den
+    /// Haken; danach ist die App wieder zu.
+    Future<void> einrichten(_Moodle m, {int absenden = 1}) async {
+      await Anmeldedaten.anbieterSpeichern(
+        (benutzer: 'e.mustermann', passwort: passwort, herkunft: null, knopf: null),
+        kennung: 'p',
+        adresse: m.basis,
+      );
+      final s = start(m, lehrkraftSendet: absenden);
+      s.aktiv.freigaben.addListener(() {
+        if (s.aktiv.freigaben.aktuell?.knopf == 'Hier ausfüllen') s.aktiv.freigaben.entscheiden(true);
+      });
+      await s.ssoAnmelden();
+      expect(s.aktiv.moodle.angemeldet, isTrue);
+      expect(await s.ausfuellhilfeAutomatik(true), isNull);
+      s.aktiv.moodle.abmelden(stillschweigend: true);
+      s.dispose();
+      anbieter.gesendet.clear();
+    }
+
+    Future<AnbieterStand?> stand(_Moodle m) => Anmeldedaten.anbieterStand(kennung: 'p', adresse: m.basis);
+
+    int abgesendet() => anbieter.gesendet.where((f) => (f['_password'] ?? '').isNotEmpty).length;
+
+    Future<void> bis(bool Function() erfuellt) async {
+      for (var i = 0; i < 300 && !erfuellt(); i++) {
+        await Future<void>.delayed(const Duration(milliseconds: 100));
+      }
+      expect(erfuellt(), isTrue);
+    }
+
+    void keineWerte() {
+      final log = protokoll.eintraege.map((e) => e.text).join('\n');
+      for (final wert in ['geheim', 'mustermann', 'localhost', 'abc123', '/auth/']) {
+        expect(log, isNot(contains(wert)));
+      }
+    }
+
+    for (final (variante, zweiSchritte) in [('oauth2', false), ('oidc', true)]) {
+      test(
+        '$variante, ${zweiSchritte ? 'zwei Schritte' : 'ein Schritt'}: beim Start und nach Ablauf ohne Handgriff',
+        () async {
+          anbieter.zweiSchritte = zweiSchritte;
+          final m = await moodle(variante);
+          await einrichten(m, absenden: zweiSchritte ? 2 : 1);
+          expect((await stand(m))?.bereit, isTrue);
+
+          final s = start(m);
+          await s.startAnmeldung();
+          expect(s.aktiv.moodle.angemeldet, isTrue);
+          expect(abgesendet(), 1);
+          expect((await stand(m))?.ruht, isFalse);
+
+          // Ablauf, erst beim Aufruf bemerkt: Er wartet und läuft dann durch.
+          m.benutzer.clear();
+          expect((await s.aktiv.moodle.lesen('/course/view.php?id=12')).text, contains('Kurs 12'));
+          expect(abgesendet(), 2);
+          expect(selbstGeoeffnet, 2);
+          expect(ordner.listSync(), isEmpty);
+          keineWerte();
+        },
+        skip: skip,
+        timeout: const Timeout(Duration(minutes: 2)),
+      );
+    }
+
+    test(
+      'falsches Passwort: genau ein Absenden, dann Ruhe, auch nach Neustart',
+      () async {
+        final m = await moodle('oidc');
+        await einrichten(m);
+        anbieter.richtig = 'ein anderes';
+
+        final s = start(m);
+        await s.startAnmeldung();
+        expect(s.aktiv.moodle.angemeldet, isFalse);
+        await bis(() => s.aktiv.freigaben.aktuell?.knopf == 'Im Browser anmelden');
+        expect(abgesendet(), 1);
+        expect((await stand(m))?.ruht, isTrue);
+        s.aktiv.freigaben.entscheiden(false);
+        s.dispose();
+
+        final neu = start(m);
+        await neu.startAnmeldung();
+        expect(abgesendet(), 1);
+        expect(selbstGeoeffnet, 1);
+        expect(ordner.listSync(), isEmpty);
+        expect(await browserWeg(), isTrue);
+        keineWerte();
+      },
+      skip: skip,
+      timeout: const Timeout(Duration(minutes: 2)),
+    );
+
+    test(
+      'Ablauf mit falschem Passwort: weitere Aufrufe der KI führen nur zum Dialog',
+      () async {
+        final m = await moodle('oidc');
+        await einrichten(m);
+        final s = start(m);
+        await s.startAnmeldung();
+        anbieter.richtig = 'ein anderes';
+        m.benutzer.clear();
+
+        Future<void> aufruf() => s.aktiv.moodle.lesen('/course/view.php?id=12').then((_) {}, onError: (_) {});
+        final erster = aufruf();
+        await bis(() => s.aktiv.freigaben.aktuell?.knopf == 'Im Browser anmelden');
+        s.aktiv.freigaben.entscheiden(false);
+        await Future<void>.delayed(Duration.zero);
+        final zweiter = aufruf();
+        await bis(() => s.aktiv.freigaben.aktuell?.knopf == 'Im Browser anmelden');
+        expect(selbstGeoeffnet, 2);
+        expect(abgesendet(), 2);
+        s.aktiv.moodle.abmelden(stillschweigend: true);
+        await Future.wait([erster, zweiter]);
+      },
+      skip: skip,
+      timeout: const Timeout(Duration(minutes: 2)),
+    );
+
+    test(
+      'zweiter Faktor: Übergabe an die Lehrkraft',
+      () async {
+        final m = await moodle('oidc');
+        await einrichten(m);
+        anbieter.zweiterFaktor = true;
+
+        final s = start(m);
+        await s.startAnmeldung();
+        await bis(() => s.aktiv.freigaben.aktuell?.knopf == 'Im Browser anmelden');
+        expect(s.aktiv.moodle.angemeldet, isFalse);
+        expect(anbieter.gesendet.where((f) => f.containsKey('otp')), isEmpty);
+        expect(abgesendet(), 1);
+        s.aktiv.freigaben.entscheiden(false);
+        expect(ordner.listSync(), isEmpty);
+      },
+      skip: skip,
+      timeout: const Timeout(Duration(minutes: 2)),
+    );
+
+    test(
+      'Formular mit fremdem Absendeziel: nichts abgesendet, Übergabe an die Lehrkraft',
+      () async {
+        final m = await moodle('oidc');
+        await einrichten(m);
+        anbieter.absendeziel = '${m.basis}/login/index.php';
+
+        final s = start(m);
+        await s.startAnmeldung();
+        await bis(() => s.aktiv.freigaben.aktuell?.knopf == 'Im Browser anmelden');
+        // Ohne Sperre ging das Passwort nicht ab.
+        expect((await stand(m))?.ruht, isFalse);
+        s.aktiv.freigaben.entscheiden(false);
+      },
+      skip: skip,
+      timeout: const Timeout(Duration(minutes: 2)),
+    );
+
+    test(
+      'Abmelden beendet eine laufende Selbstanmeldung',
+      () async {
+        final m = await moodle('oidc');
+        await einrichten(m);
+        final s = start(m);
+        await s.startAnmeldung();
+        anbieter.zweiterFaktor = true;
+        m.benutzer.clear();
+        final aufruf = s.aktiv.moodle.lesen('/course/view.php?id=12').then((_) {}, onError: (_) {});
+        await bis(() => abgesendet() == 2);
+
+        await s.abmelden();
+        expect(s.selbstLaeuft, isFalse);
+        expect(ordner.listSync(), isEmpty);
+        await aufruf;
+        expect(s.aktiv.moodle.angemeldet, isFalse);
+        expect(s.aktiv.freigaben.aktuell, isNull);
+      },
+      skip: skip,
+      timeout: const Timeout(Duration(minutes: 2)),
+    );
+  });
+}
+
+class _EinstellungenOhneDatei extends Einstellungen {
+  _EinstellungenOhneDatei({super.profile});
+
+  @override
+  Future<void> speichern() async {}
 }

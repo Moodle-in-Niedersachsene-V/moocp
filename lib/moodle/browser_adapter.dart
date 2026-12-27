@@ -104,6 +104,11 @@ abstract interface class BrowserAdapter {
   /// zuhört.
   Stream<Uri> get navigationen;
 
+  /// Jede Navigation, die eine Seite im obersten Rahmen anfordert (ein Klick,
+  /// ein Formular, ein Skript), auch eine, die gleich weiterleitet und deshalb
+  /// nie in [navigationen] steht: die Adresse der Seite und das Ziel, roh.
+  Stream<({String seite, String ziel})> get anforderungen;
+
   /// Erfüllt sich, wenn die Seite oder der Browser zu ist.
   Future<void> get seiteGeschlossen;
 

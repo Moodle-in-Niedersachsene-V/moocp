@@ -352,6 +352,8 @@ class GesteuerterBrowser {
 
   Stream<Uri> get navigationen => _a.navigationen;
 
+  Stream<({String seite, String ziel})> get anforderungen => _a.anforderungen;
+
   Future<void> get seiteGeschlossen => _a.seiteGeschlossen;
 
   /// Scheitert, wenn der Browser keine Cookies lesen lässt.

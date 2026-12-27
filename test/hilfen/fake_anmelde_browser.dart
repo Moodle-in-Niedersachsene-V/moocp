@@ -12,6 +12,7 @@ class FakeAnmeldeBrowser implements AnmeldeBrowser {
   final Map<String, String> _cookies;
   final _nav = StreamController<Uri>();
   final _zu = Completer<void>();
+  final _anforderungen = StreamController<({String seite, String ziel})>();
   bool geschlossen = false;
   final List<Uri> cookieAbfragen = [];
 
@@ -23,8 +24,14 @@ class FakeAnmeldeBrowser implements AnmeldeBrowser {
     if (!_zu.isCompleted) _zu.complete();
   }
 
+  /// Eine Seite fordert eine Navigation an (Klick auf einen Knopf).
+  void fordereAn(String seite, String ziel) => _anforderungen.add((seite: seite, ziel: ziel));
+
   @override
   Stream<Uri> get navigationen => _nav.stream;
+
+  @override
+  Stream<({String seite, String ziel})> get anforderungen => _anforderungen.stream;
 
   @override
   Future<void> get geschlossenVonLehrkraft => _zu.future;

@@ -1,6 +1,7 @@
 // Ausfüllhilfe der Anmeldung im Browser (E41): Die Lehrkraft hinterlegt
-// freiwillig Benutzername und Passwort ihres Anbieters. Vorgabe ist aus; das
-// Passwort wird nie angezeigt.
+// freiwillig Benutzername und Passwort ihres Anbieters und kann moocp damit die
+// ganze Anmeldung überlassen. Vorgabe ist beides aus; das Passwort wird nie
+// angezeigt.
 
 import 'dart:async';
 
@@ -14,6 +15,7 @@ class AusfuellhilfeBereich extends StatefulWidget {
     required this.laden,
     required this.speichern,
     required this.entfernen,
+    required this.automatik,
     this.gesperrt = false,
   });
 
@@ -22,6 +24,9 @@ class AusfuellhilfeBereich extends StatefulWidget {
   /// Liefern einen Fehlertext oder null.
   final Future<String?> Function(String benutzer, String passwort) speichern;
   final Future<String?> Function() entfernen;
+
+  /// Der Haken „moocp meldet sich selbst an“; liefert einen Fehlertext oder null.
+  final Future<String?> Function(bool an) automatik;
   final bool gesperrt;
 
   @override
@@ -90,6 +95,17 @@ class _AusfuellhilfeBereichState extends State<AusfuellhilfeBereich> {
     await _neuLaden();
   }
 
+  Future<void> _automatik(bool an) async {
+    setState(() => _laeuft = true);
+    final fehler = await widget.automatik(an);
+    if (!mounted) return;
+    setState(() {
+      _laeuft = false;
+      _fehler = fehler;
+    });
+    await _neuLaden();
+  }
+
   @override
   Widget build(BuildContext context) {
     final klein = Theme.of(context).textTheme.bodySmall;
@@ -128,10 +144,30 @@ class _AusfuellhilfeBereichState extends State<AusfuellhilfeBereich> {
                 : 'Ausgefüllt wird nur auf $herkunft.',
             style: klein,
           ),
+          CheckboxListTile(
+            contentPadding: EdgeInsets.zero,
+            controlAffinity: ListTileControlAffinity.leading,
+            title: const Text('moocp meldet sich selbst an'),
+            subtitle: const Text(
+              'Beim Start und nach Ablauf der Sitzung klickt moocp unsichtbar den Knopf Ihres Anbieters, '
+              'füllt aus und sendet selbst ab. Klappt das nicht, bittet moocp Sie um die Anmeldung im Browser.',
+            ),
+            value: stand.automatik,
+            onChanged: gesperrt ? null : (v) => unawaited(_automatik(v ?? false)),
+          ),
+          if (stand.automatik && stand.ruht)
+            Text(
+              'Ruht: Die letzte selbstständige Anmeldung kam nicht durch. Sie gilt wieder, sobald Sie sich selbst '
+              'im Browser angemeldet haben.',
+              style: klein,
+            )
+          else if (stand.automatik && !stand.bereit)
+            Text('Gilt ab Ihrer nächsten gelungenen Anmeldung im Browser.', style: klein),
         ] else if (_offen) ...[
           Text(
             'Das Passwort Ihres Anbieters öffnet oft mehr als Moodle. Gespeichert wird es verschlüsselt auf '
-            'diesem Rechner. moocp füllt es nur aus; absenden müssen Sie selbst.',
+            'diesem Rechner. moocp füllt es nur aus; absenden müssen Sie selbst, außer Sie wählen danach '
+            '„moocp meldet sich selbst an“.',
             style: klein,
           ),
           TextField(

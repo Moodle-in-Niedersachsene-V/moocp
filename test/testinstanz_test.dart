@@ -33,8 +33,8 @@ void main() {
 
   group('Ordner', () {
     test('Einstellungen liegen unter Linux neben, nie in den normalen', () {
-      expect(einstellungenOrdnerFuer(test_, macos: false, linux: true), '/home/e/.config/moocp-test');
-      expect(einstellungenOrdnerFuer({...test_, instanzVariable: ''}, macos: false, linux: true), '/home/e/.config/moocp');
+      expect(einstellungenOrdnerFuer(test_, macos: false, linux: true), p.join('/home/e', '.config', 'moocp-test'));
+      expect(einstellungenOrdnerFuer({...test_, instanzVariable: ''}, macos: false, linux: true), p.join('/home/e', '.config', 'moocp'));
     });
 
     test('ein ungültiger Name fällt nie auf die normale App zurück', () {

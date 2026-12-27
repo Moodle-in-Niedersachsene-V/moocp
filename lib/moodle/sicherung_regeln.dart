@@ -488,9 +488,7 @@ List<MapEntry<String, String>>? schemaAuswahl(List<MapEntry<String, String>> f, 
   return neu;
 }
 
-// ---------------------------------------------------------------------------
 // Zustand und Fortschritt
-// ---------------------------------------------------------------------------
 
 /// Der Stand eines Sicherungsvorgangs. „unklar" heißt: Moodle hat etwas
 /// geantwortet, das die App nicht zuordnen kann. Es heißt nicht „fehlgeschlagen".

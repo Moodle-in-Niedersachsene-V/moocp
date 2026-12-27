@@ -109,9 +109,7 @@ Future<String> buchOrdnen(MoodleZugang moodle, Freigaben freigaben,
   return ergebnis.text;
 }
 
-// ---------------------------------------------------------------------------
 // buchkapitel_sichtbarkeit_setzen
-// ---------------------------------------------------------------------------
 
 typedef _Sichtstand = ({List<Kapitel> kapitel, Kapitel ziel, List<Kapitel> mit});
 

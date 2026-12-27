@@ -89,13 +89,11 @@ void main() {
     late Directory pluginsDir;
     late _LaufendeFake laufende;
     late Plugins plugins;
-    var neustarts = 0;
 
     setUp(() {
       wurzel = Directory.systemTemp.createTempSync('moocp_plugin_neustart_');
       pluginsDir = Directory(p.join(wurzel.path, 'plugins'))..createSync();
       laufende = _LaufendeFake();
-      neustarts = 0;
     });
 
     tearDown(() => ordnerLoeschen(wurzel));
@@ -118,7 +116,6 @@ void main() {
               dateiWaehlen: () async => zip,
               archivSystem: 'linux',
               archivArch: 'x64',
-              appNeustarten: () async => neustarts++,
             ),
           ),
         ),
@@ -146,7 +143,6 @@ void main() {
     testWidgets('Die Zustimmung aktiviert das Plugin und zeigt ehrliche Client-Hilfe ohne App-Neustart', (tester) async {
       await installierenUndZustimmen(tester);
       expect(laufende.laeuftJetzt, isTrue);
-      expect(neustarts, 0);
       expect(find.text('moocp neu starten?'), findsNothing);
       expect(find.textContaining('verbinden Sie das KI-Werkzeug neu oder starten Sie einen neuen Chat.'), findsOneWidget);
     });

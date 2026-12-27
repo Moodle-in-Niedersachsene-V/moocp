@@ -8,12 +8,10 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:moocp/einstellungen.dart';
 import 'package:moocp/freigabe.dart';
-import 'package:moocp/main.dart'
-    show
-        FreigabeDialog,
-        FreigabeDialoge,
-        PluginDialogAnzeige,
-        Sperrzeit;
+import 'package:moocp/freigabe_dialoge.dart';
+import 'package:moocp/freigabe_warteschlange.dart';
+import 'package:moocp/nur_maus.dart';
+import 'package:moocp/plugin_dialoge.dart';
 import 'package:moocp/mcp/mcp_dienst.dart';
 import 'package:moocp/mcp/werkzeugquelle.dart';
 import 'package:moocp/moodle/moodle_zugang.dart';

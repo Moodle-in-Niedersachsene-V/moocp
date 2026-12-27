@@ -214,9 +214,7 @@ Future<String> kursFilter(MoodleZugang moodle, int kurs, {int? cmid}) async {
       '${formelBefund(filter, aktivitaet: true)}\n$_nurAdmin';
 }
 
-// ---------------------------------------------------------------------------
 // filter_setzen
-// ---------------------------------------------------------------------------
 
 /// Ein Wunsch: Filter [filter] im Kontext des Kurses ([cmid] null) oder der
 /// Aktivität [cmid] auf [zustand] (an, aus, standard).

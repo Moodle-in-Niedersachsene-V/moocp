@@ -29,13 +29,6 @@ class OrdnerOrdnerGeaendert implements Exception {
   final String ordner;
 }
 
-String? _wirkungsHinweis(String? modul, List<Gesetzt> gesetzt) {
-  final ungeprueft = ohneGepruefteWirkung(modul, gesetzt.map((g) => g.schluessel));
-  return ungeprueft.isEmpty
-      ? null
-      : 'Wirkung nicht geprüft: ${[for (final g in gesetzt) if (ungeprueft.contains(g.schluessel)) g.label].join(', ')}.';
-}
-
 /// Baut den [Schreibauftrag] für eine einzelne vorbereitete Änderung: Füllen,
 /// einmaliges Senden (mit Neuanmeldung bei abgelaufener Sitzung), Rückleseprobe
 /// (bei Erfolg in den Arbeitsordner, sonst in ein Temp-Verzeichnis, damit der
@@ -187,7 +180,7 @@ Schreibauftrag<Aenderung> ordnerAenderungAuftrag(
         if (gesetzt.isNotEmpty) 'Einstellungen: ${gesetzt.join("; ")}.',
         if (artbeschreibung(a.vorab.modul)?.paket case final paket? when a.tauschtPaket)
           paket.nichtGeprueft,
-        ?_wirkungsHinweis(a.vorab.modul, gesetzt),
+        ?wirkungsHinweis(a.vorab.modul, gesetzt),
         ?a.limitHinweis,
         if (gelesen != null) 'Der Ordner ${gelesen!.ordner} zeigt jetzt den neuen Stand.',
       ];

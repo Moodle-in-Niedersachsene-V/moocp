@@ -14,9 +14,7 @@ import '../sperrliste.dart';
 /// The course a subcourse (mod_subcourse) takes its grades from.
 const String targetCourseKey = 'refcourse';
 
-// ---------------------------------------------------------------------------
 // Reine HTML-Seitenangaben und Formularsuche
-// ---------------------------------------------------------------------------
 
 /// Was aus der Seite eines Formulars stammt und kein Feld ist.
 class Seitenangaben {
@@ -162,9 +160,7 @@ void gruppierungPruefen(dom.Element form, Object? wunsch, int? kurs) {
   ]);
 }
 
-// ---------------------------------------------------------------------------
 // Felder wie ein Browser
-// ---------------------------------------------------------------------------
 
 /// Alle Felder eines Formulars in Dokumentreihenfolge, so wie ein Browser sie
 /// senden würde: ohne Knöpfe, ohne deaktivierte Felder, Kontrollkästchen und
@@ -226,9 +222,7 @@ void setze(Felder f, String name, String wert) {
   f.add(MapEntry(name, wert));
 }
 
-// ---------------------------------------------------------------------------
 // Gemeinsame Zeilen- und DOM-Helfer sowie Ergebnismodell
-// ---------------------------------------------------------------------------
 
 /// Eine gesetzte Einstellung: was vorher dastand, was jetzt, und woran die
 /// Rückleseprobe erkennt, dass es angekommen ist.

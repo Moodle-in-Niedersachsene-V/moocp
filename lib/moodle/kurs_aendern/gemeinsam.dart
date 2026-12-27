@@ -17,9 +17,7 @@ String kursInhaltText(KursStruktur k, KursAbschnitt a) {
   return 'Darin ${inhalt.length} Aktivität(en): $zeilen${inhalt.length > 12 ? ' …' : ''}';
 }
 
-// ---------------------------------------------------------------------------
 // sichtbarkeit_setzen
-// ---------------------------------------------------------------------------
 //
 // Neben „sichtbar" und „verborgen" kennt Moodle für Aktivitäten „verfügbar, aber nicht
 // auf der Kursseite angezeigt" (visible 1, visibleoncoursepage 0; kurs_uebersicht zeigt es als
@@ -161,9 +159,7 @@ Future<FormularGelesen> kursFormulareVergleichen(MoodleZugang moodle, Probe prob
   }
 }
 
-// ---------------------------------------------------------------------------
 // loeschen
-// ---------------------------------------------------------------------------
 
 /// Die Sicherungen der Fragensammlungen, die ein Löschen mitnimmt (E9, E20): Wer eine Sammlung löscht,
 /// löscht alle ihre Fragen, also gilt dasselbe wie bei fragen_loeschen -- Freigabe auf jeder Stufe mit einem

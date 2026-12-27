@@ -90,9 +90,7 @@ String baumKanon(Baum b) {
   return jsonEncode(sortiert(b));
 }
 
-// ---------------------------------------------------------------------------
 // Plain text
-// ---------------------------------------------------------------------------
 
 String _name(List<Nummernname> liste, int? id) {
   for (final e in liste) {
@@ -228,9 +226,7 @@ String angebotText(Voraussetzungsangebot? a) {
   ].join('\n');
 }
 
-// ---------------------------------------------------------------------------
 // Operations
-// ---------------------------------------------------------------------------
 
 String _norm(String s) => s.replaceAll(RegExp(r'\s+'), ' ').trim().toLowerCase();
 
@@ -544,9 +540,7 @@ void _pruefen(Baum menge, {bool wurzel = true}) {
   }
 }
 
-// ---------------------------------------------------------------------------
 // Tools
-// ---------------------------------------------------------------------------
 
 typedef _Stand = ({
   KursStruktur kurs,

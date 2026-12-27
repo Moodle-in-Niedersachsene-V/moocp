@@ -119,9 +119,7 @@ Future<List<SammlungsKategorie>> sammlungExportieren(MoodleZugang moodle, int sa
 
 String frageSammlungsOrdner(String arbeitsordner, int sammlung) => p.join(arbeitsordner, 'fragen-$sammlung');
 
-// ---------------------------------------------------------------------------
 // fragen_lesen
-// ---------------------------------------------------------------------------
 
 Future<String> fragenLesen(MoodleZugang moodle, String arbeitsordner,
     {required int sammlung, String? kategorie, bool alle = false, String? idnummer}) async {
@@ -199,9 +197,7 @@ Future<Set<int>> fragenNamens(MoodleZugang moodle, {required int sammlung, requi
     if (f.name == name && f.id != null) f.id!,
 };
 
-// ---------------------------------------------------------------------------
 // frage_lesen
-// ---------------------------------------------------------------------------
 
 /// Die Sperre des Ordners umfasst das Lesen, das frage.xml-Schreiben und
 /// damit auch die Zeit bis zum Ende des Lesens; sonst lösche ein Parallelaufruf den Ordner.

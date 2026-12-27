@@ -90,9 +90,6 @@ class AufrufUhr {
   /// Ob die Zeitgrenze abgelaufen ist.
   bool get abgelaufen => _abgelaufen;
 
-  /// Ob die Uhr gerade angehalten ist (Wartezeit auf die Lehrkraft).
-  bool get pausiert => _pausen > 0 && !_beendet;
-
   /// Die verbleibende Zeit bis zum Ablauf.
   Duration get restzeit {
     if (_beendet) return _abgelaufen ? Duration.zero : _rest;

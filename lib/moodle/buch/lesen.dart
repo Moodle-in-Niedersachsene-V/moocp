@@ -249,9 +249,7 @@ List<Kapitel> buchUnterkapitelVon(List<Kapitel> liste, Kapitel k) {
   return aus;
 }
 
-// ---------------------------------------------------------------------------
 // buch_lesen
-// ---------------------------------------------------------------------------
 
 Future<String> buchLesen(MoodleZugang moodle, int cmid, String arbeitsordner) async {
   final kapitel = await kapitelLesen(moodle, cmid);

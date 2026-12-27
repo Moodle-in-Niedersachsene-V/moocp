@@ -31,12 +31,6 @@ class CodewarnungDialog extends StatelessWidget {
 
   Codewarnung get warnung => anfrage.codewarnung!;
 
-  String _restfrist() {
-    final rest = anfrage.ablauf?.difference(DateTime.now()) ?? freigaben.frist;
-    final minuten = (rest.inSeconds / 60).round();
-    return minuten <= 1 ? 'einer Minute' : '$minuten Minuten';
-  }
-
   Widget _kasten(ThemeData theme, {Key? key, required Widget child, Color? rand}) => Container(
     key: key,
     margin: const EdgeInsets.only(top: 8),
@@ -167,7 +161,7 @@ class CodewarnungDialog extends StatelessWidget {
               ),
               const SizedBox(height: 8),
               Text(
-                'Ohne Entscheidung innerhalb von ${_restfrist()} ${anfrage.ohneEntscheidung}.',
+                'Ohne Entscheidung innerhalb von ${restfristText(anfrage.ablauf, freigaben.frist)} ${anfrage.ohneEntscheidung}.',
                 style: theme.textTheme.bodySmall,
               ),
               // Nach der Entscheidung kommt der nächste Dialog -- die Lehrkraft

@@ -275,10 +275,9 @@ void main() {
     expect(plugins.eintraege.single.beschreibung!.version, '1.1.0');
   });
 
-  testWidgets('a pending update is marked, not offered again, and a failure opens a window with the restart', (tester) async {
-    github.liste([]);
-    mitUpdate('anna', programm: false);
-    final plugins = (await tester.runAsync(alleZugestimmt))!;
+  /// Running plugins with version 1.1.0 of „anna“ pending; [damaged] makes its
+  /// installation fail. The consent of the old version does not carry over.
+  Future<LaufendePlugins> withPending(WidgetTester tester, Plugins plugins, {required bool damaged}) async {
     // Created in real time: its queue of installations is awaited there.
     late final LaufendePlugins laufende;
     await tester.runAsync(() async {
@@ -289,9 +288,31 @@ void main() {
       File('${source.path}.sha256').writeAsStringSync('${sha256.convert(bytes)}  $name\n');
       final order = await PluginInstallationsablage(Directory('${pluginsDir.path}.wartend'))
           .vormerken(source, ziel: 'anna', geprueft: true);
+      final archive = order.archiv.readAsBytesSync();
+      // Damaged while loading, which would install it at once.
       order.archiv.writeAsBytesSync([0]);
       await laufende.installationenLaden(plugins, pluginsDir);
+      if (!damaged) order.archiv.writeAsBytesSync(archive);
     });
+    return laufende;
+  }
+
+  testWidgets('installing a pending update asks for consent when the new version needs it', (tester) async {
+    github.liste([]);
+    mitUpdate('anna', programm: false);
+    final plugins = (await tester.runAsync(alleZugestimmt))!;
+    final laufende = await withPending(tester, plugins, damaged: false);
+    await zeigen(tester, plugins, updatefaehig: true, laufende: laufende);
+    await tester.tap(find.text('Update jetzt einsetzen'));
+    await bisGefunden(tester, find.byType(PluginZustimmungDialog));
+    expect(plugins.eintraege.single.beschreibung?.version, '1.1.0');
+  });
+
+  testWidgets('a pending update is marked, not offered again, and a failure opens a window with the restart', (tester) async {
+    github.liste([]);
+    mitUpdate('anna', programm: false);
+    final plugins = (await tester.runAsync(alleZugestimmt))!;
+    final laufende = await withPending(tester, plugins, damaged: true);
     var restarts = 0;
     await zeigen(tester, plugins, updatefaehig: true, laufende: laufende, onRestartApp: () => restarts++);
 

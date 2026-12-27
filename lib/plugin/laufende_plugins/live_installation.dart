@@ -396,6 +396,7 @@ extension PluginLiveInstallationen on LaufendePlugins {
     await l.verbindung.schliessen();
     final angewandt = await _installationAnwenden(ziel, Directory(l.eintrag.pfad).parent);
     _prozesse.neustartAustragen(ziel);
+    if (!angewandt && _installationsFehler.containsKey(ziel)) await _alteVersionWiederherstellen(l.eintrag);
     if (!angewandt || _beendet) return;
     await zugestimmteStarten();
     _installationsBereitschaftMelden(ziel);

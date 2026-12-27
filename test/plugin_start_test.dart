@@ -1248,6 +1248,11 @@ Future<void> main(List<String> a) async {
       expect(l.pendingVersion('beispiel'), '3.0.0');
       expect(current().beschreibung?.version, '2.0.0');
       expect(l.laeuft(current()), isTrue);
+      final restarted = g.prozesse.last;
+      restarted.kill();
+      await diag.warten('the previous version runs again after a crash', () =>
+        !identical(g.prozesse.last, restarted) && l.laeuft(current()));
+      expect(l.pendingVersion('beispiel'), '3.0.0');
       expect(await l.archivInstallieren(neuesArchiv('3.0.0'), plugins: plugins, pluginsOrdner: root,
         herkunft: PluginInstallationsherkunft.datei, update: current()), isTrue);
       await l.zugestimmteStarten();

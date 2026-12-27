@@ -243,7 +243,7 @@ extension _PluginsBereichAnsicht on _PluginsBereichState {
           if (laufende?.pendingVersion(e.ordner) case final version?)
             Text('Update $version ausstehend', style: const TextStyle(fontWeight: FontWeight.bold)),
           if (laufende?.installationsHinweis(e) case final hinweis?) Text(hinweis, key: Key('plugin-installation-${e.ordner}')),
-          if (laufende != null && laufende.installationWartet(e) && !_laeuft.contains('i:${e.ordner}'))
+          if (laufende != null && laufende.installationWartet(e) && _laeuft.isEmpty)
             Wrap(children: [
               TextButton(onPressed: () => unawaited(_installPending(laufende, e)), child: const Text('Update jetzt einsetzen')),
               TextButton(onPressed: () async { await laufende.installationVerwerfen(e); }, child: const Text('Update verwerfen')),

@@ -130,19 +130,25 @@ extension _PluginsBereichInstallieren on _PluginsBereichState {
     if (restartNow ?? false) restart?.call();
   }
 
-  /// Installs the pending update of [e] now.
+  /// Installs the pending update of [e] now and asks for consent if the new
+  /// version needs it.
   Future<void> _installPending(LaufendePlugins laufende, PluginEintrag e) async {
     final row = 'i:${e.ordner}';
     if (_laeuft.isNotEmpty || _sucht) return;
     _laeuft.add(row);
     setState(() => _meldung = null);
+    var installed = false;
     try {
-      await laufende.installationFortsetzen(e);
+      installed = await laufende.installationFortsetzen(e);
     } finally {
       _laeuft.remove(row);
       if (mounted) setState(() {});
     }
-    await _showUpdateFailed(laufende, e.ordner);
+    if (!installed) return _showUpdateFailed(laufende, e.ordner);
+    final entry = widget.plugins.eintraege.where((x) => x.ordner == e.ordner).firstOrNull;
+    if (entry == null || !mounted) return;
+    final state = widget.plugins.stand(entry);
+    if (state.zustand != PluginZustand.zugestimmt) await _entscheiden(state);
   }
 
   /// Installiert das Archiv und führt in die Zustimmung (E35). [woher] steht im

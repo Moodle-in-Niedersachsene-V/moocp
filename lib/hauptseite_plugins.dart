@@ -35,6 +35,18 @@ extension _HauptseitePlugins on _HauptseiteState {
     // Vor der Update-Suche und vor jedem Start: Rückrufe.
     if (widget.marketplaceTaeglich) await marketplaceBeimStart(_marketplace, widget.einstellungen);
     if (!mounted) return false;
+    // Pending updates come before the search: otherwise it would offer them
+    // again, and an older one would later replace what it installed.
+    final laufende = widget.laufendePlugins;
+    if (laufende != null) {
+      laufende.skillsSynchronisieren = _pluginSkillsSynchronisieren;
+      await laufende.installationenLaden(plugins, Directory(pluginsOrdner));
+      if (!mounted) return false;
+    }
+    final settled = {
+      for (final e in plugins.eintraege)
+        if (laufende?.pendingVersion(e.ordner) == null) e.ordner,
+    };
     Future<PluginPruefErgebnis> pruefen(Plugins p, {Set<String>? nur}) =>
         pluginsPruefen(
           plugins: p,
@@ -59,7 +71,7 @@ extension _HauptseitePlugins on _HauptseiteState {
           nur: nur,
           weiter: () => mounted,
         );
-    final ergebnis = await pruefen(plugins);
+    final ergebnis = await pruefen(plugins, nur: settled);
     if (ergebnis.beenden) return true;
     if (ergebnis.aktualisiert.isEmpty || !mounted) return false;
     final neu = _plugins = await lesen();

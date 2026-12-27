@@ -206,6 +206,9 @@ class _HauptseiteState extends State<Hauptseite> with WidgetsBindingObserver {
   /// once the window is known (_fensterAnmelden).
   WindowPlacementKeeper? _placementKeeper;
 
+  /// Set until the window has been given its remembered place.
+  bool _restorePending = false;
+
   /// Die laufende Version („0.9.4"), für die Update-Prüfung und die
   /// Einstellungen; leer, wenn sie sich nicht lesen lässt.
   String _version = '';
@@ -288,6 +291,11 @@ class _HauptseiteState extends State<Hauptseite> with WidgetsBindingObserver {
         );
       }
       _starten();
+      // Not during a build or a frame: Windows reports a new size at once and
+      // runs engine tasks while the view resizes, so the first frame would
+      // break. A microtask runs as soon as this frame is done, before the
+      // runner gets to show the window.
+      scheduleMicrotask(_restorePlacement);
     });
   }
 
@@ -313,10 +321,10 @@ class _HauptseiteState extends State<Hauptseite> with WidgetsBindingObserver {
   }
 
   /// Starts remembering the place of the window, the first time the window
-  /// is known, and with [restore] gives it its last place first. That is at
-  /// start; if the app was not in front then (appFenster), the window is
-  /// only known once the app becomes active, and without [restore]: a window
-  /// that is already in use would jump.
+  /// is known. With [restore], at start, the window gets its last place first,
+  /// after the first frame (_restorePlacement); if the app was not in front
+  /// then (appFenster), the window is only known once the app becomes active,
+  /// and without [restore]: a window that is already in use would jump.
   void _placementStart(Window fenster, {required bool restore}) {
     if (_placementKeeper != null) return;
     final keeper = WindowPlacementKeeper(
@@ -337,8 +345,21 @@ class _HauptseiteState extends State<Hauptseite> with WidgetsBindingObserver {
       ),
     );
     _placementKeeper = keeper;
-    if (restore) keeper.restore();
-    keeper.listen();
+    if (restore) {
+      _restorePending = true;
+    } else {
+      keeper.listen();
+    }
+  }
+
+  /// Listens only afterwards: what restoring moves is not a change to remember.
+  void _restorePlacement() {
+    final keeper = _placementKeeper;
+    if (!mounted || !_restorePending || keeper == null) return;
+    _restorePending = false;
+    keeper
+      ..restore()
+      ..listen();
   }
 
   /// Eine zweite Anmeldung hat die App gestartet: Das Fenster kommt aus dem

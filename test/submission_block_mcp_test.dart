@@ -246,8 +246,8 @@ void main() {
     expect(_double.settings.intro, endsWith('</script>\n<p>nachher</p>'));
   });
 
-  test('replaces a delivered version 2, and the code warning says that it replaces', () async {
-    _double.settings.intro = '$elementFrame\n<script>${submissionBlockVersions[2]!}</script>';
+  test('replaces a block of a version no longer known, and the code warning says that it replaces', () async {
+    _double.settings.intro = '$elementFrame\n$olderBlock';
     final r = await _call(_args('tauschen'));
     expect(
         r.asked.first.codewarnung!.begruendung,
@@ -384,7 +384,7 @@ void main() {
   });
 
   group('the whole course', () {
-    final first = '<script>${submissionBlockVersions[1]!}</script>';
+    const first = olderBlock;
 
     /// A further assignment with a block; [change] adjusts its settings.
     AssignSettings add(int cmid, String name, String block, [void Function(AssignSettings s)? change]) {
@@ -404,13 +404,26 @@ void main() {
 
     int? version(int cmid) => unchangedSubmissionBlock(_double.assignments[cmid]!.intro)?.version;
 
-    setUp(() => _double.settings.intro = '<p>ZZ ohne Baustein</p>');
+    setUp(() {
+      knowOlderVersion();
+      _double.settings.intro = '<p>ZZ ohne Baustein</p>';
+    });
+
+    test('reports a block of a version no longer known and leaves it alone', () async {
+      olderSubmissionBlockVersions.clear();
+      add(102, 'ZZ Unbekannt', first);
+      final r = await run();
+      expect(r.asked, isEmpty);
+      expect(r.answer, contains('„ZZ Unbekannt“ (cmid 102): Version $olderVersion, verändert oder mehrfach: wird nicht angefasst'));
+      expect(_double.assignments[102]!.intro, endsWith(olderBlock));
+      expect(_double.schreibversuche, isEmpty);
+    });
 
     test('replaces the outdated blocks after one code warning and one approval that name them all', () async {
       add(102, 'ZZ Alt eins', first);
       add(103, 'ZZ Alt zwei', first, (s) => s.team = true);
       add(104, 'ZZ Neu', '<script>${submissionBlockVersions[currentSubmissionBlockVersion]!}</script>');
-      add(105, 'ZZ Eigen', first.replaceFirst('var PROTOCOL = 1', 'var PROTOCOL = 1;'));
+      add(105, 'ZZ Eigen', first.replaceFirst('alt();', 'alt(); fremd();'));
       final changed = _double.assignments[105]!.intro;
 
       final r = await run();
@@ -428,7 +441,7 @@ void main() {
         r.answer,
         allOf([
           contains('5 Aufgaben, davon 4 mit Abgabebaustein'),
-          contains('„ZZ Alt eins“ (cmid 102): Version 1, unverändert, veraltet: wird getauscht'),
+          contains('„ZZ Alt eins“ (cmid 102): Version $olderVersion, unverändert, veraltet: wird getauscht'),
           contains('„ZZ Neu“ (cmid 104): Version $currentSubmissionBlockVersion, unverändert, aktuell'),
           contains('verändert oder mehrfach'),
           contains('zuletzt gespeicherte Stand'),
@@ -448,11 +461,11 @@ void main() {
 
       final r = await run();
 
-      expect([version(103), version(104)], [1, currentSubmissionBlockVersion]);
+      expect([version(103), version(104)], [olderVersion, currentSubmissionBlockVersion]);
       expect(
         r.answer,
         allOf([
-          contains('„ZZ Festgeschrieben“ (cmid 103): Version 1, unverändert, veraltet: wird nicht getauscht'),
+          contains('„ZZ Festgeschrieben“ (cmid 103): Version $olderVersion, unverändert, veraltet: wird nicht getauscht'),
           contains('festgeschrieben'),
           contains('Gespeichert: 1 von 2 Seiten'),
           matches(RegExp(r'ZZ Scheitert[^\n]*: gescheitert')),
@@ -477,7 +490,7 @@ void main() {
       final r = await run(answers: [true, false]);
       expect(r.asked, hasLength(2));
       expect(_double.schreibversuche, isEmpty);
-      expect([version(102), _double.assignments[102]!.drafts], [1, false]);
+      expect([version(102), _double.assignments[102]!.drafts], [olderVersion, false]);
     });
 
     test('stops after a declined handover of the protection service', () async {
@@ -594,7 +607,7 @@ void main() {
       final r = await run();
       expect(r.answer, matches(RegExp(r'ZZ Unklar[^\n]*: unklar')));
       expect(r.answer, matches(RegExp(r'ZZ Danach[^\n]*nicht versucht')));
-      expect(version(103), 1);
+      expect(version(103), olderVersion);
       expect(_double.schreibversuche, hasLength(1));
 
       final again = await run();
@@ -608,13 +621,13 @@ void main() {
         if (a.codewarnung != null) return;
         File('${_bench.arbeitsordner}/.abgabebaustein/cm-102/introeditor.html').writeAsStringSync('<p>anders</p>');
       });
-      expect([version(102), version(103)], [1, currentSubmissionBlockVersion]);
+      expect([version(102), version(103)], [olderVersion, currentSubmissionBlockVersion]);
       expect(r.answer, matches(RegExp(r'ZZ Geändert[^\n]*nicht geschrieben')));
     });
 
     test('fails only the assignment whose form names no course, and leaves it out of the warning', () async {
       add(102, 'ZZ Ohne Kurs', first);
-      add(103, 'ZZ Danach', '<script>${submissionBlockVersions[2]!}</script>');
+      add(103, 'ZZ Danach', first);
       _double.noCourse.add(102);
       final r = await run();
       expect([for (final b in r.asked.first.codewarnung!.befunde) b.zeile], [contains('ZZ Danach')]);
@@ -624,7 +637,7 @@ void main() {
           'ersetzt moocp seinen Abgabebaustein in der Beschreibung durch die aktuelle Version '
           '$currentSubmissionBlockVersion.');
       expect(r.asked.last.titel, '1 Abgabebaustein tauschen?');
-      expect([version(102), version(103)], [1, currentSubmissionBlockVersion]);
+      expect([version(102), version(103)], [olderVersion, currentSubmissionBlockVersion]);
       expect(r.answer, contains('nennt nicht den Kurs'));
     });
 
@@ -641,7 +654,7 @@ void main() {
         allOf(
           contains('„ZZ Neuer“ (cmid 102): Version 99, neuer als diese moocp-Version'),
           contains('„ZZ Riesig“ (cmid 103): Version 99999999999999999999, verändert'),
-          contains('„ZZ Doppelt“ (cmid 104): Version 1 und 1, verändert oder mehrfach'),
+          contains('„ZZ Doppelt“ (cmid 104): Version $olderVersion und $olderVersion, verändert oder mehrfach'),
         ),
       );
       expect(_double.assignments[102]!.intro, endsWith(newer));

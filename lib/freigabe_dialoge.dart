@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import 'codewarnung_dialog.dart';
 import 'datenschutz_dialog.dart';
 import 'freigabe.dart';
+import 'freigabe_sammelinhalt.dart';
 import 'moodle/zeilenvergleich.dart';
 import 'nur_maus.dart';
 import 'plattform/kindprozess.dart';
@@ -65,26 +66,16 @@ class _FreigabeDialogState extends State<FreigabeDialog> {
   final _kopiert = <String>{};
   final _abgehakt = <int>{};
 
-  /// Scroll the operations list and the facts of moocp of a collective
-  /// approval (FreigabeAnfrage.operations).
-  final _operationsScroll = ScrollController();
+  /// Scrolls the facts above a list to be ticked off.
   final _factsScroll = ScrollController();
 
-  /// Whether the list of operations of a collective approval has been scrolled
-  /// to its end once (or fits without scrolling): "Freigeben" waits for it, so
-  /// no operation is approved unseen.
+  /// Whether the end of the list of operations of a collective approval has
+  /// been on screen (CollectiveContent): "Freigeben" waits for it, so no
+  /// operation is approved unseen.
   bool _listEnd = false;
-
-  void _noteListMetrics(ScrollMetrics m) {
-    if (_listEnd || m.extentAfter > 1) return;
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted && !_listEnd) setState(() => _listEnd = true);
-    });
-  }
 
   @override
   void dispose() {
-    _operationsScroll.dispose();
     _factsScroll.dispose();
     super.dispose();
   }
@@ -149,21 +140,8 @@ class _FreigabeDialogState extends State<FreigabeDialog> {
       );
     }
 
-    final summary = CollectiveSummary(anfrage.operations);
-    final listOk = anfrage.operations.isEmpty || _listEnd;
-    final scrollAll = anfrage.operations.isNotEmpty;
-    // A list that fits sends no scroll notification worth waiting for: look
-    // once it is laid out.
-    if (!listOk) {
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted &&
-            !_listEnd &&
-            _operationsScroll.hasClients &&
-            _operationsScroll.position.maxScrollExtent <= 1) {
-          setState(() => _listEnd = true);
-        }
-      });
-    }
+    final collective = anfrage.operations.isNotEmpty;
+    final listOk = !collective || _listEnd;
     final gross =
         anfrage.vergleich.isNotEmpty ||
         anfrage.bilder.isNotEmpty ||
@@ -185,7 +163,7 @@ class _FreigabeDialogState extends State<FreigabeDialog> {
     final linksBestaetigen = bestaetigen && anfrage.links.isNotEmpty;
     // Mit Verweisen nimmt der Inhalt, was das Fenster hergibt, statt fester
     // Höhe: Löschliste und Zielbeitrag sollen ohne Scrollen zu sehen sein.
-    final linksZeigen = !knoepfe && !scrollAll && anfrage.links.isNotEmpty;
+    final linksZeigen = !knoepfe && !collective && anfrage.links.isNotEmpty;
     const orange = Color(0xFFE65100);
     const rot = Color(0xFFB71C1C);
     Widget linkGruppe(FreigabeLinkGruppe g) => Padding(
@@ -302,11 +280,11 @@ class _FreigabeDialogState extends State<FreigabeDialog> {
           if (linksBestaetigen) ...[const SizedBox(height: 8), tickBox()],
         ],
       );
-      if (anfrage.operations.isEmpty && !linksBestaetigen) {
-        return SingleChildScrollView(child: inhalt);
-      }
-      // Collective approval and lists to be ticked off: many lines in a small
-      // box, so the scrollbar stays visible and shows that there is more.
+      // A collective approval scrolls as one (CollectiveContent).
+      if (collective) return inhalt;
+      if (!linksBestaetigen) return SingleChildScrollView(child: inhalt);
+      // Lists to be ticked off: many lines in a small box, so the scrollbar
+      // stays visible and shows that there is more.
       return Scrollbar(
         controller: _factsScroll,
         thumbVisibility: true,
@@ -317,10 +295,127 @@ class _FreigabeDialogState extends State<FreigabeDialog> {
         ),
       );
     }
+    // Profile and calling plugin, under the title.
+    final herkunft = <Widget>[
+      if (profilname != null)
+        Text(
+          '$profilname ($mcpName)',
+          style: Theme.of(context).textTheme.titleSmall,
+        ),
+      // Ruft ein Plugin ein eingebautes Werkzeug auf, sieht die
+      // Lehrkraft hier, dass nicht die KI direkt fragt (E35).
+      if (anfrage.aufrufer case final aufrufer?)
+        Row(
+          children: [
+            const Icon(Icons.extension, size: 18),
+            const SizedBox(width: 6),
+            Expanded(
+              child: Text(
+                'Aufgerufen vom $aufrufer, nicht direkt von der KI',
+                style: Theme.of(context).textTheme.titleSmall,
+              ),
+            ),
+          ],
+        ),
+    ];
+    // A collective approval in a small or narrow window or with large text:
+    // title, margins and buttons would leave no room for the list. Then the
+    // dialog moves closer to the edges, the title takes two lines at most, and
+    // what stands under it and the whole title scroll with the list.
+    final size = MediaQuery.sizeOf(context);
+    final compact =
+        collective &&
+        (size.height < 450 * _schrift(context) || size.width < 600 * _schrift(context));
+    // Purpose and text of the plugin.
+    final intro = <Widget>[
+      if (anfrage.grund != null) ...[
+        Text.rich(
+          TextSpan(
+            children: [
+              const TextSpan(
+                text: 'Wozu: ',
+                style: TextStyle(fontWeight: FontWeight.bold),
+              ),
+              TextSpan(text: anfrage.grund),
+            ],
+          ),
+        ),
+        const SizedBox(height: 8),
+      ],
+      // Bittet ein Plugin um eine Freigabe, stammen Titel und Text von
+      // ihm: als reiner Text gezeigt und als ungeprüft gekennzeichnet,
+      // damit die Lehrkraft sie nicht für eine Übersicht von moocp hält.
+      if (anfrage.vomPlugin case final text?) ...[
+        Text(
+          'Titel und Beschreibung stammen vom ${anfrage.aufrufer ?? 'Plugin'}; moocp hat sie nicht geprüft:',
+          style: Theme.of(context).textTheme.titleSmall
+              ?.copyWith(fontWeight: FontWeight.bold),
+        ),
+        const SizedBox(height: 4),
+        // In a collective approval it scrolls with everything else, indented
+        // on its own background like the lines of the plugin in the list, so
+        // it never looks like a fact of moocp.
+        if (collective)
+          Container(
+            margin: const EdgeInsets.only(left: 16),
+            padding: const EdgeInsets.all(8),
+            color: Colors.black12,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                if (compact) ...[
+                  Text(anfrage.titel, style: Theme.of(context).textTheme.titleMedium),
+                  const SizedBox(height: 8),
+                ],
+                Text(text),
+              ],
+            ),
+          )
+        else
+          Flexible(
+            child: DecoratedBox(
+              decoration: BoxDecoration(
+                border: Border.all(color: Colors.black26),
+              ),
+              child: SingleChildScrollView(
+                padding: const EdgeInsets.all(8),
+                child: Text(text),
+              ),
+            ),
+          ),
+        const SizedBox(height: 8),
+      ],
+    ];
+    final footer = <Widget>[
+      const SizedBox(height: 8),
+      Text(
+        'Ohne Entscheidung innerhalb von ${restfristText(anfrage.ablauf, freigaben.frist)} ${anfrage.ohneEntscheidung}.',
+        style: Theme.of(context).textTheme.bodySmall,
+      ),
+      // Nach der Entscheidung kommt der nächste Dialog -- die Lehrkraft
+      // soll das vorher wissen, nicht erst überrascht werden.
+      ListenableBuilder(
+        listenable: freigaben,
+        builder: (context, _) => switch (freigaben.wartend) {
+          0 => const SizedBox.shrink(),
+          final n => Text(
+            n == 1
+                ? '1 weitere Anfrage wartet.'
+                : '$n weitere Anfragen warten.',
+            style: Theme.of(context).textTheme.bodySmall
+                ?.copyWith(fontWeight: FontWeight.bold),
+          ),
+        },
+      ),
+    ];
     // Entschieden wird nur mit der Maus (nur_maus.dart).
     return NurMaus(
       child: AlertDialog(
         backgroundColor: knoepfe ? const Color(0xFFFFF3E0) : null,
+        insetPadding: compact ? const EdgeInsets.all(8) : null,
+        titlePadding: compact ? const EdgeInsets.fromLTRB(16, 12, 16, 0) : null,
+        contentPadding: compact ? const EdgeInsets.fromLTRB(16, 8, 16, 8) : null,
+        actionsPadding: compact ? const EdgeInsets.fromLTRB(16, 0, 16, 8) : null,
         title: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           mainAxisSize: MainAxisSize.min,
@@ -333,27 +428,12 @@ class _FreigabeDialogState extends State<FreigabeDialog> {
                       Expanded(child: Text(anfrage.titel)),
                     ],
                   )
-                : Text(anfrage.titel),
-            if (profilname != null)
-              Text(
-                '$profilname ($mcpName)',
-                style: Theme.of(context).textTheme.titleSmall,
-              ),
-            // Ruft ein Plugin ein eingebautes Werkzeug auf, sieht die
-            // Lehrkraft hier, dass nicht die KI direkt fragt (E35).
-            if (anfrage.aufrufer case final aufrufer?)
-              Row(
-                children: [
-                  const Icon(Icons.extension, size: 18),
-                  const SizedBox(width: 6),
-                  Expanded(
-                    child: Text(
-                      'Aufgerufen vom $aufrufer, nicht direkt von der KI',
-                      style: Theme.of(context).textTheme.titleSmall,
-                    ),
+                : Text(
+                    anfrage.titel,
+                    maxLines: compact ? 2 : null,
+                    overflow: compact ? TextOverflow.ellipsis : null,
                   ),
-                ],
-              ),
+            if (!compact) ...herkunft,
           ],
         ),
         // Der kleine Dialog braucht Platz für eine volle Liste, den Satz zur
@@ -383,137 +463,25 @@ class _FreigabeDialogState extends State<FreigabeDialog> {
                     .clamp(264, 720)
                     .toDouble()
               : 264,
-          // A collective approval has more parts than a large text size and a
-          // small window leave room for: its content scrolls as a whole, and
-          // the list of operations and the facts keep a fixed height inside.
-          child: _ScrollIf(
-            scrollAll,
-            Column(
-            mainAxisSize: scrollAll || linksZeigen
-                ? MainAxisSize.min
-                : MainAxisSize.max,
+          child: collective
+              ? CollectiveContent(
+                  summary: CollectiveSummary(anfrage.operations),
+                  operations: anfrage.operations,
+                  origin: compact ? [...herkunft, const SizedBox(height: 8)] : const [],
+                  intro: intro,
+                  listNote:
+                      'Adresse und Felder: von moocp ermittelt. '
+                      '${anfrage.operations.length == 1 ? 'Zeile' : 'Zeilen'}: '
+                      '${anfrage.aufrufer ?? 'Plugin'}, ungeprüft.',
+                  facts: punkteUndLinks(),
+                  footer: footer,
+                  onListEnd: () => setState(() => _listEnd = true),
+                )
+              : Column(
+            mainAxisSize: linksZeigen ? MainAxisSize.min : MainAxisSize.max,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              // Collective approval: how uniform the list is, worked out by
-              // moocp itself and visible without scrolling.
-              if (anfrage.operations.isNotEmpty) ...[
-                Semantics(
-                  container: true,
-                  child: Row(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      const Icon(Icons.fact_check_outlined, size: 18),
-                      const SizedBox(width: 6),
-                      Expanded(
-                        child: Text(
-                          'moocp: ${summary.line}',
-                          style: const TextStyle(fontWeight: FontWeight.bold),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-                const SizedBox(height: 8),
-              ],
-              if (anfrage.grund != null) ...[
-                Text.rich(
-                  TextSpan(
-                    children: [
-                      const TextSpan(
-                        text: 'Wozu: ',
-                        style: TextStyle(fontWeight: FontWeight.bold),
-                      ),
-                      TextSpan(text: anfrage.grund),
-                    ],
-                  ),
-                ),
-                const SizedBox(height: 8),
-              ],
-              // Bittet ein Plugin um eine Freigabe, stammen Titel und Text von
-              // ihm: als reiner Text gezeigt und als ungeprüft gekennzeichnet,
-              // damit die Lehrkraft sie nicht für eine Übersicht von moocp hält.
-              if (anfrage.vomPlugin case final text?) ...[
-                Text(
-                  'Titel und Beschreibung stammen vom ${anfrage.aufrufer ?? 'Plugin'}; moocp hat sie nicht geprüft:',
-                  style: Theme.of(context).textTheme.titleSmall
-                      ?.copyWith(fontWeight: FontWeight.bold),
-                ),
-                const SizedBox(height: 4),
-                _RoomFor(
-                  scrollAll,
-                  140,
-                  DecoratedBox(
-                    decoration: BoxDecoration(
-                      border: Border.all(color: Colors.black26),
-                    ),
-                    child: SingleChildScrollView(
-                      padding: const EdgeInsets.all(8),
-                      child: Text(text),
-                    ),
-                  ),
-                  flexible: true,
-                ),
-                const SizedBox(height: 8),
-              ],
-              // Collective approval of a plugin (E45): one row per write
-              // operation, the number in a column of fixed width. What moocp
-              // worked out itself ("moocp: POST …", "moocp: Felder: …") stands
-              // above the line of the plugin, which sits indented on its own
-              // background ("Plugin: …"), so a line break in the plugin's text
-              // never looks like another line of moocp. A row whose address or
-              // field names differ from the most frequent combination says so
-              // in words ("weicht ab") and in bold, not by colour alone. The
-              // list scrolls for itself, so the facts of moocp below stay in
-              // view.
-              if (anfrage.operations.isNotEmpty) ...[
-                Text(
-                  'Adresse und Felder: von moocp ermittelt. '
-                  '${anfrage.operations.length == 1 ? 'Zeile' : 'Zeilen'}: '
-                  '${anfrage.aufrufer ?? 'Plugin'}, ungeprüft.',
-                  style: Theme.of(context).textTheme.bodySmall
-                      ?.copyWith(fontWeight: FontWeight.bold),
-                ),
-                const SizedBox(height: 4),
-                _RoomFor(
-                  scrollAll,
-                  300,
-                  flex: 2,
-                  Semantics(
-                    label: anfrage.operations.length == 1
-                        ? 'Liste mit 1 Vorgang'
-                        : 'Liste der ${anfrage.operations.length} Vorgänge',
-                    child: DecoratedBox(
-                      decoration: BoxDecoration(
-                        border: Border.all(color: Colors.black26),
-                      ),
-                      child: NotificationListener<ScrollMetricsNotification>(
-                        onNotification: (n) {
-                          _noteListMetrics(n.metrics);
-                          return false;
-                        },
-                        child: NotificationListener<ScrollNotification>(
-                          onNotification: (n) {
-                            _noteListMetrics(n.metrics);
-                            return false;
-                          },
-                          child: Scrollbar(
-                            controller: _operationsScroll,
-                            thumbVisibility: true,
-                            child: ListView.builder(
-                              controller: _operationsScroll,
-                              padding: const EdgeInsets.all(8),
-                              itemCount: anfrage.operations.length,
-                              itemBuilder: (_, i) =>
-                                  _OperationRow(anfrage.operations[i], i, summary),
-                            ),
-                          ),
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
-                const SizedBox(height: 8),
-              ],
+              ...intro,
               // Bei einer Freigabe über viele Objekte (etwa mehrere Aktivitäten)
               // viele Punkte: Sie scrollen für sich,
               // damit der Zeilenvergleich darunter sichtbar bleibt.
@@ -538,11 +506,6 @@ class _FreigabeDialogState extends State<FreigabeDialog> {
                 )
               else if (linksFuellen)
                 Flexible(child: punkteUndLinks())
-              else if (anfrage.operations.isNotEmpty)
-                // Takes what the list of operations leaves (a third of the
-                // room at most) and scrolls for itself; no fixed height, so
-                // nothing overflows at large text sizes.
-                _RoomFor(scrollAll, 140, punkteUndLinks(), flexible: true)
               else if (linksZeigen)
                 // Über dem Quelltext oder den Bildern: so hoch wie nötig, in
                 // kleinen Fenstern gedeckelt, damit darunter Platz bleibt.
@@ -735,55 +698,39 @@ class _FreigabeDialogState extends State<FreigabeDialog> {
                   ),
                 ),
               ] else if (!linksFuellen &&
-                  !scrollAll &&
                   !(bestaetigen && anfrage.links.isEmpty))
                 const Spacer(),
-              const SizedBox(height: 8),
-              Text(
-                'Ohne Entscheidung innerhalb von ${restfristText(anfrage.ablauf, freigaben.frist)} ${anfrage.ohneEntscheidung}.',
-                style: Theme.of(context).textTheme.bodySmall,
-              ),
-              // Nach der Entscheidung kommt der nächste Dialog -- die Lehrkraft
-              // soll das vorher wissen, nicht erst überrascht werden.
-              ListenableBuilder(
-                listenable: freigaben,
-                builder: (context, _) => switch (freigaben.wartend) {
-                  0 => const SizedBox.shrink(),
-                  final n => Text(
-                    n == 1
-                        ? '1 weitere Anfrage wartet.'
-                        : '$n weitere Anfragen warten.',
-                    style: Theme.of(context).textTheme.bodySmall
-                        ?.copyWith(fontWeight: FontWeight.bold),
-                  ),
-                },
-              ),
+              ...footer,
             ],
-          ),
           ),
         ),
         actions: [
           // Die Knöpfe nehmen erst nach der Sperrzeit etwas an (siehe Sperrzeit).
           Sperrzeit(
-            builder: (bereit) => Row(
-              mainAxisSize: MainAxisSize.min,
+            builder: (bereit) => OverflowBar(
+              alignment: MainAxisAlignment.end,
+              overflowAlignment: OverflowBarAlignment.end,
+              overflowSpacing: 8,
               children: [
                 // Says why the button is locked, for the eyes and for screen
-                // readers alike; beside the buttons, so it takes no height.
+                // readers alike; beside the buttons, above them if it does
+                // not fit there (squeezed into the rest of the row it grew so
+                // tall that nothing was left for the list).
                 if (!listOk)
-                  Flexible(
-                    child: Padding(
-                      padding: const EdgeInsets.only(right: 12),
-                      child: Semantics(
-                        liveRegion: true,
-                        child: Text(
-                          '„${anfrage.knopf}“ erst nach dem Ende der Liste.',
-                          textAlign: TextAlign.end,
-                          style: const TextStyle(fontWeight: FontWeight.bold),
-                        ),
+                  Padding(
+                    padding: const EdgeInsets.only(right: 12),
+                    child: Semantics(
+                      liveRegion: true,
+                      child: Text(
+                        '„${anfrage.knopf}“ erst nach dem Ende der Liste.',
+                        textAlign: TextAlign.end,
+                        style: const TextStyle(fontWeight: FontWeight.bold),
                       ),
                     ),
                   ),
+                Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
                 OutlinedButton(
                   onPressed: bereit
                       ? () => Navigator.of(context).pop(false)
@@ -807,6 +754,8 @@ class _FreigabeDialogState extends State<FreigabeDialog> {
                         : null,
                     child: Text(anfrage.knopf),
                   ),
+                ),
+                  ],
                 ),
               ],
             ),
@@ -846,131 +795,4 @@ Future<void> imDateimanagerOeffnen(String ordner) async {
       ? 'open'
       : 'xdg-open';
   await prozessStarten(programm, [ordner], modus: ProcessStartMode.detached);
-}
-
-/// [child] scrolling as a whole when [scroll], else as it is.
-class _ScrollIf extends StatelessWidget {
-  const _ScrollIf(this.scroll, this.child);
-  final bool scroll;
-  final Widget child;
-
-  @override
-  Widget build(BuildContext context) =>
-      scroll ? SingleChildScrollView(child: child) : child;
-}
-
-  /// A part of the content column: with [scroll] (the column is unbounded)
-  /// [height] tall at most, else it takes the room it is given ([flexible]
-  /// shrinks to its content, otherwise it fills its share of [flex]).
-class _RoomFor extends StatelessWidget {
-  const _RoomFor(
-    this.scroll,
-    this.height,
-    this.child, {
-    this.flexible = false,
-    this.flex = 1,
-  });
-  final bool scroll;
-  final double height;
-  final Widget child;
-  final bool flexible;
-  final int flex;
-
-  @override
-  Widget build(BuildContext context) {
-    if (scroll) {
-      return flexible
-          ? ConstrainedBox(
-              constraints: BoxConstraints(maxHeight: height),
-              child: child,
-            )
-          : SizedBox(height: height, child: child);
-    }
-    return flexible
-        ? Flexible(flex: flex, child: child)
-        : Expanded(flex: flex, child: child);
-  }
-}
-
-  /// One row of the list of a collective approval (see build).
-class _OperationRow extends StatelessWidget {
-  const _OperationRow(this.o, this.i, this.summary);
-  final ApprovalOperation o;
-  final int i;
-  final CollectiveSummary summary;
-
-  @override
-  Widget build(BuildContext context) {
-    final deviation = summary.deviations[i];
-    final bold = const TextStyle(
-      fontFamily: 'Consolas',
-      fontWeight: FontWeight.bold,
-    );
-    return Semantics(
-      container: true,
-      child: Container(
-        margin: const EdgeInsets.symmetric(vertical: 3),
-        padding: const EdgeInsets.all(4),
-        decoration: deviation == null
-            ? null
-            : BoxDecoration(
-                color: Colors.orange.withValues(alpha: 0.18),
-                border: Border.all(color: Colors.orange.shade800, width: 1.5),
-              ),
-        child: Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            SizedBox(
-              width: 44 * MediaQuery.textScalerOf(context).scale(1),
-              child: Text(
-                '${i + 1}.',
-                textAlign: TextAlign.right,
-                style: const TextStyle(fontWeight: FontWeight.bold),
-              ),
-            ),
-            const SizedBox(width: 8),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  if (deviation != null)
-                    Semantics(
-                      container: true,
-                      label:
-                          'Vorgang ${i + 1} weicht vom häufigsten ab: $deviation',
-                      excludeSemantics: true,
-                      child: Row(
-                        children: [
-                          const Icon(Icons.warning_amber, size: 16),
-                          const SizedBox(width: 4),
-                          Flexible(
-                            child: Text(
-                              'weicht ab ($deviation)',
-                              style: const TextStyle(
-                                fontWeight: FontWeight.bold,
-                              ),
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  Text('moocp: ${o.address}', style: bold),
-                  Text(
-                    'moocp: Felder: ${o.fields.isEmpty ? 'keine' : o.fields.join(', ')}',
-                    style: bold,
-                  ),
-                  Container(
-                    margin: const EdgeInsets.only(left: 16, top: 2),
-                    padding: const EdgeInsets.all(4),
-                    color: Colors.black12,
-                    child: Text('Plugin: ${o.line}'),
-                  ),
-                ],
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
 }

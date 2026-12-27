@@ -107,6 +107,9 @@ void main() {
     await tester.pump();
 
     expect(window.restores, [(building: false, phase: SchedulerPhase.idle)]);
+    expect((window.current.width, window.current.height), (1000, 800));
+    // The main page itself and the keeper, which remembers later changes.
+    expect(window.listeners, 2);
 
     // Coming to the front later does not move a window that is in use.
     tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);

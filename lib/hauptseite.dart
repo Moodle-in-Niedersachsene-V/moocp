@@ -293,7 +293,7 @@ class _HauptseiteState extends State<Hauptseite> with WidgetsBindingObserver {
       // Not during a build or a frame: Windows reports a new size at once and
       // runs engine tasks while the view resizes, so the first frame would
       // break. A microtask runs as soon as this frame is done, before the
-      // runner gets to show the window.
+      // runner gets to show the window (Windows, Linux).
       scheduleMicrotask(_restorePlacement);
     });
   }
@@ -351,7 +351,7 @@ class _HauptseiteState extends State<Hauptseite> with WidgetsBindingObserver {
     }
   }
 
-  /// Listens only afterwards: what restoring moves is not a change to remember.
+  /// Listens only afterwards, so restoring is not taken for a move of the user.
   void _restorePlacement() {
     final keeper = _placementKeeper;
     if (!mounted || !_restorePending || keeper == null) return;

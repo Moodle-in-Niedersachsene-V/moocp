@@ -85,22 +85,6 @@ Der Testbetrieb läuft wie auf dem Mac aus einem Debug-Bau: `bash tool/linux_bau
 
 Ohne Lehrkraft-Konto, etwa auf einem Rechner ohne die Testumgebung, lässt sich die App selbst mit einer Moodle-Attrappe (ein Programm, das Anmeldung und ein paar Ajax-Antworten mit erfundenen Daten liefert) durchspielen: Anmeldung, MCP-Server und lesende Werkzeuge. Der Testbetrieb lässt Anmeldung nur über https zu; die Attrappe braucht also ein Zertifikat, dem Dart vertraut. Dart liest nur den Zertifikatsordner des Systems (`/etc/ssl/certs`), nicht `SSL_CERT_FILE`; ohne Root geht das in einem Benutzer-Namensraum (`unshare -Urm`) mit einem darübergelegten Ordner (`mount --bind`), in dem das selbst signierte Zertifikat liegt. Für eine Sitzung ohne Bildschirm taugt Xvfb mit `xdotool` zum Bedienen; die Anzeige liest man aus dem Bildspeicher (`Xvfb -fbdir`). Ein Schlüsselbund dafür: `dbus-run-session` mit `gnome-keyring-daemon --unlock`, mit einem eigenen `HOME`, damit nichts in den echten Einstellungen landet.
 
-## Marketplace ohne GitHub durchspielen
-
-Update, Rückruf und „eingestellt“ lassen sich prüfen, ohne im echten Marketplace etwas anzulegen: `tool/test_marketplace.py` baut aus den beiden Beispiel-Plugins einen erfundenen in einem Ordner, und die App liest ihn statt GitHub (`lib/update/test_source.dart`). Das wirkt nur im Debug-Bau mit Testbetrieb **und** in einer zweiten Instanz (`MOOCP_INSTANZ`, also Linux und Mac); das Update von moocp selbst bleibt unberührt.
-
-```bash
-M=~/.cache/moocp-testmarktplatz
-python3 tool/test_marketplace.py $M new                     # beide Plugins in 1.0.0, braucht dart
-MOOCP_INSTANZ=test MOOCP_TEST_GITHUB=$M/github <Bau>/moocp
-python3 tool/test_marketplace.py $M version beispiel 1.1.0  # Update; mit --rights: neue Zustimmung
-python3 tool/test_marketplace.py $M recall beispiel 1.1.0   # ohne Version: ganzes Plugin
-python3 tool/test_marketplace.py $M discontinue merkblatt
-python3 tool/test_marketplace.py $M restore beispiel        # hebt beides auf
-```
-
-Die App direkt starten, nicht über `tool/linux_start.sh`: Das Skript startet mit `--kein-update`, und damit sucht die App weder beim Start noch auf Klick nach Updates von Plugins. Den Ordner liest sie, wann sie sonst GitHub fragte: beim Öffnen des Marketplace, bei der Suche nach Updates und beim Start höchstens einmal am Tag. Die Archive unter `$M/files` sind für „Plugin aus Datei installieren“.
-
 ## Wiederholbarer Testplan für beide Instanzen
 
 1. Private Zuordnung aus der lokalen Testumgebung lesen (siehe `CLAUDE.local.md`) und für jede Instanz ausdrücklich Profilkennung, vollständige Adresse, Zugangspfad und freigegebene Testkurse binden. Nichts aus Anzeigenamen oder einer Kursnummer ableiten. Zugangsinhalte nicht lesen. `courses` und `screenshots` nur für den bestätigten Testumfang setzen.

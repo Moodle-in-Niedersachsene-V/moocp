@@ -1,4 +1,6 @@
 import 'dart:io';
+import 'dart:isolate';
+import 'dart:typed_data';
 
 import 'browser_start.dart';
 import 'browser_suche.dart';
@@ -7,6 +9,7 @@ import 'browser_windows.dart';
 import 'kindprozess.dart';
 import 'linux.dart';
 import 'macos.dart';
+import 'stammzertifikate_windows.dart';
 import 'verknuepfung_windows.dart';
 import 'windows.dart';
 
@@ -82,6 +85,12 @@ bool waylandSession(Map<String, String> environment) {
   if (first == 'wayland') return true;
   return (environment['WAYLAND_DISPLAY'] ?? '').isNotEmpty;
 }
+
+/// Lässt das System die Kette zum Zertifikat [der] prüfen, was unter Windows
+/// ein fehlendes Stammzertifikat nachlädt. Ja: ein neuer Versuch lohnt (#777).
+/// Sonst lädt kein System etwas nach.
+Future<bool> stammzertifikatNachladen(Uint8List der) async =>
+    Platform.isWindows && await Isolate.run(() => windowsVertrautKette(der));
 
 /// Beendet [prozess] hart, unter Windows samt den Prozessen, die er selbst
 /// gestartet hat (windows.dart, prozessbaumBeendenWindows). Auf dem Mac nur

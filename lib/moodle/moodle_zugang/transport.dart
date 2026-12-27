@@ -9,6 +9,7 @@ import 'dart:math';
 import 'dart:typed_data';
 
 import '../../protokoll.dart';
+import '../../verbindung.dart';
 import '../antwortgrenze.dart';
 import '../browserliste.dart';
 import '../instanzadresse.dart';
@@ -93,6 +94,12 @@ class MoodleTransport {
     throw MoodleFehler('Zu viele Umleitungen ab ${startPfad?.split('?').first}');
   }
 
+  Verbinder _verbinder() => Verbinder(
+        userAgent: 'moocp (lokal)',
+        grenze: SitzungsStand.verbindungsgrenze,
+        melden: (zeile) => _protokoll.eintrag(Art.info, zeile),
+      );
+
   /// Lädt eine Datei als Stream nach `<ziel>.teil` und benennt sie erst bei
   /// vollständigem, geprüftem Ende um.
   Future<int> herunterladen(
@@ -111,9 +118,7 @@ class MoodleTransport {
       throw MoodleFehler('Zieldatei existiert schon; nichts überschrieben.');
     }
     final teil = File('${ziel.path}.teil');
-    final client = HttpClient()
-      ..userAgent = 'moocp (lokal)'
-      ..connectionTimeout = SitzungsStand.verbindungsgrenze;
+    final client = _verbinder();
     RandomAccessFile? senke;
     var fertig = false;
     // Die Adresse der Anfrage, die gerade läuft, und ihr Moodle-Pfad; nach
@@ -379,9 +384,7 @@ class MoodleTransport {
       pfad = pruefePositivliste(aufrufer, methode, adresse, formular, rumpf, anhang);
     }
     final uri = Uri.parse(adresse);
-    final client = HttpClient()
-      ..userAgent = 'moocp (lokal)'
-      ..connectionTimeout = SitzungsStand.verbindungsgrenze;
+    final client = _verbinder();
     final dauer = Stopwatch()..start();
     final abmeldungen = _stand.abmeldungen;
     var phase = 'Verbindung';

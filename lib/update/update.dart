@@ -41,6 +41,7 @@ import '../plattform/neustart.dart';
 import '../plattform/privater_ordner.dart';
 import '../plugin/archiv.dart' show PluginArchivFehler, archivPruefsummePruefen;
 import '../protokoll.dart';
+import '../verbindung.dart';
 import 'updateliste.dart';
 import 'update_kanal.dart';
 
@@ -363,7 +364,7 @@ class Update {
   /// Die zu den ETags gehörigen Release-Seiten, einschließlich Weiter-Link.
   final Map<String, String> seiten;
 
-  HttpClient? _klient;
+  Verbinder? _klient;
   bool _abgebrochen = false;
 
   void abbrechen() {
@@ -375,14 +376,12 @@ class Update {
   /// dem „?" eine Unterschrift, die dort nichts zu suchen hat.
   String _kurz(Uri uri) => '${uri.host}${uri.path}';
 
-  HttpClient _neuerKlient() {
-    // Ohne User-Agent weist die GitHub-API die Anfrage ab.
-    final k = HttpClient()
-      ..connectionTimeout = grenze
-      ..userAgent = 'moocp';
-    _klient = k;
-    return k;
-  }
+  // Ohne User-Agent weist die GitHub-API die Anfrage ab.
+  Verbinder _neuerKlient() => _klient = Verbinder(
+        userAgent: 'moocp',
+        grenze: grenze,
+        melden: (zeile) => protokoll.eintrag(Art.info, '$protokollName: $zeile'),
+      );
 
   /// Fragt bei GitHub nach dem neuesten Release, Herkunft für Herkunft.
   /// Rückgabe: die neue Version, oder null, wenn die laufende schon die
@@ -568,7 +567,7 @@ class Update {
 
   /// Die Reihenfolge bei GitHub ist kein Versionsvergleich. Auch spätere
   /// Seiten zählen; nur fortlaufende Seiten derselben Herkunft sind erlaubt.
-  Future<List<dynamic>> _releasesLesen(Uri adresse, String herkunft, HttpClient klient,
+  Future<List<dynamic>> _releasesLesen(Uri adresse, String herkunft, Verbinder klient,
       Map<String, String> neueEtags, Map<String, String> neueSeiten) async {
     final releases = <dynamic>[];
     var seite = 1;
@@ -766,7 +765,7 @@ class Update {
 
   /// Eine Anfrage, Umleitungen von Hand -- jedes Ziel wird einzeln gegen
   /// updateliste.dart geprüft, so wie es die App bei Moodle tut.
-  Future<HttpClientResponse> _holen(Uri start, HttpClient klient, {required bool download}) async {
+  Future<HttpClientResponse> _holen(Uri start, Verbinder klient, {required bool download}) async {
     var uri = start;
     for (var i = 0; i < 5; i++) {
       final grund = updateGesperrt(uri, download: download, quellen: quellen);

@@ -110,7 +110,7 @@ class Marketplace extends ChangeNotifier {
         protokoll,
         quellen: [herkunft ?? marketplaceHerkunft],
         protokollName: _protokollName,
-        testordnerErlaubt: true,
+        allowTestSource: true,
       );
 
   /// Holt Liste und Angaben. Ein Aufruf, während einer läuft, wartet auf den.
@@ -239,7 +239,7 @@ class Marketplace extends ChangeNotifier {
       quellen: [a.eintrag.repository],
       dateiPraefix: '${pluginDateiPraefix}_${b.kurzname}_marketplace',
       protokollName: _protokollName,
-      testordnerErlaubt: true,
+      allowTestSource: true,
     );
     for (final name in [
       pluginArchivName(b.kurzname, ziel.system, ziel.arch, b.version),

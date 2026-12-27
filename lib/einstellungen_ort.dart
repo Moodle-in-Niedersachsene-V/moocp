@@ -20,9 +20,9 @@ Map<String, String>? get umgebungFuerOrte => _umgebungFuerOrte;
 @visibleForTesting
 set umgebungFuerOrte(Map<String, String>? umgebung) => _umgebungFuerOrte = umgebung;
 
-/// Die Umgebung, die gilt: [umgebungFuerOrte], sonst die des Prozesses. Unter
-/// `flutter test` ohne Ersatz ein Fehler.
-Map<String, String> get ortsUmgebung {
+/// The environment in effect: [umgebungFuerOrte], else that of the process.
+/// Under `flutter test` without a substitute it is an error.
+Map<String, String> get locationEnvironment {
   final ersatz = umgebungFuerOrte;
   if (ersatz != null) return ersatz;
   // `flutter test` setzt FLUTTER_TEST. Ein Test, der hier ohne Ersatz landet,
@@ -63,12 +63,12 @@ String instanzZusatz(Map<String, String> umgebung, {required bool linux, require
 }
 
 /// Ob diese App eine zweite Instanz ist.
-bool get zweiteInstanz => instanzName(ortsUmgebung, linux: Platform.isLinux, macos: Platform.isMacOS) != null;
+bool get zweiteInstanz => instanzName(locationEnvironment, linux: Platform.isLinux, macos: Platform.isMacOS) != null;
 
 /// `%APPDATA%\moocp` unter Windows, `~/Library/Application Support/moocp` auf
 /// dem Mac, `~/.config/moocp` unter Linux: Einstellungen und Protokoll.
 String get einstellungenOrdner => einstellungenOrdnerFuer(
-  ortsUmgebung,
+  locationEnvironment,
   macos: Platform.isMacOS,
   linux: Platform.isLinux,
 );
@@ -117,7 +117,7 @@ File get einstellungenDatei => File(p.join(einstellungenOrdner, 'einstellungen.j
 /// auf dem Mac `~/Library/Application Support/moocp/sicherungen`, unter Linux
 /// `~/.config/moocp/sicherungen`.
 String get sicherungenOrdner =>
-    sicherungenOrdnerFuer(ortsUmgebung, macos: Platform.isMacOS, linux: Platform.isLinux);
+    sicherungenOrdnerFuer(locationEnvironment, macos: Platform.isMacOS, linux: Platform.isLinux);
 
 String sicherungenOrdnerFuer(Map<String, String> umgebung, {required bool macos, bool linux = false}) =>
     p.join(einstellungenOrdnerFuer(umgebung, macos: macos, linux: linux), 'sicherungen');
@@ -129,7 +129,7 @@ String sicherungenOrdnerFuer(Map<String, String> umgebung, {required bool macos,
 /// bereitstehen, auf dem die App installiert ist. Jedes Plugin liegt in einem
 /// Unterordner, `plugins/<name>`.
 String get pluginsOrdner =>
-    pluginsOrdnerFuer(ortsUmgebung, macos: Platform.isMacOS, linux: Platform.isLinux);
+    pluginsOrdnerFuer(locationEnvironment, macos: Platform.isMacOS, linux: Platform.isLinux);
 
 String pluginsOrdnerFuer(Map<String, String> umgebung, {required bool macos, bool linux = false}) =>
     p.join(einstellungenOrdnerFuer(umgebung, macos: macos, linux: linux), 'plugins');
@@ -138,7 +138,7 @@ String pluginsOrdnerFuer(Map<String, String> umgebung, {required bool macos, boo
 /// Einstellungsordner, außerhalb des Plugin-Ordners und des Arbeitsordners.
 /// Jedes Plugin bekommt `plugin-daten/<kurzname>`.
 String get pluginDatenOrdner =>
-    pluginDatenOrdnerFuer(ortsUmgebung, macos: Platform.isMacOS, linux: Platform.isLinux);
+    pluginDatenOrdnerFuer(locationEnvironment, macos: Platform.isMacOS, linux: Platform.isLinux);
 
 String pluginDatenOrdnerFuer(Map<String, String> umgebung, {required bool macos, bool linux = false}) =>
     p.join(einstellungenOrdnerFuer(umgebung, macos: macos, linux: linux), 'plugin-daten');
@@ -147,7 +147,7 @@ String pluginDatenOrdnerFuer(Map<String, String> umgebung, {required bool macos,
 /// Schlüsselverzeichnisse (E42): `plugin-einstellungen` im Einstellungsordner,
 /// getrennt vom Datenordner und vom Geheimnisspeicher.
 String get pluginEinstellungenOrdner =>
-    pluginEinstellungenOrdnerFuer(ortsUmgebung, macos: Platform.isMacOS, linux: Platform.isLinux);
+    pluginEinstellungenOrdnerFuer(locationEnvironment, macos: Platform.isMacOS, linux: Platform.isLinux);
 
 String pluginEinstellungenOrdnerFuer(Map<String, String> umgebung, {required bool macos, bool linux = false}) =>
     p.join(einstellungenOrdnerFuer(umgebung, macos: macos, linux: linux), 'plugin-einstellungen');

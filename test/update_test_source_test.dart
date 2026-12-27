@@ -1,6 +1,6 @@
-// Der Ordner, der im Testbetrieb GitHub für Marketplace und Plugin-Updates
-// ersetzt (lib/update/testquelle.dart, docs/agents/testing.md): wann er wirkt
-// und dass Liste, Release-Abfrage und Archiv aus ihm kommen.
+// The folder that replaces GitHub for the marketplace and plugin updates in
+// test mode (lib/update/test_source.dart, docs/agents/testing.md): when it takes
+// effect, and that list, release query and archive come from it.
 @TestOn('linux || mac-os')
 library;
 
@@ -15,6 +15,7 @@ import 'package:moocp/plugin/beschreibung.dart';
 import 'package:moocp/plugin/plugin_update.dart';
 import 'package:moocp/protokoll.dart';
 import 'package:moocp/testschalter.dart';
+import 'package:moocp/update/update.dart';
 import 'package:moocp/update/updateliste.dart';
 import 'package:path/path.dart' as p;
 
@@ -28,22 +29,22 @@ void main() {
   late GitHubDoppel github;
   late Protokoll protokoll;
 
-  void datei(String herkunft, String name, List<int> inhalt) =>
-      (File(p.join(ordner.path, 'github', herkunft, name))..createSync(recursive: true)).writeAsBytesSync(inhalt);
+  void write(String repository, String name, List<int> content) =>
+      (File(p.join(ordner.path, 'github', repository, name))..createSync(recursive: true)).writeAsBytesSync(content);
 
   void release(String version) {
     final b = beispielBeschreibung(version: version);
     final archiv = pluginArchivBytes(b);
     final name = 'beispiel_$version.moocp';
-    datei(repo, 'plugin.json', utf8.encode(jsonEncode(b)));
-    datei(repo, name, archiv);
-    datei(repo, '$name.sha256', utf8.encode('${sha256.convert(archiv)}  $name\n'));
+    write(repo, 'plugin.json', utf8.encode(jsonEncode(b)));
+    write(repo, name, archiv);
+    write(repo, '$name.sha256', utf8.encode('${sha256.convert(archiv)}  $name\n'));
   }
 
-  void umgebung({bool instanz = true}) => umgebungFuerOrte = {
+  void useFolder({bool instance = true}) => umgebungFuerOrte = {
         ...?orte,
         'MOOCP_TEST_GITHUB': p.join(ordner.path, 'github'),
-        if (instanz) instanzVariable: 'test',
+        if (instance) instanzVariable: 'test',
       };
 
   Marketplace markt() => Marketplace(
@@ -60,7 +61,7 @@ void main() {
     github = GitHubDoppel();
     HttpOverrides.global = github;
     protokoll = Protokoll();
-    datei(
+    write(
       marketplaceHerkunft,
       marketplaceListenDatei,
       utf8.encode(jsonEncode({
@@ -79,8 +80,8 @@ void main() {
     ordner.deleteSync(recursive: true);
   });
 
-  test('Liste, Release-Abfrage und Archiv kommen aus dem Ordner, nichts aus dem Netz', () async {
-    umgebung();
+  test('list, release query and archive come from the folder, nothing from the network', () async {
+    useFolder();
     final m = markt();
     await m.laden();
     expect(m.angebote.single.version, '1.0.0');
@@ -101,13 +102,19 @@ void main() {
     expect(protokoll.eintraege.map((e) => e.text), contains(contains('Testordner statt GitHub')));
   });
 
-  for (final (wann, betrieb, instanz) in [
-    ('ohne Testbetrieb', false, true),
-    ('in der normalen Instanz', true, false),
+  test("moocp's own update ignores the folder", () async {
+    useFolder();
+    await expectLater(Update(protokoll).pruefen('1.0.0'), throwsA(isA<UpdateAdressenWeg>()));
+    expect(github.gefragt, isNotEmpty);
+  });
+
+  for (final (when, testMode, instance) in [
+    ('without test mode', false, true),
+    ('in the normal instance', true, false),
   ]) {
-    test('$wann wirkt die Variable nicht', () async {
-      umgebung(instanz: instanz);
-      testbetriebFuerTestsSetzen(betrieb);
+    test('$when the variable has no effect', () async {
+      useFolder(instance: instance);
+      testbetriebFuerTestsSetzen(testMode);
       await markt().laden();
       expect(github.gefragt, isNotEmpty);
     });

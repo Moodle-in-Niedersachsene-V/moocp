@@ -87,19 +87,19 @@ Ohne Lehrkraft-Konto, etwa auf einem Rechner ohne die Testumgebung, lässt sich 
 
 ## Marketplace ohne GitHub durchspielen
 
-Update, Rückruf und „eingestellt“ lassen sich prüfen, ohne im echten Marketplace etwas anzulegen: `tool/testmarktplatz.py` baut aus den beiden Beispiel-Plugins einen erfundenen in einem Ordner, und die App liest ihn statt GitHub (`lib/update/testquelle.dart`). Das wirkt nur im Debug-Bau mit Testbetrieb **und** in einer zweiten Instanz (`MOOCP_INSTANZ`, also Linux und Mac); das Update von moocp selbst bleibt unberührt.
+Update, Rückruf und „eingestellt“ lassen sich prüfen, ohne im echten Marketplace etwas anzulegen: `tool/test_marketplace.py` baut aus den beiden Beispiel-Plugins einen erfundenen in einem Ordner, und die App liest ihn statt GitHub (`lib/update/test_source.dart`). Das wirkt nur im Debug-Bau mit Testbetrieb **und** in einer zweiten Instanz (`MOOCP_INSTANZ`, also Linux und Mac); das Update von moocp selbst bleibt unberührt.
 
 ```bash
 M=~/.cache/moocp-testmarktplatz
-python3 tool/testmarktplatz.py $M neu                     # beide Plugins in 1.0.0, braucht dart
+python3 tool/test_marketplace.py $M new                     # beide Plugins in 1.0.0, braucht dart
 MOOCP_INSTANZ=test MOOCP_TEST_GITHUB=$M/github <Bau>/moocp
-python3 tool/testmarktplatz.py $M version beispiel 1.1.0  # Update; mit --rechte: neue Zustimmung
-python3 tool/testmarktplatz.py $M rueckruf beispiel 1.1.0 # ohne Version: ganzes Plugin
-python3 tool/testmarktplatz.py $M eingestellt merkblatt
-python3 tool/testmarktplatz.py $M normal beispiel         # hebt beides auf
+python3 tool/test_marketplace.py $M version beispiel 1.1.0  # Update; mit --rights: neue Zustimmung
+python3 tool/test_marketplace.py $M recall beispiel 1.1.0   # ohne Version: ganzes Plugin
+python3 tool/test_marketplace.py $M discontinue merkblatt
+python3 tool/test_marketplace.py $M restore beispiel        # hebt beides auf
 ```
 
-Die App liest den Ordner, wann sie sonst GitHub fragte: beim Öffnen des Marketplace, bei der Suche nach Updates und beim Start höchstens einmal am Tag. `--kein-update` (so startet `tool/linux_start.sh`) schaltet den Abruf beim Start ab. Die Archive unter `$M/dateien` sind für „Plugin aus Datei installieren“.
+Die App direkt starten, nicht über `tool/linux_start.sh`: Das Skript startet mit `--kein-update`, und damit sucht die App weder beim Start noch auf Klick nach Updates von Plugins. Den Ordner liest sie, wann sie sonst GitHub fragte: beim Öffnen des Marketplace, bei der Suche nach Updates und beim Start höchstens einmal am Tag. Die Archive unter `$M/files` sind für „Plugin aus Datei installieren“.
 
 ## Wiederholbarer Testplan für beide Instanzen
 

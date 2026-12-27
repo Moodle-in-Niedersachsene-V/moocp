@@ -68,6 +68,7 @@
 
 ### 🐛 Fehlerbehebungen
 - Windows: Auf einem frisch eingerichteten Rechner scheiterten die Update-Suche und gegebenenfalls die Anmeldung bei Moodle, weil ein Stammzertifikat noch fehlte. moocp lässt Windows es jetzt nachladen und versucht es einmal neu.
+- Der Update-Dialog zeigte die Neuerungen mit den Zeichen der Markdown-Auszeichnung. Überschriften stehen jetzt fett da.
 - Sammelfreigaben: „Freigeben“ ist auch bei langen Zeilen, kleinem Fenster und großer Schrift erreichbar.
 - „Ersetzen“ beim Wiederherstellen und Übertragen bricht nicht mehr damit ab, dass Moodle die Einstellungen zum Behalten von Einschreibungen und Gruppen nicht anbietet.
 - Freigaben: Beim Ersetzen eines Kurses und bei Forumsantworten sind Löschliste und Zielbeitrag sichtbar, wenn das Fenster Platz hat. Reicht er nicht, steht der Haken zum Löschen am Ende der Liste.

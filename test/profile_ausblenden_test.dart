@@ -25,6 +25,7 @@ import 'package:flutter_secure_storage/test/test_flutter_secure_storage_platform
 // ignore: depend_on_referenced_packages
 import 'package:flutter_secure_storage_platform_interface/flutter_secure_storage_platform_interface.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:moocp/main.dart';
 import 'package:moocp/anmeldeart_bereich.dart';
 import 'package:moocp/anmeldedaten.dart';
 import 'package:moocp/arbeitsordner.dart';
@@ -33,7 +34,9 @@ import 'package:moocp/einrichtung_dialog.dart';
 import 'package:moocp/einstellungen.dart';
 import 'package:moocp/plugin_verwaltung.dart';
 import 'package:moocp/freigabe.dart';
-import 'package:moocp/main.dart';
+import 'package:moocp/kommandozeile.dart';
+import 'package:moocp/nur_maus.dart';
+import 'package:moocp/profil_sitzungen.dart';
 import 'package:moocp/mcp/bruecke.dart' show werkzeuglisteFuerStart;
 import 'package:moocp/mcp/kanal.dart';
 import 'package:moocp/mcp/mcp_dienst.dart';

@@ -198,9 +198,7 @@ Future<int> pipeOeffnenMitWarten(
   }
 }
 
-// ---------------------------------------------------------------------------
 // Die Windows-Aufrufe
-// ---------------------------------------------------------------------------
 
 final _kernel32 = DynamicLibrary.open('kernel32.dll');
 final _advapi32 = DynamicLibrary.open('advapi32.dll');
@@ -456,9 +454,7 @@ String? _sidVonPid(int pid) {
   }
 }
 
-// ---------------------------------------------------------------------------
 // Verbindung: ein Handle, ein Isolate je Richtung
-// ---------------------------------------------------------------------------
 
 /// Liest in einem eigenen Isolate und meldet jeden Block, am Ende `null`.
 /// `start[2]` ist die Adresse einer Zahl im nativen Speicher, die der Besitzer
@@ -710,9 +706,7 @@ class _PipeVerbindung implements KanalVerbindung {
   }
 }
 
-// ---------------------------------------------------------------------------
 // Server und Client
-// ---------------------------------------------------------------------------
 
 class _PipeLauscher implements KanalLauscher {
   _PipeLauscher(this._name, this._sid, this._abgewiesen, this._hinweis, this._sa, this._beschreibung, this._erste) {

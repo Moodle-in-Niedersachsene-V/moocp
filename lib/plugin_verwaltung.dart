@@ -44,34 +44,6 @@ part 'plugin_verwaltung/bereich_ansicht.dart';
 bool pluginWartetAufStart(LaufendePlugins laufende, PluginEintrag e) =>
     !e.ohneProgramm && !laufende.laeuft(e) && !laufende.startetNeu(e) && laufende.startfehler(e) == null;
 
-/// Fragt, ob moocp jetzt neu starten soll, damit ein frisch zugestimmtes
-/// Plugin läuft (#539). „Später“ und das Schließen ändern nichts.
-Future<bool> pluginNeustartFragen(BuildContext context) async {
-  final ja = await showDialog<bool>(
-    context: context,
-    builder: (c) => AlertDialog(
-      title: const Text('moocp neu starten?'),
-      content: const SizedBox(
-        width: 460,
-        child: Text('Das Plugin wird erst nach einem Neustart von moocp aktiv. Jetzt neu starten?'),
-      ),
-      actions: [
-        TextButton(
-          key: const Key('plugin-neustart-spaeter'),
-          onPressed: () => Navigator.pop(c, false),
-          child: const Text('Später'),
-        ),
-        FilledButton(
-          key: const Key('plugin-neustart-jetzt'),
-          onPressed: () => Navigator.pop(c, true),
-          child: const Text('Jetzt neu starten'),
-        ),
-      ],
-    ),
-  );
-  return ja == true;
-}
-
 /// Die Kategorie „Plugins“ der Einstellungen: je gefundenem Plugin der Stand,
 /// gemeldeter Zustand (E42), Profile (wenn es mehrere gibt, E32) und nach
 /// einem Ausfall der Knopf „Neu starten“. Die Zustimmung ändern führt in
@@ -95,7 +67,6 @@ class PluginsBereich extends StatefulWidget {
     this.archivArch,
     this.onChanged,
     this.onBusy,
-    this.appNeustarten,
     this.skillsEinrichten,
     this.skillsSynchronisieren,
     this.marketplace,
@@ -124,11 +95,6 @@ class PluginsBereich extends StatefulWidget {
   /// angeboten würden.
   final VoidCallback? skillsEinrichten;
   final Future<bool> Function()? skillsSynchronisieren;
-
-  /// Startet moocp neu, damit ein Plugin läuft, das erst mit dem nächsten
-  /// Start läuft (#539); fragt bei laufender Arbeit selbst nach. Ohne Angabe
-  /// gibt es weder die Frage noch den Knopf.
-  final Future<void> Function()? appNeustarten;
 
   final Plugins plugins;
   final List<Profil> profile;

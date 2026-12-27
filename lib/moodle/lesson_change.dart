@@ -42,13 +42,6 @@ String _line(String action, String key, Object? value) {
   return s;
 }
 
-void _allowed(String action, Map a, Iterable<String> keys) {
-  final unknown = a.keys.where((k) => !keys.contains(k)).toList();
-  if (unknown.isNotEmpty) {
-    throw MoodleFehler('$action: ${unknown.join(', ')} gibt es hier nicht. Möglich: ${keys.join(', ')}.');
-  }
-}
-
 /// [settings]: What Moodle's page form will refuse is refused before the first
 /// page is written; a call that stops halfway leaves pages behind.
 List<_Step> _plan(Formular settings, List<_Page> pages, List<Map<String, Object?>> actions) {
@@ -91,7 +84,7 @@ List<_Step> _plan(Formular settings, List<_Page> pages, List<Map<String, Object?
 
   /// The fields of one answer or side; [keys] say which exist.
   _Values outcome(String action, Map a, List<String> keys, _Type type) {
-    _allowed(action, a, keys);
+    onlyKeys(action, a, keys);
     return {
       for (final e in a.entries)
         if (e.key case final String k when k != 'nr' && k != 'entfernen')
@@ -136,7 +129,7 @@ List<_Step> _plan(Formular settings, List<_Page> pages, List<Map<String, Object?
           if (type == _Type.essay || type.isDirect) 'sprung',
           if (type == _Type.essay) 'punkte',
         ];
-        _allowed(action, a, keys);
+        onlyKeys(action, a, keys);
         final step = _Step(action, page: page, type: type, reference: isNew && a['verweis'] != null ? '@${a['verweis']}' : null);
         for (final MapEntry(key: k, value: w) in a.entries) {
           switch (k) {
@@ -232,12 +225,12 @@ List<_Step> _plan(Formular settings, List<_Page> pages, List<Map<String, Object?
         }
         out.add(step);
       case 'loeschen':
-        _allowed(action, a, ['art', 'seite']);
+        onlyKeys(action, a, ['art', 'seite']);
         final page = find(a['seite']);
         if (!touched.add(page.id)) throw MoodleFehler('Seite ${page.id} steht zweimal in diesem Aufruf.');
         out.add(_Step(action, page: page, type: page.type));
       case 'ordnen':
-        _allowed(action, a, ['art', 'reihenfolge']);
+        onlyKeys(action, a, ['art', 'reihenfolge']);
         final raw = a['reihenfolge'];
         final order = raw is List ? [for (final x in raw) target(action, x)] : <Object>[];
         final all = <Object>{...references, for (final p in pages) if (!deleted.contains(p.id)) p.id};
@@ -313,7 +306,7 @@ String _shownJump(Object? j, List<_Page> pages) =>
     j is String && j.startsWith('@') ? 'neue Seite $j' : _jumpText(j, pages);
 
 String _short(Object? v) {
-  final t = _plain('${v ?? ''}');
+  final t = htmlName('${v ?? ''}');
   return t.length <= 60 ? t : '${t.substring(0, 60)} …';
 }
 
@@ -628,10 +621,10 @@ List<String> _differences(Object? wanted, Object? actual, String where, Map<Stri
   final key = where.split(' ').last;
   final same = switch (key) {
     'sprung' => actual == (wanted is String ? ids[wanted] : wanted),
-    'titel' || 'passt' => _plain('${wanted ?? ''}') == _plain('${actual ?? ''}'),
+    'titel' || 'passt' => htmlName('${wanted ?? ''}') == htmlName('${actual ?? ''}'),
     'text' || 'rueckmeldung' => _comparableHtml(wanted) == _comparableHtml(actual) ||
         // A single-line answer is plain text, which Moodle may escape.
-        _plain('${wanted ?? ''}') == _plain('${actual ?? ''}') && !'$wanted'.contains('<'),
+        htmlName('${wanted ?? ''}') == htmlName('${actual ?? ''}') && !'$wanted'.contains('<'),
     _ => wanted == actual,
   };
   return same ? const [] : ['$where ist „${actual ?? '(leer)'}"'];

@@ -182,6 +182,9 @@ Map<String, Map<String, List<int>>> bereicheIn(String ordner) {
 /// Vergleichbarer Name: Leerraum zusammengefasst.
 String nameNormal(String s) => s.replaceAll(RegExp(r'\s+'), ' ').trim();
 
+/// Der sichtbare Text von [html] in der Form von [nameNormal].
+String htmlName(String html) => nameNormal(html_parser.parseFragment(html).text ?? '');
+
 /// Prüft den Namen, den das Modell nennt, gegen den in Moodle. So trifft eine
 /// vertauschte Nummer nicht das Falsche.
 void nameBestaetigen(String erwartet, String tatsaechlich, String was) {

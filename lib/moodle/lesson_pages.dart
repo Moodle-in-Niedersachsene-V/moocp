@@ -108,7 +108,6 @@ class _Page {
 
 /// Moodle stores a decimal point and shows the sign of the language.
 String _number(String s) => s.replaceAllMapped(RegExp(r'(\d),(?=\d)'), (m) => '${m[1]}.');
-String _plain(String html) => nameNormal(html_parser.parseFragment(html).text ?? '');
 String _comparableHtml(Object? html) =>
     vergleichbaresHtml(withoutDraftUrls('${html ?? ''}')).replaceAll(RegExp(r'\s+'), ' ').trim();
 

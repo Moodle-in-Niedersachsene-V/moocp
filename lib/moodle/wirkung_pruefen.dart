@@ -102,3 +102,10 @@ void loeschenZulassen(String? modul, dom.Element form, List<Gesetzt> gesetzt, Fe
         'von Lernenden. In Moodle selbst: $url. Nichts gespeichert.');
   }
 }
+
+String? wirkungsHinweis(String? modul, List<Gesetzt> gesetzt) {
+  final ungeprueft = ohneGepruefteWirkung(modul, gesetzt.map((g) => g.schluessel));
+  return ungeprueft.isEmpty
+      ? null
+      : 'Wirkung nicht geprüft: ${[for (final g in gesetzt) if (ungeprueft.contains(g.schluessel)) g.label].join(', ')}.';
+}

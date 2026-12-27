@@ -89,9 +89,7 @@ Future<bool> _eintragDa(KiWerkzeug w, [String name = mcpName]) async {
   return true;
 }
 
-// ---------------------------------------------------------------------------
 // Alles zusammen
-// ---------------------------------------------------------------------------
 
 /// Ein Instanzprofil, wie die Einrichtung es braucht: der Anzeigename für den
 /// Dialog und der technische Name, unter dem sein Eintrag in jedem KI-Werkzeug

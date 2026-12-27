@@ -266,9 +266,7 @@ class MoodleTransport {
     return roh(methode, adresse, rumpf: rumpf, browser: true);
   }
 
-  // ---------------------------------------------------------------------
   // Eine einzelne Anfrage -- hier sitzt die Positivliste
-  // ---------------------------------------------------------------------
   /// Die Sperre für eine Adresse, die nicht zur Instanz gehört, ohne ihren
   /// Pfad im Text: Er kann Daten tragen. Der Rechner nur zur Unterscheidung
   /// in der Meldung, nicht zur Entscheidung.

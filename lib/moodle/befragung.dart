@@ -76,9 +76,8 @@ class _Question {
 
 typedef _State = ({Formular settings, List<_Question> questions, Map<int, List<String>> dependents});
 
-String _plain(String html) => nameNormal(html_parser.parseFragment(html).text ?? '');
 String _short(String html) {
-  final t = _plain(html);
+  final t = htmlName(html);
   return t.length <= 80 ? t : '${t.substring(0, 80)} …';
 }
 
@@ -644,7 +643,7 @@ Future<String> changeQuestionnaire(MoodleZugang moodle, Freigaben approvals,
         return FreigabeAnfrage(
           testziel: Testziel(kurse: [form.kurs], loescht: [
             for (final x in steps)
-              if (x.action == 'loeschen') x.question!.isPageBreak ? 'Seitenumbruch' : _plain(x.question!.text),
+              if (x.action == 'loeschen') x.question!.isPageBreak ? 'Seitenumbruch' : htmlName(x.question!.text),
           ]),
           titel: 'Befragung ändern?',
           punkte: [

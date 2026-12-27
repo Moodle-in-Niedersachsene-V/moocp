@@ -41,13 +41,6 @@ String? _subscriptionNote(Felder fields) => subscribingModes.contains(wertIn(fie
     ? 'Wirkung: Moodle abonniert die Teilnehmenden; sie bekommen Beiträge per Mail.'
     : null;
 
-String? _wirkungsHinweis(String? modul, List<Gesetzt> gesetzt) {
-  final ungeprueft = ohneGepruefteWirkung(modul, gesetzt.map((g) => g.schluessel));
-  return ungeprueft.isEmpty
-      ? null
-      : 'Wirkung nicht geprüft: ${[for (final g in gesetzt) if (ungeprueft.contains(g.schluessel)) g.label].join(', ')}.';
-}
-
 /// Die neue Aktivität aus der Kursstruktur: cmid und Name, wie Moodle sie
 /// jetzt führt.
 Future<(int, String)> _neueAktivitaet(
@@ -577,7 +570,7 @@ Future<(String, int?, bool)> aktivitaetAnlegenMitErgebnis(
             'Geschrieben: ${[if (geschrieben.isNotEmpty) geschrieben.keys.map((k) => '$k.html').join(", "), if (inhalt.dateien.isNotEmpty) 'Dateien: ${inhalt.dateien.keys.join(", ")}', if (inhalt.bereiche.isNotEmpty) 'Dateibereiche: ${inhalt.bereiche.entries.map((b) => '${b.key} (${b.value.length})').join(", ")}'].join('; ')}.',
           if (gesetzt.isNotEmpty)
             'Einstellungen: ${gesetzt.map((x) => '${x.label}: ${x.nachher}').join("; ")}.',
-          ?_wirkungsHinweis(typ, gesetzt),
+          ?wirkungsHinweis(typ, gesetzt),
           ?limitHinweis,
           ?subscriptionNote,
           ?paket?.nichtGeprueft,

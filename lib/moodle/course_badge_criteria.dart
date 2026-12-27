@@ -382,17 +382,10 @@ CriterionSpec storedCriterion(int type, int course, Felder fields) {
   throw ArgumentError.value(type, 'type');
 }
 
-// ---------------------------------------------------------------------------
 // Arguments
-// ---------------------------------------------------------------------------
 
 /// The arguments of the four criteria and of the overall method.
 typedef CriteriaArguments = ({List<CriterionSpec> criteria, bool? overallAll});
-
-Map<String, Object?> _object(Object? raw, String what) {
-  if (raw is! Map) throw MoodleFehler('$what muss ein Objekt sein.');
-  return raw.cast<String, Object?>();
-}
 
 bool _method(Object? raw, String what) {
   final method = raw ?? 'alle';
@@ -414,7 +407,7 @@ CriteriaArguments criteriaArguments(Map<String, Object?> a, String what,
   final criteria = <CriterionSpec>[];
   for (final MapEntry(key: type, value: name) in criterionArgumentNames.entries) {
     if (a[name] == null) continue;
-    final o = _object(a[name], '$what, $name');
+    final o = requireObject(a[name], '$what, $name');
     final description = '${o['beschreibung'] ?? ''}'.trim();
     final by = o['frist'] == null ? null : date(o['frist'], '$what, $name.frist');
     bool all() => _method(o['verknuepfung'], '$what: verknuepfung');
@@ -479,9 +472,7 @@ void checkOtherBadges(Iterable<CriterionSpec> criteria, List<CourseBadge> course
   }
 }
 
-// ---------------------------------------------------------------------------
 // The forms
-// ---------------------------------------------------------------------------
 
 const criterionFormMarker = '_qf__edit_criteria_form';
 

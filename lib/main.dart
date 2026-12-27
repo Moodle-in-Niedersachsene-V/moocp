@@ -45,20 +45,6 @@ import 'start_fehler.dart';
 import 'hauptseite.dart';
 import 'kommandozeile.dart';
 
-// Was früher in dieser Datei stand und von Tests über sie erreicht wird.
-export 'app_fenster.dart';
-export 'freigabe_dialoge.dart';
-export 'freigabe_warteschlange.dart';
-export 'hauptfenster_anzeigen.dart';
-export 'hauptseite.dart';
-export 'kommandozeile.dart';
-export 'plugin_dialoge.dart';
-export 'protokoll_ansicht.dart';
-
-export 'profil_sitzungen.dart'
-    show Instanz, AnmeldeAuftrag, ProfilSitzungen, AnmeldedatenSpeicher, SitzungsRueckfragen;
-export 'nur_maus.dart' show Sperrzeit;
-
 Future<void> main(List<String> argumente) async {
   // Keine Ausgabe auf die Konsole, von niemandem: debugPrint schweigt -- auch
   // in Paketen, deren Fehlertexte Inhalte enthalten können (etwa der sichere

@@ -91,7 +91,6 @@ void main() {
     double breite = 1000,
     bool updatefaehig = false,
     LaufendePlugins? laufende,
-    Future<void> Function()? appNeustarten,
     Future<File?> Function()? dateiWaehlen,
   }) async {
     tester.view.physicalSize = Size(breite, 900);
@@ -112,7 +111,6 @@ void main() {
             archivArch: 'x64',
             imBrowserOeffnen: (u) async => geoeffnet.add(u),
             laufende: laufende,
-            appNeustarten: appNeustarten,
             dateiWaehlen: dateiWaehlen,
           ),
         ),

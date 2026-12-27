@@ -39,13 +39,9 @@ dependencies:
   flutter_localizations:
     sdk: flutter
 
-  # The following adds the Cupertino Icons font to your application.
-  # Use with the CupertinoIcons class for iOS style icons.
-  cupertino_icons: ^2.0.0
   # SHA-256 für die geladene Datei der Update-Prüfung (BSD-3, Dart-Team).
   crypto: ^3.0.8
   mcp_dart: ^2.4.5
-  http: ^1.7.0
   html: ^0.15.8
   # Für @visibleForTesting in Dateien, die kein Flutter laden dürfen
   # (einstellungen_ort.dart); ohnehin vom Flutter-SDK festgelegt.

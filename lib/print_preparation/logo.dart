@@ -225,9 +225,7 @@ UrlCheck checkLogoUrl(String text, Instanzadresse? instance) {
   );
 }
 
-// ---------------------------------------------------------------------------
 // The Moodle logo in original resolution
-// ---------------------------------------------------------------------------
 
 /// The two file areas in which Moodle keeps the logos of the site
 /// (`core_admin_pluginfile` in `admin/lib.php`): the logo and the compact

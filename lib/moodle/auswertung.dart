@@ -37,9 +37,7 @@ String kurz(String s, [int max = 160]) {
   return '${t.substring(0, splits ? max - 2 : max - 1)}…';
 }
 
-// ---------------------------------------------------------------------------
 // Befunde
-// ---------------------------------------------------------------------------
 
 /// Sammelt Befunde; gleiche Befunde werden gezählt statt wiederholt.
 class Befunde {
@@ -61,9 +59,7 @@ class Befunde {
       ];
 }
 
-// ---------------------------------------------------------------------------
 // Dateien: Format, Maße, bei SVG der Inhalt
-// ---------------------------------------------------------------------------
 
 class Dateiinfo {
   Dateiinfo(this.name, this.bytes);
@@ -235,9 +231,7 @@ void _svgAuswerten(Dateiinfo d, String text) {
   }
 }
 
-// ---------------------------------------------------------------------------
 // Quelltext eines Editorfelds
-// ---------------------------------------------------------------------------
 
 class Punkt {
   Punkt(this.ebene, this.titel);
@@ -744,9 +738,7 @@ void verweiseAbgleichen(Feldauswertung a, Map<int, (String, String)> titel) {
   }
 }
 
-// ---------------------------------------------------------------------------
 // Text für das Modell
-// ---------------------------------------------------------------------------
 
 String _masse(int? b, int? h) => b == null ? "" : " $b×${h ?? "?"}";
 

@@ -84,9 +84,7 @@ bool _editsSettings(_Changes c) =>
 bool _editsCriteria(_Changes c) =>
     c.criteria.criteria.isNotEmpty || c.criteria.overallAll != null || c.remove.isNotEmpty;
 
-// ---------------------------------------------------------------------------
 // Arguments
-// ---------------------------------------------------------------------------
 
 _Message? _messageOf(Object? raw) {
   if (raw == null) return null;
@@ -149,9 +147,7 @@ Future<_Changes> _changesOf(Map<String, Object?> a, int course, String workFolde
   return changes;
 }
 
-// ---------------------------------------------------------------------------
 // Reading
-// ---------------------------------------------------------------------------
 
 String _last(Felder f, String name) => f.lastWhere((e) => e.key == name, orElse: () => const MapEntry('', '')).value;
 
@@ -214,9 +210,7 @@ Future<_State> _read(MoodleZugang moodle, int course, int id, {List<CriterionSpe
   );
 }
 
-// ---------------------------------------------------------------------------
 // State for the stale check
-// ---------------------------------------------------------------------------
 
 Map<String, String> _stateOf(_State s) {
   String pick(Felder f, List<String> names) => [for (final n in names) '$n=${_last(f, n)}'].join('\n');
@@ -241,9 +235,7 @@ Map<String, String> _stateOf(_State s) {
   };
 }
 
-// ---------------------------------------------------------------------------
 // Approval
-// ---------------------------------------------------------------------------
 
 /// Before and after of the changed fields, one paragraph each.
 (String, String) _comparison(_State s, _Changes c, Map<int, KursAktivitaet> activities) {
@@ -294,9 +286,7 @@ Map<String, String> _stateOf(_State s) {
   return (before.join('\n'), after.join('\n'));
 }
 
-// ---------------------------------------------------------------------------
 // Writing
-// ---------------------------------------------------------------------------
 
 /// A form of an existing badge is answered with the page itself: saved unless
 /// Moodle shows a field error. Everything else is judged by [badgeFormRefused].
@@ -365,9 +355,7 @@ Future<Future<void> Function()> _prepareRemoval(MoodleZugang moodle, CourseBadge
   };
 }
 
-// ---------------------------------------------------------------------------
 // Read-back
-// ---------------------------------------------------------------------------
 
 Set<String> _links(String html) => {
       for (final a in html_parser.parseFragment(html).querySelectorAll('a[href]')) a.attributes['href']!,
@@ -422,9 +410,7 @@ Future<Rueckprobe> _readBack(MoodleZugang moodle, int course, int id, _Changes c
   );
 }
 
-// ---------------------------------------------------------------------------
 // The calls
-// ---------------------------------------------------------------------------
 
 void _courseOnly(int course) {
   if (course < 2) throw MoodleFehler('Kursbadges gibt es nur in Kursen; Website-Badges ändert die App nicht.');

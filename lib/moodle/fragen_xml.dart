@@ -101,9 +101,7 @@ List<Map<String, Object?>> _liste(Object? o, String wo) {
 
 String _t(Map m, String k, [String standard = '']) => m[k] == null ? standard : '${m[k]}';
 
-// ---------------------------------------------------------------------------
 // STACK
-// ---------------------------------------------------------------------------
 
 /// Anzeigeoptionen, die in JEDER STACK-Frage stehen müssen. Fehlt eines, legt
 /// Moodle die Frage mit leeren Werten an.
@@ -447,9 +445,7 @@ List<String> _zeichnungen(Map<String, Object?> o, Map<String, List<int>> dateien
   return aus;
 }
 
-// ---------------------------------------------------------------------------
 // CodeRunner
-// ---------------------------------------------------------------------------
 
 /// Baut das XML einer CodeRunner-Frage. Die Frage erbt fast alles vom
 /// Prototyp (coderunnertype). Verweigert werden: ohne Musterlösung (dann
@@ -523,9 +519,7 @@ String coderunnerXml(Map<String, Object?> o, {Map<String, List<int>> dateien = c
 
 String quizXml(List<String> fragen) => '<?xml version="1.0" encoding="UTF-8"?>\n<quiz>\n${fragen.join('\n')}\n</quiz>\n';
 
-// ---------------------------------------------------------------------------
 // Prüfen vor dem Import
-// ---------------------------------------------------------------------------
 
 class FrageImXml {
   FrageImXml(this.typ, this.name, this.idnummer);

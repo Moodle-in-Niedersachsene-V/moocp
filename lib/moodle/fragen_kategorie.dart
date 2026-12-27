@@ -547,9 +547,7 @@ Future<String> kategorieAendern(MoodleZugang moodle, Freigaben freigaben,
   return ergebnis.text;
 }
 
-// ---------------------------------------------------------------------------
 // kategorie_loeschen (#391): nur eine leere Kategorie, nie mit Umzug von Fragen
-// ---------------------------------------------------------------------------
 //
 // Nach dem Quelltext von Moodle 5.1 (question/bank/managecategories/category.php,
 // core_question\category_manager), auf der Instanz nicht gemessen:

@@ -96,7 +96,6 @@ void main() {
   }
 }
 
-// ---------------------------------------------------------------------------
 // Direkt aufrufbare Fundstellen
 
 void _formularHolen(String basispfad) {
@@ -287,7 +286,6 @@ void _fragenLoeschen(String basispfad) {
   });
 }
 
-// ---------------------------------------------------------------------------
 // Über MCP gegen die Doppel: was Moodle erreicht
 
 /// Gibt dem Formular der Seite [seite] eine andere action; null: ohne.

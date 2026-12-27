@@ -118,15 +118,6 @@ class _FreigabeDialogState extends State<FreigabeDialog> {
       (!anfrage.schritteVerlangt ||
           anfrage.kopieren.every((k) => _kopiert.contains(k.$1)));
 
-  /// Was von der Frist bleibt: Sie läuft ab der Anfrage, und wer gewartet
-  /// hat, hat weniger. Ohne [FreigabeAnfrage.ablauf] (nicht über
-  /// Freigaben.anfragen gestellt, etwa im Bild fürs Handbuch) die volle.
-  String _restfrist() {
-    final rest = anfrage.ablauf?.difference(DateTime.now()) ?? freigaben.frist;
-    final minuten = (rest.inSeconds / 60).round();
-    return minuten <= 1 ? 'einer Minute' : '$minuten Minuten';
-  }
-
   @override
   Widget build(BuildContext context) {
     // Die Datenschutzwarnung sieht anders aus als jede Freigabe und hat
@@ -749,7 +740,7 @@ class _FreigabeDialogState extends State<FreigabeDialog> {
                 const Spacer(),
               const SizedBox(height: 8),
               Text(
-                'Ohne Entscheidung innerhalb von ${_restfrist()} ${anfrage.ohneEntscheidung}.',
+                'Ohne Entscheidung innerhalb von ${restfristText(anfrage.ablauf, freigaben.frist)} ${anfrage.ohneEntscheidung}.',
                 style: Theme.of(context).textTheme.bodySmall,
               ),
               // Nach der Entscheidung kommt der nächste Dialog -- die Lehrkraft

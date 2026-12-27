@@ -74,9 +74,7 @@ Future<String> buchkapitelLoeschen(MoodleZugang moodle, Freigaben freigaben,
   return ergebnis.text;
 }
 
-// ---------------------------------------------------------------------------
 // Umsortieren
-// ---------------------------------------------------------------------------
 
 /// Ein Schritt (move.php) als Aktion des Schreibvorgangs.
 Schreibaktion buchSchritt(MoodleZugang moodle, int cmid, Kapitel k, bool hoch) => Schreibaktion(

@@ -221,9 +221,7 @@ Future<bool> appLaeuft(KanalOrt ort, {String name = appKanalName, String? profil
 /// neben einer laufenden App im Konto des Entwicklers lauschen lassen.
 KanalOrt standardKanalOrt = Platform.isWindows ? WindowsKanal() : UnixKanal();
 
-// ---------------------------------------------------------------------------
 // Unix-Socket (Linux, macOS)
-// ---------------------------------------------------------------------------
 
 /// Die Ketten von Ordnern, in denen ein Kanal liegen kann, in der Reihenfolge,
 /// in der die App die erste brauchbare nimmt und die Brücke sie der Reihe nach

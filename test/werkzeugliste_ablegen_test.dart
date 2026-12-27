@@ -5,7 +5,7 @@
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:moocp/main.dart';
+import 'package:moocp/kommandozeile.dart';
 import 'package:moocp/mcp/kanal.dart';
 import 'package:moocp/profil.dart';
 import 'package:moocp/protokoll.dart';

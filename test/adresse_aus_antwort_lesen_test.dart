@@ -125,7 +125,6 @@ class _Zugang extends MoodleZugang {
   }
 }
 
-// ---------------------------------------------------------------------------
 // Seiten
 
 const _archivName = 'ZZ-sicherung.mbz';
@@ -315,7 +314,6 @@ String _zielFormular(List<Map<String, Object?>> liste) =>
           'list': liste
         })});</script>';
 
-// ---------------------------------------------------------------------------
 // Quellcode: jede Lese-Senke der Dateien von PR 2a
 
 /// Die Dateien, deren Adressen aus Antworten in dieser Datei geprüft werden.

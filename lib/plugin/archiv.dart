@@ -44,12 +44,6 @@ import 'plugins.dart';
 import 'pruefsumme.dart';
 import 'schnittstelle.dart';
 
-/// Erlaubte Werte für `<system>` im Archivnamen.
-const Set<String> erlaubteArchivSysteme = {'windows', 'macos', 'linux'};
-
-/// Erlaubte Werte für `<arch>` im Archivnamen.
-const Set<String> erlaubteArchivArchitekturen = {'x64', 'arm64'};
-
 /// Höchstgrenze für die gesamte entpackte Größe eines Plugin-Archivs (500 MB),
 /// als Schutz gegen ZIP-Bomben.
 const int maxArchivEntpacktBytes = 500 * 1024 * 1024;

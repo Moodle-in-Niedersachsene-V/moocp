@@ -36,13 +36,6 @@ class _Step {
 
 typedef _Plan = ({List<_Step> steps, List<_Planned> fields, List<String> hints});
 
-void _allowed(String action, Map a, Iterable<String> keys) {
-  final unknown = a.keys.where((k) => !keys.contains(k)).toList();
-  if (unknown.isNotEmpty) {
-    throw MoodleFehler('$action: ${unknown.join(', ')} gibt es hier nicht. Möglich: ${keys.join(', ')}.');
-  }
-}
-
 String _line(String action, String key, Object? value, {bool empty = false}) {
   final s = '${value ?? ''}'.trim();
   if ((s.isEmpty && !empty) || s.length > 255 || RegExp(r'[\r\n]').hasMatch(s)) {
@@ -156,7 +149,7 @@ _Plan _plan(_State state, Map<String, dom.Element> newForms, Map<int, dom.Elemen
     }
     switch (action) {
       case 'feld_neu':
-        _allowed(action, a, ['art', 'typ', 'name', 'beschreibung', 'pflicht', 'optionen', 'parameter']);
+        onlyKeys(action, a, ['art', 'typ', 'name', 'beschreibung', 'pflicht', 'optionen', 'parameter']);
         final type = '${a['typ']}';
         final form = newForms[type];
         if (form == null) {
@@ -174,7 +167,7 @@ _Plan _plan(_State state, Map<String, dom.Element> newForms, Map<int, dom.Elemen
         step.field = field;
         step.fieldName = field.name;
       case 'feld_aendern':
-        _allowed(action, a, ['art', 'feld', 'name', 'beschreibung', 'pflicht', 'optionen', 'parameter']);
+        onlyKeys(action, a, ['art', 'feld', 'name', 'beschreibung', 'pflicht', 'optionen', 'parameter']);
         final field = find(action, a['feld']);
         final form = field.before == null ? newForms[field.type] : forms[field.before!.id];
         if (field.type == null || form == null) {
@@ -193,13 +186,13 @@ _Plan _plan(_State state, Map<String, dom.Element> newForms, Map<int, dom.Elemen
         }
         field.values = _merged(field.values, step.values);
       case 'feld_loeschen':
-        _allowed(action, a, ['art', 'feld']);
+        onlyKeys(action, a, ['art', 'feld']);
         final field = find(action, a['feld']);
         step.field = field;
         step.fieldName = field.name;
         field.deleted = true;
       case 'sortierung':
-        _allowed(action, a, ['art', 'feld', 'absteigend']);
+        onlyKeys(action, a, ['art', 'feld', 'absteigend']);
         final down = a['absteigend'] ?? false;
         if (down is! bool) throw MoodleFehler('$action: absteigend ist true oder false.');
         step.descending = down;
@@ -209,7 +202,7 @@ _Plan _plan(_State state, Map<String, dom.Element> newForms, Map<int, dom.Elemen
         }
       case 'vorlage_speichern' || 'vorlage_zuruecksetzen':
         final save = action == 'vorlage_speichern';
-        _allowed(action, a, ['art', 'vorlage', if (save) 'text']);
+        onlyKeys(action, a, ['art', 'vorlage', if (save) 'text']);
         templatesStarted = true;
         final name = '${a['vorlage']}';
         final possible = save ? _templates.keys.where((k) => k != 'css').toSet() : _resettable;

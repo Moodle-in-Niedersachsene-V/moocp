@@ -139,9 +139,7 @@ void jsonAtomarSchreiben(File ziel, Map<String, dynamic> daten) {
   zwischen.renameSync(ziel.path);
 }
 
-// ---------------------------------------------------------------------------
 // Die Verbindung: der MCP-Eintrag „moodle"
-// ---------------------------------------------------------------------------
 
 enum Verbindung { aktuell, fehlt, veraltet, unlesbar }
 

@@ -414,3 +414,17 @@ abstract class Aufrufer {
 
 /// Ob [modul] ein schlichter Modulname ist und damit in eine Adresse darf.
 bool istModulname(String modul) => RegExp(r'^[a-z0-9_]{1,40}$').hasMatch(modul);
+
+/// Refuses keys of [a] that [action] does not know.
+void onlyKeys(String action, Map a, Iterable<String> keys) {
+  final unknown = a.keys.where((k) => !keys.contains(k)).toList();
+  if (unknown.isNotEmpty) {
+    throw MoodleFehler('$action: ${unknown.join(', ')} gibt es hier nicht. Möglich: ${keys.join(', ')}.');
+  }
+}
+
+/// [raw] as an object; [what] names it in the refusal.
+Map<String, Object?> requireObject(Object? raw, String what) {
+  if (raw is! Map) throw MoodleFehler('$what muss ein Objekt sein.');
+  return raw.cast<String, Object?>();
+}

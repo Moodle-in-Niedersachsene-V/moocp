@@ -143,8 +143,6 @@ class KursStruktur {
 
   Map<int, KursAbschnitt> get nachId => {for (final a in abschnitte) a.id: a};
 
-  KursAbschnitt? abschnittNr(int nummer) => abschnitte.where((a) => a.nummer == nummer).firstOrNull;
-
   /// Alles, was in einem Abschnitt liegt, auch in seinen Unterabschnitten.
   List<KursAktivitaet> inhalt(KursAbschnitt a) => [
         for (final c in a.aktivitaeten) ...[

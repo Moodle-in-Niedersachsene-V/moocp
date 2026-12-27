@@ -232,9 +232,7 @@ String verweisSchluessel(String s) => textNorm(s).replaceFirst(_loesungZur, 'Lö
 
 // ---- Die Prüfform ----------------------------------------------------------
 
-// ---------------------------------------------------------------------------
 // Entwurf und Stand in Moodle
-// ---------------------------------------------------------------------------
 // Der Entwurf hat schon die Form, die die Werkzeuge der App nehmen, und was
 // der Skill moodle aus einem Abschnitt liest, liegt in derselben Form im
 // Arbeitsordner: je Aktivität page.html bzw. introeditor.html und dateien/,

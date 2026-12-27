@@ -380,9 +380,7 @@ String? nurLinksGeaendert(String alt, String neu, Set<String> erlaubt) {
   return null;
 }
 
-// ---------------------------------------------------------------------------
 // links_setzen
-// ---------------------------------------------------------------------------
 
 /// Typen, deren Text Links bekommt: Textseite, Textfeld, Aufgabe, Buch (je
 /// Kapitel). Die übrigen haben höchstens eine Beschreibung.

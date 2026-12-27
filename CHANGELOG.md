@@ -67,6 +67,7 @@
 - Abgeben aus Elementen: Die KI prüft und erneuert auf Wunsch alle Abgabebausteine eines Kurses, sagt, wo einer fehlt, und wenn Ihr Moodle damit nicht erprobt ist.
 
 ### 🐛 Fehlerbehebungen
+- Der Update-Dialog zeigte die Neuerungen mit den Zeichen der Markdown-Auszeichnung. Überschriften stehen jetzt fett da.
 - Sammelfreigaben: „Freigeben“ ist auch bei langen Zeilen, kleinem Fenster und großer Schrift erreichbar.
 - „Ersetzen“ beim Wiederherstellen und Übertragen bricht nicht mehr damit ab, dass Moodle die Einstellungen zum Behalten von Einschreibungen und Gruppen nicht anbietet.
 - Freigaben: Beim Ersetzen eines Kurses und bei Forumsantworten sind Löschliste und Zielbeitrag sichtbar, wenn das Fenster Platz hat. Reicht er nicht, steht der Haken zum Löschen am Ende der Liste.

@@ -26,6 +26,7 @@ import '../plugin/plugins.dart';
 import '../plugin/pruefsumme.dart';
 import '../plugin/schnittstelle.dart';
 import '../protokoll.dart';
+import 'neuerungen.dart';
 import 'selbst_update.dart';
 import 'update.dart';
 
@@ -627,7 +628,13 @@ class _AenderungenState extends State<_Aenderungen> {
             controller: _rollen,
             // Platz für den Balken, sonst liegt er auf dem Text.
             padding: const EdgeInsets.only(right: 12),
-            child: Text(widget.text, style: Theme.of(context).textTheme.bodySmall),
+            child: Text.rich(
+              TextSpan(children: [
+                for (final stueck in neuerungsStuecke(widget.text))
+                  TextSpan(text: stueck.text, style: stueck.fett ? const TextStyle(fontWeight: FontWeight.bold) : null),
+              ]),
+              style: Theme.of(context).textTheme.bodySmall,
+            ),
           ),
         ),
       ),

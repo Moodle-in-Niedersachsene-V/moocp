@@ -1,6 +1,6 @@
 // The keeper's saving and reading rules (lib/plattform/window_placement_keeper.dart)
-// with a window that only holds values; restoring needs a real display list
-// and is checked by hand.
+// with a window that only holds values; when the app restores at start is in
+// window_placement_start_test.dart, the real display list is checked by hand.
 
 import 'dart:async';
 

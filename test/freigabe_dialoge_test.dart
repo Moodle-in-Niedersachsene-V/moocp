@@ -3,6 +3,7 @@ import 'dart:convert';
 
 import 'dart:io';
 
+import 'package:flutter/gestures.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:moocp/einstellungen.dart';
@@ -592,11 +593,21 @@ void main() {
       expect(await ausgang, PluginFreigabeAusgang.freigegeben);
     });
 
-    /// Scrolls the dialog (large text does not leave room for everything) so
-    /// that the list of operations starts at the top of the visible content.
-    Future<void> showList(WidgetTester tester) async {
-      await Scrollable.ensureVisible(tester.element(find.byType(ListView)), alignment: 0);
-      await tester.pumpAndSettle();
+    /// The one scroll area of a collective approval.
+    final area = find.byType(CustomScrollView);
+    final lockedReason = find.textContaining('erst nach dem Ende der Liste');
+
+    /// Where the area is scrolled to.
+    ScrollPosition position(WidgetTester tester) =>
+        tester.state<ScrollableState>(find.descendant(of: area, matching: find.byType(Scrollable))).position;
+
+    /// Whether the whole row of operation [number] is inside the scroll area.
+    bool rowInView(WidgetTester tester, int number) {
+      final line = find.text('Plugin: Notiz $number speichern');
+      if (line.evaluate().isEmpty) return false;
+      final row = tester.getRect(find.ancestor(of: line, matching: find.byType(Row)).first);
+      final view = tester.getRect(area);
+      return row.top >= view.top && row.bottom <= view.bottom;
     }
 
     /// Asks for a collective approval of [operations] with [punkte] at text
@@ -611,8 +622,10 @@ void main() {
       required double scale,
       required Future<void> Function() check,
       bool scrolls = true,
+      Size size = const Size(1366, 768),
+      String? profilname,
     }) async {
-      tester.view.physicalSize = const Size(1366, 768);
+      tester.view.physicalSize = size;
       tester.view.devicePixelRatio = 1;
       addTearDown(tester.view.reset);
       freigaben.stufe = Bestaetigungen.keine;
@@ -625,6 +638,8 @@ void main() {
           ),
           home: FreigabeDialoge(
             freigaben: freigaben,
+            profilname: profilname,
+            mcpName: profilname == null ? null : 'moodle-muster',
             nachVorn: (_) async {},
             child: const Scaffold(body: Text('Hauptfenster')),
           ),
@@ -644,22 +659,20 @@ void main() {
       expect(tester.takeException(), isNull, reason: 'no overflow at ${(scale * 100).round()} %');
       await check();
       await tester.pump(Sperrzeit.dauerVorgabe);
-      await showList(tester);
-      final reason = find.textContaining('erst nach dem Ende der Liste');
       // "Ablehnen" and "Abbrechen" are never locked by the list.
       expect(_knopfFrei(tester, 'Ablehnen'), isTrue);
       if (scrolls) {
         expect(_knopfFrei(tester, 'Freigeben'), isFalse, reason: 'locked until the end of the list');
-        expect(reason, findsOneWidget);
-        for (var i = 0; i < 60 && !_knopfFrei(tester, 'Freigeben'); i++) {
-          await tester.fling(find.byType(ListView), const Offset(0, -2000), 8000);
+        expect(lockedReason, findsOneWidget);
+        for (var i = 0; i < 1000 && !_knopfFrei(tester, 'Freigeben'); i++) {
+          await tester.drag(area, const Offset(0, -100), kind: PointerDeviceKind.touch);
           await tester.pumpAndSettle();
         }
         expect(tester.takeException(), isNull);
       }
       await tester.pump();
       expect(_knopfFrei(tester, 'Freigeben'), isTrue);
-      expect(reason, findsNothing);
+      expect(lockedReason, findsNothing);
       await tester.tap(find.text('Freigeben'));
       await tester.pumpAndSettle();
       expect(await ausgang, PluginFreigabeAusgang.freigegeben);
@@ -692,7 +705,9 @@ void main() {
             punkte: facts,
             scale: scale,
             check: () async {
-              expect(find.text('Notizen speichern?'), findsOneWidget);
+              // In a small window or with large text the whole title stands
+              // once more at the top of the scroll area.
+              expect(find.text('Notizen speichern?'), findsWidgets);
               expect(find.text('Speichert die Notizen.'), findsOneWidget);
               // Visible at the top without scrolling, worked out by moocp.
               final summary = find.text(
@@ -706,34 +721,195 @@ void main() {
               );
               expect(find.textContaining('Adresse und Felder: von moocp ermittelt'), findsOneWidget);
               // The number has its own column; moocp rows and the plugin line are labelled in words.
+              await tester.dragUntilVisible(find.text('1.'), area, const Offset(0, -100));
               expect(find.text('1.'), findsOneWidget);
               expect(find.text('moocp: $address'), findsWidgets);
               expect(find.text('moocp: Felder: notiz, farbe'), findsWidgets);
               expect(find.text('Plugin: Notiz 1 speichern'), findsOneWidget);
               expect(find.text('Plugin: Notiz 60 speichern'), findsNothing, reason: 'the list scrolls');
               expect(find.bySemanticsLabel('Liste der 61 Vorgänge'), findsOneWidget);
-              expect(find.text('•  Formularfelder (nur die Namen): notiz, farbe'), findsOneWidget);
+              // The facts of moocp stand above the list, in the same area.
+              expect(find.text('•  Formularfelder (nur die Namen): notiz, farbe', skipOffstage: false), findsOneWidget);
               expect(find.text('weicht ab (Felder)'), findsNothing, reason: 'row 41 is not built yet');
-              // Both boxes show a scrollbar that stays visible.
-              final bars = tester.widgetList<Scrollbar>(find.byType(Scrollbar)).toList();
-              expect(bars.where((b) => b.thumbVisibility == true), hasLength(greaterThanOrEqualTo(2)));
-              await showList(tester);
+              // One scroll area with one scrollbar that stays visible.
+              expect(tester.widget<Scrollbar>(find.byType(Scrollbar)).thumbVisibility, isTrue);
+              expect(find.byType(Scrollable), findsOneWidget);
               // Scroll to the deviating rows: named in words, with their own address and fields.
-              await tester.dragUntilVisible(find.text('Plugin: Notiz 41 speichern'), find.byType(ListView), const Offset(0, -200));
+              await tester.dragUntilVisible(find.text('Plugin: Notiz 41 speichern'), area, const Offset(0, -200));
               expect(find.text('weicht ab (Felder)'), findsWidgets);
               expect(find.text('moocp: Felder: notiz, delete'), findsOneWidget);
-              await tester.dragUntilVisible(find.text('Plugin: Notiz 40 speichern'), find.byType(ListView), const Offset(0, 200));
+              await tester.dragUntilVisible(find.text('Plugin: Notiz 40 speichern'), area, const Offset(0, 200));
               expect(find.text('weicht ab (Adresse)'), findsOneWidget);
               expect(find.text('moocp: POST /mod/beispiel/loeschen.php?id=…'), findsOneWidget);
               expect(find.bySemanticsLabel('Vorgang 40 weicht vom häufigsten ab: Adresse'), findsOneWidget);
               // Back to the top: the end of the list was not reached yet.
-              await tester.fling(find.byType(ListView), const Offset(0, 100000), 100000);
+              await tester.fling(area, const Offset(0, 100000), 100000);
               await tester.pumpAndSettle();
             },
           );
         },
       );
     }
+
+    // Long lines of the plugin and long facts, as when grades are entered for
+    // the members of a group.
+    final longFacts = [
+      ...facts,
+      'Grund der Zusatzadresse aus der Beschreibungsdatei: ${'Bewertungen eintragen. ' * 12}',
+    ];
+    List<ApprovalOperation> few(int count) => [
+      for (var i = 1; i <= count; i++)
+        (address: address, fields: [for (var j = 0; j < 12; j++) 'kriterium_${j}_rueckmeldung'], line: 'Notiz $i speichern'),
+    ];
+
+    for (final (size, scale) in const [
+      (Size(1280, 800), 1.0),
+      (Size(1000, 700), 1.25),
+      (Size(800, 600), 2.0),
+    ]) {
+      testWidgets(
+        'collective approval at ${size.width.round()} px and ${(scale * 100).round()} %: the wheel reaches the end of the list from everywhere',
+        (tester) async {
+          await collective(
+            tester,
+            size: size,
+            // With several profiles the title takes another line.
+            profilname: 'Schule Muster',
+            operations: few(2),
+            punkte: longFacts,
+            scale: scale,
+            check: () async {
+              expect(find.byType(Scrollable), findsOneWidget);
+              await tester.pump(Sperrzeit.dauerVorgabe);
+              final view = tester.getRect(area);
+              // The points stay clear of the side edges: without the hint beside
+              // the buttons the dialog gets narrower.
+              final mouse = TestPointer(1, PointerDeviceKind.mouse);
+              for (final at in [
+                view.topLeft + const Offset(40, 2),
+                view.center,
+                view.bottomCenter - const Offset(0, 2),
+                view.centerRight - const Offset(40, 0),
+              ]) {
+                await tester.sendEventToBinding(mouse.hover(at));
+                for (var i = 0; i < 400 && position(tester).extentAfter > 0; i++) {
+                  await tester.sendEventToBinding(mouse.scroll(const Offset(0, 40)));
+                  await tester.pumpAndSettle();
+                }
+                expect(position(tester).extentAfter, 0, reason: 'wheel at $at');
+                expect(_knopfFrei(tester, 'Freigeben'), isTrue, reason: 'wheel at $at');
+                position(tester).jumpTo(0);
+                await tester.pumpAndSettle();
+              }
+            },
+            scrolls: false,
+          );
+        },
+        variant: TargetPlatformVariant.only(TargetPlatform.windows),
+      );
+    }
+
+    testWidgets(
+      'collective approval: locked while the end of the list was not on screen, also through resizing',
+      (tester) async {
+        await collective(
+          tester,
+          size: const Size(1000, 700),
+          operations: few(3),
+          punkte: longFacts,
+          scale: 1.0,
+          check: () async {
+            await tester.pump(Sperrzeit.dauerVorgabe);
+            expect(_knopfFrei(tester, 'Freigeben'), isFalse, reason: 'just opened');
+            // A smaller window shows nothing new.
+            tester.view.physicalSize = const Size(800, 600);
+            await tester.pumpAndSettle();
+            expect(_knopfFrei(tester, 'Freigeben'), isFalse);
+            tester.view.physicalSize = const Size(1000, 700);
+            await tester.pumpAndSettle();
+            // Just short of the end.
+            position(tester).jumpTo(position(tester).maxScrollExtent - 40);
+            await tester.pumpAndSettle();
+            expect(_knopfFrei(tester, 'Freigeben'), isFalse);
+            expect(lockedReason, findsOneWidget);
+            position(tester).jumpTo(0);
+            await tester.pumpAndSettle();
+            // Step by step: locked as long as the last row is not all there.
+            var steps = 0;
+            while (!rowInView(tester, 3)) {
+              expect(_knopfFrei(tester, 'Freigeben'), isFalse, reason: 'step $steps');
+              position(tester).jumpTo(position(tester).pixels + 20);
+              await tester.pumpAndSettle();
+              expect(++steps, lessThan(500));
+            }
+            // The margin of the row, a few pixels more.
+            position(tester).jumpTo(position(tester).pixels + 20);
+            await tester.pumpAndSettle();
+            expect(_knopfFrei(tester, 'Freigeben'), isTrue);
+          },
+          scrolls: false,
+        );
+      },
+      variant: TargetPlatformVariant.only(TargetPlatform.windows),
+    );
+
+    // The last row is taller than the scroll area in the smallest of these
+    // windows, and longer than the others, so it is the one an estimate of the
+    // length would get wrong.
+    List<ApprovalOperation> tallLast(int count) => [
+      ...few(count - 1),
+      (address: address, fields: [for (var j = 0; j < 90; j++) 'kriterium_${j}_rueckmeldung'], line: 'Notiz $count speichern'),
+    ];
+
+    for (final (size, scale) in const [
+      (Size(1366, 768), 1.0),
+      (Size(800, 600), 2.0),
+    ]) {
+      for (final (way, drag) in const [('a jump', false), ('dragging the bar', true)]) {
+        testWidgets(
+          'collective approval at ${size.width.round()} px and ${(scale * 100).round()} %: $way to the very bottom releases',
+          (tester) async {
+            await collective(
+              tester,
+              size: size,
+              operations: tallLast(40),
+              punkte: longFacts,
+              scale: scale,
+              check: () async {
+                await tester.pump(Sperrzeit.dauerVorgabe);
+                expect(_knopfFrei(tester, 'Freigeben'), isFalse, reason: 'just opened');
+                if (drag) {
+                  final thumb = tester.getRect(area).topRight + const Offset(-4, 6);
+                  final gesture = await tester.startGesture(thumb, kind: PointerDeviceKind.mouse);
+                  await tester.pump();
+                  await gesture.moveBy(const Offset(0, 2000));
+                  await gesture.up();
+                } else {
+                  position(tester).jumpTo(position(tester).maxScrollExtent);
+                }
+                await tester.pumpAndSettle();
+                expect(_knopfFrei(tester, 'Freigeben'), isTrue);
+                position(tester).jumpTo(0);
+                await tester.pumpAndSettle();
+              },
+              scrolls: false,
+            );
+          },
+          variant: TargetPlatformVariant.only(TargetPlatform.windows),
+        );
+      }
+    }
+
+    testWidgets('collective approval: a list that fits releases at once', (tester) async {
+      await collective(
+        tester,
+        operations: const [(address: address, fields: ['notiz'], line: 'Notiz 1 speichern')],
+        punkte: facts,
+        scale: 1.0,
+        check: () async => expect(lockedReason, findsNothing),
+        scrolls: false,
+      );
+    });
 
     testWidgets('collective approval: a locked "Freigeben" can still be declined', (tester) async {
       tester.view.physicalSize = const Size(1366, 768);

@@ -106,7 +106,12 @@ class Marketplace extends ChangeNotifier {
     }
   }
 
-  Update _update([String? herkunft]) => Update(protokoll, quellen: [herkunft ?? marketplaceHerkunft], protokollName: _protokollName);
+  Update _update([String? herkunft]) => Update(
+        protokoll,
+        quellen: [herkunft ?? marketplaceHerkunft],
+        protokollName: _protokollName,
+        testordnerErlaubt: true,
+      );
 
   /// Holt Liste und Angaben. Ein Aufruf, während einer läuft, wartet auf den.
   Future<void> laden() => _laeuft ??= _laden().whenComplete(() => _laeuft = null);
@@ -234,6 +239,7 @@ class Marketplace extends ChangeNotifier {
       quellen: [a.eintrag.repository],
       dateiPraefix: '${pluginDateiPraefix}_${b.kurzname}_marketplace',
       protokollName: _protokollName,
+      testordnerErlaubt: true,
     );
     for (final name in [
       pluginArchivName(b.kurzname, ziel.system, ziel.arch, b.version),

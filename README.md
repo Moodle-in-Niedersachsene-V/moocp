@@ -217,11 +217,11 @@ Das gilt für die App selbst. Ein Plugin nutzt moocp nur, wenn Sie ihm zugestimm
 - Windows 10 oder 11, macOS ab 12 (Apple Silicon oder Intel) oder Linux (Debian 13)
 - Eines dieser KI-Werkzeuge auf demselben Rechner:
   - [Claude Code](https://claude.com/claude-code), am einfachsten über die Claude-Desktop-App (siehe [Einrichtung der KI-Werkzeuge](#claude-code-codex-chatgpt-app-oder-cli-lm-studio-und-antigravity));
-  - [Codex CLI](https://github.com/openai/codex) von OpenAI, ab Version 0.77;
+  - [Codex CLI](https://github.com/openai/codex) von OpenAI, ab Version 0.77, oder Codex in der ChatGPT-App;
   - [Google Antigravity](https://antigravity.google) (Desktop-App, IDE oder CLI `agy`) auf Windows, macOS und Linux;
   - [LM Studio](https://lmstudio.ai) mit seinem Agenten Bionic (eigenes Programm, einmal gestartet; nur unter Windows), mit einem lokalen oder einem Cloud-Modell. Das Modell muss mit vielen Werkzeugen und langen Anleitungen zurechtkommen; kleine lokale Modelle tun das oft nicht.
 
-  Claude im Browser (claude.ai) und ChatGPT – im Browser wie als App – erreichen die App auf Ihrem Rechner nicht: Ihre Werkzeuge laufen über die Server des Anbieters. Ollama allein bietet keinen Anschluss für Werkzeuge.
+  Claude im Browser (claude.ai) und ChatGPT – im Browser wie im normalen Chat der App – erreichen moocp auf Ihrem Rechner nicht: Ihre Werkzeuge laufen über die Server des Anbieters. Die Codex-Sitzungen der ChatGPT-App arbeiten dagegen mit moocp (siehe [Codex](#claude-code-codex-chatgpt-app-oder-cli-lm-studio-und-antigravity)); dieser Weg wird nicht regelmäßig getestet. Ollama allein bietet keinen Anschluss für Werkzeuge.
 - Ein Moodle-Konto mit Bearbeitungsrechten im Kurs, Anmeldung mit
   Benutzername und Passwort. Erprobt mit Moodle 5.1.
 
@@ -317,6 +317,7 @@ In allen vieren arbeiten Sie gleich, siehe [Arbeiten](#arbeiten); die Skills nim
 
 - **Claude Code**: in der Claude-Desktop-App im Reiter „Code" eine neue Sitzung beginnen. `/mcp` zeigt die Verbindung; `/moodle`, `/moodle-fragen` oder `/lernsituation` ruft einen Skill gezielt auf.
 - **Codex (ChatGPT-App oder CLI)**: in einer Eingabeaufforderung `codex` starten. `/mcp` zeigt die Verbindung; `$moodle`, `$moodle-fragen` oder `$lernsituation` in der Anfrage wählt einen Skill gezielt.
+  In der ChatGPT-App arbeiten Sie in einer Codex-Sitzung. Dieser Weg wird nicht regelmäßig getestet; wenn etwas nicht klappt, melden Sie es bitte als [Issue](https://github.com/Moodle-in-Niedersachsene-V/moocp/issues) mit App-Version und Betriebssystem.
   **Achtung:** Codex kann selbst einen Browser öffnen und steuern. Moodle darf die KI nur über moocp erreichen: Melden Sie sich in einem Browser, den die KI steuert, nie bei Moodle an, und geben Sie der KI nie Benutzername oder Passwort. Auf einem solchen Weg greift keine der Sperren der App, und die KI könnte personenbezogene Daten lesen und an den Anbieter des Modells schicken – das ist datenschutzrechtlich nicht gedeckt. Wer an moocp vorbei arbeiten will, nutzt moocp nicht. Die Skills lassen die KI das nicht tun; ob Sie die Browser- und Computerwerkzeuge in Codex abschalten, entscheiden Sie selbst. Die Bildschirmfotos der App sind davon nicht betroffen.
 - **LM Studio**: Bionic starten, nicht das klassische LM Studio, und ein Modell wählen, das Werkzeuge benutzen kann. moocp muss nicht vorher laufen, es startet bei Bedarf von selbst. Bionic fragt in jedem Chat nach Zugriff auf den Arbeitsordner.
 - **Antigravity (Desktop-App, IDE oder CLI)**: eine neue Sitzung in Antigravity oder über `agy` starten; Desktop-App, IDE und CLI teilen sich `~/.gemini/config`.

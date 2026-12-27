@@ -18,15 +18,24 @@ final class _CertChainContext extends Struct {
   external int dwInfoStatus;
 }
 
-/// CERT_CHAIN_PARA ohne die optionalen Felder.
-final class _CertChainPara extends Struct {
-  @Uint32()
-  external int cbSize;
-  @Uint32()
-  external int dwType;
+// CERT_CHAIN_PARA ohne die optionalen Felder. Die Verschachtelung bleibt:
+// Sie bestimmt die Ausrichtung und damit die Größe (x64: 32 Byte).
+final class _EnhkeyUsage extends Struct {
   @Uint32()
   external int cUsageIdentifier;
   external Pointer<Pointer<Utf8>> rgpszUsageIdentifier;
+}
+
+final class _UsageMatch extends Struct {
+  @Uint32()
+  external int dwType;
+  external _EnhkeyUsage usage;
+}
+
+final class _CertChainPara extends Struct {
+  @Uint32()
+  external int cbSize;
+  external _UsageMatch requestedUsage;
 }
 
 typedef _CreateNative = Pointer<Void> Function(Uint32, Pointer<Uint8>, Uint32);

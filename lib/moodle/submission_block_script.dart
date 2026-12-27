@@ -33,7 +33,9 @@ typedef TestedInstance = ({String branch, String theme});
 /// Where each version was tested in full. A new test is one more entry here;
 /// outside the list moocp adds a note and never refuses. An untested version
 /// has no entry.
-const Map<int, List<TestedInstance>> submissionBlockTestedWith = {};
+const Map<int, List<TestedInstance>> submissionBlockTestedWith = {
+  4: [(branch: '5.1', theme: 'boost')],
+};
 
 const String _version4 = r'''/* moocp:abgabebaustein:4:anfang */
 (function () {

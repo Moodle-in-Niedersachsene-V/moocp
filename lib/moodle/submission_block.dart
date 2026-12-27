@@ -7,6 +7,7 @@
 // submission_block_write.dart.
 import 'package:html/dom.dart' as dom;
 import 'package:html/parser.dart' as html_parser;
+import 'package:meta/meta.dart';
 
 import 'auswertung.dart' show kurz;
 import 'codeausnahme.dart' show plainLine;
@@ -20,11 +21,16 @@ final RegExp _startMark = RegExp(r'/\* moocp:abgabebaustein:\d+:anfang \*/');
 const String _endMark = '/* moocp:abgabebaustein:ende */';
 final RegExp _script = RegExp(r'<script\b[^>]*>[\s\S]*?</script\s*>', caseSensitive: false);
 
+/// Older versions known besides the delivered ones. Tests put one here, so that
+/// what happens to an outdated block is checked while none is delivered.
+@visibleForTesting
+final Map<int, String> olderSubmissionBlockVersions = {};
+
 /// The version of the delivered block that is exactly [code], apart from white
 /// space around it; null for everything else.
 int? _versionOf(String code) {
   final trimmed = code.trim();
-  for (final MapEntry(:key, :value) in submissionBlockVersions.entries) {
+  for (final MapEntry(:key, :value) in {...submissionBlockVersions, ...olderSubmissionBlockVersions}.entries) {
     if (value == trimmed) return key;
   }
   return null;

@@ -72,6 +72,17 @@ class _Site {
   /// Holds the edit form back, so that the page before it stays for a while.
   Future<void>? editAfter;
 
+  /// Holds the answer to the saved edit form back.
+  Future<void>? saveAfter;
+
+  /// The online text of the last sent edit form.
+  String? posted;
+
+  /// The questions of the browser before a page was left; each is answered with
+  /// „leave“, or with „stay“ if [stay].
+  final dialogs = <String>[];
+  bool stay = false;
+
   /// Holds the image `/late.svg` back.
   Future<void>? imageAfter;
 
@@ -102,13 +113,17 @@ class _Site {
     final String html;
     if (r.uri.path.endsWith(elementFile)) {
       await elementAfter;
-      html = channelElement('$report\nvar button = document.createElement("button");'
+      html = channelElement('$report\nreport("loaded", "");\nvar button = document.createElement("button");'
           'button.style = "position:absolute;left:0;top:0;width:100px;height:60px"; document.body.append(button);'
           'button.onclick = function () { report("pressed", ""); $onClick; };'
           'addEventListener("message", function (e) {'
           'report("element", { state: e.data.state, canSubmit: e.data.canSubmit }); $onLoad });');
     } else if (r.uri.path == '/mod/assign/view.php') {
       final intro = insertSubmissionBlock(frames.replaceAll('@@PLUGINFILE@@/', '/pluginfile.php/'));
+      if (r.method == 'POST') {
+        posted = Uri.splitQueryString(await utf8.decodeStream(r))['onlinetext_editor[text]'];
+        await saveAfter;
+      }
       final editing = r.uri.queryParameters['action'] == 'editsubmission';
       if (editing) await editAfter;
       final page = editing ? edit(intro) : view(intro);
@@ -139,6 +154,11 @@ class _Site {
     }
     final session = await pipe.senden('Target.attachToTarget', {'targetId': target['targetId'], 'flatten': true});
     _tab = pipe.sitzung('${session['sessionId']}');
+    _tab.ereignisse.where((e) => e['method'] == 'Page.javascriptDialogOpening').listen((e) {
+      dialogs.add('${(e['params'] as Map)['type']}');
+      unawaited(_tab.senden('Page.handleJavaScriptDialog', {'accept': !stay}));
+    });
+    await _tab.senden('Page.enable');
     await goTo(query);
   }
 
@@ -183,15 +203,44 @@ class _Site {
   }
 
   /// Clicks, as a person would, the button [label] of the hint over the element.
-  Future<void> choose(String label) async {
-    final button = 'Array.from($_hint.querySelectorAll("button")).find(function (b) '
-        '{ return b.textContent === ${jsonEncode(label)}; })';
+  Future<void> choose(String label) => click(_buttonIn(_hint, label));
+
+  /// Clicks, as a person would, what [button] gives in the page, after the time
+  /// in which the block holds back presses that follow a hand-in.
+  Future<void> click(String button) async {
+    await _pause(800);
+    await clickNow(button);
+  }
+
+  /// The same at once, as the second click of a double click comes.
+  Future<void> clickNow(String button) async {
     await value('$button.scrollIntoView({ block: "center" })');
-    final at = jsonDecode('${await value('JSON.stringify((function (r) { return [r.left + r.width / 2, '
-        'r.top + r.height / 2]; })($button.getBoundingClientRect()))')}') as List;
+    await tap(await point(button));
+  }
+
+  /// The middle of what [element] gives in the page.
+  Future<List<Object?>> point(String element) async => jsonDecode('${await value('JSON.stringify((function (r) { return '
+      '[r.left + r.width / 2, r.top + r.height / 2]; })($element.getBoundingClientRect()))')}') as List;
+
+  /// A click at [at], which also reaches the page while it is on its way
+  /// elsewhere and answers nothing else.
+  Future<void> tap(List<Object?> at) async {
     for (final type in ['mousePressed', 'mouseReleased']) {
-      await _tab.senden('Input.dispatchMouseEvent',
-          {'type': type, 'x': at[0], 'y': at[1], 'button': 'left', 'clickCount': 1});
+      await _tab.senden('Input.dispatchMouseEvent', {'type': type, 'x': at[0], 'y': at[1], 'button': 'left', 'clickCount': 1});
+    }
+  }
+
+  /// Presses Enter, as a person on the button that has the focus.
+  Future<void> enter() async {
+    await _tab.senden('Input.dispatchKeyEvent',
+        {'type': 'keyDown', 'key': 'Enter', 'text': '\r', 'windowsVirtualKeyCode': 13});
+    await _tab.senden('Input.dispatchKeyEvent', {'type': 'keyUp', 'key': 'Enter', 'windowsVirtualKeyCode': 13});
+  }
+
+  Future<void> key(String name, int code, {bool shift = false}) async {
+    for (final type in ['keyDown', 'keyUp']) {
+      await _tab.senden('Input.dispatchKeyEvent', 
+          {'type': type, 'key': name, 'windowsVirtualKeyCode': code, 'modifiers': shift ? 8 : 0});
     }
   }
 
@@ -249,13 +298,39 @@ String _covers([int index = 0]) => '(function (p, f) { if (!p) return false; f.s
     'Math.abs(a.height - b.height) < 1 && p.contains(document.elementFromPoint(b.left + b.width / 2, b.top + b.height / 2)); })'
     '($_hint, document.querySelectorAll("iframe")[$index])';
 
+String _buttonIn(String within, String label) => 'Array.from($within.querySelectorAll("button")).find(function (b) '
+    '{ return b.textContent === ${jsonEncode(label)}; })';
+
+/// The button of the block with [label]; undefined if there is none.
+String _button(String label) => _buttonIn('document', label);
+
+/// The button of the block for the large view, the strip of that view, and
+/// whether the frame fills the window below the strip, both on top.
+final _enlarge = _button('Großansicht');
+const _strip = 'document.querySelector("[aria-label=Großansicht]")';
+const _noStrip = '$_strip === null';
+const _fills = '(function (s, f) { if (!s) return false; var a = f.getBoundingClientRect(), b = s.getBoundingClientRect(), '
+    'w = document.documentElement.clientWidth, h = document.documentElement.clientHeight; '
+    'return b.top === 0 && b.height > 0 && a.left === 0 && Math.abs(a.top - b.bottom) < 1 && Math.abs(a.width - w) < 1 && '
+    'Math.abs(a.bottom - h) < 1 && s.contains(document.elementFromPoint(10, b.height / 2)) && '
+    'document.elementFromPoint(w / 2, h / 2) === f; })($_strip, document.querySelector("iframe"))';
+const _saveInView = '(function (r) { return r.top >= 0 && r.bottom <= innerHeight; })'
+    '(document.querySelector("[name=submitbutton]").getBoundingClientRect())';
+const _saveButton = 'document.querySelector("[name=submitbutton]")';
+
+/// The alert that offers a state never saved.
+const _offer = 'Array.from(document.querySelectorAll(".alert")).find(function (e) '
+    '{ return e.textContent.indexOf("Zuletzt wurde") >= 0 && e.querySelector("button") !== null; })';
+const _noOffer = '$_offer === undefined';
+const _keptKeys = 'Object.keys(sessionStorage).length';
+
 Map<String, Object?> _load(String? state, {required bool canSubmit}) => {'state': state, 'canSubmit': canSubmit};
 
 /// The kept state as the block puts it into the tab.
 String _keep(String state, {String? before}) =>
     'sessionStorage.setItem("moocp-abgabe-$assignCmid-$assignUserId", ${jsonEncode(jsonEncode({
           'token': encodeSubmissionState(state),
-          'before': before == null ? null : encodeSubmissionState(before),
+          'before': [before == null ? null : encodeSubmissionState(before)],
         }))});';
 
 const _watchAsking = 'setInterval(function () { var e = new Event("beforeunload", { cancelable: true }); '
@@ -265,6 +340,17 @@ const _watchAsking = 'setInterval(function () { var e = new Event("beforeunload"
 const _field = 'document.querySelector("textarea").value';
 Future<void> _pause(int ms) => Future<void>.delayed(Duration(milliseconds: ms));
 String _handIn(String state) => 'handIn(${jsonEncode(state)})';
+
+/// Reports what the element has sent once the block has seen it: the listener of
+/// the test stands before that of the block, and both run in one go.
+const _watchMessages = 'addEventListener("message", function (e) { var d = e.data; '
+    'if (d && d.type === "changes") { report("changes", d.open); } '
+    'if (d && d.type === "submit") { report("handed", d.state); } });';
+
+/// As Moodle's core_form/submit does: the save button is dead once the page is
+/// about to be left.
+const _disablesOnLeaving = 'addEventListener("beforeunload", function () { '
+    'document.querySelector("[name=submitbutton]").disabled = true; });';
 
 Future<Map<String, Object?>> _page({int count = 1}) async =>
     (await _site.wait('page', count: count) as Map).cast<String, Object?>();
@@ -357,6 +443,7 @@ void main() {
       expect(await _site.wait('element', count: 2), _load('zwei', canSubmit: true));
       expect(await _site.value(_field), _saved('zwei'));
       expect(_site.all('asked'), isEmpty);
+      expect(_site.dialogs, ['beforeunload'], reason: 'entered and not saved');
     });
 
     test('asks once for the same state', () async {
@@ -422,7 +509,9 @@ void main() {
         ..edit = (intro) => assignEditPage(intro, saveButton: false);
       await _site.open(query: '&action=editsubmission');
       expect(await _site.wait('alert alert-info'), contains('Knöpfen von Moodle'));
-      expect(await _site.value('document.querySelector(".alert").nextElementSibling.tagName'), 'IFRAME');
+      await _site.wait('element');
+      // The note, then the button for the large view, then the frame.
+      expect(await _site.value('document.querySelector(".alert").nextElementSibling.nextElementSibling.tagName'), 'IFRAME');
       expect(await _site.value(_noHint), isTrue, reason: 'there is no button it could name');
     });
 
@@ -676,7 +765,7 @@ void main() {
       await _site.until('!$asks');
     });
 
-    test('stops asking once the state is in the form, also on the way there', () async {
+    test('stops asking on the way to the form and asks again once the state is in it', () async {
       final form = Completer<void>();
       // Reports changes after handing in as well: the state is on its way, so that must not arm the question again.
       _site
@@ -694,7 +783,8 @@ void main() {
       await _site.reportsAsking(false);
       form.complete();
       expect(await _site.wait('element', count: 3), _load(_a, canSubmit: true), reason: 'no question held the page');
-      await _site.reportsAsking(false);
+      await _site.reportsAsking(true);
+      expect(_site.dialogs, isEmpty);
     });
 
     test('takes messages again and asks as before when the way to the form was stopped', () async {
@@ -747,32 +837,183 @@ void main() {
       final form = Completer<void>();
       addTearDown(form.complete);
       _site
-        ..before = '$_watchAsking addEventListener("message", function (e) { if (e.data === "zz-back") '
+        ..before = '$_watchAsking $_watchMessages addEventListener("message", function (e) { if (e.data === "zz-back") '
             'dispatchEvent(new PageTransitionEvent("pageshow", { persisted: true })); });'
         ..editAfter = form.future
         // Back from the first way at once, and two seconds later the second one.
-        ..onClick = 'window.n = (window.n || 0) + 1; if (n === 1) { ${report(true)}; } else { '
-            'handIn(${jsonEncode(_a)}); parent.postMessage("zz-back", "*"); '
-            'setTimeout(function () { handIn(${jsonEncode(_b)}); }, 2000); }';
+        ..onClick = 'window.n = (window.n || 0) + 1; if (n === 1) { ${report(true)}; } else if (n === 2) { '
+            'handIn(${jsonEncode(_a)}); parent.postMessage("zz-back", "*"); } else { handIn(${jsonEncode(_b)}); }';
       await _site.open();
       await _site.wait('element');
       await _site.press();
       await _site.reportsAsking(true);
       await _site.press();
-      await _site.reportsAsking(false);
+      await _pause(2000);
+      await _site.enter();
+      expect(await _site.wait('handed', count: 2), _b);
       // The first way would have ended after four seconds, the second ends after six.
-      expect(await asksAfterTheWindow(), isFalse);
+      await _pause(3000);
+      expect(_site.all('asks').last, isFalse);
     });
 
-    test('on the edit page stops asking once the state is entered', () async {
-      _site.onClick = 'window.n = (window.n || 0) + 1; if (n === 1) { ${report(true)}; } else { handIn(${jsonEncode(_a)}); }';
+    test('asks after a state was entered and not saved, until the field loses it', () async {
+      await _site.open(query: '&action=editsubmission');
+      await _site.wait('element');
+      expect(await _site.value(asks), isFalse, reason: 'nothing is entered');
+      await _site.press();
+      await _site.until('$_field === ${jsonEncode(_saved(_a))}');
+      expect(await _site.value(asks), isTrue);
+      await _site.value('$_field = ""');
+      await _site.until('!$asks');
+    });
+
+    /// The edit page with the state [_a] entered, and the hint closed.
+    Future<void> entered() async {
       await _site.open(query: '&action=editsubmission');
       await _site.wait('element');
       await _site.press();
-      await _site.until(asks);
+      await _site.until(_covers());
+      await _site.choose('Weiter bearbeiten');
+    }
+
+    test('does not ask when the state is saved with the save button', () async {
+      _site.view = (intro) => assignViewPage(intro, saved: _site.posted);
+      await entered();
+      await _site.click(_saveButton);
+      await _site.wait('element', count: 2);
+      expect(await _site.value(_keptKeys), 0, reason: 'saved, so nothing is kept');
+      expect(_site.posted, _saved(_a));
+      expect(_site.dialogs, isEmpty);
+      expect(await _site.value(_noOffer), isTrue);
+    });
+
+    test('asks again when the sending is stopped, as by a check of the form', () async {
+      _site.before = '$_watchAsking addEventListener("submit", function (e) { e.preventDefault(); });';
+      await entered();
+      await _site.click(_saveButton);
+      await _site.wait('sent');
+      await _site.reportsAsking(true);
+      expect(_site.dialogs, isEmpty);
+    });
+
+    test('asks again when the page is still there a while after saving', () async {
+      final answer = Completer<void>();
+      addTearDown(answer.complete);
+      _site
+        ..before = _watchAsking
+        ..saveAfter = answer.future;
+      await entered();
+      await _site.click(_saveButton);
+      await _site.reportsAsking(false);
+      await _site.reportsAsking(true);
+      expect(_site.dialogs, isEmpty);
+    });
+
+    test('still asks when the form is cancelled', () async {
+      await entered();
+      await _site.click('document.querySelector("[name=cancel]")');
+      await _site.wait('element', count: 2);
+      expect(_site.dialogs, ['beforeunload']);
+    });
+
+    test('does not save with the second click of a double click that handed in', () async {
+      await _site.open(query: '&action=editsubmission');
+      await _site.wait('element');
+      await _site.value('$_enlarge.click()');
       await _site.press();
-      await _site.until('$_field === ${jsonEncode(_saved(_a))}');
+      await _site.clickNow(_saveButton);
+      await _site.until(_noStrip);
+      await _pause(500);
+      expect(_site.all('sent'), isEmpty);
+      await _site.click(_saveButton);
+      await _site.wait('element', count: 2);
+      expect(_site.posted, _saved(_a));
+    });
+
+    test('brings the save button back to life when the person stays', () async {
+      _site
+        ..before = '$_watchMessages $_disablesOnLeaving'
+        ..stay = true
+        ..onClick = 'window.n = (window.n || 0) + 1; if (n === 1) { handIn(${jsonEncode(_a)}); } else { ${report(true)}; }';
+      await entered();
+      await _site.press();
+      await _site.wait('changes');
+      await _site.click(_saveButton);
+      await _site.until('$_saveButton.disabled');
+      await _site.until('!$_saveButton.disabled');
+      expect(_site.dialogs, ['beforeunload']);
+      expect(_site.posted, isNull);
+    });
+
+    test('leaves a disabled save button alone where nothing was asked', () async {
+      final answer = Completer<void>();
+      addTearDown(answer.complete);
+      _site
+        ..before = 'addEventListener("submit", function () { var button = document.querySelector("[name=submitbutton]"); '
+            'setTimeout(function () { button.disabled = true; }); '
+            'setTimeout(function () { report("disabled", button.disabled); }, 5000); });'
+        ..saveAfter = answer.future;
+      await entered();
+      await _site.click(_saveButton);
+      expect(await _site.wait('disabled'), isTrue);
+    });
+
+    test('offers what was handed in while the save before it was on its way', () async {
+      final answer = Completer<void>();
+      _site
+        ..before = _watchMessages
+        ..saveAfter = answer.future
+        ..view = ((intro) => assignViewPage(intro, saved: _site.posted))
+        // Frame and save button in one window: nothing can be asked of the page while the save is on its way.
+        ..edit = ((intro) => assignEditPage(intro).replaceFirst('height:1500px', 'height:0'))
+        ..onClick = 'window.n = (window.n || 0) + 1; handIn(n === 1 ? ${jsonEncode(_a)} : ${jsonEncode(_b)})';
+      await entered();
+      await _pause(800);
+      final edge = await _site.value('document.querySelector("iframe").getBoundingClientRect().left') as num;
+      final save = await _site.point(_saveButton);
+      final top = await _site.value('document.querySelector("iframe").getBoundingClientRect().top') as num;
+      await _site.tap(save);
+      // The button of the element stands in the upper left corner of its frame.
+      await _site.tap([edge + 40, top + 30]);
+      expect(await _site.wait('handed', count: 2), _b);
+      answer.complete();
+      expect(await _site.wait('element', count: 2), _load(_a, canSubmit: true));
+      expect(await _site.value('$_offer !== undefined'), isTrue);
+      expect(await _site.value(_keptKeys), 1);
+    });
+
+    test('forgets the entered state when something else is saved over it', () async {
+      _site.view = (intro) => assignViewPage(intro, saved: _site.posted);
+      await entered();
+      await _site.value('$_field = "<p>Mein Text</p>"');
+      await _site.until(_noNote);
+      await _site.click(_saveButton);
+      await _site.wait('element', count: 2);
+      expect(await _site.value(_noOffer), isTrue);
+      expect(await _site.value(_keptKeys), 0);
+    });
+
+    test('asks nothing where the entered state is the saved one, and takes its note back from a page brought back',
+        () async {
+      _site.edit = (intro) => assignEditPage(intro, field: _saved(_a));
+      await _site.open(query: '&action=editsubmission');
+      await _site.wait('element');
+      await _site.press();
+      await _site.wait('alert alert-info');
       expect(await _site.value(asks), isFalse);
+      await _site.value('dispatchEvent(new PageTransitionEvent("pageshow", { persisted: true }))');
+      expect(await _site.value(_noNote), isTrue);
+    });
+
+    test('still asks on saving when the element has changes made after handing in', () async {
+      _site.onClick = 'window.n = (window.n || 0) + 1; if (n === 1) { handIn(${jsonEncode(_a)}); } else { ${report(true)}; }';
+      _site.before = _watchMessages;
+      await entered();
+      await _site.press();
+      await _site.wait('changes');
+      await _site.click(_saveButton);
+      await _site.wait('element', count: 2);
+      expect(_site.dialogs, ['beforeunload']);
     });
 
     test('stops asking when a second element registers', () async {
@@ -860,13 +1101,258 @@ void main() {
       expect((await _page())['kept'], isEmpty);
     });
 
-    test('the assignment page shows the saved state only and drops one that was never saved', () async {
-      _site
-        ..before = 'if (!sessionStorage.length) { ${_keep(_b, before: _a)} }'
-        ..view = (intro) => assignViewPage(intro, saved: _saved(_a));
-      await _site.open();
-      expect(await _site.wait('element'), _load(_a, canSubmit: true));
-      expect((await _page())['kept'], isEmpty);
+    group('a state entered and never saved', () {
+      /// The state [_b], entered over the saved [before], is in the tab when
+      /// the page loads first.
+      String entered({String? before = _a}) => 'if (!window.name) { window.name = "zz"; ${_keep(_b, before: before)} }';
+
+      Future<void> open({String? saved = _a, bool canEdit = true, String? before = _a, bool link = false}) async {
+        _site
+          ..before = entered(before: before)
+          ..view = ((intro) =>
+              assignViewPage(intro, saved: saved == null ? null : _saved(saved), canEdit: canEdit, link: link))
+          ..edit = (intro) => assignEditPage(intro, field: saved == null ? '' : _saved(saved));
+        await _site.open();
+      }
+
+      test('is offered on the assignment page, which shows the saved one to the element', () async {
+        await open();
+        expect(await _site.wait('element'), _load(_a, canSubmit: true));
+        expect(await _site.value('$_offer.textContent'),
+            allOf(contains('Wieder eintragen'), contains('Verwerfen')));
+        expect(await _site.value('$_offer.compareDocumentPosition(document.querySelector("iframe")) & 4'), 4);
+        expect(await _site.value(_keptKeys), 1);
+        // Brought back by the browser from its cache: the same as a fresh load.
+        await _site.value('dispatchEvent(new PageTransitionEvent("pageshow", { persisted: true }))');
+        expect(await _site.value('$_offer !== undefined && $_keptKeys === 1'), isTrue);
+        expect(await _site.value('document.querySelectorAll(".alert").length'), 1);
+      });
+
+      test('goes on the way to the form and is entered there', () async {
+        await open();
+        await _site.wait('element');
+        await _site.click(_button('Wieder eintragen'));
+        await _site.until('location.search.indexOf("editsubmission") >= 0');
+        await _site.until('document.querySelector("textarea") !== null && $_field === ${jsonEncode(_saved(_b))}');
+        expect(await _site.wait('element', count: 2), _load(_b, canSubmit: true));
+        expect(await _site.value(_noOffer), isTrue);
+        expect(_site.dialogs, isEmpty);
+      });
+
+      test('still asks on that way about changes made in the element meanwhile', () async {
+        _site.onClick = report(true);
+        await open();
+        await _site.wait('element');
+        await _site.press();
+        await _site.until(asks);
+        await _site.click(_button('Wieder eintragen'));
+        await _site.wait('element', count: 2);
+        expect(_site.dialogs, ['beforeunload']);
+      });
+
+      for (final link in [false, true]) {
+        test('stays out of the form opened with the ${link ? 'link' : 'button'} of Moodle', () async {
+          await open(link: link);
+          await _site.wait('element');
+          await _site.click(link
+              ? 'document.querySelector("a[href*=editsubmission]")'
+              : 'Array.from(document.querySelectorAll("button")).find(function (b) '
+                  '{ return b.textContent === "Abgabe bearbeiten"; })');
+          expect(await _site.wait('element', count: 2), _load(_a, canSubmit: true));
+          expect(await _site.value(_field), _saved(_a));
+          expect(await _site.value(_noNote), isTrue);
+          expect(await _site.value(_keptKeys), 1);
+          await _site.goTo('');
+          await _site.wait('element', count: 3);
+          expect(await _site.value('$_offer !== undefined'), isTrue);
+        });
+      }
+
+      test('is still entered after a reload of the form it was taken to', () async {
+        await open();
+        await _site.wait('element');
+        await _site.click(_button('Wieder eintragen'));
+        await _site.wait('element', count: 2);
+        await _site.reload();
+        expect(await _site.wait('element', count: 3), _load(_b, canSubmit: true));
+        expect(await _site.value(_field), _saved(_b));
+      });
+
+      test('goes when dismissed', () async {
+        await open();
+        await _site.wait('element');
+        await _site.click(_button('Verwerfen'));
+        await _site.until(_noOffer);
+        expect(await _site.value(_keptKeys), 0);
+        await _site.reload();
+        await _site.wait('element', count: 2);
+        expect(await _site.value(_noOffer), isTrue);
+      });
+
+      test('is offered where nothing was saved before', () async {
+        await open(saved: null, before: null);
+        await _site.wait('element');
+        expect(await _site.value('$_offer !== undefined'), isTrue);
+      });
+
+      for (final (name, saved, canEdit) in [
+        ('it is saved', _b, true),
+        ('something else was saved meanwhile', 'anderer', true),
+        ('nothing can be handed in any more', _a, false),
+      ]) {
+        test('is neither offered nor kept when $name', () async {
+          await open(saved: saved, canEdit: canEdit);
+          expect(await _site.wait('element'), _load(saved, canSubmit: canEdit));
+          expect(await _site.value(_noOffer), isTrue);
+          expect(await _site.value(_keptKeys), 0);
+        });
+      }
+
+      test('is not offered to another person', () async {
+        _site.before = 'sessionStorage.setItem("moocp-abgabe-$assignCmid-7", ${jsonEncode(jsonEncode({
+              'token': encodeSubmissionState(_b),
+              'before': [null],
+            }))});';
+        await _site.open();
+        expect(await _site.wait('element'), _load(null, canSubmit: true));
+        expect(await _site.value(_noOffer), isTrue);
+        expect(await _site.value(_keptKeys), 0);
+      });
+    });
+
+    group('the large view', () {
+      test('fills the window below a strip of the page, also out of a box that clips and transforms', () async {
+        _site.frames = '<div style="transform:translateZ(0);overflow:hidden;width:300px;height:250px">$elementFrame</div>';
+        await _site.open();
+        await _site.wait('element');
+        await _site.value('$_enlarge.click()');
+        expect(await _site.value(_fills), isTrue);
+        expect(await _site.value('document.activeElement.tagName'), 'IFRAME');
+        expect(await _site.value('$_strip.textContent'), allOf(contains('Großansicht'), contains('Verkleinern')));
+      });
+
+      test('keeps the element alive when it grows and shrinks', () async {
+        _site.onClick = 'window.n = (window.n || 0) + 1; report("n", n)';
+        await _site.open();
+        await _site.wait('element');
+        await _site.press();
+        await _site.value('$_enlarge.click()');
+        await _site.press();
+        await _site.click(_button('Verkleinern'));
+        await _site.until(_noStrip);
+        await _site.press();
+        expect(await _site.wait('n', count: 3), 3);
+        expect(_site.all('loaded'), hasLength(1));
+      });
+
+      for (final way in ['Verkleinern', 'Escape']) {
+        test('puts everything back on $way', () async {
+          const snapshot = '(function (f, box) { return JSON.stringify([f.getAttribute("style"), f.getAttribute("popover"), '
+              'document.documentElement.getAttribute("style"), box.getAttribute("style"), scrollY, box.scrollTop, '
+              'f.getBoundingClientRect().top]); })(document.querySelector("iframe"), document.getElementById("box"))';
+          _site.frames = '<div id="box" style="height:150px;overflow:auto"><div style="height:40px"></div>'
+              '${elementFrame.replaceFirst('height="200"', 'height="200" style="border: 1px solid red"')}</div>'
+              '<div style="height:2000px"></div>';
+          await _site.open();
+          await _site.wait('element');
+          await _site.value('scrollTo(0, 60); document.getElementById("box").scrollTop = 30');
+          final before = await _site.value(snapshot);
+          await _site.value('$_enlarge.click()');
+          expect(await _site.value(_fills), isTrue);
+          expect(await _site.value('document.documentElement.style.overflow + document.getElementById("box").style.overflow'),
+              'hiddenhidden');
+          if (way == 'Escape') {
+            await _site.value('${_button('Verkleinern')}.focus()');
+            await _site.key('Escape', 27);
+          } else {
+            await _site.click(_button('Verkleinern'));
+          }
+          await _site.until(_noStrip);
+          expect(await _site.value(snapshot), before);
+          expect(await _site.value('document.activeElement.textContent'), 'Großansicht');
+        });
+      }
+
+      test('ends when the element hands in, with the save button in view', () async {
+        await _site.open(query: '&action=editsubmission');
+        await _site.wait('element');
+        await _site.value('$_enlarge.click()');
+        await _site.press();
+        await _site.until('$_field === ${jsonEncode(_saved(_a))}');
+        await _site.until(_noStrip);
+        await _site.until(_saveInView);
+        await _site.until(_covers());
+        expect(await _site.value('document.querySelector("iframe").getAttribute("popover")'), isNull);
+      });
+
+      test('hides the hint over the element only as long as it is open', () async {
+        _site.before = _keep(_a);
+        await _site.open(query: '&action=editsubmission');
+        await _site.wait('element');
+        await _site.until(_covers());
+        await _site.value('$_enlarge.click()');
+        expect(await _site.value(_noHint), isTrue);
+        await _site.value('${_button('Verkleinern')}.click()');
+        await _site.until(_covers());
+      });
+
+      test('stays open where the block has nothing new to say', () async {
+        _site
+          ..view = ((intro) => assignViewPage(intro, saved: _saved(_a).replaceFirst('eyJ', 'eyK')))
+          ..onClick = 'register()';
+        await _site.open();
+        await _site.wait('element');
+        await _site.value('$_enlarge.click()');
+        await _site.press();
+        await _site.wait('element', count: 2);
+        expect(await _site.value(_fills), isTrue);
+      });
+
+      test('keeps the keyboard out of the page behind', () async {
+        await _site.open(query: '&action=editsubmission');
+        await _site.wait('element');
+        await _site.value('$_enlarge.click()');
+        // By a real click the page has the focus, as it has for a person there.
+        await _site.clickNow('$_strip.querySelector("strong")');
+        await _site.value('${_button('Verkleinern')}.focus()');
+        await _site.value('window.seen = []; addEventListener("focusin", function (e) { seen.push(e.target.tagName); }, true)');
+        await _site.key('Tab', 9, shift: true);
+        expect(await _site.value('seen.length > 0'), isTrue,
+            reason: 'it did leave the strip');
+        expect(await _site.value('document.activeElement.textContent'), 'Verkleinern');
+        await _site.value('document.querySelector("textarea").focus()');
+        expect(await _site.value('document.activeElement.textContent'), 'Verkleinern');
+        await _site.key('Tab', 9);
+        expect(await _site.value('document.activeElement.tagName'), 'IFRAME');
+      });
+
+      test('ends when the block has something to say', () async {
+        _site.before = _keep(_a);
+        await _site.open(query: '&action=editsubmission');
+        await _site.wait('element');
+        await _site.value('$_enlarge.click()');
+        await _site.value('$_field = ""');
+        await _site.until(_noStrip);
+        expect(await _site.wait('alert alert-warning'), contains('funktioniert hier nicht'));
+      });
+
+      test('has no button without the Popover API', () async {
+        _site.before = 'delete HTMLElement.prototype.showPopover;';
+        await _site.open();
+        await _site.wait('element');
+        expect(await _site.value('$_enlarge === undefined'), isTrue);
+      });
+
+      test('has no button, and ends, where two elements want to hand in', () async {
+        await _site.open();
+        await _site.wait('element');
+        await _site.value('$_enlarge.click()');
+        await _site.value('var f = document.querySelector("iframe"); f.parentNode.appendChild(f.cloneNode()); true');
+        await _site.wait('alert alert-warning');
+        await _site.until(_noStrip);
+        expect(await _site.value('$_enlarge === undefined'), isTrue);
+        expect(await _site.value('document.querySelector("iframe").getAttribute("popover")'), isNull);
+      });
     });
 
     test('reads the state from the online text only', () async {

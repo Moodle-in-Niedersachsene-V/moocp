@@ -94,21 +94,17 @@ void main() {
   });
 
   group('delivered script', () {
-    // A delivered version is never edited: blocks in courses would turn into
+    // A released version is never edited: blocks in courses would turn into
     // free code. A change is a new version.
-    for (final (version, crc) in [(1, 'd166d438'), (2, '4def0e09')]) {
-      test('keeps version $version as delivered and recognises it as unchanged but outdated', () {
-        final block = '<script>${submissionBlockVersions[version]!}</script>';
-        expect(_crcOf(submissionBlockVersions[version]!.replaceAll('\r\n', '\n')), crc);
-        expect(unchangedSubmissionBlock(block)?.version, version);
-        expect(currentSubmissionBlockVersion, greaterThan(version));
-        expect(unchangedSubmissionBlock(replaceSubmissionBlock(block))?.version, currentSubmissionBlockVersion);
-      });
-    }
+    test('keeps version 4 as delivered', () {
+      expect(_crcOf(submissionBlockVersions[4]!.replaceAll('\r\n', '\n')), '2c258d7c');
+    });
 
-    // The same for the version moocp writes, which has nothing older to exchange.
-    test('keeps version 3 as delivered', () {
-      expect(_crcOf(submissionBlockVersions[3]!.replaceAll('\r\n', '\n')), '86945655');
+    test('recognises an older known version as unchanged and outdated', () {
+      knowOlderVersion();
+      expect(unchangedSubmissionBlock(olderBlock)?.version, olderVersion);
+      expect(currentSubmissionBlockVersion, greaterThan(olderVersion));
+      expect(unchangedSubmissionBlock(replaceSubmissionBlock(olderBlock))?.version, currentSubmissionBlockVersion);
     });
 
     test('carries its markers and its version', () {
@@ -144,6 +140,11 @@ void main() {
       expect(replaceSubmissionBlock('<p>a</p>$_block'), '<p>a</p>$_block');
     });
 
+    test('replaces a block of a version that is no longer known, found by its markers', () {
+      expect(unchangedSubmissionBlock(olderBlock), isNull);
+      expect(replaceSubmissionBlock('<p>a</p>$olderBlock'), '<p>a</p>$_block');
+    });
+
     test('replaces a changed block together with what was added to its script', () {
       final changed = '<script type="text/javascript">// <![CDATA[\n$_delivered\nfremd();\n// ]]></script>';
       expect(replaceSubmissionBlock('<p>a</p>$changed'), '<p>a</p>$_block');
@@ -168,7 +169,7 @@ void main() {
       expect(found.regel, CodeRegel.submissionBlock);
       expect(
         found.zeile,
-        'cm-1/introeditor.html: Abgabebaustein von moocp, Version 3, unverändert: trägt den Stand des Elements ins '
+        'cm-1/introeditor.html: Abgabebaustein von moocp, Version 4, unverändert: trägt den Stand des Elements ins '
         'Abgabefeld ein und liest den gespeicherten Stand der angemeldeten Person',
       );
       expect(codeMeldung([found]), contains('Abgebrochen, nichts geschrieben'), reason: 'without consent it stays refused');
@@ -205,7 +206,7 @@ void main() {
 
     test('reading names the block instead of advising to remove it', () {
       final read = feldAuswerten('introeditor', '<p>a</p>$_block', instanz: _instance, modul: 'assign');
-      expect('${read.befunde.zeilen}', contains('Abgabebaustein von moocp, Version 3'));
+      expect('${read.befunde.zeilen}', contains('Abgabebaustein von moocp, Version 4'));
       expect('${read.befunde.zeilen}', isNot(contains('läuft ohne Abschottung')));
       for (final modul in ['page', null]) {
         final elsewhere = feldAuswerten('introeditor', '<p>a</p>$_block', instanz: _instance, modul: modul);
@@ -319,7 +320,6 @@ void main() {
     });
 
     test('lists what was tested for delivered versions only', () {
-      expect(submissionBlockInstanceNote(1, (branch: '5.1', theme: 'boost')), isNull);
       expect(submissionBlockTestedWith.keys, everyElement(isIn(submissionBlockVersions.keys)));
     });
   });

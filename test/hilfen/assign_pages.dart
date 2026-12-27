@@ -9,11 +9,26 @@
 // The editor is a stand-in for TinyMCE with the few functions the block calls.
 import 'dart:convert';
 
+import 'package:flutter_test/flutter_test.dart';
+import 'package:moocp/moodle/submission_block.dart';
+
 const assignCmid = 101;
 const assignUserId = 42;
 const elementFile = 'element.html';
 const elementFrame =
     '<iframe sandbox="allow-scripts" src="@@PLUGINFILE@@/$elementFile" title="ZZ Element" height="200"></iframe>';
+
+/// A block of a version older than the current one, as [knowOlderVersion] makes
+/// it known to moocp.
+const olderVersion = 3;
+const _olderScript = '/* moocp:abgabebaustein:$olderVersion:anfang */ alt(); /* moocp:abgabebaustein:ende */';
+const olderBlock = '<script>$_olderScript</script>';
+
+/// Until the end of the test, or of the current group member.
+void knowOlderVersion() {
+  olderSubmissionBlockVersions[olderVersion] = _olderScript;
+  addTearDown(olderSubmissionBlockVersions.clear);
+}
 
 /// An element that keeps to the channel; [extra] is further code.
 String channelElement([String extra = '']) => '''

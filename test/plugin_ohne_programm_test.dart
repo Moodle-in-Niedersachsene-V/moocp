@@ -149,7 +149,6 @@ void main() {
               protokoll: protokoll,
               pluginsOrdner: pluginsDir,
               dateiWaehlen: () async => datei,
-              appNeustarten: () async => fail('kein Neustart'),
               skillsEinrichten: () => einrichten++,
             ),
           ),

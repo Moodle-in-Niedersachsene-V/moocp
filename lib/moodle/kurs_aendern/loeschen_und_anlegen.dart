@@ -300,9 +300,7 @@ Future<String> loeschen(MoodleZugang moodle, Freigaben freigaben,
   }
 }
 
-// ---------------------------------------------------------------------------
 // abschnitt_anlegen
-// ---------------------------------------------------------------------------
 
 /// Die Meldung, wenn der Abschnitt [id] angelegt ist, Name und Beschreibung
 /// aber nicht gespeichert sind ([grund]: die Meldung des Formulars).

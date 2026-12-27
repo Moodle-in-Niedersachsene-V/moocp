@@ -35,9 +35,7 @@ import 'schreiben.dart';
 import 'schreibdatensatz.dart';
 import 'formular_transport.dart';
 
-// ---------------------------------------------------------------------------
 // Board
-// ---------------------------------------------------------------------------
 
 class BoardSpalte {
   BoardSpalte(this.id, this.name, this.gesperrt, this.notizen, this.eigene);
@@ -419,9 +417,7 @@ Probe boardPruefen(
   return probe;
 }
 
-// ---------------------------------------------------------------------------
 // Kanban
-// ---------------------------------------------------------------------------
 
 class KanbanKarte {
   KanbanKarte(this.id, this.titel, this.spalte, this.beschreibung, this.erledigt, this.vergeben);

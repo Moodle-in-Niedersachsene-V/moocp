@@ -176,13 +176,6 @@ class _PluginDialogFensterState extends State<PluginDialogFenster> {
     HinweisDialog() => const {},
   };
 
-  /// Was von der Frist bleibt, wie bei einer Freigabe.
-  String _restfrist() {
-    final rest = dialog.ablauf?.difference(DateTime.now()) ?? widget.frist;
-    final minuten = (rest.inSeconds / 60).round();
-    return minuten <= 1 ? 'einer Minute' : '$minuten Minuten';
-  }
-
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
@@ -241,8 +234,8 @@ class _PluginDialogFensterState extends State<PluginDialogFenster> {
             const SizedBox(height: 8),
             Text(
               hinweis
-                  ? 'Ohne Bestätigung innerhalb von ${_restfrist()} schließt sich der Hinweis.'
-                  : 'Ohne Antwort innerhalb von ${_restfrist()} gilt der Dialog als abgebrochen.',
+                  ? 'Ohne Bestätigung innerhalb von ${restfristText(dialog.ablauf, widget.frist)} schließt sich der Hinweis.'
+                  : 'Ohne Antwort innerhalb von ${restfristText(dialog.ablauf, widget.frist)} gilt der Dialog als abgebrochen.',
               style: theme.textTheme.bodySmall,
             ),
           ],

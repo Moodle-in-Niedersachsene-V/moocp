@@ -49,12 +49,6 @@ class DatenschutzwarnungDialog extends StatelessWidget {
 
   Datenschutzwarnung get warnung => anfrage.datenschutz!;
 
-  String _restfrist() {
-    final rest = anfrage.ablauf?.difference(DateTime.now()) ?? freigaben.frist;
-    final minuten = (rest.inSeconds / 60).round();
-    return minuten <= 1 ? 'einer Minute' : '$minuten Minuten';
-  }
-
   static String _herkunft(Fund f) {
     final texte = {for (final h in f.herkunft) h.text};
     return f.pfad ? 'Pfad: ${texte.join(', ')}' : texte.join(', ');
@@ -158,7 +152,7 @@ class DatenschutzwarnungDialog extends StatelessWidget {
               ),
               const SizedBox(height: 8),
               Text(
-                'Ohne Entscheidung innerhalb von ${_restfrist()} wird die Antwort gesperrt.',
+                'Ohne Entscheidung innerhalb von ${restfristText(anfrage.ablauf, freigaben.frist)} wird die Antwort gesperrt.',
                 style: theme.textTheme.bodySmall,
               ),
               // Nach der Entscheidung kommt der nächste Dialog -- die Lehrkraft

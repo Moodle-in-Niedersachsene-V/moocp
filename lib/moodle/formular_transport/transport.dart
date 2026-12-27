@@ -16,9 +16,7 @@ import '../schreibdatensatz.dart';
 import '../scorm_schutz.dart';
 import 'helfer.dart';
 
-// ---------------------------------------------------------------------------
 // Senden an Moodle (ehemals senden.dart, A3, E37)
-// ---------------------------------------------------------------------------
 
 /// Refuses a writing request that Moodle (or a filter before it) answered with
 /// HTTP 403.
@@ -61,9 +59,7 @@ Future<Object?> dienstSchreiben(MoodleZugang moodle, String name, Map<String, Ob
   }
 }
 
-// ---------------------------------------------------------------------------
 // Formular abrufen, Felder nachfordern, Dateien hochladen, absenden
-// ---------------------------------------------------------------------------
 
 class Formular {
   Formular(this.form, this.felder, this.aktion, this.seite, this.bereiche, this.antwort);

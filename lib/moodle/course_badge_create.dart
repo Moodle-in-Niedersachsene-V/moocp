@@ -70,9 +70,7 @@ class _Progress {
   final criteria = <CriterionSpec>[];
 }
 
-// ---------------------------------------------------------------------------
 // Arguments
-// ---------------------------------------------------------------------------
 
 /// A date given as `JJJJ-MM-TT`.
 DateTime badgeDate(Object? raw, String what) {
@@ -95,14 +93,9 @@ DateTime _futureDate(Object? raw, String what) {
   return d;
 }
 
-Map<String, Object?> _object(Object? raw, String what) {
-  if (raw is! Map) throw MoodleFehler('$what muss ein Objekt sein.');
-  return raw.cast<String, Object?>();
-}
-
 BadgeExpiry badgeExpiryArgument(Object? raw, String what) {
   if (raw == null) return (kind: '0', date: null, number: null, unit: null);
-  final o = _object(raw, '$what, ablauf');
+  final o = requireObject(raw, '$what, ablauf');
   switch (o['art']) {
     case 'nie':
       return (kind: '0', date: null, number: null, unit: null);
@@ -168,9 +161,7 @@ Future<_Badge> _badgeOf(Map<String, Object?> raw, int index, int course, String 
       badgeExpiryArgument(raw['ablauf'], '$what „$name“'), criteria);
 }
 
-// ---------------------------------------------------------------------------
 // The forms
-// ---------------------------------------------------------------------------
 
 dom.Element? badgeFormWith(String html, String marker) => html_parser
     .parse(html)
@@ -292,9 +283,7 @@ const _notListed = 'Der neue Badge steht nicht in der Übersicht des Kurses (mö
 
 const criterionFields = {'description', 'methodgr', 'agg', 'badge_badges'};
 
-// ---------------------------------------------------------------------------
 // Read-back
-// ---------------------------------------------------------------------------
 
 bool _sameDate(String day, String month, String year, DateTime d) =>
     day == '${d.day}' && month == '${d.month}' && year == '${d.year}';
@@ -349,9 +338,7 @@ Future<Rueckprobe> _readBack(
   );
 }
 
-// ---------------------------------------------------------------------------
 // The call
-// ---------------------------------------------------------------------------
 
 String _approvalLine(_Badge b, CriterionNames names) {
   final criteria = b.criteria.criteria;

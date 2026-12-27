@@ -652,3 +652,12 @@ class Freigaben extends ChangeNotifier {
     return s >= 60 ? '${(s / 60).round()} min' : '$s s';
   }
 }
+
+/// Was von der Frist bleibt: Sie läuft ab der Anfrage, und wer gewartet hat,
+/// hat weniger. Ohne [ablauf] (nicht über Freigaben.anfragen gestellt, etwa im
+/// Bild fürs Handbuch) die volle [frist].
+String restfristText(DateTime? ablauf, Duration frist) {
+  final rest = ablauf?.difference(DateTime.now()) ?? frist;
+  final minuten = (rest.inSeconds / 60).round();
+  return minuten <= 1 ? 'einer Minute' : '$minuten Minuten';
+}

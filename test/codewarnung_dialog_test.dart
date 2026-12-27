@@ -6,7 +6,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:moocp/codewarnung.dart';
 import 'package:moocp/freigabe.dart';
-import 'package:moocp/main.dart' show FreigabeDialoge, Sperrzeit;
+import 'package:moocp/freigabe_warteschlange.dart';
+import 'package:moocp/nur_maus.dart';
 import 'package:moocp/protokoll.dart';
 
 

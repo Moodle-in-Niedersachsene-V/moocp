@@ -94,9 +94,7 @@ List<String> badgeExtraLines(BadgeExtras x, {required Set<int> courseBadgeIds}) 
         '  ID ${r.id} „${r.name}“${courseBadgeIds.contains(r.id) ? '' : ' (nicht aus diesem Kurs)'}',
     ];
 
-// ---------------------------------------------------------------------------
 // Arguments
-// ---------------------------------------------------------------------------
 
 /// The named parts of an endorsement; null keeps what is stored.
 typedef _EndorsementChange = ({
@@ -130,11 +128,6 @@ typedef _Changes = ({
   List<_Removal> remove,
 });
 
-Map<String, Object?> _object(Object? raw, String what) {
-  if (raw is! Map) throw MoodleFehler('$what muss ein Objekt sein.');
-  return raw.cast<String, Object?>();
-}
-
 List<Object?> _list(Object? raw, String what) {
   if (raw == null) return const [];
   if (raw is! List) throw MoodleFehler('$what muss eine Liste sein.');
@@ -164,7 +157,7 @@ void _webAddress(String? value, String key, String what) {
 _EndorsementChange? _endorsementChange(Object? raw) {
   if (raw == null) return null;
   const what = 'empfehlung';
-  final o = _object(raw, what);
+  final o = requireObject(raw, what);
   final change = (
     name: _text(o, 'name', what),
     email: _text(o, 'email', what),
@@ -189,7 +182,7 @@ _EndorsementChange? _endorsementChange(Object? raw) {
 
 _AlignmentChange _alignmentChange(Object? raw, int index) {
   final what = 'Ausrichtung ${index + 1}';
-  final o = _object(raw, what);
+  final o = requireObject(raw, what);
   final kind = switch (o['aktion']) {
     'hinzufuegen' => _Kind.add,
     'aendern' => _Kind.change,
@@ -235,8 +228,8 @@ _Changes _changesOf(Map<String, Object?> args) {
   final remove = [
     for (final raw in _list(args['verwandte_entfernen'], 'verwandte_entfernen'))
       (
-        badge: _number(_object(raw, 'verwandte_entfernen')['badge'], 'verwandte_entfernen, badge'),
-        name: '${_object(raw, 'verwandte_entfernen')['name'] ?? ''}',
+        badge: _number(requireObject(raw, 'verwandte_entfernen')['badge'], 'verwandte_entfernen, badge'),
+        name: '${requireObject(raw, 'verwandte_entfernen')['name'] ?? ''}',
       ),
   ];
   if (remove.map((r) => r.badge).toSet().length != remove.length || remove.any((r) => add.contains(r.badge))) {
@@ -255,9 +248,7 @@ _Changes _changesOf(Map<String, Object?> args) {
   return changes;
 }
 
-// ---------------------------------------------------------------------------
 // The planned state
-// ---------------------------------------------------------------------------
 
 /// The badge, the badges of its course and its extras, read together.
 typedef _State = ({CourseBadge badge, Map<int, CourseBadge> course, BadgeExtras extras});
@@ -369,9 +360,7 @@ void _check(_State s, _Changes c) {
   }
 }
 
-// ---------------------------------------------------------------------------
 // Writing
-// ---------------------------------------------------------------------------
 
 /// The form of the page that carries one of the class markers of 4.5 and 5.x.
 ({dom.Element form, String marker}) _form(Antwort page, List<String> markers, String what) {

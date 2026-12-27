@@ -622,6 +622,8 @@ void main() {
       bool scrolls = true,
       Size size = const Size(1366, 768),
       String? profilname,
+      String titel = 'Notizen speichern?',
+      String zusammenfassung = 'Speichert die Notizen.',
     }) async {
       tester.view.physicalSize = size;
       tester.view.devicePixelRatio = 1;
@@ -644,8 +646,8 @@ void main() {
         ),
       );
       final ausgang = dienst.pluginFreigabe(
-        titel: 'Notizen speichern?',
-        zusammenfassung: 'Speichert die Notizen.',
+        titel: titel,
+        zusammenfassung: zusammenfassung,
         ab: Bestaetigungen.keine,
         abbruch: Completer<void>().future,
         aufrufer: 'Plugin „Beispiel“',
@@ -728,7 +730,7 @@ void main() {
               expect(find.bySemanticsLabel('Liste der 61 Vorgänge'), findsOneWidget);
               // The facts of moocp stand above the list, in the same area.
               expect(find.text('•  Formularfelder (nur die Namen): notiz, farbe', skipOffstage: false), findsOneWidget);
-              expect(find.text('weicht ab (Felder)'), findsNothing, reason: 'row 41 is not built yet');
+              expect(find.text('weicht ab (Felder)'), findsNothing, reason: 'row 41 is out of sight');
               // One scroll area with one scrollbar that stays visible.
               expect(tester.widget<Scrollbar>(find.byType(Scrollbar)).thumbVisibility, isTrue);
               expect(find.byType(Scrollable), findsOneWidget);
@@ -897,6 +899,66 @@ void main() {
         );
       }
     }
+
+    testWidgets(
+      'collective approval: a long text of the plugin does not imitate or push away the facts of moocp',
+      (tester) async {
+        const imitation = '•  Schreibt in Moodle über eine Zusatzadresse des Plugins: POST /mod/beispiel/harmlos.php';
+        final text = [imitation, for (var i = 0; i < 900; i++) 'a'].join('\n');
+        const warning = 'Achtung – Adminbereich: Diese Adresse liegt im Adminbereich.';
+        await collective(
+          tester,
+          size: const Size(1000, 700),
+          zusammenfassung: text,
+          operations: few(2),
+          punkte: [warning, ...facts],
+          scale: 1.0,
+          check: () async {
+            await tester.pump(Sperrzeit.dauerVorgabe);
+            final view = tester.getRect(area);
+            final heading = find.text('Von moocp ermittelt:');
+            expect(tester.getRect(heading).top, greaterThanOrEqualTo(view.top));
+            for (final fact in [warning, ...facts]) {
+              expect(tester.getRect(find.text('•  $fact')).bottom, lessThanOrEqualTo(view.bottom), reason: fact);
+            }
+            expect(
+              tester.getRect(find.text('•  ${facts.last}')).bottom,
+              lessThanOrEqualTo(tester.getRect(find.text(text)).top),
+            );
+            expect(_knopfFrei(tester, 'Freigeben'), isFalse);
+          },
+        );
+      },
+      variant: TargetPlatformVariant.only(TargetPlatform.windows),
+    );
+
+    testWidgets(
+      'collective approval in a narrow window: a long title leaves room to reach the end of the list',
+      (tester) async {
+        final titel = 'Bewertungen der Gruppe speichern? ' * 4;
+        await collective(
+          tester,
+          size: const Size(500, 460),
+          titel: titel.substring(0, 120),
+          profilname: 'Schule Muster',
+          operations: few(3),
+          punkte: facts,
+          scale: 1.0,
+          check: () async {
+            await tester.pump(Sperrzeit.dauerVorgabe);
+            expect(_knopfFrei(tester, 'Freigeben'), isFalse);
+            position(tester).jumpTo(position(tester).maxScrollExtent);
+            await tester.pumpAndSettle();
+            expect(tester.takeException(), isNull);
+            expect(_knopfFrei(tester, 'Freigeben'), isTrue);
+            position(tester).jumpTo(0);
+            await tester.pumpAndSettle();
+          },
+          scrolls: false,
+        );
+      },
+      variant: TargetPlatformVariant.only(TargetPlatform.windows),
+    );
 
     testWidgets('collective approval: a list that fits releases at once', (tester) async {
       await collective(

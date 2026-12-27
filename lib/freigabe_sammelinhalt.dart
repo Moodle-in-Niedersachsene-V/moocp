@@ -6,10 +6,12 @@ import 'freigabe.dart';
 /// used by FreigabeDialog (freigabe_dialoge.dart).
 ///
 /// The line moocp works out stays fixed at the top. Everything else scrolls in
-/// one single area with one scrollbar: the text of the plugin, the facts of
-/// moocp and the list have neither a height nor a scroll of their own, so the
-/// wheel and the bar lead from everywhere to the end. The list comes last
-/// (E45): the bottom of the area is always the end of the list.
+/// one single area with one scrollbar: the facts of moocp, the text of the
+/// plugin and the list have neither a height nor a scroll of their own, so the
+/// wheel and the bar lead from everywhere to the end. The facts of moocp come
+/// first, so no text of the plugin can imitate them ahead of them or push them
+/// out of sight, and the list comes last: the bottom of the area is always the
+/// end of the list (E45).
 ///
 /// [onListEnd] is called once the end of the list has really been on screen:
 /// the bottom edge of the last row, judged by where it is painted. Without a
@@ -22,8 +24,9 @@ class CollectiveContent extends StatefulWidget {
   const CollectiveContent({
     required this.summary,
     required this.operations,
-    required this.intro,
+    required this.origin,
     required this.facts,
+    required this.intro,
     required this.footer,
     required this.listNote,
     required this.onListEnd,
@@ -33,14 +36,18 @@ class CollectiveContent extends StatefulWidget {
   final CollectiveSummary summary;
   final List<ApprovalOperation> operations;
 
-  /// First in the area: purpose and text of the plugin.
+  /// First in the area: profile and calling plugin, if they do not stand
+  /// under the title.
+  final List<Widget> origin;
+
+  /// What moocp itself knows.
+  final Widget facts;
+
+  /// After the facts: purpose and text of the plugin.
   final List<Widget> intro;
 
   /// Heads the list and says who wrote what.
   final String listNote;
-
-  /// Above the list: what moocp itself knows.
-  final Widget facts;
 
   /// Deadline and waiting requests. Stays in view below the area unless the
   /// window is too small for it, then it scrolls, above the list.
@@ -67,7 +74,11 @@ class _CollectiveContentState extends State<CollectiveContent> {
   /// Looks after the next layout where the last row is.
   void _checkAfterLayout() {
     if (_reported) return;
-    WidgetsBinding.instance.addPostFrameCallback((_) => _check());
+    // A post-frame callback does not ask for a frame by itself. No loop:
+    // _check asks for nothing.
+    WidgetsBinding.instance
+      ..addPostFrameCallback((_) => _check())
+      ..ensureVisualUpdate();
   }
 
   void _check() {
@@ -145,10 +156,19 @@ class _CollectiveContentState extends State<CollectiveContent> {
                                   child: Column(
                                     crossAxisAlignment: CrossAxisAlignment.stretch,
                                     children: [
-                                      ...widget.intro,
+                                      ...widget.origin,
+                                      Text(
+                                        'Von moocp ermittelt:',
+                                        style: Theme.of(context).textTheme.titleSmall
+                                            ?.copyWith(fontWeight: FontWeight.bold),
+                                      ),
                                       widget.facts,
-                                      if (!footerFixed) ...widget.footer,
                                       const SizedBox(height: 8),
+                                      ...widget.intro,
+                                      if (!footerFixed) ...[
+                                        ...widget.footer,
+                                        const SizedBox(height: 8),
+                                      ],
                                       Text(
                                         widget.listNote,
                                         style: Theme.of(context).textTheme.bodySmall

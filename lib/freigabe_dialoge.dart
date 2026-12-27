@@ -318,19 +318,16 @@ class _FreigabeDialogState extends State<FreigabeDialog> {
           ],
         ),
     ];
-    // A collective approval in a small window or with large text: title,
-    // margins and buttons would leave no room for the list. Then the dialog
-    // moves closer to the edges, the title takes two lines at most, and the
-    // whole title and what stands under it scroll with the list.
+    // A collective approval in a small or narrow window or with large text:
+    // title, margins and buttons would leave no room for the list. Then the
+    // dialog moves closer to the edges, the title takes two lines at most, and
+    // what stands under it and the whole title scroll with the list.
+    final size = MediaQuery.sizeOf(context);
     final compact =
-        collective && MediaQuery.sizeOf(context).height < 450 * _schrift(context);
-    // Purpose and text of the plugin, above the list or the facts.
+        collective &&
+        (size.height < 450 * _schrift(context) || size.width < 600 * _schrift(context));
+    // Purpose and text of the plugin.
     final intro = <Widget>[
-      if (compact) ...[
-        Text(anfrage.titel, style: Theme.of(context).textTheme.titleMedium),
-        ...herkunft,
-        const SizedBox(height: 8),
-      ],
       if (anfrage.grund != null) ...[
         Text.rich(
           TextSpan(
@@ -355,14 +352,24 @@ class _FreigabeDialogState extends State<FreigabeDialog> {
               ?.copyWith(fontWeight: FontWeight.bold),
         ),
         const SizedBox(height: 4),
-        // In a collective approval it scrolls with everything else.
+        // In a collective approval it scrolls with everything else, indented
+        // on its own background like the lines of the plugin in the list, so
+        // it never looks like a fact of moocp.
         if (collective)
           Container(
+            margin: const EdgeInsets.only(left: 16),
             padding: const EdgeInsets.all(8),
-            decoration: BoxDecoration(
-              border: Border.all(color: Colors.black26),
+            color: Colors.black12,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                if (compact) ...[
+                  Text(anfrage.titel, style: Theme.of(context).textTheme.titleMedium),
+                  const SizedBox(height: 8),
+                ],
+                Text(text),
+              ],
             ),
-            child: Text(text),
           )
         else
           Flexible(
@@ -460,6 +467,7 @@ class _FreigabeDialogState extends State<FreigabeDialog> {
               ? CollectiveContent(
                   summary: CollectiveSummary(anfrage.operations),
                   operations: anfrage.operations,
+                  origin: compact ? [...herkunft, const SizedBox(height: 8)] : const [],
                   intro: intro,
                   listNote:
                       'Adresse und Felder: von moocp ermittelt. '

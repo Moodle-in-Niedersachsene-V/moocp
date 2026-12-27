@@ -786,7 +786,7 @@ class Update {
         }
         throw UpdateFehler('Die Adresse ist nicht erlaubt ($grund).');
       }
-      var antwort = allowTestSource ? testSourceResponse(uri) : null;
+      var antwort = allowTestSource ? await testSourceResponse(uri) : null;
       final fromTestSource = antwort != null;
       if (antwort == null) {
         final anfrage = await klient.getUrl(uri).timeout(grenze);

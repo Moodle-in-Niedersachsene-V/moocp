@@ -23,7 +23,10 @@ import '../testschalter.dart';
 const testSourceVariable = 'MOOCP_TEST_GITHUB';
 
 /// The answer to [uri] from the test folder; null if GitHub is to be asked.
-HttpClientResponse? testSourceResponse(Uri uri) {
+///
+/// Asynchronous like a request: the caller writes to the protocol afterwards,
+/// which must not happen while the window that asked is still being built.
+Future<HttpClientResponse?> testSourceResponse(Uri uri) async {
   if (!testbetriebAktiv) return null;
   final root = locationEnvironment[testSourceVariable];
   if (root == null || root.isEmpty || !zweiteInstanz) return null;

@@ -102,6 +102,16 @@ void main() {
     expect(protokoll.eintraege.map((e) => e.text), contains(contains('Testordner statt GitHub')));
   });
 
+  // The settings start loading while they are being built: an entry in the
+  // protocol at that moment would rebuild the window during its own build.
+  test('like GitHub, the folder does not answer before the caller has returned', () async {
+    useFolder();
+    final loading = markt().laden();
+    expect(protokoll.eintraege, isEmpty);
+    await loading;
+    expect(protokoll.eintraege, isNotEmpty);
+  });
+
   test("moocp's own update ignores the folder", () async {
     useFolder();
     await expectLater(Update(protokoll).pruefen('1.0.0'), throwsA(isA<UpdateAdressenWeg>()));

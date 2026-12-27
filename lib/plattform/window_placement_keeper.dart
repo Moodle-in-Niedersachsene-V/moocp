@@ -27,6 +27,15 @@ import 'plattform.dart';
 /// a stream of moves, and only where it ends counts.
 const saveDelay = Duration(milliseconds: 500);
 
+/// Reads the work areas of the displays; tests replace it, they have no
+/// display list.
+List<DisplayArea> Function() readDisplays = systemDisplays;
+
+List<DisplayArea> systemDisplays() => [
+  for (final d in nativ.DisplayManager.instance.getAll())
+    DisplayArea(WindowPlacementKeeper._rect(d.workArea), isPrimary: d.isPrimary),
+];
+
 /// The step of [WindowPlacementKeeper] that failed.
 enum PlacementStep { restore, listen, read, save }
 
@@ -63,10 +72,7 @@ class WindowPlacementKeeper {
   /// display list, the window stays as the system created it.
   void restore() {
     try {
-      final displays = [
-        for (final d in nativ.DisplayManager.instance.getAll())
-          DisplayArea(_rect(d.workArea), isPrimary: d.isPrimary),
-      ];
+      final displays = readDisplays();
       final start = startPlacement(
         saved: saved,
         initial: _rect(window.bounds),

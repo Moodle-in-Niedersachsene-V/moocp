@@ -361,7 +361,7 @@ Future<String> filterSetzen(MoodleZugang moodle, Freigaben freigaben,
       );
       berichte.add('${z.was}: ${ergebnis.text}');
       if (ergebnis.verified) verifiziert++;
-      angehalten = ergebnis.sperrhinweis != null;
+      angehalten = ergebnis.blockedBeforeSend || ergebnis.sperrhinweis != null;
     } on MoodleFehler catch (x) {
       // Anmeldung weg oder Schutzdienst: Ist noch nichts geschrieben, gehört der typisierte Fehler dem Aufrufer.
       final weiter = fehlerfolge(x) == Fehlerfolge.weiterreichen;

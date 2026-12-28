@@ -324,7 +324,7 @@ Future<ProbeErgebnis> rundlaufProbe(
   }
 
   if (ergebnis.blockedBeforeSend) {
-    r.befunde.add(ergebnis.text);
+    r.nichtGeprueft.add(ergebnis.text);
     return r;
   }
   if (ergebnis.sperrhinweis != null && ergebnis.aktionen.isEmpty) {

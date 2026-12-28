@@ -28,7 +28,7 @@ Hat die Lehrkraft ihre Wünsche schon genannt, ist das „Ich sage, was ich will
 
 **5. Prototyp.** **Vor jeder neuen Karte steht der Prototyp**, auch bei „mach du mal“ oder eigenem Bild. Bau mit `lernlandkarte_prototyp` mehrere **Varianten** (gibt die Lehrkraft Bild oder Weg vor, genügt eine) innerhalb des Bildwunschs, die sich in Bildidee, Wegverlauf und Führung unterscheiden (etwa eine Strecke mit Pflichtstationen, eine Verzweigung mit Wahl, ein Rundweg), nicht nur in Farben. Aufbau der Datei und ein fertiges Beispiel: `references/lernlandkarte-format.md`. Schreib in den Text jeder Variante, was sie ausmacht, und welche Aktivität an welchem Ort liegt, mit dem Vermerk „verborgen“, wo sie verborgen ist.
 
-Jeder Ort mit vorhandener Aktivität bekommt schon im Datenblock sein `ziel`. Arbeite die Hinweise des Werkzeugs ab, bevor du die Datei zeigst: Nennt „Orte ohne Ziel (geplant)“ einen Ort, dessen Aktivität es gibt, ergänze `ziel` und bau neu. Setz schon hier `linie` und `text` in jeder Variante passend zum Bild an der Stelle der Orte: hell auf dunklem, dunkel auf hellem Grund.
+Jeder Ort mit vorhandener Aktivität bekommt schon im Datenblock sein `ziel`. Arbeite die Hinweise des Werkzeugs ab, bevor du die Datei zeigst: Nennt „Orte ohne Ziel (geplant)“ einen Ort, dessen Aktivität es gibt, ergänze `ziel` und bau neu. Setz schon hier `linie` und `text` in jeder Variante nach dem Grund, auf dem Wegstrecken und Beschriftungen liegen (meist die Fläche neben dem Ort, nicht die Stelle des Ortskreises): hell auf dunklem, dunkel auf hellem Grund; beide dürfen verschieden sein.
 
 Die Lehrkraft öffnet die Datei, notfalls im normalen Browser, und kann dort:
 

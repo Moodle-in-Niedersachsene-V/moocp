@@ -9,15 +9,23 @@ import 'map_skeleton.dart';
 import 'moodle_doppel.dart';
 
 const mapCmid = 101;
+
+/// The map `aktivitaet_anlegen` creates on this double.
+const newMapCmid = 105;
 const mapName = 'ZZ Karte';
 
 class KartenDoppel extends MoodleDoppel {
-  KartenDoppel() {
+  KartenDoppel({super.basispfad}) {
     aktivitaet(mapCmid, 'learningmap', mapName);
     aktivitaet(102, 'page', 'ZZ Seite');
     aktivitaet(103, 'page', 'ZZ Zweite Seite');
     aktivitaet(104, 'learningmap', 'ZZ Andere Karte');
     formulare['/course/modedit.php'] = SeitenFormular((_, f) {
+      if (f.containsKey('add')) {
+        aktivitaet(newMapCmid, 'learningmap', f['name']!.single, sichtbar: f['visible']!.single == '1');
+      }
+      intro = f['introeditor[text]']?.single ?? intro;
+      showOnCoursePage = f['showmaponcoursepage']?.single ?? showOnCoursePage;
       final next = jsonDecode(f['placestore']!.single) as Map<String, dynamic>;
       store = next;
       image = {..._drafts[f['backgroundfile']!.single]!};
@@ -81,6 +89,9 @@ class KartenDoppel extends MoodleDoppel {
   /// Moodle's completion tracking: 2 is automatic.
   var completion = '2';
 
+  var intro = '';
+  var showOnCoursePage = '0';
+
   /// Runs while the app uploads the new background image.
   void Function()? onUpload;
 
@@ -88,7 +99,13 @@ class KartenDoppel extends MoodleDoppel {
   final _drafts = <String, Map<String, List<int>>>{};
   var _draft = 100;
 
-  String _form() {
+  String _settings() =>
+      '<div class="row fitem"><label class="col-form-label">ZZ Auf der Kursseite zeigen</label>'
+      '<div class="felement" data-fieldtype="select"><select name="showmaponcoursepage">'
+      '${[for (final (v, l) in const [('0', 'Nein'), ('1', 'Ja')]) '<option value="$v"${v == showOnCoursePage ? ' selected' : ''}>$l</option>'].join()}'
+      '</select></div></div>';
+
+  String _form(int cmid) {
     final draft = '${++_draft}';
     _drafts[draft] = {...image};
     const escape = HtmlEscape(HtmlEscapeMode.attribute);
@@ -110,9 +127,11 @@ class KartenDoppel extends MoodleDoppel {
         '<input type="hidden" name="modulename" value="learningmap">'
         '<input type="hidden" name="_qf__mod_learningmap_mod_form" value="1">'
         '<input type="hidden" name="course" value="${MoodleDoppel.kurs}">'
-        '<input type="hidden" name="update" value="$mapCmid">'
-        '<input type="text" name="name" value="${aktivitaeten[mapCmid]!.name}">'
-        '<textarea name="introeditor[text]"></textarea>'
+        '<input type="hidden" name="update" value="$cmid">'
+        '<input type="text" name="name" value="${escape.convert(aktivitaeten[cmid]!.name)}">'
+        '<textarea name="introeditor[text]">${const HtmlEscape().convert(intro)}</textarea>'
+        '<input type="hidden" name="introeditor[itemid]" value="$draft">'
+        '${_settings()}'
         '<input type="hidden" name="completion" value="$completion">'
         '<input type="hidden" name="completiontype" value="1">'
         '<input type="hidden" name="backgroundfile" value="$draft">'
@@ -124,26 +143,40 @@ class KartenDoppel extends MoodleDoppel {
   }
 
   /// The form of a new map, with the plugin's skeleton.
-  String _newForm() =>
-      '<script>M.cfg = {"sesskey":"${MoodleDoppel.sesskey}","courseId":${MoodleDoppel.kurs},"contextid":"55"};</script>'
-      '<form class="mform" method="post" action="$basis/course/modedit.php">'
-      '<input type="hidden" name="sesskey" value="${MoodleDoppel.sesskey}">'
-      '<input type="hidden" name="modulename" value="learningmap">'
-      '<input type="hidden" name="course" value="${MoodleDoppel.kurs}">'
-      '<textarea name="svgcode">${const HtmlEscape().convert(mapSkeleton('neu'))}</textarea>'
-      '<input type="hidden" name="placestore" value="{&quot;mapid&quot;:&quot;neu&quot;,&quot;editmode&quot;:true}">'
-      '</form>';
+  String _newForm(String section) {
+    final draft = '${++_draft}';
+    _drafts[draft] = {};
+    return '<script>M.cfg = {"sesskey":"${MoodleDoppel.sesskey}","courseId":${MoodleDoppel.kurs},"contextid":"55"};'
+        'var repo={"id":4,"type":"upload"};</script>'
+        '<form class="mform" method="post" action="$basis/course/modedit.php">'
+        '<input type="hidden" name="sesskey" value="${MoodleDoppel.sesskey}">'
+        '<input type="hidden" name="modulename" value="learningmap">'
+        '<input type="hidden" name="_qf__mod_learningmap_mod_form" value="1">'
+        '<input type="hidden" name="course" value="${MoodleDoppel.kurs}">'
+        '<input type="hidden" name="section" value="$section">'
+        '<input type="hidden" name="add" value="learningmap">'
+        '<input type="text" name="name" value="">'
+        '<textarea name="introeditor[text]"></textarea>'
+        '<input type="hidden" name="introeditor[itemid]" value="$draft">'
+        '<input type="hidden" name="visible" value="0">'
+        '${_settings()}'
+        '<input type="hidden" name="backgroundfile" value="$draft">'
+        '<textarea name="svgcode">${const HtmlEscape().convert(mapSkeleton('neu'))}</textarea>'
+        '<input type="hidden" name="placestore" value="{&quot;mapid&quot;:&quot;neu&quot;,&quot;editmode&quot;:true}">'
+        '<script>M.form_filemanager.init(Y, ${jsonEncode({'target': 'id_backgroundfile', 'itemid': int.parse(draft), 'client_id': 'c', 'list': <Object>[]})});</script></form>';
+  }
 
   @override
   Future<bool> sonderAnfrage(HttpRequest r, String path, Map<String, String> query) async {
     if (r.method == 'GET' && path == '/course/modedit.php' && query['add'] == 'learningmap') {
       r.response
         ..headers.contentType = ContentType.html
-        ..write(_newForm());
-    } else if (r.method == 'GET' && path == '/course/modedit.php' && query['update'] == '$mapCmid') {
+        ..write(_newForm(query['section'] ?? '1'));
+    } else if (r.method == 'GET' && path == '/course/modedit.php' &&
+        const {'$mapCmid', '$newMapCmid'}.contains(query['update'])) {
       r.response
         ..headers.contentType = ContentType.html
-        ..write(_form());
+        ..write(_form(int.parse(query['update']!)));
     } else if (path.startsWith('/draftfile.php/')) {
       final parts = r.uri.pathSegments;
       r.response.headers.contentType = ContentType('image', 'png');

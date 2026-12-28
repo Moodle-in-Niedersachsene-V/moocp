@@ -8,7 +8,17 @@ class _NothingToChange implements Exception {}
 typedef _MapRequest = ({Map state, (String, List<int>)? image, Map? readState, List<int>? readImage});
 
 class _MapState {
-  _MapState(this.form, this.course, this.courseText, this.structure, this.read, this.map, this.images, this.written);
+  _MapState(
+    this.form,
+    this.course,
+    this.courseText,
+    this.structure,
+    this.read,
+    this.map,
+    this.images,
+    this.written, [
+    this.skeleton,
+  ]);
   final Formular form;
   final int course;
   final String courseText;
@@ -23,6 +33,9 @@ class _MapState {
 
   /// The read state as aendern_status compares it.
   final Map<String, String> written;
+
+  /// The form of a new map in the same section, only for a repair.
+  final Formular? skeleton;
 }
 
 Map<String, List<int>> _imagesIn(String folder) {
@@ -34,7 +47,13 @@ Map<String, List<int>> _imagesIn(String folder) {
   };
 }
 
-_MapRequest _mapRequest(int cmid, Object? karte, String? ordner, String arbeitsordner, bool complete) {
+_MapRequest _mapRequest(int cmid, Object? karte, String? ordner, String arbeitsordner, bool complete, bool repair) {
+  if (repair) {
+    if (karte != null || ordner != null || complete) {
+      throw MoodleFehler('reparieren steht allein (ohne karte, ordner und vollstaendig); Änderungen danach.');
+    }
+    return (state: const {}, image: null, readState: null, readImage: null);
+  }
   if ((karte == null) == (ordner == null)) {
     throw MoodleFehler('Entweder karte oder ordner angeben.');
   }
@@ -91,7 +110,9 @@ _MapRequest _mapRequest(int cmid, Object? karte, String? ordner, String arbeitso
 /// (lernlandkarte.json). Only the differences are written; SVG parts and
 /// placestore entries the format does not know stay. Before the approval the old
 /// state lands with its image in the working folder, in a form this function
-/// takes back. Runs as [schreibvorgang] (A3, E37).
+/// takes back. With [reparieren] a map written faulty by an earlier version
+/// ([mapDefects]) is written anew with the same content (#806). Runs as
+/// [schreibvorgang] (A3, E37).
 Future<String> lernlandkarteAendern(
   MoodleZugang moodle,
   Freigaben freigaben, {
@@ -101,9 +122,10 @@ Future<String> lernlandkarteAendern(
   Object? karte,
   String? ordner,
   bool vollstaendig = false,
+  bool reparieren = false,
   void Function()? pruefeBindung,
 }) async {
-  final request = _mapRequest(cmid, karte, ordner, arbeitsordner, vollstaendig);
+  final request = _mapRequest(cmid, karte, ordner, arbeitsordner, vollstaendig, reparieren);
   final ziel = Formularziel.aktivitaet(cmid);
   final backupRoot = p.join(arbeitsordner, 'karte-vorher-$cmid-${DateTime.now().microsecondsSinceEpoch}');
   var backup = '';
@@ -131,7 +153,19 @@ Future<String> lernlandkarteAendern(
       );
     }
     final title = await kursBezeichnung(moodle, course);
-    return _MapState(form, course, title, await kursLesen(moodle, course), read, map, images, written);
+    final structure = await kursLesen(moodle, course);
+    Formular? skeleton;
+    if (reparieren && mapDefects(map['svgcode'], map['placestore']).isNotEmpty) {
+      // The raw data: the map format cannot show a faulty state completely.
+      File(p.join(read.ordner, 'svgcode.svg')).writeAsStringSync('${map['svgcode']}');
+      File(p.join(read.ordner, 'placestore.json')).writeAsStringSync(jsonEncode(map['placestore']));
+      final section = structure.nachId[structure.nachCmid[cmid]?.abschnittId]?.nummer ?? 0;
+      skeleton = await formularHolen(
+        moodle,
+        '/course/modedit.php?add=learningmap&type=&course=$course&section=$section&return=0&sr=0',
+      );
+    }
+    return _MapState(form, course, title, structure, read, map, images, written, skeleton);
   }
 
   Map<String, Object?> current(_MapState s) => mapFormat(
@@ -140,13 +174,53 @@ Future<String> lernlandkarteAendern(
     activityNames: {for (final e in s.read.lernlandkarteTitel.entries) e.key: e.value.$1},
   );
 
+  ({String svgcode, String placestore, List<String> points, bool placesChanged}) repair(_MapState s) {
+    final store = s.map['placestore'] as Map<String, dynamic>;
+    final defects = mapDefects(s.map['svgcode'], store);
+    if (defects.isEmpty) throw _NothingToChange();
+    final image = s.images.entries.single;
+    final height = mapHeight(image.key, image.value);
+    // The draft area of this form holds the image the map already has.
+    final files = (s.form.bereiche['backgroundfile']?['list'] as List? ?? const []).whereType<Map>();
+    final url = files.map((f) => '${f['url']}'.split('?').first).singleOrNull;
+    if (url == null) throw MoodleFehler('Die Adresse des Hintergrundbilds ist nicht zu lesen; nichts geändert.');
+    final skeleton = s.skeleton!;
+    final changed = repairMap(
+      s.map['svgcode'] as String,
+      store,
+      skeleton: wertIn(skeleton.felder, 'svgcode') ?? '',
+      skeletonPlacestore: wertIn(skeleton.felder, 'placestore') ?? '',
+      imageUrl: url,
+      height: height,
+      activityNames: {for (final e in s.read.lernlandkarteTitel.entries) e.key: e.value.$1},
+    );
+    final before = current(s);
+    final after = mapFormat(changed.svgcode, jsonDecode(changed.placestore));
+    final colours = after['farben'] as Map;
+    return (
+      svgcode: changed.svgcode,
+      placestore: changed.placestore,
+      points: [
+        for (final defect in defects) 'Behoben: $defect',
+        if (before['breite'] != mapWidth)
+          'Maß 1000 × 560 → $mapWidth × $height: Orte, Bögen und Beschriftungsabstände umgerechnet, '
+              'die Orte behalten ihre Lage im Bild',
+        'Orte, Ziele, Rollen und Titel bleiben; Farben: Ort ${colours['ort']}, Linie ${colours['linie']}, '
+            'Text ${colours['text']}',
+      ],
+      placesChanged: false,
+    );
+  }
+
   // The planned change; the image address is only known after the upload.
   ({String svgcode, String placestore, List<String> points, bool placesChanged}) plan(_MapState s, {String? imageUrl}) {
+    if (reparieren) return repair(s);
     final before = current(s);
     if (before['breite'] != mapWidth) {
+      final faulty = mapDefects(s.map['svgcode'], s.map['placestore']).isNotEmpty;
       throw MoodleFehler(
         'Diese Karte ist ${before['breite']} breit, das Kartenformat arbeitet mit $mapWidth. Nichts geändert; '
-        'ändern lässt sie sich in Moodle.',
+        '${faulty ? 'sie ist fehlerhaft angelegt: erst mit reparieren: true reparieren.' : 'ändern lässt sie sich in Moodle.'}',
       );
     }
     if (request.readState case final read?) {
@@ -255,7 +329,7 @@ Future<String> lernlandkarteAendern(
                   completion == null && s.form.form.querySelector('[name="unlockcompletion"]') != null);
           return FreigabeAnfrage(
             testziel: Testziel(cmids: [cmid]),
-            titel: 'Lernlandkarte ändern?',
+            titel: reparieren ? 'Lernlandkarte reparieren?' : 'Lernlandkarte ändern?',
             ab: fuellenAbIn(s.structure, moodle.selbstAngelegt, [cmid]),
             punkte: [
               'Lernlandkarte „${s.form.name}" (cmid $cmid, ${s.courseText})'
@@ -326,13 +400,17 @@ Future<String> lernlandkarteAendern(
         meldung: (s, _) => 'Lernlandkarte „${s.form.name}" zurückgelesen',
         nachsatz: (s) => [
           if (checks != null) 'Rückleseprüfung: $checks.',
-          'Alter Stand samt Hintergrundbild (bis zum Beenden der App): $backup — zurück mit '
-              'lernlandkarte_aendern(ordner, vollstaendig: true).',
+          reparieren
+              ? 'Der alte Stand samt Bild, svgcode.svg und placestore.json (bis zum Beenden der App) liegt in $backup .'
+              : 'Alter Stand samt Hintergrundbild (bis zum Beenden der App): $backup — zurück mit '
+                    'lernlandkarte_aendern(ordner, vollstaendig: true).',
         ].join(' '),
       ),
     );
   } on _NothingToChange {
-    return 'Nichts zu ändern: Die Karte zeigt diesen Stand schon. Nichts gesendet.';
+    return reparieren
+        ? 'Nichts zu reparieren: Die Karte weicht nicht vom Erwarteten des Plugins ab. Nichts gesendet.'
+        : 'Nichts zu ändern: Die Karte zeigt diesen Stand schon. Nichts gesendet.';
   }
   return result.text;
 }

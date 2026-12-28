@@ -1,7 +1,7 @@
 import 'dart:convert';
 import 'dart:io';
 import 'package:path/path.dart' as p;
-import '../artbeschreibung/arten.dart' show Aendern, artbeschreibung, artenMit;
+import '../artbeschreibung/arten.dart' show Aendern, artbeschreibung, artenMit, optionsOnlyTypes;
 import '../choice_options.dart';
 import '../elemente.dart';
 import '../formular.dart';
@@ -83,7 +83,7 @@ void ordnerPruefeStand(
   }
   if (ziel.art == Zielart.aktivitaet &&
       !artenMit(Aendern.alleEinstellungen).contains(f.modul) &&
-      !artenMit(Aendern.nurOptionen).contains(f.modul) &&
+      !optionsOnlyTypes.contains(f.modul) &&
       !nurGruppenAenderung) {
     throw MoodleFehler(
       // Unterabschnitt has next to nothing to change, so it is not advertised.
@@ -95,8 +95,7 @@ void ordnerPruefeStand(
       fieldKind(ziel, wertIn(f.felder, 'qtype')) != Feldart.stackQuestion) {
     throw MoodleFehler('${ziel.bezeichnung} ist in Moodle keine STACK-Frage. Neu lesen; nichts gespeichert.');
   }
-  final nurOptionen = artenMit(Aendern.nurOptionen);
-  if (nurOptionen.contains(f.modul) || nurOptionen.contains(vorherModul)) {
+  if (optionsOnlyTypes.contains(f.modul) || optionsOnlyTypes.contains(vorherModul)) {
     if (f.modul != vorherModul || vorher == null ||
         wertIn(werte, 'course') != '${f.kurs}' ||
         wertIn(f.felder, 'update') != '${ziel.id}') {

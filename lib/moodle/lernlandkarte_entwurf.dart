@@ -116,6 +116,7 @@ MapDraft readMapDraft(Object? template, {int? height}) {
   }
   for (final (tag, id) in const [
     ('style', 'learningmap-svgstyle'),
+    ('g', 'backgroundGroup'),
     ('image', 'learningmap-background-image'),
     ('g', 'pathsGroup'),
     ('g', 'placesGroup'),
@@ -228,13 +229,15 @@ XmlElement? _element(XmlDocument svg, String tag, String id) =>
 /// Read-back check of a created map, one verdict per part. Moodle reshapes it on
 /// save: it rewrites the style block from the placestore, gives the image a new
 /// draft address on every load and re-indents the SVG. So the check compares
-/// meaning, the file name for the image, and for the style whether the colours
-/// and labels are in it.
+/// meaning, the file name for the image, and for the style whether each selector
+/// carries its colour and labels are shown. [draft] is the draft area of the
+/// read-back form's background field; the image must point into it.
 Map<String, bool> checkMapReadback(
   ({String svgcode, String placestore}) expected,
   String? svgcode,
-  Object? placestore,
-) {
+  Object? placestore, {
+  required String? draft,
+}) {
   final want = XmlDocument.parse(expected.svgcode);
   final wantStore = jsonDecode(expected.placestore) as Map<String, dynamic>;
   XmlDocument? got;
@@ -255,12 +258,21 @@ Map<String, bool> checkMapReadback(
 
   const placeKeys = ['places', 'startingplaces', 'targetplaces'];
   final style = got == null ? '' : _element(got, 'style', 'learningmap-svgstyle')?.innerText ?? '';
-  bool colour(String property, String key) =>
-      RegExp('\\b$property:\\s*${wantStore[key]}\\b', caseSensitive: false).hasMatch(style);
+  final image = got == null ? null : _element(got, 'image', 'learningmap-background-image');
+  final ownImage = draft != null && (image?.getAttribute('xlink:href') ?? '').contains('/user/draft/$draft/');
+  // The declarations of one selector of this map, over all its rules.
+  String rules(String selector) => [
+    for (final rule in RegExp(r'([^{}]+)\{([^{}]*)\}').allMatches(style))
+      if (rule[1]!.split(',').any((s) => s.trim() == '#learningmap-svgmap-${wantStore['mapid']} $selector')) rule[2]!,
+  ].join(';');
+  bool colour(String selector, String property, String key) => RegExp(
+    '(^|;)\\s*$property:\\s*${wantStore[key]}\\s*(;|\$)',
+    caseSensitive: false,
+  ).hasMatch(rules(selector));
   Object rest(XmlDocument d) => _canonical(d.rootElement, skip: const {'pathsGroup', 'placesGroup', 'backgroundGroup'});
 
   return {
-    'Hintergrundbild der Karte': part('g', 'backgroundGroup'),
+    'Hintergrundbild der Karte': part('g', 'backgroundGroup') && ownImage,
     'Orte der Karte': part('g', 'placesGroup') && entries(placeKeys),
     'Wege der Karte': part('g', 'pathsGroup') && entries(const ['paths']),
     'Aussehen der Karte':
@@ -270,12 +282,12 @@ Map<String, bool> checkMapReadback(
           for (final k in wantStore.keys)
             if (!placeKeys.contains(k) && k != 'paths') k,
         ]) &&
-        style.contains('learningmap-svgmap-${wantStore['mapid']}') &&
-        colour('fill', 'placecolor') &&
-        colour('fill', 'visitedcolor') &&
-        colour('fill', 'textcolor') &&
-        colour('stroke', 'strokecolor') &&
-        !style.contains('display: none'),
+        colour('.learningmap-place', 'fill', 'placecolor') &&
+        colour('.learningmap-place', 'stroke', 'strokecolor') &&
+        colour('.learningmap-place.learningmap-visited', 'fill', 'visitedcolor') &&
+        colour('.learningmap-path', 'stroke', 'strokecolor') &&
+        colour('text', 'fill', 'textcolor') &&
+        !rules('text').contains('display: none'),
   };
 }
 

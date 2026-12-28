@@ -6,8 +6,23 @@ import 'dart:convert';
 import 'package:xml/xml.dart';
 
 ({num width, num height})? imageSize(List<int> bytes) {
-  final size = _png(bytes) ?? _jpeg(bytes) ?? _svg(bytes);
+  final size = _png(bytes) ?? _upright(_jpeg(bytes)) ?? _svg(bytes);
   return size == null || size.width <= 0 || size.height <= 0 ? null : size;
+}
+
+/// Whether [stored] is what Moodle makes of [source] on upload: a JPEG with an
+/// EXIF rotation is saved anew, turned upright and without the rotation.
+bool turnedUprightByMoodle(List<int> source, List<int> stored) {
+  final a = _jpeg(source), b = _jpeg(stored);
+  return a != null && b != null && a.orientation > 1 && b.orientation == 1 && _upright(a) == _upright(b);
+}
+
+/// EXIF orientation 5 to 8: the image is shown rotated by 90 degrees.
+({num width, num height})? _upright(({num width, num height, int orientation})? jpeg) {
+  if (jpeg == null) return null;
+  return jpeg.orientation >= 5 && jpeg.orientation <= 8
+      ? (width: jpeg.height, height: jpeg.width)
+      : (width: jpeg.width, height: jpeg.height);
 }
 
 int _number(List<int> b, int at, int size, {bool littleEndian = false}) {
@@ -24,37 +39,39 @@ int _number(List<int> b, int at, int size, {bool littleEndian = false}) {
     ? (width: _number(b, 16, 4), height: _number(b, 20, 4))
     : null;
 
-({num width, num height})? _jpeg(List<int> b) {
+// Stored size and EXIF orientation (1 if none).
+({num width, num height, int orientation})? _jpeg(List<int> b) {
   if (b.length < 4 || b[0] != 0xff || b[1] != 0xd8) return null;
-  var rotated = false;
+  var orientation = 1;
   var i = 2;
   while (i + 4 <= b.length && b[i] == 0xff) {
     final marker = b[i + 1];
     final end = i + 2 + _number(b, i + 2, 2);
-    if (end > b.length) return null;
+    // The length counts its own two bytes.
+    if (end < i + 4 || end > b.length) return null;
     // SOF0 to SOF15 without DHT (C4), JPG (C8) and DAC (CC).
     if (marker >= 0xc0 && marker <= 0xcf && marker != 0xc4 && marker != 0xc8 && marker != 0xcc) {
+      if (end < i + 9) return null;
       final height = _number(b, i + 5, 2), width = _number(b, i + 7, 2);
-      return rotated ? (width: height, height: width) : (width: width, height: height);
+      return (width: width, height: height, orientation: orientation);
     }
-    if (marker == 0xe1) rotated = rotated || _isSideways(b.sublist(i + 4, end));
+    if (marker == 0xe1 && orientation == 1) orientation = _orientation(b.sublist(i + 4, end));
     i = end;
   }
   return null;
 }
 
-/// EXIF orientation 5 to 8: the image is shown rotated by 90 degrees.
-bool _isSideways(List<int> app1) {
-  if (app1.length < 16 || String.fromCharCodes(app1.take(4)) != 'Exif') return false;
+int _orientation(List<int> app1) {
+  if (app1.length < 16 || String.fromCharCodes(app1.take(4)) != 'Exif') return 1;
   final tiff = app1.sublist(6);
   final little = tiff[0] == 0x49;
   int read(int at, int size) => _number(tiff, at, size, littleEndian: little);
   final ifd = read(4, 4);
-  if (ifd + 2 > tiff.length) return false;
+  if (ifd + 2 > tiff.length) return 1;
   for (var n = 0, e = ifd + 2; n < read(ifd, 2) && e + 12 <= tiff.length; n++, e += 12) {
-    if (read(e, 2) == 0x0112) return read(e + 8, 2) >= 5 && read(e + 8, 2) <= 8;
+    if (read(e, 2) == 0x0112) return read(e + 8, 2);
   }
-  return false;
+  return 1;
 }
 
 /// Fixed `width`/`height` take precedence over `viewBox`, as in a browser.

@@ -119,6 +119,12 @@ class PruefEntwurfLeser {
         'Lernlandkarte ohne Hintergrundbild -- es liegt in ${rel(d)}/bereiche/backgroundfile/, sonst '
         'speichert Moodle die Karte nicht',
       );
+    } else if (bilder.length > 1) {
+      befund(
+        wo,
+        'Lernlandkarte braucht genau ein Hintergrundbild in ${rel(d)}/bereiche/backgroundfile/ '
+        '(gefunden: ${bilder.length})',
+      );
     }
     var ids = <String>[];
     if (j != null) {

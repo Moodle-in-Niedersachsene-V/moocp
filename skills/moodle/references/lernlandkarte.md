@@ -149,7 +149,7 @@ Zielzuordnung. Behaupte keine vollständige Kartenprüfung aus dem Importergebni
 
 Nur Orte mit einem sichtbaren Ziel erscheinen in der Kartenansicht; ihre
 Beschriftung ist der Name des Ziels. Orte ohne Ziel oder mit verborgenem Ziel
-fehlen im Bild, die Wege bleiben. Fehlt ein Ort im Bildschirmfoto, prüfe
+fehlen im Bild samt ihren Wegen. Fehlt ein Ort im Bildschirmfoto, prüfe
 zuerst Ziel und dessen Sichtbarkeit, nicht die Karte (gemessen auf einer
 Testinstanz, nicht auf jeder Plugin-Version bestätigt).
 

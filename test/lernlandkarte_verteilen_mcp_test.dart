@@ -305,7 +305,7 @@ class _Moodle {
         <select name="visible"><option value="0" ${x.sichtbar ? '' : 'selected'}>Verborgen</option><option value="1" ${x.sichtbar ? 'selected' : ''}>Sichtbar</option></select>
         <textarea name="introeditor[text]">${const HtmlEscape().convert(x.intro)}</textarea><input name="introeditor[itemid]" value="$entwurf">
         <input type="hidden" name="backgroundfile" value="${entwurf + 1000}">
-        <textarea name="svgcode">${const HtmlEscape().convert(svgFuer(x).replaceAll("ENTWURF", "$entwurf"))}</textarea>
+        <textarea name="svgcode">${const HtmlEscape().convert(svgFuer(x).replaceAll("ENTWURF", "$entwurf").replaceAll('/user/draft/9/', '/user/draft/${entwurf + 1000}/'))}</textarea>
         <input type="hidden" name="placestore" value='${const HtmlEscape().convert(x.placestore!)}'>
         <div class="fitem row" id="fitem_id_completionexpected"><div class="col-form-label">Erwarteter Abschluss</div><div class="felement" data-fieldtype="date_time_selector">
         <select name="completionexpected[year]"><option value="2026" selected>2026</option></select>
@@ -1687,11 +1687,11 @@ void _tests(String basispfad) {
     });
     expect(
       kopieLink,
-      contains('verified: false'),
-      reason: 'Nach dem Entkoppeln gibt es keinen belegten Zielnamen.',
+      contains('verified: true'),
+      reason: 'An unlinked place keeps its old label: $kopieLink',
     );
     expect(kopieLink, contains('Rückleseprüfung:'));
-    expect(kopieLink, contains('Kartenzeichnung (SVG) abweichend'));
+    expect(kopieLink, contains('Kartenzeichnung (SVG) ok'));
     expect(kopieLink, contains('Formularfelder ok'));
     final kopierterStore =
         jsonDecode(kartenKopie.placestore!) as Map<String, dynamic>;

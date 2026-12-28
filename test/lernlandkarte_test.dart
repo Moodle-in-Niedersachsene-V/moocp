@@ -382,7 +382,7 @@ void main() {
       final k = build();
       final store = jsonDecode(k.placestore) as Map<String, dynamic>;
       change?.call(store);
-      return checkMapReadback(k, svg, store);
+      return checkMapReadback(k, svg, store, draft: '4711');
     }
 
     test('reshaping by Moodle does not count', () {
@@ -392,6 +392,10 @@ void main() {
     test('a changed image, place, path or look is noticed', () {
       final svg = fromMoodle(build());
       expect(check(svg.replaceAll('karte.png', 'anders.png'))['Hintergrundbild der Karte'], false);
+      // Same file name, but a left-over address of another draft area.
+      expect(check(svg.replaceAll('/user/draft/4711/', '/user/draft/9/'))['Hintergrundbild der Karte'], false);
+      final noPathColour = svg.replaceAll(RegExp(r'\.learningmap-path \{[^}]*\}'), '.learningmap-path { fill: none; }');
+      expect(check(noPathColour)['Aussehen der Karte'], false);
       expect(check(svg.replaceAll('cx="120"', 'cx="121"'))['Orte der Karte'], false);
       expect(check(svg.replaceAll('L 680 280', 'L 680 281'))['Wege der Karte'], false);
       expect(check(svg, (s) => (s['paths'] as List).clear())['Wege der Karte'], false);
@@ -403,16 +407,13 @@ void main() {
   test('image size of PNG, rotated JPEG and SVG', () {
     expect(mapHeight('a.png', pngHeader(1600, 900)), 450);
     // Portrait photo: EXIF orientation 6 swaps the dimensions.
-    final jpeg = [
-      0xff, 0xd8, 0xff, 0xe1, 0, 34, ...'Exif'.codeUnits, 0, 0, //
-      0x4d, 0x4d, 0, 42, 0, 0, 0, 8, 0, 1, 0x01, 0x12, 0, 3, 0, 0, 0, 1, 0, 6, 0, 0, 0, 0, 0, 0,
-      0xff, 0xc0, 0, 11, 8, 0x04, 0xb0, 0x06, 0x40, 1, 1, 0x11, 0, // 1600 x 1200
-      0xff, 0xd9,
-    ];
+    final jpeg = jpegHeader(1600, 1200, orientation: 6);
     expect(mapHeight('a.jpg', jpeg), 1066);
     expect(mapHeight('a.svg', utf8.encode('<svg viewBox="0 0 1000 560"/>')), 448);
     expect(mapHeight('a.svg', utf8.encode('<svg width="400px" height="300px"/>')), 600);
     expect(() => mapHeight('a.png', [1, 2, 3]), throwsA(isA<MoodleFehler>()));
+    // A frame segment too short to carry a size.
+    expect(() => mapHeight('a.jpg', [0xff, 0xd8, 0xff, 0xc0, 0, 2]), throwsA(isA<MoodleFehler>()));
   });
 
   group('Kartenkopie: nur Neubeschriftung verknüpfter Orte wird toleriert', () {

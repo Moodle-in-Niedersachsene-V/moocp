@@ -1045,6 +1045,14 @@ final List<_Fall> _faelle = [
     },
     r'Lernlandkarte ohne Hintergrundbild',
   ),
+  (
+    'Lernlandkarte mit zwei Hintergrundbildern',
+    (o) {
+      _eineWeitere(7)(o);
+      File(p.join(o, 'lernweg', 'bereiche', 'backgroundfile', 'zweites.svg')).writeAsStringSync(_karteBild);
+    },
+    r'genau ein Hintergrundbild',
+  ),
   ('Lernlandkarte ohne Ziele', _eineWeitere(7, extra: {'ziele': 'p1'}), r'Lernlandkarte ohne Ziele'),
   (
     'Befragung: unbekannter Fragetyp',

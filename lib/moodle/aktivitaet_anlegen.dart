@@ -15,6 +15,7 @@ import 'elemente.dart';
 import 'formular.dart';
 import 'formular_lesen.dart';
 import 'formular_transport.dart';
+import 'image_size.dart';
 import 'kurs.dart';
 import 'lernlandkarte_entwurf.dart';
 import 'moodle_zugang.dart';
@@ -170,6 +171,7 @@ Future<(String, int?, bool)> aktivitaetAnlegenMitErgebnis(
   String gleich = '';
   int? einzugVorher;
   String? einrText;
+  String? imageNote;
 
   Future<({KursStruktur struktur, KursAbschnitt abschnitt, Set<int> vorher})> lesen() async {
     final struktur = await kursLesen(moodle, kurs);
@@ -482,11 +484,24 @@ Future<(String, int?, bool)> aktivitaetAnlegenMitErgebnis(
         final cmid = neueCmid!;
         final g = await formularLesen(moodle, Formularziel.aktivitaet(cmid), arbeitsordner);
         gelesen = g;
+        var expectedAreas = inhalt.bereiche;
+        if (map != null) {
+          final source = inhalt.bereiche['backgroundfile']!.entries.single;
+          final file = File(p.joinAll([g.ordner, 'bereiche', 'backgroundfile', ...source.key.split('/')]));
+          final stored = await file.exists() ? await file.readAsBytes() : null;
+          if (stored != null && turnedUprightByMoodle(source.value, stored)) {
+            expectedAreas = {
+              ...inhalt.bereiche,
+              'backgroundfile': {source.key: stored},
+            };
+            imageNote = 'Moodle hat das gedrehte Hintergrundbild beim Hochladen aufrecht neu gespeichert.';
+          }
+        }
         final probe = await zuruecklesen(
           g,
           felder: geschrieben,
           dateien: inhalt.dateien,
-          bereiche: inhalt.bereiche,
+          bereiche: expectedAreas,
           einstellungen: gesetzt,
           // Der Name immer, sonst prüfte die Probe bei einer Aktivität ohne Text und
           // Einstellungen nichts, und „verified: true" hieße 0 von 0. Ein Textfeld
@@ -535,6 +550,7 @@ Future<(String, int?, bool)> aktivitaetAnlegenMitErgebnis(
               erwarteteKarte!,
               g.lernlandkarte?['svgcode'] as String?,
               g.lernlandkarte?['placestore'],
+              draft: wertIn(g.werte, 'backgroundfile'),
             );
             for (final part in parts.entries) {
               probe.pruefe(part.value, part.key);
@@ -577,6 +593,7 @@ Future<(String, int?, bool)> aktivitaetAnlegenMitErgebnis(
           ?limitHinweis,
           ?subscriptionNote,
           ?paket?.nichtGeprueft,
+          ?imageNote,
           if (einrText != null) '$einrText.',
           'Einstellungen jetzt:',
           wichtigeText(gelesen!),

@@ -40,8 +40,8 @@ import 'formular_transport.dart';
 
 /// Ein verknüpfter Ort der Quellkarte, vor dem Kopieren erfasst.
 /// [mitkopiert] ist wahr, wenn das Ziel zur Auswahl des Auftrags gehört.
-class MapPlace {
-  const MapPlace(
+class KartenOrt {
+  const KartenOrt(
     this.ort,
     this.quellZiel,
     this.zielName,
@@ -74,7 +74,7 @@ class KartenQuelle {
 
   final int cmid;
   final String name;
-  final List<MapPlace> orte;
+  final List<KartenOrt> orte;
   final String stand;
   final Map<String, Object?> daten;
   final String? formularstand;
@@ -137,7 +137,7 @@ Future<List<KartenQuelle>> kartenErfassen(
     }
     final idnummer = _idnummer(form);
     final zielBelege = <int, ({String? idnummer, String? stand})>{};
-    final orte = <MapPlace>[];
+    final orte = <KartenOrt>[];
     for (final o in (daten['orte'] as List).whereType<Map>()) {
       final ziel = ortsziel(o['linkedActivity']);
       if (ziel == null || ziel == 0) continue;
@@ -169,7 +169,7 @@ Future<List<KartenQuelle>> kartenErfassen(
         zielFormularstand = beleg.stand;
       }
       orte.add(
-        MapPlace(
+        KartenOrt(
           '${o['id']}',
           ziel,
           z?.name,

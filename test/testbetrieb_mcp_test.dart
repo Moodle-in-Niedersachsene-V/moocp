@@ -326,7 +326,7 @@ class TestMoodle {
           <textarea name="introeditor[text]">${const HtmlEscape().convert(introHtml.replaceAll(RegExp(r'/user/draft/\d+/'), '/user/draft/$entwurfsId/'))}</textarea><input name="introeditor[itemid]" value="$entwurfsId">
           <input type="hidden" name="backgroundfile" value="${entwurfsId + 1000}">
           ${hintergrundDatum == null ? '' : '<div id="fitem_id_backgroundfile"><label class="col-form-label">Hintergrundbild</label></div><script>M.form_filemanager.init(Y, {"target":"id_backgroundfile","itemid":${entwurfsId + 1000},"client_id":"c","list":[{"type":"file","filepath":"/","filename":"bg.png","size":$hintergrundGroesse,"datemodified":$hintergrundDatum,"url":"$basis/draftfile.php/5/user/draft/9/bg.png"}]});</script>'}
-          <textarea name="svgcode">${const HtmlEscape().convert(svg)}</textarea>
+          <textarea name="svgcode">${const HtmlEscape().convert(svg.replaceAll('/user/draft/9/', '/user/draft/${entwurfsId + 1000}/'))}</textarea>
           <input type="hidden" name="placestore" value='${const HtmlEscape().convert(formularPlacestore)}'>
           <input type="submit" name="submitbutton" value="Speichern"></form>''',
           );
@@ -1184,6 +1184,45 @@ void main() {
       {'id': 'w1', 'from': 'p1', 'to': 'p1'},
     ]);
   });
+
+  for (final (title, stored, verified) in [
+    ('turned upright by Moodle counts as the same image', jpegHeader(1200, 1600), true),
+    ('of another size stays a difference', jpegHeader(600, 800), false),
+  ]) {
+    test('learning map: a rotated JPEG $title', () async {
+      extern.lernlandkarteAnlegen = true;
+      freigaben.stufe = Bestaetigungen.keine;
+      await starten();
+      final image = await File('${ordner.path}/karte/bereiche/backgroundfile/bg.png').create(recursive: true);
+      await image.writeAsBytes(jpegHeader(1600, 1200, orientation: 6));
+      extern
+        ..hintergrundDatum = 100
+        ..hintergrundBytes = stored
+        ..hintergrundGroesse = stored.length;
+      await File('${ordner.path}/karte/lernlandkarte.json').writeAsString(
+        jsonEncode({
+          'breite': 800,
+          'orte': [
+            {'id': 'p1', 'x': 120, 'y': 900},
+          ],
+          'wege': [],
+        }),
+      );
+      final answer = await client.tool('aktivitaet_anlegen', {
+        'kurs': 12,
+        'abschnitt_id': 1,
+        'typ': 'learningmap',
+        'name': 'ZZ Karte',
+        'ordner': 'karte',
+      });
+      expect(answer, contains('verified: $verified'), reason: answer);
+      expect(
+        answer,
+        verified ? contains('aufrecht neu gespeichert') : contains('bereiche/backgroundfile/bg.png'),
+        reason: answer,
+      );
+    });
+  }
 
   test('eigene ZZ-Lernlandkarte wird verborgen über MCP angelegt und zurückgelesen', () async {
     extern.lernlandkarteAnlegen = true;

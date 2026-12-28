@@ -102,4 +102,4 @@ Fehlt ein Weg oder ein Kursname, ist ein Kurs doppelt genannt oder ist ein Ziel 
 
 ### Im Ergebnis sagen, was nicht zugesagt ist
 
-Gib die Prüfprobleme und Prüflücken auch bei einem fertigen Ziel weiter: „fertig“ bestätigt den Abschluss, nicht jede Inhaltsprüfung. Bei fehlgeschlagenen oder unklaren Zielen nennst du die Nummer und sendest nicht erneut. Enthält die Auswahl eine Lernlandkarte, verknüpft die App ihre Orte ohne `datei` nach dem Kopieren selbst, mit `datei` und auf einer anderen Instanz nicht, und das Ergebnis nennt jede Karte getrennt als verknüpft, offen oder unklar; Näheres steht in `references/lernlandkarte.md`.
+Gib die Prüfprobleme und Prüflücken auch bei einem fertigen Ziel weiter: „fertig“ bestätigt den Abschluss, nicht jede Inhaltsprüfung. Bei fehlgeschlagenen oder unklaren Zielen nennst du die Nummer und sendest nicht erneut. Enthält die Auswahl eine Lernlandkarte, verknüpft die App ihre Orte ohne `datei` nach dem Kopieren selbst, mit `datei` und auf einer anderen Instanz nicht, und das Ergebnis nennt jede Karte getrennt als verknüpft, offen oder unklar; Näheres steht in `references/lernlandkarte-ziele.md`.

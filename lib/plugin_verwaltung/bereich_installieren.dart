@@ -166,6 +166,8 @@ extension _PluginsBereichInstallieren on _PluginsBereichState {
           if (name != null) await _showUpdateFailed(laufende, name);
           return;
         }
+        // An update found earlier belongs to the replaced version.
+        _updates.remove(name);
         final e = widget.plugins.eintraege.where((e) => e.ordner == name).firstOrNull;
         if (e != null && mounted) await _entscheiden(widget.plugins.stand(e));
       } on PluginFehler catch (f) {

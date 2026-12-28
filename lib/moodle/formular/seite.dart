@@ -280,9 +280,7 @@ class Gesetzt {
     if (a == b) return true;
     // Moodle schreibt Dateitypen um: „pdf" wird „.pdf".
     if (schluessel.endsWith('filetypes')) return _dateitypen(a) == _dateitypen(b);
-    // Name und ID-Nummer sind Text, auch wenn sie wie Zahlen aussehen. Am
-    // Feldtyp lässt sich das nicht ablesen: Höchstpunkte sind auch „text".
-    if (schluessel == 'name' || schluessel == 'cmidnumber') return false;
+    if (_immerText.contains(schluessel)) return false;
     // Nur mit Komma oder Punkt: „007" bleibt von „7" verschieden.
     final zahl = RegExp(r'^-?\d+([.,]\d+)?$');
     return '$a$b'.contains(RegExp('[.,]')) &&
@@ -290,6 +288,11 @@ class Gesetzt {
         zahl.hasMatch(b) &&
         double.parse(a.replaceAll(',', '.')) == double.parse(b.replaceAll(',', '.'));
   }
+
+  /// Text, auch wenn er wie eine Zahl aussieht: Name, ID-Nummer, Kennwörter
+  /// (E49). Am Feldtyp lässt sich das nicht ablesen, Höchstpunkte sind auch
+  /// „text".
+  static const _immerText = {'name', 'cmidnumber', 'password', 'quizpassword', 'seb_quitpassword'};
 
   static String _dateitypen(String s) => [
         for (final t in s.toLowerCase().split(RegExp(r'[,;\s]+')))

@@ -26,6 +26,7 @@ const _eingebaut = [
   'meine_kurse',
   'kurs_uebersicht',
   'aktivitaet_lesen',
+  'lernlandkarte_prototyp',
   'lernlandkarte_zielkontext',
   'lernlandkarte_verknuepfungen_setzen',
   'abschnitt_lesen',

@@ -14,6 +14,7 @@
 - Einstellungen: Plugins stehen im Menü vor den KI-Werkzeugen; die zuletzt gewählte Kategorie bleibt erhalten.
 - Konten mit Rechten für die ganze Moodle-Instanz: Meldet sich ein Website-Administrationskonto an, warnt moocp einmal und kennzeichnet das Profil violett; bei Konten, die Kursbereiche auf Systemebene verwalten dürfen, steht ein Hinweis beim Profil. Gesperrt wird nichts.
 - Lernlandkarten: Beim Anlegen bestimmen Sie das Aussehen: Farben, Anzeigeschalter, gebogene Wege, Lage der Beschriftungen, mehrere Start- und Zielorte, Alternativtext und geplante Orte ohne Ziel.
+- Lernlandkarten: Vor dem Anlegen vergleichen Sie mehrere Varianten in einer HTML-Datei, spielen sie als Lernende durch und geben den gewählten Stand mit einem Klick an die KI zurück.
 - Lernlandkarten: Die KI ändert Name, Beschreibung und Abschlussregel einer vorhandenen Karte. Bild, Orte, Wege und Ziele bleiben dabei unverändert.
 - Abstimmungen: Die KI legt sie an und ändert sie, mit Antwortoptionen, Obergrenzen und Zeitraum. Antworten liest moocp nie; sobald jemand abgestimmt hat, entfernt oder leert es keine Option mehr.
 - Feedback (die Moodle-Aktivität): Die KI legt es an und ändert seine Einstellungen, auch die Seite nach der Abgabe. Sie liest die Fragen, legt neue an, ändert, ordnet und löscht sie. Eine Frage löschen oder ihre Auswahl ändern geht nur ohne Abgabe und ohne Seitenumbruch; sonst tun Sie das in Moodle. Antworten liest moocp nie.

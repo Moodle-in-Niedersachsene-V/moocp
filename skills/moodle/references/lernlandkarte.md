@@ -64,7 +64,11 @@ Zeigt Moodle nicht mehr den zuletzt gelesenen Stand, bricht das Werkzeug ab: neu
 
 Die Freigabe nennt jede Änderung. Berichte `verified` wörtlich und nenne der Lehrkraft den Ordner mit dem alten Stand, den die Antwort nennt: Mit `ordner` und `vollstaendig: true` schreibst du ihn zurück. Er bleibt bis zum Beenden der App.
 
-Auch eine in Moodle von Hand gebaute Karte lässt sich so ändern; was das Format nicht kennt, bleibt stehen. Ginge dabei etwas verloren (andere Breite, ein Weg in unbekannter Form an einem verschobenen Ort, fehlerhaft angelegte Kartendaten), bricht das Werkzeug vor dem Schreiben ab; sag, was es meldet. Orte, Wege, Ziele, Start- und Zielorte zu ändern kann ändern, wer die Karte abgeschlossen hat: Nenne das im Plan, wenn sie eine Abschlussregel hat.
+Auch eine in Moodle von Hand gebaute Karte lässt sich so ändern; was das Format nicht kennt, bleibt stehen. Ginge dabei etwas verloren (andere Breite, ein Weg in unbekannter Form an einem verschobenen Ort), bricht das Werkzeug vor dem Schreiben ab; sag, was es meldet. Orte, Wege, Ziele, Start- und Zielorte zu ändern kann ändern, wer die Karte abgeschlossen hat: Nenne das im Plan, wenn sie eine Abschlussregel hat.
+
+## Fehlerhafte Karte reparieren
+
+Frühere Versionen von moocp haben Karten fehlerhaft angelegt: Das Bild wird nicht gezeichnet, nach einem Abschluss erscheint kein nächster Ort, alle Wege sind von Anfang an sichtbar. `aktivitaet_lesen` nennt dann unter „Fehlerhaft angelegt“, was bei dieser Karte abweicht. Lege keine neue Karte an: Nenne im Plan die Befunde und warte auf ein Ja, dann `lernlandkarte_aendern` mit cmid, Name und `reparieren: true`, ohne `karte` und `ordner`. Adresse, Orte, Wege, Ziele, Rollen, Titel und die bisher gezeichneten Farben bleiben; eine Karte im alten Maß 1000 × 560 wird auf 800 umgerechnet, die Orte behalten ihre Lage im Bild. Zeige der Lehrkraft danach die Karte (`bildschirmfoto` oder in Moodle) und frag, ob die Farben zum jetzt sichtbaren Bild passen. Weitere Änderungen sind ein eigener Aufruf. Der gesicherte alte Stand ist nur zum Nachsehen; `ordner` schreibt den Fehler nicht zurück.
 
 ## Kartenprototyp
 

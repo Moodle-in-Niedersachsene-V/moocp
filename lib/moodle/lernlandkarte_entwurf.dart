@@ -11,6 +11,8 @@ import 'image_size.dart';
 import 'lernlandkarte.dart' show ortsziel, titleNamesPlace;
 import 'moodle_antwort.dart';
 
+part 'lernlandkarte_repair.dart';
+
 /// The plugin's unit: fixed width, the height follows the image.
 const mapWidth = 800;
 
@@ -565,8 +567,7 @@ Map<String, Object?> mapFormat(
   }
 
   String text(String tag, String id) => find(tag, id)?.innerText ?? '';
-  final viewBox = (svg?.rootElement.getAttribute('viewBox') ?? '').trim().split(RegExp(r'\s+'));
-  final width = viewBox.length == 4 ? num.tryParse(viewBox[2]) : null;
+  final width = svg == null ? null : _viewBox(svg)?.width;
   final starting = marked('startingplaces'), targets = marked('targetplaces');
   final places = <Map<String, Object?>>[];
   for (final entry in list('places')) {
@@ -596,10 +597,23 @@ Map<String, Object?> mapFormat(
       if (cmid != 0) 'ziel': {'cmid': cmid, 'name': activityNames[cmid] ?? '(nicht im Kurs)'},
     });
   }
-  String colour(String key, String fallback) => store[key] is String ? store[key] as String : fallback;
-  final line = colour('strokecolor', '#ffffff');
+  // Without the style block the attributes of the drawing decide the look (maps of
+  // earlier versions, #806), and nothing hides the labels.
+  final styled = svg != null && svg.rootElement.findAllElements('style').isNotEmpty;
+  String? drawn(String css, String attribute) {
+    final value = svg?.rootElement
+        .findAllElements('*')
+        .where((e) => e.getAttribute('class')?.split(' ').contains(css) ?? e.name.local == css)
+        .firstOrNull
+        ?.getAttribute(attribute);
+    return !styled && RegExp(r'^#[0-9a-fA-F]{6}$').hasMatch(value ?? '') ? value : null;
+  }
+
+  String colour(String key, String fallback, [String? shown]) =>
+      shown ?? (store[key] is String ? store[key] as String : fallback);
+  final line = colour('strokecolor', '#ffffff', drawn('learningmap-path', 'stroke'));
   for (final path in list('paths')) {
-    final from = path['fid'], to = path['sid'];
+    final from = path['fid'] ?? path['from'], to = path['sid'] ?? path['to'];
     final d = find('path', '${path['id']}')?.getAttribute('d');
     if (from is! String || to is! String) {
       gaps?.add('Ein Weg ohne Anfang oder Ende fehlt im Kartenformat.');
@@ -614,22 +628,24 @@ Map<String, Object?> mapFormat(
       'beschreibung': text('desc', 'desc-${store['mapid']}').trim(),
     },
     'farben': {
-      'ort': colour('placecolor', '#c01c28'),
+      'ort': colour('placecolor', '#c01c28', drawn('learningmap-place', 'stroke')),
       'besucht': colour('visitedcolor', '#26a269'),
       'linie': line,
-      'text': colour('textcolor', line),
+      'text': colour('textcolor', line, drawn('text', 'fill')),
     },
     'anzeige': {
       for (final MapEntry(key: name, value: key) in _switchKeys.entries)
-        name: key == 'strokeopacity' ? (num.tryParse('${store[key]}') ?? 1) < 1 : store[key] == true,
+        name: key == 'strokeopacity'
+            ? (num.tryParse('${store[key]}') ?? 1) < 1
+            : store[key] == true || (key == 'showtext' && !styled),
     },
     'orte': places,
     'wege': [
       for (final path in list('paths'))
-        if (path['fid'] is String && path['sid'] is String)
+        if ((path['fid'] ?? path['from']) is String && (path['sid'] ?? path['to']) is String)
           {
-            'von': path['fid'],
-            'nach': path['sid'],
+            'von': path['fid'] ?? path['from'],
+            'nach': path['sid'] ?? path['to'],
             'bogen': ?_bowOf(find('path', '${path['id']}')?.getAttribute('d')),
           },
     ],
@@ -727,7 +743,7 @@ typedef MapImage = ({String name, int height, String url});
   final entries = list('places').whereType<Map>().toList();
   if (entries.length != before.places.length) unfit('Orte in den Kartendaten fehlen in der Zeichnung');
   if (list('paths').any((e) => e is! Map || e['fid'] is! String || e['sid'] is! String)) {
-    unfit('Wege stehen nicht so in den Kartendaten, wie das Plugin sie liest (fehlerhaft angelegte Karte)');
+    unfit('die Karte ist fehlerhaft angelegt (Wege in alter Form); erst mit reparieren: true reparieren');
   }
 
   final old = {for (final o in before.places) o.id: o};
@@ -927,4 +943,11 @@ typedef MapImage = ({String name, int height, String url});
     points: points,
     placesChanged: placesChanged,
   );
+}
+
+/// viewBox width and height of the drawing, null if it has none.
+({num width, num height})? _viewBox(XmlDocument svg) {
+  final parts = (svg.rootElement.getAttribute('viewBox') ?? '').trim().split(RegExp(r'\s+'));
+  final width = parts.length == 4 ? num.tryParse(parts[2]) : null, height = parts.length == 4 ? num.tryParse(parts[3]) : null;
+  return width == null || height == null || width <= 0 || height <= 0 ? null : (width: width, height: height);
 }

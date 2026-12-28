@@ -19,6 +19,7 @@
 - Lernlandkarten: Im Kartenprototyp verschieben Sie Orte, Beschriftungen und Wege selbst und fügen welche hinzu oder löschen sie, mit dem Karteneditor Ihrer Moodle-Instanz.
 - Lernlandkarten: Die KI ändert Name, Beschreibung und Abschlussregel einer vorhandenen Karte. Bild, Orte, Wege und Ziele bleiben dabei unverändert.
 - Lernlandkarten: Die KI gestaltet eine vorhandene Karte um – Bild, Orte, Wege, Beschriftungen, Farben, Anzeige und Ziele –, auch eine in Moodle von Hand gebaute. Die Karte behält ihre Adresse, die Freigabe nennt jede Änderung, und der alte Stand lässt sich zurückschreiben.
+- Lernlandkarten: Karten, die frühere Versionen fehlerhaft angelegt haben (ohne Bild, ohne nächsten Ort), erkennt die KI und repariert sie an Ort und Stelle; Adresse, Orte und Ziele bleiben.
 - Abstimmungen: Die KI legt sie an und ändert sie, mit Antwortoptionen, Obergrenzen und Zeitraum. Antworten liest moocp nie; sobald jemand abgestimmt hat, entfernt oder leert es keine Option mehr.
 - Feedback (die Moodle-Aktivität): Die KI legt es an und ändert seine Einstellungen, auch die Seite nach der Abgabe. Sie liest die Fragen, legt neue an, ändert, ordnet und löscht sie. Eine Frage löschen oder ihre Auswahl ändern geht nur ohne Abgabe und ohne Seitenumbruch; sonst tun Sie das in Moodle. Antworten liest moocp nie.
 - Foren: Die KI legt sie an und ändert ihre Einstellungen. Bei verbindlichem oder automatischem Abonnement sagt moocp, dass Moodle die Teilnehmenden abonniert; Beiträge liest es dabei nicht.

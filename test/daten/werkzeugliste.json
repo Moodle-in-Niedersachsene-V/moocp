@@ -252,7 +252,7 @@
       },
       {
         "name": "lernlandkarte_aendern",
-        "description": "Ändert Hintergrundbild, Orte, Wege, Beschriftungen, Farben, Anzeige, Alternativtext und Ziele einer vorhandenen Lernlandkarte; Aktivität und Adresse bleiben. Der gewünschte Stand steht im Kartenformat, so wie aktivitaet_lesen ihn in lernlandkarte.json liefert (Skill moodle, references/lernlandkarte.md). Entweder karte (nur die Änderungen) oder ordner (der gelesene, bearbeitete Ordner; ein anderes Bild in bereiche/backgroundfile/ ersetzt das Hintergrundbild). Was nicht genannt ist, bleibt: Orte gelten je id, Wege je von und nach, farben, anzeige und alternativtext je Eintrag; \"ziel\": null löst ein Ziel, \"bogen\": null macht den Weg gerade. Entfernen nur mit vollstaendig: true: Dann sind orte und wege die ganzen Listen, was fehlt, wird entfernt (die Wege eines entfernten Orts mit entfernen). Vor dem Schreiben legt die App den alten Stand samt Bild im Arbeitsordner ab und nennt den Ordner; zurück mit ordner und vollstaendig: true. vollstaendig: true setzt aktivitaet_lesen voraus; zeigt Moodle nicht mehr den zuletzt gelesenen Stand, ändert das Werkzeug nichts (neu lesen). Nennt jede Änderung in der Freigabe und liest zurück. Name, Beschreibung und Abschlussregel: aendern.",
+        "description": "Ändert Hintergrundbild, Orte, Wege, Beschriftungen, Farben, Anzeige, Alternativtext und Ziele einer vorhandenen Lernlandkarte; Aktivität und Adresse bleiben. Der gewünschte Stand steht im Kartenformat, so wie aktivitaet_lesen ihn in lernlandkarte.json liefert (Skill moodle, references/lernlandkarte.md). Entweder karte (nur die Änderungen) oder ordner (der gelesene, bearbeitete Ordner; ein anderes Bild in bereiche/backgroundfile/ ersetzt das Hintergrundbild). Was nicht genannt ist, bleibt: Orte gelten je id, Wege je von und nach, farben, anzeige und alternativtext je Eintrag; \"ziel\": null löst ein Ziel, \"bogen\": null macht den Weg gerade. Entfernen nur mit vollstaendig: true: Dann sind orte und wege die ganzen Listen, was fehlt, wird entfernt (die Wege eines entfernten Orts mit entfernen). Vor dem Schreiben legt die App den alten Stand samt Bild im Arbeitsordner ab und nennt den Ordner; zurück mit ordner und vollstaendig: true. vollstaendig: true setzt aktivitaet_lesen voraus; zeigt Moodle nicht mehr den zuletzt gelesenen Stand, ändert das Werkzeug nichts (neu lesen). Nennt jede Änderung in der Freigabe und liest zurück. Meldet aktivitaet_lesen eine fehlerhaft angelegte Karte, repariert reparieren: true (allein, ohne karte und ordner) sie an Ort und Stelle. Name, Beschreibung und Abschlussregel: aendern.",
         "inputSchema": {
           "type": "object",
           "properties": {
@@ -275,6 +275,10 @@
             },
             "vollstaendig": {
               "description": "orte und wege sind die ganzen Listen; Fehlendes entfernen",
+              "type": "boolean"
+            },
+            "reparieren": {
+              "description": "Fehler früher angelegter Karten beheben; sonst nichts ändern",
               "type": "boolean"
             }
           },

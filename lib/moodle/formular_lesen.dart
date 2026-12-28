@@ -247,6 +247,13 @@ class FormularGelesen implements GelesenerStand {
           '${zielText == null ? '' : ' · $zielText'}',
         );
       }
+      final defects = mapDefects(lernlandkarte!['svgcode'], store);
+      if (defects.isNotEmpty) {
+        b.writeln(
+          'Fehlerhaft angelegt: ${defects.join('; ')}. '
+          'Reparieren mit lernlandkarte_aendern(reparieren: true).',
+        );
+      }
       b.writeln('Der Stand im Kartenformat steht in lernlandkarte.json; ändern mit lernlandkarte_aendern.');
     }
     b.write(uebersichtText(auswertungen, dateiinfo));

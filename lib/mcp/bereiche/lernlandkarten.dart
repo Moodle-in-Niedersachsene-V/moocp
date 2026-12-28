@@ -183,7 +183,8 @@ void lernlandkartenRegistrieren(
         'Schreiben legt die App den alten Stand samt Bild im Arbeitsordner ab und nennt den Ordner; '
         'zurück mit ordner und vollstaendig: true. vollstaendig: true setzt aktivitaet_lesen voraus; zeigt Moodle '
         'nicht mehr den zuletzt gelesenen Stand, ändert das Werkzeug nichts (neu lesen). Nennt jede Änderung in der Freigabe und liest zurück. '
-        'Name, Beschreibung und Abschlussregel: aendern.',
+        'Meldet aktivitaet_lesen eine fehlerhaft angelegte Karte, repariert reparieren: true (allein, ohne karte '
+        'und ordner) sie an Ort und Stelle. Name, Beschreibung und Abschlussregel: aendern.',
     parameter: {
       'cmid': cmidSchema,
       'name': nameSchema,
@@ -193,6 +194,7 @@ void lernlandkartenRegistrieren(
       ),
       'ordner': JsonSchema.string(description: 'Ordner im Arbeitsordner mit lernlandkarte.json'),
       'vollstaendig': JsonSchema.boolean(description: 'orte und wege sind die ganzen Listen; Fehlendes entfernen'),
+      'reparieren': JsonSchema.boolean(description: 'Fehler früher angelegter Karten beheben; sonst nichts ändern'),
     },
     pflicht: ['cmid', 'name'],
     zerstoerend: true,
@@ -208,6 +210,7 @@ void lernlandkartenRegistrieren(
         karte: a['karte'],
         ordner: a['ordner'] as String?,
         vollstaendig: a['vollstaendig'] == true,
+        reparieren: a['reparieren'] == true,
         pruefeBindung: () {
           if (bereich.profil.kennung != kennung || moodle.basis != basis || !moodle.anmeldungBesteht) {
             throw MoodleFehler('Profil oder Instanz hat sich geändert. Nichts geändert; neu lesen.');

@@ -49,6 +49,8 @@ class KartenDoppel extends MoodleDoppel {
     'textcolor': '#ffffff',
     'strokeopacity': 1,
     'showtext': true,
+    'hidepaths': false,
+    'usecheckmark': false,
     'height': 600,
     'width': 800,
     'zzEigenes': 'bleibt',
@@ -121,9 +123,24 @@ class KartenDoppel extends MoodleDoppel {
         '<script>M.form_filemanager.init(Y, ${jsonEncode({'target': 'id_backgroundfile', 'itemid': int.parse(draft), 'client_id': 'c', 'list': files})});</script></form>';
   }
 
+  /// The form of a new map, with the plugin's skeleton.
+  String _newForm() =>
+      '<script>M.cfg = {"sesskey":"${MoodleDoppel.sesskey}","courseId":${MoodleDoppel.kurs},"contextid":"55"};</script>'
+      '<form class="mform" method="post" action="$basis/course/modedit.php">'
+      '<input type="hidden" name="sesskey" value="${MoodleDoppel.sesskey}">'
+      '<input type="hidden" name="modulename" value="learningmap">'
+      '<input type="hidden" name="course" value="${MoodleDoppel.kurs}">'
+      '<textarea name="svgcode">${const HtmlEscape().convert(mapSkeleton('neu'))}</textarea>'
+      '<input type="hidden" name="placestore" value="{&quot;mapid&quot;:&quot;neu&quot;,&quot;editmode&quot;:true}">'
+      '</form>';
+
   @override
   Future<bool> sonderAnfrage(HttpRequest r, String path, Map<String, String> query) async {
-    if (r.method == 'GET' && path == '/course/modedit.php' && query['update'] == '$mapCmid') {
+    if (r.method == 'GET' && path == '/course/modedit.php' && query['add'] == 'learningmap') {
+      r.response
+        ..headers.contentType = ContentType.html
+        ..write(_newForm());
+    } else if (r.method == 'GET' && path == '/course/modedit.php' && query['update'] == '$mapCmid') {
       r.response
         ..headers.contentType = ContentType.html
         ..write(_form());

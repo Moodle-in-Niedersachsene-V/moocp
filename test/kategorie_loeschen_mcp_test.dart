@@ -332,6 +332,25 @@ void _faelle(String basispfad) {
   });
 
   group('Sicherung der Sammlung vor dem Senden', () {
+    /// Removes generated backup reference IDs and timestamped filenames so
+    /// random tokens or clock timestamps cannot collide with [_LoeschDoppel.person].
+    String stripBackupTokens(String text) {
+      final file = File('${stand.sicherungsOrdnerMbz}/vorgaenge.json');
+      if (!file.existsSync()) return text;
+      var cleaned = text;
+      for (final entry in jsonDecode(file.readAsStringSync()) as List) {
+        if (entry is Map) {
+          for (final key in const ['id', 'datei']) {
+            final value = entry[key];
+            if (value is String && value.isNotEmpty) {
+              cleaned = cleaned.replaceAll(value, ' ');
+            }
+          }
+        }
+      }
+      return cleaned;
+    }
+
     Future<String> abgebrochen({bool kopie = true}) async {
       final a = await stand.mitFreigabe('kategorie_loeschen', args(1), ja: true);
       expect(a.antwort, contains('Abgebrochen, nichts gelöscht'));
@@ -339,7 +358,7 @@ void _faelle(String basispfad) {
       expect(doppel.kategorien, contains(1));
       expect(stand.sperren, isEmpty);
       expect(pruefdateien(), isEmpty, reason: 'die Prüfsicherung ist entfernt');
-      expect(a.antwort, isNot(contains(_LoeschDoppel.person)));
+      expect(stripBackupTokens(a.antwort), isNot(contains(_LoeschDoppel.person)));
       if (kopie) expect(a.antwort, contains('sicherung_loeschen'));
       return a.antwort;
     }

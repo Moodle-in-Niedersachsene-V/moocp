@@ -20,6 +20,12 @@ class _Moodle extends MoodleDoppel {
   /// Activities whose form Moodle does not deliver.
   final unreadable = <int>{};
 
+  /// Activities whose form a protection service holds back.
+  final challenged = <int>{};
+
+  /// The activities whose forms were asked for, in order.
+  final forms = <int>[];
+
   /// The editor's modules; a test changes it to another plugin version.
   String Function(String module) editor = mapEditorSource;
 
@@ -28,6 +34,14 @@ class _Moodle extends MoodleDoppel {
     if (await serveMapEditor(r, path, editor)) return true;
     final cmid = int.tryParse(query['update'] ?? '');
     if (r.method != 'GET' || path != '/course/modedit.php' || cmid == null) return false;
+    forms.add(cmid);
+    if (challenged.contains(cmid)) {
+      r.response
+        ..statusCode = HttpStatus.forbidden
+        ..headers.set('cf-mitigated', 'challenge');
+      await r.response.close();
+      return true;
+    }
     if (unreadable.contains(cmid)) {
       r.response.statusCode = HttpStatus.notFound;
       await r.response.close();
@@ -142,6 +156,22 @@ void main() {
       allOf(contains('Kartenprototyp geschrieben'), contains('Abschlussverfolgung nicht geprüft: „ZZ Zwei“')),
       reason: answer,
     );
+  });
+
+  test('when Moodle does not answer, the other targets are not asked for', () async {
+    moodle.challenged.add(101);
+
+    final answer = await build({'a': chainMap()});
+
+    expect(
+      answer,
+      allOf(
+        contains('Kartenprototyp geschrieben'),
+        contains('Abschlussverfolgung nicht geprüft: „ZZ Eins“, „ZZ Zwei“, „ZZ Drei“'),
+      ),
+      reason: answer,
+    );
+    expect(moodle.forms, [101]);
   });
 
   test('a long title of an existing map is a hint only', () async {

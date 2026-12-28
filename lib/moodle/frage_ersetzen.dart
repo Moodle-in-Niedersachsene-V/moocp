@@ -72,7 +72,7 @@ Future<String> frageErsetzen(
   if ({for (final (c, _) in tests) c}.length != tests.length) throw MoodleFehler('Ein Test ist doppelt genannt.');
   for (final cmid in [sammlung, for (final (c, _) in tests) c]) {
     final record = Schreibdatensatz(moodle, Formularziel.inhalt(cmid));
-    if (record.offen) return record.hinweis;
+    if (record.offen) return record.blockedNotice;
   }
   final altGeprueft = (await loeschenPruefen(moodle, sammlung, [(frage, name)])).single;
   final alt = altGeprueft.frage;
@@ -191,7 +191,7 @@ Future<String> frageErsetzen(
         throw MoodleFehler('Seit der Freigabe hat sich Test „${c.name}“ geändert. Nichts geändert.');
       }
       final record = Schreibdatensatz(moodle, Formularziel.inhalt(t.cmid));
-      if (record.offen) return record.hinweis;
+      if (record.offen) return record.blockedNotice;
     }
 
     // --- Ausführen ---------------------------------------------------------

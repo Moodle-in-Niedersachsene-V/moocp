@@ -2033,7 +2033,7 @@ void _tests(String basispfad) {
       moodle.kartenSpeichern = null;
       final dialoge = kartenDialoge;
       final nochmal = await setzen();
-      expect(nochmal, contains('Nicht erneut schreiben'));
+      expect(nochmal, contains('Nichts gesendet'));
       expect(kartenDialoge, dialoge, reason: 'gesperrt: keine neue Freigabe');
       expect(moodle.kartenSpeicherungen, 0);
     });

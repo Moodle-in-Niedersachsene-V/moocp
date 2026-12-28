@@ -97,7 +97,7 @@ Future<String> fragenVersionImportieren(
   _standPruefen(zuordnungen, uebergehen);
   for (final z in zuordnungen) {
     final datensatz = Schreibdatensatz(moodle, Formularziel.frage(sammlung, z.aktuell.id!));
-    if (datensatz.offen) return '„${z.aktuell.name}" (Sachnummer ${z.aktuell.idnummer}): ${datensatz.hinweis}';
+    if (datensatz.offen) return '„${z.aktuell.name}" (Sachnummer ${z.aktuell.idnummer}): ${datensatz.blockedNotice}';
   }
 
   // --- 3. Plugin --------------------------------------------------------------

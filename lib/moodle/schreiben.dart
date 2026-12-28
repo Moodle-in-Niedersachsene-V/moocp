@@ -251,7 +251,7 @@ Future<Schreibergebnis> schreibvorgang<S>(
   Schreibauftrag<S> auftrag,
 ) async {
   final datensatz = Schreibdatensatz(moodle, auftrag.ziel);
-  if (datensatz.offen) return Schreibergebnis(datensatz.hinweis, sperrhinweis: datensatz.hinweis);
+  if (datensatz.offen) return Schreibergebnis(datensatz.blockedNotice, sperrhinweis: datensatz.blockedNotice);
 
   void namePruefen(S stand) {
     if (auftrag.name case final NameGeprueft<S> n) n._pruefen(stand);
@@ -313,7 +313,7 @@ Future<Schreibergebnis> _nachFreigabe<S>(
   Future<T> Function<T>(Future<T> Function() tu) unterOrdner,
 ) =>
     unterOrdner(() => ordnerSperre(datensatz.sperrpfad, () async {
-      if (datensatz.offen) return Schreibergebnis(datensatz.hinweis, sperrhinweis: datensatz.hinweis);
+      if (datensatz.offen) return Schreibergebnis(datensatz.blockedNotice, sperrhinweis: datensatz.blockedNotice);
       final aktuell = await auftrag.lesen();
       Never geaendert(String was) => throw MoodleFehler(
             'Seit der Freigabe hat sich in Moodle etwas geändert: $was Nichts geändert -- bitte neu lesen und die '

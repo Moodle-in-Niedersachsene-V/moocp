@@ -417,7 +417,7 @@ Future<String> createCourseBadges(
   final wanted = [for (final (i, raw) in badges.indexed) await _badgeOf(raw, i, course, workFolder)];
   final target = Formularziel.kursbadges(course);
   final record = Schreibdatensatz(moodle, target);
-  if (record.offen) return record.hinweis;
+  if (record.offen) return record.blockedNotice;
 
   // All before asking: rights, switched-off badges, unknown activities and
   // other badges that are not switched-on badges of this course.

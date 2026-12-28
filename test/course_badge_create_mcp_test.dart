@@ -144,7 +144,7 @@ void _cases(String basispfad) {
     expect(doppel.schreibversuche, hasLength(1));
     expect(stand.sperren, hasLength(1));
     doppel.ohneAntwortAb = null;
-    expect(await create([badge('ZZ Drei')]), contains('Nicht erneut schreiben'));
+    expect(await create([badge('ZZ Drei')]), contains('Nichts gesendet'));
     expect(doppel.schreibversuche, hasLength(1));
   });
 

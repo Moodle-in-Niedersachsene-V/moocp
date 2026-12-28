@@ -288,7 +288,7 @@ void _sichtbarkeitTests(String basispfad) {
         'sichtbarkeit_setzen',
         {'kurs': MoodleDoppel.kurs, 'cmid': 11, 'name': 'ZZ Seite A', 'sichtbar': false},
       );
-      expect(blockiert, contains('Ausgang unklar'));
+      expect(blockiert, contains('Nichts gesendet'));
       expect(doppel.schreibversuche, hasLength(1));
     });
 
@@ -396,7 +396,7 @@ void _verschiebenTests(String basispfad) {
         'verschieben',
         {'kurs': MoodleDoppel.kurs, 'cmid': 11, 'name': 'ZZ Seite A', 'ziel_abschnitt_id': 3},
       );
-      expect(blockiert, contains('Ausgang unklar'));
+      expect(blockiert, contains('Nichts gesendet'));
       expect(doppel.schreibversuche, hasLength(1));
     });
   });

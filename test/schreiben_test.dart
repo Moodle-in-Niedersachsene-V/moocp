@@ -122,10 +122,60 @@ void main() {
         expect(e.text, contains(e.sperrhinweis!));
         expect(offeneSperren(_zugang), hasLength(1));
         final zweite = await _ausfuehren(auftrag);
+        expect(zweite.text, contains('Nichts gesendet'));
+        expect(zweite.text, contains(auftrag.ziel.bezeichnung));
         expect(zweite.text, contains('aendern_status'));
+        expect(zweite.text, contains('wiederholt werden'));
+        expect(zweite.text, isNot(contains('Ausgang unklar')));
+        expect(zweite.text, isNot(contains('Nicht erneut schreiben')));
         expect(_getan, ['ZZ']);
       });
     }
+
+    test('concurrent write on same target reports nothing sent and allows retry after completion', () async {
+      final firstStarted = Completer<void>();
+      final finishFirst = Completer<void>();
+      final target = Formularziel.kurs(12);
+      Schreibauftrag<String> courseOrder(List<Schreibaktion> actions) => Schreibauftrag<String>(
+        ziel: target,
+        name: const OhneNamenspruefung('course'),
+        lesen: () async => _inhalt,
+        stand: (s) => {'inhalt': s},
+        zielstand: (_) => {'inhalt': 'neu'},
+        anfrage: (_) async => FreigabeAnfrage(titel: 'ZZ schreiben?', punkte: const [], vergleich: const []),
+        aktionen: (_) => actions,
+        pruefen: (_) async => const Rueckprobe(),
+        meldung: (_, wieGeplant) => wieGeplant ? 'Geschrieben.' : 'Nicht wie geplant.',
+      );
+
+      final first = _ausfuehren(courseOrder([
+        Schreibaktion('ZZ first', () async => () async {
+          _getan.add('ZZ first');
+          firstStarted.complete();
+          await finishFirst.future;
+        }),
+      ]));
+      await firstStarted.future;
+      final blockingId = Schreibdatensatz(_zugang, target).id;
+
+      final blocked = await _ausfuehren(courseOrder([_aktion('ZZ second')]));
+      expect(blocked.verified, isFalse);
+      expect(blocked.text, contains('Nichts gesendet'));
+      expect(blocked.text, contains('Kurs 12'));
+      expect(blocked.text, contains(blockingId));
+      expect(blocked.text, contains('aendern_status(vorgang: "$blockingId")'));
+      expect(blocked.text, contains('wiederholt werden'));
+      expect(blocked.text, isNot(contains('Ausgang unklar')));
+      expect(blocked.text, isNot(contains('Nicht erneut schreiben')));
+      expect(_getan, ['ZZ first']);
+
+      finishFirst.complete();
+      expect((await first).verified, isTrue);
+
+      final retried = await _ausfuehren(courseOrder([_aktion('ZZ second')]));
+      expect(retried.verified, isTrue);
+      expect(_getan, ['ZZ first', 'ZZ second']);
+    });
   });
 
   group('Mehrere Aktionen', () {

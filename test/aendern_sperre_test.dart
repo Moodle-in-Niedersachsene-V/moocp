@@ -221,8 +221,66 @@ void main() {
     await formularLesen(zugang, Formularziel.aktivitaet(101), arbeitsordner.path);
     final wiederholt = await aendern(zugang, freigaben,
         ordner: ordner, arbeitsordner: arbeitsordner.path);
+    expect(wiederholt, contains('Nichts gesendet'));
+    expect(wiederholt, contains('cmid 101'));
+    expect(wiederholt, contains(nummer));
     expect(wiederholt, contains('aendern_status'));
+    expect(wiederholt, isNot(contains('Ausgang unklar')));
     expect(doppel.speichern, hasLength(1));
+  });
+
+  test('aendern_status names the target in every status reply', () async {
+    final target = Formularziel.aktivitaet(101);
+    final label = target.bezeichnung;
+
+    // Open record with unchanged state, then confirmed target state, then already completed.
+    final ordner = await geaendertStarten();
+    doppel.antwortAbbrechen = true;
+    final ergebnis = aendern(zugang, freigaben, ordner: ordner, arbeitsordner: arbeitsordner.path);
+    await aufFreigabe();
+    freigaben.entscheiden(true);
+    final nummer = RegExp(r'Vorgang ([a-f0-9]{64})').firstMatch(await ergebnis)!.group(1)!;
+
+    final openStatus = await aendernStatus(zugang, vorgang: nummer, arbeitsordner: arbeitsordner.path);
+    expect(openStatus, allOf(contains('Ausgang unklar'), contains(label)));
+
+    doppel.text = '<p>ZZ Text</p><p>ZZ Zusatz</p>';
+    final confirmed = await aendernStatus(zugang, vorgang: nummer, arbeitsordner: arbeitsordner.path);
+    expect(confirmed, allOf(contains(label), contains('Zielstand bestätigt (verified: true)')));
+
+    final completed = await aendernStatus(zugang, vorgang: nummer, arbeitsordner: arbeitsordner.path);
+    expect(completed, allOf(contains(label), contains('abgeschlossen (verified: true)')));
+
+    // Records with non-open terminal states also name their target.
+    for (final (finish, expected) in <(void Function(Schreibdatensatz), String)>[
+      ((r) => r.angenommen(), 'nicht zurückgelesen'),
+      ((r) => r.verwerfen(), 'nicht gespeichert'),
+      ((r) => r.rueckgelesen(), 'weicht vom Ziel ab'),
+    ]) {
+      final courseTarget = Formularziel.kurs(12);
+      final record = Schreibdatensatz(zugang, courseTarget)..beginnen(const {}, const {});
+      finish(record);
+      final reply = await aendernStatus(zugang, vorgang: record.id, arbeitsordner: arbeitsordner.path);
+      expect(reply, allOf(contains(courseTarget.bezeichnung), contains(expected)));
+    }
+
+    // Lifted lock names target both when lifted and when queried again.
+    final courseTarget = Formularziel.kurs(12);
+    final openRecord = Schreibdatensatz(zugang, courseTarget)..beginnen(const {}, const {});
+    final liftFuture = aendernStatus(
+      zugang,
+      vorgang: openRecord.id,
+      arbeitsordner: arbeitsordner.path,
+      freigaben: freigaben,
+      aufheben: true,
+    );
+    await aufFreigabe();
+    freigaben.entscheiden(true);
+    expect(await liftFuture, allOf(contains(courseTarget.bezeichnung), contains('aufgehoben')));
+    expect(
+      await aendernStatus(zugang, vorgang: openRecord.id, arbeitsordner: arbeitsordner.path),
+      allOf(contains(courseTarget.bezeichnung), contains('Sperre in der App aufgehoben')),
+    );
   });
 
   test('Sammeländerung behauptet nach POST-Abbruch keine Speicherung', () async {

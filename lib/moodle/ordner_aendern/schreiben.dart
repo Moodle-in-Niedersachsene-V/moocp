@@ -49,7 +49,7 @@ Future<(String, bool)> _schreibenOhneSperre(
 ) async {
   final vorgang = Schreibdatensatz(moodle, a.ziel);
   return ordnerSperre(vorgang.sperrpfad, () async {
-    if (vorgang.offen) return (vorgang.hinweis, false);
+    if (vorgang.offen) return (vorgang.blockedNotice, false);
     try {
       final ergebnis = await _schreibenMitProbe(
         moodle,
@@ -371,29 +371,32 @@ Future<String> aendernStatus(
     () => ordnerSperre(v.sperrpfad, () async {
       final j = v.lesen()!;
       if (j.status == Schreibstatus.bestaetigt) {
-        return 'Vorgang $vorgang abgeschlossen (verified: true).';
+        return 'Vorgang $vorgang (${ziel.bezeichnung}) abgeschlossen (verified: true).';
       }
       if (j.status == Schreibstatus.angenommen) {
-        return 'Vorgang $vorgang: Moodle hat das Schreiben beantwortet; Inhalt, Darstellung und Mailversand '
+        return 'Vorgang $vorgang (${ziel.bezeichnung}): Moodle hat das Schreiben beantwortet; Inhalt, Darstellung und Mailversand '
             'nicht zurückgelesen, nicht geprüft (verified: false). Nicht allein deshalb wiederholen.';
       }
-      if (j.status == Schreibstatus.nichtGespeichert) return 'Vorgang $vorgang: ausdrücklich nicht gespeichert (verified: false).';
+      if (j.status == Schreibstatus.nichtGespeichert) {
+        return 'Vorgang $vorgang (${ziel.bezeichnung}): ausdrücklich nicht gespeichert (verified: false).';
+      }
       if (j.status == Schreibstatus.aufgehoben) {
-        return 'Vorgang $vorgang: Die Lehrkraft hat die Sperre in der App aufgehoben (verified: false). Neu lesen, '
+        return 'Vorgang $vorgang (${ziel.bezeichnung}): Die Lehrkraft hat die Sperre in der App aufgehoben (verified: false). Neu lesen, '
             'bevor etwas geändert wird.';
       }
       if (j.status == Schreibstatus.rueckgelesen) {
-        return 'Vorgang $vorgang: Moodle wurde nach dem Senden gelesen und weicht vom Ziel ab (verified: false). '
+        return 'Vorgang $vorgang (${ziel.bezeichnung}): Moodle wurde nach dem Senden gelesen und weicht vom Ziel ab (verified: false). '
             'Keine Sperre; frisch lesen und neu planen.';
       }
 
       Future<String> ungeklaert(String befund) async {
+        final header = '${v.hinweis}\nZiel: ${ziel.bezeichnung}.\n$befund';
         if (!aufheben) {
-          return '${v.hinweis}\n$befund'
+          return '$header'
               '${freigaben == null ? '' : '\nHat die Lehrkraft in Moodle nachgesehen und ist die Sperre nicht mehr nötig, '
                   'aendern_status mit sperre_aufheben aufrufen: Die Lehrkraft entscheidet dann in der App.'}';
         }
-        if (freigaben == null) return '${v.hinweis}\n$befund\nDie Sperre lässt sich hier nicht aufheben.';
+        if (freigaben == null) return '$header\nDie Sperre lässt sich hier nicht aufheben.';
         final frei = await freigaben.anfragen(FreigabeAnfrage(
           testziel: Testziel(
           kurse: [if (ziel.art == Zielart.kurs) ziel.id],
@@ -415,10 +418,10 @@ Future<String> aendernStatus(
           // Eine Entscheidung der Lehrkraft, keine Freigabe zum Schreiben.
           ab: Bestaetigungen.keine,
         ));
-        if (!frei) return '${v.hinweis}\n$befund\nDie Lehrkraft hat die Sperre bestehen lassen.';
+        if (!frei) return '$header\nDie Lehrkraft hat die Sperre bestehen lassen.';
         // Aufgehoben, nicht verworfen: Der Ausgang bleibt unklar.
         sperreAufheben(moodle, vorgang);
-        return 'Vorgang $vorgang: Sperre auf Entscheidung der Lehrkraft aufgehoben (verified: false, nichts als gespeichert belegt). '
+        return 'Vorgang $vorgang (${ziel.bezeichnung}): Sperre auf Entscheidung der Lehrkraft aufgehoben (verified: false, nichts als gespeichert belegt). '
             'Vor einer weiteren Änderung frisch lesen und planen.';
       }
 
@@ -444,7 +447,7 @@ Future<String> aendernStatus(
         final gleichVorher = schreibStandGleich(aktuell, vorher);
         if (!gleichVorher && schreibStandGleich(aktuell, nachher)) {
           v.abschliessen();
-          return 'Vorgang $vorgang: Zielstand bestätigt (verified: true). '
+          return 'Vorgang $vorgang (${ziel.bezeichnung}): Zielstand bestätigt (verified: true). '
               'Vor einer weiteren Änderung frisch lesen und planen. Kein POST wiederholt.';
         }
         return await ungeklaert('${gleichVorher ? 'Ausgangsstand unverändert' : 'Stand weicht vom Ausgangs- und Zielstand ab'}. '

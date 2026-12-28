@@ -309,7 +309,7 @@ Future<String> filterSetzen(MoodleZugang moodle, Freigaben freigaben,
     if (z.aenderungen.isEmpty) continue;
     final datensatz = Schreibdatensatz(moodle, Formularziel.filter(kurs, z.cmid));
     if (datensatz.offen) {
-      gesperrt.add('${z.was}: ${datensatz.hinweis}');
+      gesperrt.add('${z.was}: ${datensatz.blockedNotice}');
     } else {
       zuAendern.add(z);
     }

@@ -181,7 +181,7 @@ void main() {
     expect(bericht, contains('Vorgang'));
     moodle.verschiebenAbgelehnt = false;
     final zweiter = await los([a]);
-    expect(zweiter, contains('Nicht erneut'));
+    expect(zweiter, contains('Nichts gesendet'));
     expect(freigaben.aktuell, isNull, reason: 'die Sperre gilt schon vor der Freigabe');
     expect(moodle.verschiebeAufrufe, hasLength(1));
   });
@@ -211,7 +211,7 @@ void main() {
     moodle.verschiebeVerhalten = null;
     // Der Vorgang ist offen: Ein weiterer Aufruf wird vor der Freigabe blockiert.
     final zweiter = await los([a]);
-    expect(zweiter, contains('Nicht erneut schreiben'));
+    expect(zweiter, contains('Nichts gesendet'));
     expect(freigaben.aktuell, isNull);
     expect(moodle.verschiebeAufrufe, hasLength(1));
   });

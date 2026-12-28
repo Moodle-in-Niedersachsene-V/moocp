@@ -52,7 +52,7 @@ class _Akt {
   final int kurs;
   final int abschnitt;
   final String modul;
-  final String name;
+  String name;
   bool sichtbar;
   String? placestore;
   String intro = '';
@@ -632,8 +632,10 @@ class _Moodle {
             x.svgcode = restyleLikeMoodle(f['svgcode']!, karte);
             if (f['update'] == null) x.backgroundImage = true;
             for (final ort in karte['places'] as List) {
-              if (vorherLinks[ort['id']] ==
-                  (ort['linkedActivity'] as num?)?.toInt()) {
+              // The plugin marks the title of a linked target place every
+              // time it loads the form, in the teacher's language.
+              final target = (karte['targetplaces'] as List?)?.contains(ort['id']) ?? false;
+              if (!target && vorherLinks[ort['id']] == (ort['linkedActivity'] as num?)?.toInt()) {
                 continue;
               }
               final cmid = (ort['linkedActivity'] as num?)?.toInt();
@@ -646,7 +648,9 @@ class _Moodle {
                 );
                 x.svgcode = x.svgcode.replaceAllMapped(
                   beschriftung,
-                  (m) => '${m[1]}${ziel.name}${m[2]}',
+                  (m) =>
+                      '${m[1]}${const HtmlEscape(HtmlEscapeMode.element).convert(ziel.name)}'
+                      '${target && tag == 'title' ? ' (Zielort)' : ''}${m[2]}',
                 );
               }
             }
@@ -930,6 +934,25 @@ void _tests(String basispfad) {
     expect(links(moodle.karte)['p1'], moodle.seiteB.cmid);
     expect(kartenDialoge, 0);
     expect(moodle.restoreStarts, 0);
+  });
+
+  test('the suffix of a target place title does not spoil relinking and unlinking', () async {
+    freigaben.stufe = Bestaetigungen.keine;
+    moodle.seiteB.name = 'ZZ Seite & B';
+    final store = jsonDecode(moodle.karte.placestore!) as Map<String, dynamic>;
+    moodle.karte.placestore = jsonEncode({...store, 'targetplaces': ['p1']});
+    Future<String> link(int from, int to) => client.tool('lernlandkarte_verknuepfungen_setzen', {
+      'cmid': moodle.karte.cmid,
+      'name': moodle.karte.name,
+      'zuordnungen': [
+        {'ort': 'p1', 'aktuell': from, 'ziel': to},
+      ],
+    });
+    for (final (from, to) in [(moodle.seiteA.cmid, moodle.seiteB.cmid), (moodle.seiteB.cmid, 0)]) {
+      final result = await link(from, to);
+      expect(result, contains('verified: true'), reason: result);
+    }
+    expect(moodle.karte.svgcode, contains('(Zielort)</title>'));
   });
 
   test('auch eine direkte fachliche Zuordnung prüft den Zielinhalt nach der Entscheidung', () async {

@@ -298,6 +298,7 @@ Future<String> lernlandkarteVerknuepfungenSetzen(
               s.lesestand.lernlandkarte?['svgcode'],
               gelesen.lernlandkarte?['svgcode'],
               erwarteteOrtsbeschriftungen,
+              targets: {for (final id in s.daten['targetplaces'] as List) '$id'},
             );
         final speicherOk =
             const JsonEncoder().convert(rueck) ==

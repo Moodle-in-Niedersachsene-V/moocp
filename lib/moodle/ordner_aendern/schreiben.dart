@@ -240,7 +240,7 @@ Future<Probe> ordnerRueckleseProbe(
     probe.pruefe(
         images(dateibereiche(g.seite).where((b) => b['target'] == 'id_backgroundfile').firstOrNull) ==
             images(a.vorab.bereiche['backgroundfile']),
-        'Hintergrundbild unverändert');
+        'Hintergrundbild noch da (Name und Größe gleich)');
   }
   if (a.vorab.modul == 'subcourse' && !a.einstellungen.containsKey(targetCourseKey)) {
     probe.pruefe(

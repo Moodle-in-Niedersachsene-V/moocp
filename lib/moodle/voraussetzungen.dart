@@ -528,7 +528,7 @@ void _pruefen(Baum menge, {bool wurzel = true}) {
   final c = menge['c'] as List;
   for (final k in c) {
     if (_istMenge(k)) {
-      if ((k as Map)['c'].isEmpty) {
+      if (((k as Map)['c'] as List).isEmpty) {
         throw MoodleFehler('Eine Menge ohne Bedingung bleibt nicht stehen: erst mit hinzufuegen (in) füllen, oder entfernen. '
             'Nichts geändert.');
       }

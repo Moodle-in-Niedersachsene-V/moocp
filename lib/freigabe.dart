@@ -37,8 +37,8 @@ import 'testschalter.dart';
 /// Die Reihenfolge ist die Mechanik: Gefragt wird, wenn die eingestellte
 /// Stufe mindestens so hoch ist wie die der Anfrage ([FreigabeAnfrage.ab]).
 enum Bestaetigungen {
-  /// Schreibfreigaben entfallen; fachliche Karten-Zuordnungen und das Ersetzen
-  /// eines Kurses (Wiederherstellung, die alle Inhalte löscht) fragen weiter. Die
+  /// Schreibfreigaben entfallen; das Ersetzen eines Kurses (Wiederherstellung,
+  /// die alle Inhalte löscht) fragt weiter. Die
   /// Freigabe je Bildschirmfoto bleibt davon unberührt: Sie entscheidet
   /// nicht über eine Änderung, sondern darüber, welches Bild aus dem Kurs an
   /// Claude geht (E18).
@@ -206,7 +206,7 @@ class FreigabeAnfrage {
   /// alles, was Bestehendes anfasst oder sofort sichtbar wird. Wer nur bei
   /// „alle" fragen will (Anlegen, Duplizieren, Importieren), gibt
   /// [Bestaetigungen.alle] an; [Bestaetigungen.keine] heißt „immer fragen, auch
-  /// bei keine" gilt für Bildschirmfotos, fachliche Karten-Zuordnungen, das
+  /// bei keine" gilt für Bildschirmfotos, das
   /// Ersetzen eines Kurses (E20: Löschen fragt immer) und die
   /// Übergabe an die Lehrkraft, wenn ein Schutzdienst das Speichern anhält
   /// ([kopieren]; E34).
@@ -216,9 +216,9 @@ class FreigabeAnfrage {
   /// ([testbetriebAktiv]) von Bedeutung: Dort wird automatisch freigegeben, was
   /// nicht „immer fragen" ist ([ab] über [Bestaetigungen.keine]) -- das
   /// Bildschirmfoto ist die einzige ausdrücklich benannte Ausnahme, weil es nur
-  /// ein Bild des eigenen Testkurses betrifft. Übergabe-Bitten, fachliche
-  /// Karten-Zuordnungen und die Rückfrage vor einer Wiederholung gehen im
-  /// Testbetrieb wie sonst an die Lehrkraft.
+  /// ein Bild des eigenen Testkurses betrifft. Übergabe-Bitten und die
+  /// Rückfrage vor einer Wiederholung gehen im Testbetrieb wie sonst an die
+  /// Lehrkraft.
   final bool bildschirmfoto;
 
   /// Ob dies die Freigabe zum Schreiben über eine Zusatzadresse eines Plugins
@@ -395,7 +395,7 @@ class AufrufZaehler {
 
 class _AbbruchStand {
   _AbbruchStand(this.signal, this.zaehler, this.aufrufer) {
-    signal.then((_) => abgebrochen = true);
+    unawaited(signal.then((_) => abgebrochen = true));
   }
   final Future<void> signal;
   final AufrufZaehler? zaehler;
@@ -551,7 +551,7 @@ class Freigaben extends ChangeNotifier {
       }
     }
     // Testbetrieb: Automatisch freigegeben wird nur, was nicht „immer fragen"
-    // ist. Eine Anfrage mit `ab: keine` (Übergabe-Bitte, fachliche Zuordnung,
+    // ist. Eine Anfrage mit `ab: keine` (Übergabe-Bitte,
     // Wiederholung) geht wie im Normalbetrieb an die Lehrkraft; Ausnahmen
     // sind das Bildschirmfoto (FreigabeAnfrage.bildschirmfoto) und das
     // Schreiben eines Plugins über eine Zusatzadresse in einem Lauf im

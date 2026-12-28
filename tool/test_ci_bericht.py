@@ -30,12 +30,17 @@ class FakeBackend:
         self.glossary_diff = ''
         self.head_sha = 'a' * 40
         self.base_sha = 'b' * 40
+        self.sizes_now = {}
+        self.sizes_before = {}
 
     def __call__(self, *args):
         if args[:2] == ('git', 'rev-parse'):
             return self.head_sha + '\n'
         if args[:2] == ('git', 'rev-list'):
             return self.base_sha + '\n'
+        if args[:2] == ('git', 'ls-tree'):
+            sizes = self.sizes_before if args[4] == self.base_sha else self.sizes_now
+            return ''.join(f'100644 blob {"c" * 40} {size:>7}\t{path}\n' for path, size in sizes.items())
         if args[:2] == ('git', 'diff'):
             return self.glossary_diff
         if args[:2] == ('git', 'log'):
@@ -229,6 +234,26 @@ class ReportCollectorTest(unittest.TestCase):
         self.assertIn('## 2. Fachsprache (`GLOSSARY.md`)', md)
         self.assertIn('## 3. Was passiert ist', md)
         self.assertIn('## 4. Backlog-Hygiene', md)
+        self.assertIn(data['file_sizes']['line'], md.split('## 1.')[0])
+
+    def test_file_sizes_compare_30_days_and_stress_only_notable_growth(self):
+        fake = FakeBackend()
+        fake.sizes_before = {'CLAUDE.md': 20000, 'skills/moodle/SKILL.md': 100000}
+        fake.sizes_now = {'CLAUDE.md': 22000, 'skills/moodle/SKILL.md': 100000,
+                          'skills/moodle/CLAUDE.md': 5000, 'README.md': 3000}
+        with patch.object(ci_bericht, 'run', fake):
+            quiet = ci_bericht.file_size_report(NOW, fake.head_sha)
+            fake.sizes_now['skills/moodle/SKILL.md'] = 120000
+            grown = ci_bericht.file_size_report(NOW, fake.head_sha)
+        self.assertEqual(quiet['since'], '2026-11-14T18:00:00Z')
+        self.assertEqual([f['path'] for f in quiet['files']], ['CLAUDE.md', 'README.md', 'skills/moodle/SKILL.md'])
+        self.assertFalse(quiet['notable'])  # 10 % exactly is not noticeable yet
+        self.assertIn('README.md 3 kB (ohne Vergleich)', quiet['line'])
+        self.assertNotIn('⚠️', quiet['line'])
+        self.assertTrue(grown['notable'])
+        self.assertIn('**moodle-Skill 120 kB (+20 %)**', grown['line'])
+        self.assertIn('Aufteilen: #816', grown['line'])
+        self.assertNotIn('#817', grown['line'])
 
     def test_cli_writes_outputs_and_respects_force(self):
         fake = FakeBackend()

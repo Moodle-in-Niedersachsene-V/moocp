@@ -40,7 +40,7 @@ class ZusatzadresseRecht {
     final art = j['art'];
     if (muster is! String || muster.isEmpty) return null;
     if (art != 'lesen' && art != 'schreiben') return null;
-    return ZusatzadresseRecht(muster, art);
+    return ZusatzadresseRecht(muster, art as String);
   }
 }
 

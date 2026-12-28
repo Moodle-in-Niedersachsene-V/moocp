@@ -43,6 +43,9 @@ const datenschutzAntwortArt = 'datenschutz';
 /// antwortet, zusätzlich zur Bindung an Profil, Adresse und Kursnummer.
 const testkursKurzname = 'moocp-test';
 
+/// Die Werkzeuge, die eine vorhandene Lernlandkarte schreiben.
+const _schreibendeKartenwerkzeuge = {'lernlandkarte_verknuepfungen_setzen', 'lernlandkarte_aendern'};
+
 /// Wie der Testbetrieb die Datenschutzwarnung zur Antwort des Werkzeugs
 /// [werkzeug] des Plugins [kurzname] beantwortet (E20): „senden“ nur mit
 /// einem passenden Eintrag in [datei], der es sagt. Ohne Datei, ohne passenden
@@ -280,7 +283,7 @@ class Testbetrieb {
         args['kapitel'] == null &&
         args['wikiseite'] == null) {
       cmid = args['cmid'] as int?;
-    } else if (werkzeug == 'lernlandkarte_verknuepfungen_setzen') {
+    } else if (_schreibendeKartenwerkzeuge.contains(werkzeug)) {
       cmid = args['cmid'] as int?;
     }
     final eigene = _proben[cmid];
@@ -291,7 +294,7 @@ class Testbetrieb {
         !zugang.kurse.contains(eigene.kurs) ||
         ((werkzeug == 'loeschen' &&
                 (args['kurs'] != eigene.kurs || args['name'] != eigene.name)) ||
-            (werkzeug == 'lernlandkarte_verknuepfungen_setzen' &&
+            (_schreibendeKartenwerkzeuge.contains(werkzeug) &&
                 (eigene.modul != 'learningmap' ||
                     args['name'] != eigene.name)))) {
       return aufruf();
@@ -311,8 +314,7 @@ class Testbetrieb {
     if (text.contains('verified: true')) {
       if (werkzeug == 'loeschen') {
         _proben.remove(cmid);
-      } else if (werkzeug == 'aendern' ||
-          werkzeug == 'lernlandkarte_verknuepfungen_setzen') {
+      } else if (werkzeug == 'aendern' || _schreibendeKartenwerkzeuge.contains(werkzeug)) {
         final probe = await _probe(cmid);
         if (probe != null && probe.kurs == eigene.kurs) _proben[cmid] = probe;
       }

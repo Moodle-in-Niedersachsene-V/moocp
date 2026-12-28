@@ -81,7 +81,7 @@ class _PluginDialogAnzeigeState extends State<PluginDialogAnzeige> {
     if (alt != null && alt.isActive) alt.navigator!.removeRoute(alt);
     if (d == null || !mounted) return;
     _gezeigt = d;
-    widget.nachVorn();
+    unawaited(widget.nachVorn());
     final navigator = Navigator.of(context, rootNavigator: true);
     final route = DialogRoute<Map<String, Object?>>(
       context: context,
@@ -91,13 +91,13 @@ class _PluginDialogAnzeigeState extends State<PluginDialogAnzeige> {
       traversalEdgeBehavior: TraversalEdgeBehavior.closedLoop,
     );
     _dialog = route;
-    navigator.push(route).then((antwort) {
+    unawaited(navigator.push(route).then((antwort) {
       // Oben entfernt: Der Dialog ist schon beantwortet.
       if (!identical(_dialog, route)) return;
       _gezeigt = null;
       _dialog = null;
       widget.dialoge.beantworten(d, antwort);
-    });
+    }));
   }
 
   @override

@@ -290,7 +290,7 @@ class _HauptseiteState extends State<Hauptseite> with WidgetsBindingObserver {
           'Fenster der App nicht ermittelt: Dialoge holen es nicht nach vorn, bis es einmal aktiv war',
         );
       }
-      _starten();
+      unawaited(_starten());
       // Not during a build or a frame: Windows reports a new size at once and
       // runs engine tasks while the view resizes, so the first frame would
       // break. A microtask runs as soon as this frame is done, before the
@@ -711,7 +711,7 @@ class _HauptseiteState extends State<Hauptseite> with WidgetsBindingObserver {
     if (abo != null) appFenster()?.removeListener(abo);
     _placementKeeper?.dispose();
     widget.protokoll.removeListener(_aktualisieren);
-    _fokusAbo?.cancel();
+    unawaited(_fokusAbo?.cancel());
     _adressFokus.dispose();
     _userFocus.dispose();
     _passwordFocus.dispose();

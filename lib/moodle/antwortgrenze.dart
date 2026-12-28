@@ -19,15 +19,17 @@ Future<T> mitAntwortgrenze<T>(
   final uhr = timer(grenze, () {
     if (!c.isCompleted) c.completeError(TimeoutException('Future not completed', grenze));
   });
-  f.then(
-    (wert) {
-      uhr.cancel();
-      if (!c.isCompleted) c.complete(wert);
-    },
-    onError: (Object fehler, StackTrace st) {
-      uhr.cancel();
-      if (!c.isCompleted) c.completeError(fehler, st);
-    },
+  unawaited(
+    f.then(
+      (wert) {
+        uhr.cancel();
+        if (!c.isCompleted) c.complete(wert);
+      },
+      onError: (Object fehler, StackTrace st) {
+        uhr.cancel();
+        if (!c.isCompleted) c.completeError(fehler, st);
+      },
+    ),
   );
   return c.future;
 }
@@ -63,7 +65,7 @@ Stream<T> stromMitAntwortgrenze<T>(
       })
       ..onDone(() {
         uhr.cancel();
-        controller.close();
+        unawaited(controller.close());
       });
     controller
       ..onCancel = () {

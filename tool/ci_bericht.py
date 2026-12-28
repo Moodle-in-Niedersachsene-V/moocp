@@ -27,6 +27,12 @@ MAINTAINER_ASSOCIATIONS = frozenset({'OWNER', 'MEMBER', 'COLLABORATOR'})
 ASK_PATTERN = re.compile(r'(?i)(?:\*{0,2}kind\s*:\s*\*{0,2}\s*ask\b)')
 STALE_ASSIGNEE_DAYS = 14
 MAX_GLOSSARY_DIFF_CHARS = 6000
+# Sizes of the files AI sessions read, compared over a window long enough to
+# show slow growth. Purely informative: nothing is ever blocked by it.
+FILE_SIZE_DAYS = 30
+FILE_SIZE_NOTABLE_PERCENT = 10
+FILE_SIZE_PATHS = ('CLAUDE.md', 'README.md', 'skills')
+FILE_SIZE_PATTERN = re.compile(r'CLAUDE\.md|README\.md|skills/[^/]+/SKILL\.md')
 
 
 def run(*args):
@@ -120,6 +126,45 @@ def read_glossary_diff(since_iso, head_ref='HEAD'):
     if len(output) > MAX_GLOSSARY_DIFF_CHARS:
         return output[:MAX_GLOSSARY_DIFF_CHARS] + '\n… [gekürzt]'
     return output
+
+
+def tree_file_sizes(ref):
+    """Bytes per watched file in the commit `ref`."""
+    sizes = {}
+    for line in run('git', 'ls-tree', '-r', '-l', ref, '--', *FILE_SIZE_PATHS).splitlines():
+        meta, path = line.split('\t', 1)
+        if FILE_SIZE_PATTERN.fullmatch(path):
+            sizes[path] = int(meta.split()[3])
+    return sizes
+
+
+def file_size_report(now, head_ref):
+    """Current size of each watched file, the size FILE_SIZE_DAYS ago and the line for the report."""
+    since_iso = (now - timedelta(days=FILE_SIZE_DAYS)).strftime('%Y-%m-%dT%H:%M:%SZ')
+    base = run('git', 'rev-list', '-1', '--first-parent', f'--before={since_iso}', head_ref).strip()
+    before = tree_file_sizes(base) if base else {}
+    files = []
+    parts = []
+    grown_issues = set()
+    for path, size in sorted(tree_file_sizes(head_ref).items()):
+        old = before.get(path)
+        percent = round((size - old) * 100 / old) if old else None
+        notable = bool(old) and (size - old) * 100 > old * FILE_SIZE_NOTABLE_PERCENT
+        files.append({'path': path, 'bytes': size, 'bytes_before': old,
+                      'growth_percent': percent, 'notable': notable})
+        name = path.split('/')[1] + '-Skill' if path.startswith('skills/') else path
+        change = 'ohne Vergleich' if percent is None else f'{percent:+d} %'
+        part = f'{name} {round(size / 1000)} kB ({change})'
+        if notable:
+            part = f'**{part}**'
+            grown_issues.add('#816' if path.startswith('skills/') else '#817')
+        parts.append(part)
+    line = f'Dateien für KI-Sitzungen, Veränderung in {FILE_SIZE_DAYS} Tagen: ' + ' · '.join(parts)
+    if grown_issues:
+        line = f'⚠️ {line} – spürbar gewachsen, Aufteilen: {", ".join(sorted(grown_issues))}'
+    else:
+        line += ' (Aufteilen: #816, #817)'
+    return {'since': since_iso, 'notable': bool(grown_issues), 'files': files, 'line': line}
 
 
 def latest_releases(repo):
@@ -274,6 +319,7 @@ def collect_report_data(repo, days, now=None, head_sha=None, codeowners=ci_relea
             'discussions': discussions,
         },
         'glossary_diff': glossary_diff,
+        'file_sizes': file_size_report(now, sha),
         'activity': {
             'merged_prs': merged_prs,
             'new_issues': new_issues,
@@ -298,6 +344,9 @@ def render_fallback_markdown(data, fallback_note=False):
     since_date = data['since'][:10]
     until_date = data['until'][:10]
     lines.append(f'# moocp – Projektbericht ({since_date} bis {until_date})')
+    lines.append('')
+    # The overview the HTML report calls cockpit.
+    lines.append(data['file_sizes']['line'])
     lines.append('')
     if fallback_note:
         lines.append('> Hinweis: Deterministischer Bericht ohne KI-Zusammenfassung (Fallback).')

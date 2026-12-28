@@ -152,12 +152,12 @@ class _InstallerSeiteState extends State<InstallerSeite> {
       }
       // Die Lizenz wie LICENSE.md in der App; das BOM steht dort für den
       // Windows-Installer.
-      rootBundle
+      unawaited(rootBundle
           .loadString(lizenzAsset)
           .then((t) {
             if (mounted) setState(() => _lizenz = t.replaceFirst('﻿', ''));
           })
-          .catchError((_) {});
+          .catchError((_) {}));
     }
   }
 

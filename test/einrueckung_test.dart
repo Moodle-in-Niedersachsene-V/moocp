@@ -1,5 +1,6 @@
 // Einrückung (indent) einer Aktivität setzen: je Aufruf eine Stufe mit cm_moveright/cm_moveleft, danach
 // frisch zurücklesen. Moodle ist hier ein Doppel; ob die echte Instanz die Aktionen so kennt, ist ungemessen.
+import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
@@ -88,7 +89,7 @@ void main() {
       final a = freigaben.aktuell;
       if (a == null) return;
       gefragt.add(a);
-      Future.microtask(() => freigaben.entscheiden(antwort));
+      unawaited(Future.microtask(() => freigaben.entscheiden(antwort)));
     });
   });
 

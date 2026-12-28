@@ -34,7 +34,7 @@ void main() {
       };
 
   List<String> types(Map<String, Map> t) =>
-      (((t['aktivitaet_anlegen']!['inputSchema'] as Map)['properties'] as Map)['typ'] as Map)['enum']
+      ((((t['aktivitaet_anlegen']!['inputSchema'] as Map)['properties'] as Map)['typ'] as Map)['enum'] as List)
           .cast<String>();
 
   Future<String> overview(SchreibPruefstand s) => s.ohneFreigabe('kurs_uebersicht', {'kurs': MoodleDoppel.kurs});

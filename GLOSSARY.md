@@ -357,6 +357,35 @@ Das Wissen über einen Fragetyp: ein geprüftes Minimalbeispiel, was die Frage b
 _Englisch_: question type note
 _Vermeiden_: Lerndatei (klingt nach Lernenden)
 
+**Lernlandkarte**
+Eine Moodle-Aktivität, die Aktivitäten eines Kurses als Orte auf einem Hintergrundbild zeigt, durch Wege verbunden. Sie zeigt an, was erreicht ist, und sperrt keinen Zugang.
+_Englisch_: learning map
+
+**Ort**
+Ein Punkt der Lernlandkarte, der auf eine Aktivität desselben Kurses verweist.
+_Englisch_: place
+
+**Geplanter Ort**
+Ein Ort der Lernlandkarte mit Namen, dessen Aktivität noch fehlt. Er bleibt gespeichert, Lernende sehen ihn nicht.
+_Englisch_: planned place
+
+**Weg**
+Die Verbindung zweier Orte einer Lernlandkarte. Ist eine der beiden Aktivitäten abgeschlossen, erscheinen der Weg und der Ort am anderen Ende.
+_Englisch_: path
+
+**Kartenprototyp**
+Eine HTML-Datei, in der die Lehrkraft Darstellungen einer Lernlandkarte vergleicht und als Lernende durchspielt, bevor etwas in Moodle steht. Sie wird danach verworfen.
+_Englisch_: map prototype
+_Nicht zu verwechseln mit_: CodeRunner-Prototyp (eine Frage, von der andere Fragen erben).
+
+**Variante**
+Eine der Darstellungen der Lernlandkarte im Kartenprototyp.
+_Englisch_: variant
+
+**Umgehung**
+Ein zusätzlicher Weg, der an einem Ort vorbeiführt, etwa an einem geplanten Ort, damit Lernende weiterkommen.
+_Englisch_: bypass
+
 **Fortschrittsliste**
 Eine Moodle-Aktivität mit Einträgen, die man abhaken kann. Die App liest nur die Einträge, nie, wer sie abgehakt hat.
 _Englisch_: checklist

@@ -10,6 +10,7 @@
 //   in einer Plugin-Sitzung.
 // - Skills ohne Werkzeuge erlaubt.
 // - Zustimmungsdialog zeigt, ob das Plugin Werkzeuge für die KI hat.
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
@@ -591,7 +592,7 @@ void main() {
           if (a == null || gefragt.contains(a)) return;
           gefragt.add(a);
           final ja = antwort;
-          Future.microtask(() => freigaben.entscheiden(ja));
+          unawaited(Future.microtask(() => freigaben.entscheiden(ja)));
         });
         final aufrufe = WerkzeugAufrufe(
           profilProtokoll,

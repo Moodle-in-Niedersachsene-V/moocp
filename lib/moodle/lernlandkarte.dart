@@ -4,18 +4,56 @@ import 'dart:io';
 import 'package:crypto/crypto.dart';
 import 'package:html/dom.dart' as dom;
 import 'package:path/path.dart' as p;
+import 'package:xml/xml.dart';
 
 import '../freigabe.dart';
 import 'formular.dart';
 import 'formular_kontrolle.dart';
 import 'formular_lesen.dart';
+import 'image_size.dart';
 import 'kurs.dart';
+import 'lernlandkarte_entwurf.dart';
 import 'moodle_zugang.dart';
 import 'schreiben.dart';
 import 'formular_transport.dart';
 import 'schreibdatensatz.dart';
 
+part 'lernlandkarte_aendern.dart';
 part 'lernlandkarte_schreiben.dart';
+
+/// The names of the activities the map's places link to, as Moodle shows them.
+/// Each has to be an activity of course [kurs] with the stated name.
+Map<int, String> mapTargetNames(Iterable<MapPlace> places, KursStruktur struktur, int kurs, {Set<int>? missing}) {
+  final names = <int, String>{};
+  for (final MapPlace(:id, :activity) in places) {
+    if (activity == null) continue;
+    final found = struktur.nachCmid[activity.cmid];
+    if (found?.modul == 'learningmap') {
+      throw MoodleFehler(
+        'Ziel von $id: cmid ${activity.cmid} ist eine Lernlandkarte; eine Lernlandkarte kann kein Ziel sein',
+      );
+    }
+    if (found == null) {
+      // With [missing], a cmid without an activity is collected there instead.
+      if (missing != null) {
+        missing.add(activity.cmid);
+        continue;
+      }
+      throw MoodleFehler('Ziel von $id: cmid ${activity.cmid} ist keine vorhandene Aktivität in Kurs $kurs');
+    }
+    if (nameNormal(found.name) != nameNormal(activity.name)) {
+      throw MoodleFehler(
+        'Ziel von $id: cmid ${activity.cmid} heißt in Moodle „${found.name}", nicht „${activity.name}"',
+      );
+    }
+    names[activity.cmid] = found.name;
+  }
+  return names;
+}
+
+/// Whether [stored] is the background image the app sent: the same bytes, or
+/// what Moodle makes of them on upload ([turnedUprightByMoodle]).
+bool mapImageKept(List<int> sent, List<int> stored) => gleicheBytes(sent, stored) || turnedUprightByMoodle(sent, stored);
 
 String _placestoreStruktur(Object? daten) {
   if (daten is Map) {
@@ -188,7 +226,7 @@ Set<String> verknuepfteOrte(Iterable<Map> orte) => {
 /// [_gleicheSvgMitNeubeschriftungen].
 String? ohneOrtsbeschriftung(Object? svg, {Set<String>? nurOrte}) =>
     svg is String
-    ? svg.replaceAllMapped(
+    ? _openEmptyLabels(svg).replaceAllMapped(
         RegExp(r'(<(?:title|text) id="(title|text)([^"]*)"[^>]*>)[^<]*'),
         (m) => nurOrte == null || nurOrte.contains(m[3]) ? m[1]! : m[0]!,
       )
@@ -272,22 +310,37 @@ bool _unwirksamerAbschlusswert(String key, bool aktiv) =>
       'completionexpected[hour]', 'completionexpected[minute]',
     }.contains(key);
 
+/// Moodle writes an empty label as `<text/>`; compare it like an open and closed
+/// pair, so that naming a place does not look like a changed drawing.
+String _openEmptyLabels(String svg) => svg.replaceAllMapped(
+  RegExp(r'<(title|text)( [^<>]*?)?\s*/>'),
+  (m) => '<${m[1]}${m[2] ?? ''}></${m[1]}>',
+);
+
+/// Whether [title] names a place after the activity [name]. The plugin appends
+/// " (…)" to the title of a target place, in the language of the form; the
+/// label text stays the bare name.
+bool titleNamesPlace(String title, String name, {required bool target}) =>
+    title == name || (target && title.startsWith('$name (') && title.endsWith(')'));
+
 /// Moodle darf nur die Beschriftung eines geänderten Orts aus dessen neuem
 /// Aktivitätsnamen erzeugen. Alle anderen SVG-Texte bleiben Teil des Vergleichs.
 bool _gleicheSvgMitNeubeschriftungen(
   Object? vorher,
   Object? nachher,
-  Map<String, String> erwarteteNamen,
-) {
+  Map<String, String> erwarteteNamen, {
+  Set<String> targets = const {},
+}) {
   if (vorher is! String || nachher is! String) return false;
-  var normalisiert = nachher;
+  final before = _openEmptyLabels(vorher);
+  var normalisiert = _openEmptyLabels(nachher);
   for (final e in erwarteteNamen.entries) {
     if (e.value.trim().isEmpty) return false;
     var ortsbeschriftungVorhanden = false;
     for (final tag in ['title', 'text']) {
       final id = RegExp.escape(e.key);
       final muster = RegExp('(<$tag id="$tag$id"[^>]*>)([^<]*)(</$tag>)');
-      final vorherTreffer = muster.allMatches(vorher).toList();
+      final vorherTreffer = muster.allMatches(before).toList();
       final nachherTreffer = muster.allMatches(normalisiert).toList();
       if (vorherTreffer.length > 1 || nachherTreffer.length > 1) {
         return false;
@@ -297,7 +350,9 @@ bool _gleicheSvgMitNeubeschriftungen(
         continue;
       }
       ortsbeschriftungVorhanden = true;
-      if (nachherTreffer.single.group(2) != e.value) return false;
+      // Moodle escapes the name in the drawing.
+      final shown = const XmlDefaultEntityMapping.xml().decode(nachherTreffer.single.group(2)!);
+      if (!titleNamesPlace(shown, e.value, target: tag == 'title' && targets.contains(e.key))) return false;
       final original = vorherTreffer.isEmpty
           ? null
           : vorherTreffer.single.group(2);
@@ -311,13 +366,13 @@ bool _gleicheSvgMitNeubeschriftungen(
     }
     if (!ortsbeschriftungVorhanden) return false;
   }
-  return lernlandkartenSvgVergleich(vorher) ==
+  return lernlandkartenSvgVergleich(before) ==
       lernlandkartenSvgVergleich(normalisiert);
 }
 
 /// Der Formularstand ohne Entwurfs-IDs als Text, zum Vergleichen; der
 /// Hintergrund steht mit seiner Dateiliste darin, wie beim Ändern.
-String _formularFelderStand(Formular f, {bool nachSpeichern = false}) {
+String _formularFelderStand(Formular f, {bool nachSpeichern = false, bool dateiliste = true}) {
   // SVG-Beschriftungen prüft der Aufrufer anhand der Zielnamen. Moodle ändert
   // außerdem das Änderungsdatum der Hintergrunddatei; ihren Inhalt vergleicht
   // _gleicheHintergrund.
@@ -335,7 +390,7 @@ String _formularFelderStand(Formular f, {bool nachSpeichern = false}) {
         [e.key, _vergleichHtml(e.key, e.value)],
   ];
   final liste = [
-    for (final e in (f.bereiche['backgroundfile']?['list'] as List? ?? const []))
+    for (final e in (dateiliste ? (f.bereiche['backgroundfile']?['list'] as List?) ?? const [] : const []))
       if (e is Map)
         '${e['filepath']}${e['filename']}:${e['size']}'
             '${nachSpeichern ? '' : ':${e['datemodified']}'}',
@@ -349,9 +404,10 @@ bool _gleicheFormularFelder(
   Formular vorher,
   Formular nachher, {
   bool nachSpeichern = false,
+  bool dateiliste = true,
 }) =>
-    _formularFelderStand(vorher, nachSpeichern: nachSpeichern) ==
-    _formularFelderStand(nachher, nachSpeichern: nachSpeichern);
+    _formularFelderStand(vorher, nachSpeichern: nachSpeichern, dateiliste: dateiliste) ==
+    _formularFelderStand(nachher, nachSpeichern: nachSpeichern, dateiliste: dateiliste);
 
 /// Inhalt der Hintergrunddateien (SHA-256) eines gelesenen Stands; null, wenn
 /// eine Datei nicht gelesen werden konnte (zu groß, Abruf gescheitert). Sie
@@ -384,15 +440,16 @@ bool _gleicheEinstellungen(
   FormularGelesen vorher,
   FormularGelesen nachher, {
   bool beschriftungenNeu = false,
+  bool bildNeu = false,
 }) {
   final a = {
     for (final e in vorher.einstellungen)
-      if (!(beschriftungenNeu && e.schluessel == 'svgcode'))
+      if (!(beschriftungenNeu && e.schluessel == 'svgcode') && !(bildNeu && e.schluessel == 'backgroundfile'))
         e.schluessel: e.wert,
   };
   final b = {
     for (final e in nachher.einstellungen)
-      if (!(beschriftungenNeu && e.schluessel == 'svgcode'))
+      if (!(beschriftungenNeu && e.schluessel == 'svgcode') && !(bildNeu && e.schluessel == 'backgroundfile'))
         e.schluessel: e.wert,
   };
   return const JsonEncoder().convert(a) == const JsonEncoder().convert(b);

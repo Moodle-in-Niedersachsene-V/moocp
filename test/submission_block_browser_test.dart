@@ -14,10 +14,9 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:moocp/moodle/cdp_pipe.dart';
 import 'package:moocp/moodle/submission_block.dart';
-import 'package:moocp/plattform/browser_start.dart';
-import 'package:moocp/plattform/plattform.dart';
 
 import 'hilfen/assign_pages.dart';
+import 'hilfen/browser_tab.dart';
 import 'hilfen/submission_state.dart';
 
 const _a = '{"state":"A, größer als Ω"}';
@@ -50,9 +49,8 @@ class _Site {
   final HttpServer _server;
   final _reports = <(String, Object?)>[];
   final _arrived = StreamController<void>.broadcast();
-  BrowserProzess? _browser;
-  late CdpSitzung _tab;
-  Directory? _profile;
+  final _browser = BrowserTab();
+  CdpSitzung get _tab => _browser.session;
 
   /// Code that runs in the element when the page answers it.
   String onLoad = '';
@@ -139,26 +137,11 @@ class _Site {
   }
 
   Future<void> open({String query = ''}) async {
-    final folder = _profile = Directory.systemTemp.createTempSync('moocp_block_');
-    final profile = await browserStarter.profilAnlegen(folder.path);
-    final browser = _browser = await browserStarter.starten(Platform.environment['MOOCP_BROWSER_PIPE']!, [
-      '--headless=new', '--remote-debugging-pipe', '--user-data-dir=${profile.path}', '--disable-gpu', //
-      '--no-first-run', '--no-default-browser-check', '--disable-extensions', '--no-sandbox', 'about:blank',
-    ], profile);
-    final pipe = CdpPipe(browser.eingang, browser.senden);
-    Map? target;
-    while (target == null) {
-      final all = (await pipe.senden('Target.getTargets'))['targetInfos'] as List;
-      target = all.cast<Map>().where((t) => t['type'] == 'page').firstOrNull;
-      if (target == null) await Future<void>.delayed(const Duration(milliseconds: 100));
-    }
-    final session = await pipe.senden('Target.attachToTarget', {'targetId': target['targetId'], 'flatten': true});
-    _tab = pipe.sitzung('${session['sessionId']}');
+    await _browser.start('moocp_block_');
     _tab.ereignisse.where((e) => e['method'] == 'Page.javascriptDialogOpening').listen((e) {
       dialogs.add('${(e['params'] as Map)['type']}');
       unawaited(_tab.senden('Page.handleJavaScriptDialog', {'accept': !stay}));
     });
-    await _tab.senden('Page.enable');
     await goTo(query);
   }
 
@@ -169,17 +152,10 @@ class _Site {
       _tab.senden('Page.navigate', {'url': '$address/mod/assign/view.php?id=$assignCmid$query'});
 
   /// The value of [js] in the page.
-  Future<Object?> value(String js) async =>
-      ((await _tab.senden('Runtime.evaluate', {'expression': js, 'returnByValue': true}))['result'] as Map)['value'];
+  Future<Object?> value(String js) => _browser.value(js);
 
   /// Waits until [js] is true in the page.
-  Future<void> until(String js) async {
-    for (var i = 0; i < 100; i++) {
-      if (await value(js) == true) return;
-      await Future<void>.delayed(const Duration(milliseconds: 100));
-    }
-    fail('never true: $js; there are $_reports');
-  }
+  Future<void> until(String js) => _browser.until(js, details: () => 'there are $_reports');
 
   /// Presses the button in the frame number [index] as a person would.
   Future<void> press({int index = 0}) async {
@@ -270,16 +246,8 @@ class _Site {
   }
 
   Future<void> stop() async {
-    await _browser?.beenden();
+    await _browser.close();
     await _server.close(force: true);
-    // The helper processes of the browser let go of the profile a little later.
-    for (var i = 0; i < 40 && (_profile?.existsSync() ?? false); i++) {
-      try {
-        _profile!.deleteSync(recursive: true);
-      } on FileSystemException {
-        await Future<void>.delayed(const Duration(milliseconds: 250));
-      }
-    }
   }
 }
 

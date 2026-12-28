@@ -267,6 +267,7 @@ Instanz _instanzFuer(
       scriptOffers: plugins.scriptOffers,
       version: version,
       schucuVorlagen: mitgelieferteSchucuVorlagen,
+      mapPrototypeCode: bundledMapPrototypeCode,
       fragetypNotizGeliefert: fragetypNotizGeliefert,
       printPreparationState: () => printPreparation.state.value,
     ),

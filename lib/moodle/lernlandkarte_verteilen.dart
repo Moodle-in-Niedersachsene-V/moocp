@@ -310,12 +310,8 @@ List<KartenZuordnung> kartenZuordnen(
             belege[a.cmid]?.formularstand == stand &&
             (quelle.modul != 'learningmap' ||
                 (belege[a.cmid]?.kartendaten != null &&
-                    lernlandkartenSvgVergleich(
-                          belege[a.cmid]!.kartendaten!['svgcode'] as String,
-                        ) ==
-                        lernlandkartenSvgVergleich(
-                          quelle.beleg.kartendaten!['svgcode'] as String,
-                        ) &&
+                    _svgWithoutMapId(belege[a.cmid]!.kartendaten!) ==
+                        _svgWithoutMapId(quelle.beleg.kartendaten!) &&
                     _gleicherKartenInhalt(
                       belege[a.cmid]!.kartendaten!,
                       quelle.beleg.kartendaten!,
@@ -396,6 +392,15 @@ Map<String, int?> _verknuepfungen(Map<String, Object?> karte) => {
     '${o['id']}': ortsziel(o['linkedActivity']),
 };
 
+/// The map id is part of the SVG ids and the style block; Moodle assigns a new
+/// one on restore.
+String _svgWithoutMapId(Map<String, Object?> karte) => lernlandkartenSvgVergleich(
+  (karte['svgcode'] as String).replaceAllMapped(
+    RegExp(r'\b(learningmap-svgmap|title|desc)-[0-9A-Za-z]+(?:-[0-9A-Za-z]+)*'),
+    (m) => '${m[1]}-MAPID',
+  ),
+);
+
 // Ortsbeschriftungen setzt Moodle neu; Geometrie und übrige Kartendaten müssen gleich bleiben.
 String _kartenInhalt(Map<String, Object?> karte) {
   final store = Map<String, dynamic>.from(karte['placestore'] as Map)
@@ -412,10 +417,7 @@ String _kartenInhalt(Map<String, Object?> karte) {
       Map<String, dynamic>.from(ort)..remove('linkedActivity'),
   ];
   return jsonEncode([
-    ohneOrtsbeschriftung(
-      lernlandkartenSvgVergleich(karte['svgcode'] as String),
-      nurOrte: verknuepft,
-    ),
+    ohneOrtsbeschriftung(_svgWithoutMapId(karte), nurOrte: verknuepft),
     _kanonischeMap(store),
   ]);
 }

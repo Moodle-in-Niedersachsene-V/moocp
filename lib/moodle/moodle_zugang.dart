@@ -712,9 +712,15 @@ class MoodleZugang implements PositivStand {
   /// Ein Einstellungsformular einer Aktivität geht nur durch die letzte
   /// Kontrolle (formular_kontrolle.dart): [aendert] nennt die Felder, die sich
   /// ändern sollen. [nurNachladen]: Der gedrückte Knopf speichert nicht.
-  Future<Antwort> senden(String pfad, Felder formular, {Set<String>? aendert, bool nurNachladen = false}) async {
+  Future<Antwort> senden(
+    String pfad,
+    Felder formular, {
+    Set<String>? aendert,
+    bool nurNachladen = false,
+    Map<String, String> ausgang = const {},
+  }) async {
     _stand.pruefeAngemeldet();
-    if (!nurNachladen) await _vorDemSpeichern(pfad, formular, aendert);
+    if (!nurNachladen) await _vorDemSpeichern(pfad, formular, aendert, ausgang);
     final r = await _transport.roh('POST', _stand.adresse(pfad), formular: wieBrowser(formular));
     await _anmeldung.pruefeSitzungNachSchreiben(r);
     return r;
@@ -734,8 +740,15 @@ class MoodleZugang implements PositivStand {
     return r;
   }
 
-  Future<void> _vorDemSpeichern(String pfad, Felder formular, Set<String>? aendert) async {
-    if (pfad.split('?').first.endsWith('/course/modedit.php')) await letzteKontrolle(lesen, formular, aendert);
+  Future<void> _vorDemSpeichern(
+    String pfad,
+    Felder formular,
+    Set<String>? aendert, [
+    Map<String, String> ausgang = const {},
+  ]) async {
+    if (pfad.split('?').first.endsWith('/course/modedit.php')) {
+      await letzteKontrolle(lesen, formular, aendert, ausgang: ausgang);
+    }
   }
 
   /// Ruft eine Adresse per GET auf, ohne Umleitungen zu folgen: für Aktionen,

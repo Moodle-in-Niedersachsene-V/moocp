@@ -297,7 +297,7 @@ class MoodleSso {
     // Der Fehler beim Abmelden kommt bei den Wartenden an, nicht beim Hinweis.
     final erledigt = c.future.then<void>((_) {}, onError: (_) {});
     _stand.hinweisOffen = true;
-    hinweis(grund, erledigt).whenComplete(() => _stand.hinweisOffen = false);
+    unawaited(hinweis(grund, erledigt).whenComplete(() => _stand.hinweisOffen = false));
   }
 
   /// Startet den Wächter dieser SSO-Sitzung: Moodles Restzeit, Verlängern,

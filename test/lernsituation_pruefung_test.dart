@@ -275,8 +275,8 @@ void _weitere(String ordner, List<_Weitere> eintraege) {
 const _intro = {'introeditor.html': '<p>Für die Reflexion.</p>\n'};
 const _karteOrte = [
   {'id': 'p1', 'x': 120, 'y': 280, 'titel': 'Grundlagen'},
-  {'id': 'p2', 'x': 500, 'y': 180, 'titel': 'Aufteilung'},
-  {'id': 'p3', 'x': 880, 'y': 280, 'titel': 'Umsetzung'},
+  {'id': 'p2', 'x': 400, 'y': 180, 'titel': 'Aufteilung'},
+  {'id': 'p3', 'x': 680, 'y': 280, 'titel': 'Umsetzung'},
 ];
 const _karteWege = [
   {'von': 'p1', 'nach': 'p2'},
@@ -292,7 +292,7 @@ const _karteZiele = {
 };
 
 String _karteJson({List<Map<String, Object?>>? orte, List<Map<String, Object?>>? wege}) =>
-    jsonEncode({'orte': orte ?? _karteOrte, 'wege': wege ?? _karteWege});
+    jsonEncode({'breite': 800, 'orte': orte ?? _karteOrte, 'wege': wege ?? _karteWege});
 
 final List<_Weitere> _alleWeiteren = [
   (
@@ -935,9 +935,12 @@ final List<_Fall> _faelle = [
     r'genau eine \.zip-Datei .*gefunden: 2',
   ),
   (
-    'Lernlandkarte: Ort ohne Ziel',
+    'learning map: a place without target and title',
     _eineWeitere(
       7,
+      dateien: {
+        'lernlandkarte.json': _karteJson(orte: [..._karteOrte.take(2), {'id': 'p3', 'x': 680, 'y': 280}]),
+      },
       extra: {'ziele': Map.fromEntries(_karteZiele.entries.take(2))},
     ),
     r'p3 hat kein Ziel',
@@ -987,20 +990,20 @@ final List<_Fall> _faelle = [
     r'Weg 1 \(p2 nach p1\)',
   ),
   (
-    'Lernlandkarte: Kennung mit Lücke',
+    'Lernlandkarte: doppelte Kennung',
     _eineWeitere(
       7,
       dateien: {
         'lernlandkarte.json': _karteJson(
           orte: [
             _karteOrte[0],
-            {..._karteOrte[1], 'id': 'p3'},
+            {..._karteOrte[1], 'id': 'p1'},
           ],
           wege: [],
         ),
       },
     ),
-    r'Ort 2 muss "p2" heißen',
+    r'Ort 2 braucht eine eigene Kennung',
   ),
   (
     'Lernlandkarte: Ziel in der Datei',
@@ -1015,7 +1018,7 @@ final List<_Fall> _faelle = [
         ),
       },
     ),
-    r'Ort 1 darf nur id, x, y und titel enthalten',
+    r'Ort 1: "linkedActivity" gibt es nicht. Ein Ziel steht am Ort',
   ),
   (
     'Lernlandkarte: Ort außerhalb',
@@ -1030,7 +1033,12 @@ final List<_Fall> _faelle = [
         ),
       },
     ),
-    r'p1 braucht x von 0 bis 1000',
+    r'p1 braucht x von 0 bis 800 und y von 0 bis 448',
+  ),
+  (
+    'learning map: former 1000 × 560 format',
+    _eineWeitere(7, dateien: {'lernlandkarte.json': jsonEncode({'orte': _karteOrte, 'wege': _karteWege})}),
+    r'bisherige Format \(1000 × 560\)',
   ),
   (
     'Lernlandkarte ohne Hintergrundbild',
@@ -1040,7 +1048,15 @@ final List<_Fall> _faelle = [
     },
     r'Lernlandkarte ohne Hintergrundbild',
   ),
-  ('Lernlandkarte ohne Ziele', _eineWeitere(7, extra: {'ziele': 'p1'}), r'Lernlandkarte ohne Ziele'),
+  (
+    'Lernlandkarte mit zwei Hintergrundbildern',
+    (o) {
+      _eineWeitere(7)(o);
+      File(p.join(o, 'lernweg', 'bereiche', 'backgroundfile', 'zweites.svg')).writeAsStringSync(_karteBild);
+    },
+    r'genau ein Hintergrundbild',
+  ),
+  ('learning map: ziele is not an object', _eineWeitere(7, extra: {'ziele': 'p1'}), r'ziele ist kein Objekt'),
   (
     'Befragung: unbekannter Fragetyp',
     _eineWeitere(8, dateien: {'befragung.json': '[{"typ": "schieberegler", "text": "Z"}]'}),
@@ -1191,6 +1207,26 @@ final List<_Fall> _gute = [
     r'OK --',
   ),
   ('alle weiteren Aktivitäten', (o) => _weitere(o, _alleWeiteren), r'OK -- 26 Aktivitäten, 26 davon'),
+  (
+    'learning map with a planned place',
+    _eineWeitere(7, extra: {'ziele': Map.fromEntries(_karteZiele.entries.take(2))}),
+    r'p3 ist ein geplanter Ort',
+  ),
+  (
+    'learning map with targets at its places, as after transfer',
+    _eineWeitere(
+      7,
+      dateien: {
+        'lernlandkarte.json': _karteJson(
+          orte: [
+            for (final (i, o) in _karteOrte.indexed) {...o, 'ziel': {'cmid': i + 1, 'name': 'ZZ Ziel'}},
+          ],
+        ),
+      },
+      extra: {'ziele': null},
+    ),
+    r'OK --',
+  ),
 ];
 
 // ---- Der Stand in Moodle ---------------------------------------------------

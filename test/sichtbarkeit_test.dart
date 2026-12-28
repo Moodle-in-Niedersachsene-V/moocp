@@ -3,6 +3,7 @@
 // und meldet jede Abweichung als verified: false. Moodle ist hier ein Doppel, das die Zustände so
 // führt, wie der Quelltext von Moodle es tut: Verbergen und Zeigen setzen den Zustand ohne Link zurück.
 // Der Ablauf gegen eine echte Instanz ist nicht geprüft (cm_stealth ist ungemessen).
+import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
@@ -142,7 +143,7 @@ void main() {
       final a = freigaben.aktuell;
       if (a == null) return;
       gefragt.add(a);
-      Future.microtask(() => freigaben.entscheiden(true));
+      unawaited(Future.microtask(() => freigaben.entscheiden(true)));
     });
   });
 
@@ -259,7 +260,7 @@ void main() {
       moodle.cms[11] = (visible: true, stealth: true);
       final lehnt = Freigaben(Protokoll(), stufe: Bestaetigungen.mittel);
       lehnt.addListener(() {
-        if (lehnt.aktuell != null) Future.microtask(() => lehnt.entscheiden(false));
+        if (lehnt.aktuell != null) unawaited(Future.microtask(() => lehnt.entscheiden(false)));
       });
       final r = await sichtbarkeitSetzen(moodle, lehnt, kurs: 5, cmid: 11, name: 'ZZ Lösung', sichtbar: false);
       expect(r, nichtAusgefuehrt);

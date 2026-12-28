@@ -138,14 +138,14 @@ Future<String> mitZeitlimit(
   Timer Function(Duration dauer, void Function() ausloesen) timer = Timer.new,
 }) {
   final c = Completer<String>();
-  f.then(
+  unawaited(f.then(
     (t) {
       if (!c.isCompleted) c.complete(t);
     },
     onError: (Object e, StackTrace st) {
       if (!c.isCompleted) c.completeError(e, st);
     },
-  );
+  ));
   timer(z, () {
     if (!c.isCompleted) c.complete(weiter());
   });

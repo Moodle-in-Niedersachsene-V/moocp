@@ -344,7 +344,7 @@ void main() {
     await alleAnmeldedatenLoeschen(orte);
     expect(await gespeichert(), isNull);
     expect(await Anmeldedaten.anbieterLaden(kennung: 'p', adresse: profil().adresse), isNull);
-  });
+  }, skip: Platform.isWindows ? 'Die Orte des Linux-Installers brauchen absolute POSIX-Pfade' : null);
 
   // Das Lesen aus dem Schlüsselbund kann dauern (Entsperren): Was die
   // Lehrkraft inzwischen tut, geht vor.

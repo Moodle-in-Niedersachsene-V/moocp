@@ -7,6 +7,7 @@ import 'package:crypto/crypto.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:moocp/einstellungen.dart';
+import 'package:moocp/einstellungen_dialog.dart';
 import 'package:moocp/marketplace/marketplace.dart';
 import 'package:moocp/plugin/entscheidung.dart';
 import 'package:moocp/plugin/laufende_plugins.dart';
@@ -223,6 +224,44 @@ void main() {
     );
     await tester.pump();
   }
+
+  testWidgets('a found update survives the narrow window (#824)', (tester) async {
+    mitUpdate('beispiel', programm: false);
+    final plugins = (await tester.runAsync(alleZugestimmt))!;
+    Future<void> resize(double width) async {
+      tester.view.physicalSize = Size(width, 900);
+      await tester.pumpAndSettle();
+    }
+
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    tester.view.physicalSize = const Size(940, 900);
+    await tester.pumpWidget(
+      MaterialApp(
+        home: EinstellungenDialog(
+          einstellungen: einstellungen,
+          protokoll: protokoll,
+          eigene: '0.16.0',
+          updateMoeglich: false,
+          sitzungLaeuft: false,
+          plugins: plugins,
+          profile: [profil],
+          pluginsOrdner: pluginsDir,
+          pluginUpdatefaehig: true,
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final arrow = find.byKey(const Key('plugin-update-pfeil-i:beispiel'));
+    await tester.tap(find.byKey(const Key('plugins-updates-suchen')));
+    await bisGefunden(tester, arrow);
+    await tester.pumpAndSettle();
+
+    await resize(600);
+    expect(find.byType(PluginsBereich), findsNothing, reason: 'the narrow window shows the category list');
+    await resize(940);
+    expect(arrow, findsOneWidget);
+  });
 
   testWidgets('zurückgerufen: braucht Aufmerksamkeit mit Grund; Update nur mit Klick, auch bei „automatisch“', (tester) async {
     github.liste([

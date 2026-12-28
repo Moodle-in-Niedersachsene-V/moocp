@@ -132,6 +132,9 @@ flutter:
     # tool/print_preparation_build.dart aus assets/druckaufbereitung/quelle/.
     - assets/druckaufbereitung/druckaufbereitung.js
     - assets/druckaufbereitung/druckaufbereitung.css
+    # The code built into map prototypes (lib/moodle/lernlandkarte_prototyp.dart).
+    - assets/kartenprototyp/map_editor.js
+    - assets/kartenprototyp/map_prototype.js
 
   # To add assets to your application, add an assets section, like this:
   # assets:

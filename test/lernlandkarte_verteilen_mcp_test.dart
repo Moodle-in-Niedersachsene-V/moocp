@@ -33,6 +33,7 @@ import 'package:path/path.dart' as p;
 
 import 'hilfen/basispfad.dart';
 import 'hilfen/fake_anmelde_browser.dart';
+import 'hilfen/map_skeleton.dart';
 import 'hilfen/notbremse.dart';
 import 'mcp_client.dart';
 
@@ -51,7 +52,7 @@ class _Akt {
   final int kurs;
   final int abschnitt;
   final String modul;
-  final String name;
+  String name;
   bool sichtbar;
   String? placestore;
   String intro = '';
@@ -89,6 +90,7 @@ class _Moodle {
   int naechste = 1000;
   int restoreZiel = 0;
   bool nativeZielverweise = false;
+  List<int> background = [1, 2, 3, 4];
   int erinnerungMinute = 23;
   bool erinnerungAktiv = false;
   String dateiInhalt = 'Eigene Dateiprobe';
@@ -293,7 +295,7 @@ class _Moodle {
     entwurf++;
     if (x.modul == 'learningmap') {
       final dateiliste = x.backgroundImage
-          ? '"list":[{"type":"file","filepath":"/","filename":"background.png","size":4,"datemodified":1,"url":"$basis/draftfile.php/55/user/draft/9/background.png"}]'
+          ? '"list":[{"type":"file","filepath":"/","filename":"background.png","size":${background.length},"datemodified":1,"url":"$basis/draftfile.php/55/user/draft/9/background.png"}]'
           : '"list":[]';
       return seite(
         '''<form class="mform" action="$basispfad/course/modedit.php" method="post">
@@ -303,7 +305,7 @@ class _Moodle {
         <select name="visible"><option value="0" ${x.sichtbar ? '' : 'selected'}>Verborgen</option><option value="1" ${x.sichtbar ? 'selected' : ''}>Sichtbar</option></select>
         <textarea name="introeditor[text]">${const HtmlEscape().convert(x.intro)}</textarea><input name="introeditor[itemid]" value="$entwurf">
         <input type="hidden" name="backgroundfile" value="${entwurf + 1000}">
-        <textarea name="svgcode">${const HtmlEscape().convert(svgFuer(x).replaceAll("ENTWURF", "$entwurf"))}</textarea>
+        <textarea name="svgcode">${const HtmlEscape().convert(svgFuer(x).replaceAll("ENTWURF", "$entwurf").replaceAll('/user/draft/9/', '/user/draft/${entwurf + 1000}/'))}</textarea>
         <input type="hidden" name="placestore" value='${const HtmlEscape().convert(x.placestore!)}'>
         <div class="fitem row" id="fitem_id_completionexpected"><div class="col-form-label">Erwarteter Abschluss</div><div class="felement" data-fieldtype="date_time_selector">
         <select name="completionexpected[year]"><option value="2026" selected>2026</option></select>
@@ -415,7 +417,7 @@ class _Moodle {
           'core_course_get_course_content_items' => {'content_items': []},
           _ => throw StateError('Unerwarteter Dienst: ${call['methodname']}'),
         };
-        final Object result = data is Future ? await data : data as Object;
+        final result = (data is Future ? await data : data) as Object;
         antwort = jsonEncode([
           {'error': false, 'data': result},
         ]);
@@ -547,7 +549,7 @@ class _Moodle {
         return;
       } else if (path == '/draftfile.php/55/user/draft/9/background.png') {
         r.response.headers.contentType = ContentType.binary;
-        r.response.add([1, 2, 3, 4]);
+        r.response.add(background);
         await r.response.close();
         return;
       } else if (RegExp(r'^/draftfile\.php/55/user/draft/\d+/zz-bild\.png$').hasMatch(path)) {
@@ -626,11 +628,14 @@ class _Moodle {
                 (ort as Map)['id']: (ort['linkedActivity'] as num?)?.toInt(),
             };
             x.placestore = f['placestore'];
-            x.svgcode = f['svgcode']!;
-            final karte = jsonDecode(x.placestore!) as Map;
+            final karte = jsonDecode(x.placestore!) as Map<String, dynamic>;
+            x.svgcode = restyleLikeMoodle(f['svgcode']!, karte);
+            if (f['update'] == null) x.backgroundImage = true;
             for (final ort in karte['places'] as List) {
-              if (vorherLinks[ort['id']] ==
-                  (ort['linkedActivity'] as num?)?.toInt()) {
+              // The plugin marks the title of a linked target place every
+              // time it loads the form, in the teacher's language.
+              final target = (karte['targetplaces'] as List?)?.contains(ort['id']) ?? false;
+              if (!target && vorherLinks[ort['id']] == (ort['linkedActivity'] as num?)?.toInt()) {
                 continue;
               }
               final cmid = (ort['linkedActivity'] as num?)?.toInt();
@@ -643,7 +648,9 @@ class _Moodle {
                 );
                 x.svgcode = x.svgcode.replaceAllMapped(
                   beschriftung,
-                  (m) => '${m[1]}${ziel.name}${m[2]}',
+                  (m) =>
+                      '${m[1]}${const HtmlEscape(HtmlEscapeMode.element).convert(ziel.name)}'
+                      '${target && tag == 'title' ? ' (Zielort)' : ''}${m[2]}',
                 );
               }
             }
@@ -666,6 +673,7 @@ class _Moodle {
             '',
             placestore: '{"mapid":"native-test","editmode":true,"places":[],"paths":[],"startingplaces":[],"targetplaces":[]}',
           );
+          if (typ == 'learningmap') neuForm.svgcode = mapSkeleton('native-test');
           antwort = formFuer(neuForm).replaceAll(
             '<input name="update" value="0">',
             '<input name="section" value="${r.uri.queryParameters['section']}">'
@@ -891,7 +899,7 @@ void _tests(String basispfad) {
             (neu ? a.cmid < 5000 : a.cmid >= 5000),
       );
 
-  test('Zielkontext liest fachliche Belege und bestätigt einen Kandidaten auch bei keine', () async {
+  test('a candidate from the target context is linked without approval on "keine"', () async {
     freigaben.stufe = Bestaetigungen.keine;
     final vorher = moodle.karte.placestore;
     final text = await client.tool('lernlandkarte_zielkontext', {
@@ -918,13 +926,33 @@ void _tests(String basispfad) {
         },
       ],
     });
-    expect(ergebnis, contains('bestätigt'));
+    expect(ergebnis, isNot(contains('bestätigt')));
+    expect(ergebnis, contains('Ohne Freigabe ausgeführt'));
     expect(ergebnis, contains('verified: true'));
     expect(ergebnis, contains('Verknüpfungen der Karte ok'));
     expect(ergebnis, isNot(contains('abweichend')));
     expect(links(moodle.karte)['p1'], moodle.seiteB.cmid);
-    expect(kartenDialoge, 1);
+    expect(kartenDialoge, 0);
     expect(moodle.restoreStarts, 0);
+  });
+
+  test('the suffix of a target place title does not spoil relinking and unlinking', () async {
+    freigaben.stufe = Bestaetigungen.keine;
+    moodle.seiteB.name = 'ZZ Seite & B';
+    final store = jsonDecode(moodle.karte.placestore!) as Map<String, dynamic>;
+    moodle.karte.placestore = jsonEncode({...store, 'targetplaces': ['p1']});
+    Future<String> link(int from, int to) => client.tool('lernlandkarte_verknuepfungen_setzen', {
+      'cmid': moodle.karte.cmid,
+      'name': moodle.karte.name,
+      'zuordnungen': [
+        {'ort': 'p1', 'aktuell': from, 'ziel': to},
+      ],
+    });
+    for (final (from, to) in [(moodle.seiteA.cmid, moodle.seiteB.cmid), (moodle.seiteB.cmid, 0)]) {
+      final result = await link(from, to);
+      expect(result, contains('verified: true'), reason: result);
+    }
+    expect(moodle.karte.svgcode, contains('(Zielort)</title>'));
   });
 
   test('auch eine direkte fachliche Zuordnung prüft den Zielinhalt nach der Entscheidung', () async {
@@ -1073,7 +1101,6 @@ void _tests(String basispfad) {
       'begruendung': 'Das vorhandene Blatt behandelt denselben Lerngegenstand.',
       'zuordnungen': [{'ort': 'p1', 'aktuell': moodle.seiteA.cmid, 'ziel': kandidat.cmid}],
     });
-    expect(ergebnis, contains('bestätigt'));
     expect(ergebnis, contains('verified: true'));
     expect(ergebnis, contains('ungelöste andere Ziele'));
     expect(links(karte)['p1'], kandidat.cmid);
@@ -1594,11 +1621,16 @@ void _tests(String basispfad) {
     }
     final karteOrdner = Directory(p.join(ordner.path, 'eigene-karte'))
       ..createSync();
+    moodle.background = pngHeader(1600, 900);
+    File(p.join(karteOrdner.path, 'bereiche', 'backgroundfile', 'background.png'))
+      ..createSync(recursive: true)
+      ..writeAsBytesSync(moodle.background);
     File(p.join(karteOrdner.path, 'lernlandkarte.json')).writeAsStringSync(
       jsonEncode({
+        'breite': 800,
         'orte': [
           {'id': 'p1', 'x': 120, 'y': 200},
-          {'id': 'p2', 'x': 800, 'y': 200},
+          {'id': 'p2', 'x': 700, 'y': 200},
         ],
         'wege': [
           {'von': 'p1', 'nach': 'p2'},
@@ -1620,22 +1652,12 @@ void _tests(String basispfad) {
       p.join(ordner.path, 'cm-${quellKarte.cmid}', 'introeditor.html'),
     );
     kartenEntwurf.writeAsStringSync('<p>ZZ unverlorener Entwurf</p>');
+    // Editing the description of the own ZZ map is a follow-up action too.
     final entwurfGespeichert = await client.tool('aendern', {
       'ordner': 'cm-${quellKarte.cmid}',
     });
-    expect(
-      entwurfGespeichert,
-      contains('ist Lernlandkarte'),
-      reason: entwurfGespeichert,
-    );
-    expect(
-      kartenEntwurf.readAsStringSync(),
-      '<p>ZZ unverlorener Entwurf</p>',
-      reason: 'Besitzprobe überschreibt keinen Benutzerentwurf',
-    );
-    // Eine Karten-Zuordnung ist eine fachliche Entscheidung (ab: keine) und
-    // geht auch im Testbetrieb nie automatisch: Die Lehrkraft gibt sie frei.
-    normaleFreigabe = true;
+    expect(entwurfGespeichert, contains('verified: true'), reason: entwurfGespeichert);
+    // Die eigene Karte zu verknüpfen ist Ändern wie jedes andere.
     final automatischVorKarte = freigaben.testfreigaben;
     final verknuepft = await client.tool(
       'lernlandkarte_verknuepfungen_setzen',
@@ -1648,15 +1670,10 @@ void _tests(String basispfad) {
         ],
       },
     );
-    normaleFreigabe = false;
     expect(verknuepft, contains('verified: true'), reason: verknuepft);
-    expect(verknuepft, isNot(contains('automatisch freigegeben')));
-    expect(freigaben.testfreigaben, automatischVorKarte);
-    expect(
-      freigabeTitel.where((t) => t == 'Lernlandkarte ändern?'),
-      hasLength(1),
-      reason: 'Die Karten-Zuordnung landet in der normalen Freigabe',
-    );
+    expect(verknuepft, contains('automatisch freigegeben'));
+    expect(freigaben.testfreigaben, automatischVorKarte + 1);
+    expect(freigabeTitel, isNot(contains('Lernlandkarte ändern?')));
     freigabeTitel.clear();
     eigene.add(quellKarte);
     moodle.erinnerungMinute =
@@ -1680,7 +1697,6 @@ void _tests(String basispfad) {
       reason: 'keine persönliche Freigabe im begrenzten eigenen Testablauf',
     );
     final kartenKopie = inZiel(31, 'learningmap', 'ZZ Eigene Karte');
-    normaleFreigabe = true;
     final kopieLink = await client.tool('lernlandkarte_verknuepfungen_setzen', {
       'cmid': kartenKopie.cmid,
       'name': kartenKopie.name,
@@ -1692,14 +1708,13 @@ void _tests(String basispfad) {
         },
       ],
     });
-    normaleFreigabe = false;
     expect(
       kopieLink,
-      contains('verified: false'),
-      reason: 'Nach dem Entkoppeln gibt es keinen belegten Zielnamen.',
+      contains('verified: true'),
+      reason: 'An unlinked place keeps its old label: $kopieLink',
     );
     expect(kopieLink, contains('Rückleseprüfung:'));
-    expect(kopieLink, contains('Kartenzeichnung (SVG) abweichend'));
+    expect(kopieLink, contains('Kartenzeichnung (SVG) ok'));
     expect(kopieLink, contains('Formularfelder ok'));
     final kopierterStore =
         jsonDecode(kartenKopie.placestore!) as Map<String, dynamic>;
@@ -1709,9 +1724,8 @@ void _tests(String basispfad) {
       ),
       isNot(contains('linkedActivity')),
     );
-    expect(kopieLink, isNot(contains('automatisch freigegeben')));
-    expect(freigabeTitel, ['Lernlandkarte ändern?']);
-    freigabeTitel.clear();
+    expect(kopieLink, contains('automatisch freigegeben'));
+    expect(freigabeTitel, isEmpty);
     final kopie = inZiel(31, 'page', 'ZZ Eigene A');
     moodle.dateiInhalt = 'Fremder ausgetauschter Dateiinhalt';
     final dateiGeaendert = await client.tool('loeschen', {
@@ -1817,14 +1831,7 @@ void _tests(String basispfad) {
           ],
         },
       );
-      expect(
-        gesetzt,
-        contains('Nicht ausgeführt'),
-        reason:
-            'Die Karten-Zuordnung geht nie automatisch; niemand gibt sie frei.',
-      );
-      expect(gesetzt, isNot(contains('verified: true')));
-      expect(gesetzt, isNot(contains('automatisch freigegeben')));
+      expect(gesetzt, contains('automatisch freigegeben'));
       final nummer = RegExp(r'Nummer ([a-z0-9]+)')
           .firstMatch(uebernommen)!
           .group(1)!;
@@ -2124,18 +2131,36 @@ void _tests(String basispfad) {
       expect(links(moodle.karte)['p2'], moodle.seiteA.cmid);
     });
 
-    test('Stufe „keine": fragt trotzdem, bei Ablehnung wird nichts geschrieben', () async {
+    test('level "keine": written without approval, with notice and log entry', () async {
       freigaben.stufe = Bestaetigungen.keine;
-      kartenFreigabe = false;
-      final abgelehnt = await setzen();
-      expect(abgelehnt, contains(abgelehntText));
-      expect(kartenDialoge, 1);
-      expect(moodle.kartenSpeicherungen, 0);
-      kartenFreigabe = true;
-      final ja = await setzen();
-      expect(ja, contains('verified: true'), reason: ja);
-      expect(kartenDialoge, 2);
-      expect(sperren(), 0);
+      final antwort = await setzen();
+      expect(antwort, contains('verified: true'), reason: antwort);
+      expect(antwort, contains('Ohne Freigabe ausgeführt'), reason: antwort);
+      expect(kartenDialoge, 0);
+      expect(links(moodle.karte)['p1'], moodle.seiteB.cmid);
+      expect(
+        freigaben.protokoll.eintraege.map((e) => e.text),
+        contains(startsWith('Ohne Freigabe (Bestätigungen: keine): Lernlandkarte ändern?')),
+      );
     });
+
+    // Zu füllen, was die App gerade selbst verborgen angelegt hat, gehört zum Anlegen (E20).
+    test('map created hidden by the app: no approval on "mittel"', () async {
+      zugang.selbstAngelegt.add(moodle.karte.cmid);
+      moodle.karte.sichtbar = false;
+      final antwort = await setzen();
+      expect(antwort, contains('verified: true'), reason: antwort);
+      expect(kartenDialoge, 0);
+    });
+
+    for (final stufe in [Bestaetigungen.mittel, Bestaetigungen.alle]) {
+      test('level "${stufe.text}": asks, a refusal writes nothing', () async {
+        freigaben.stufe = stufe;
+        kartenFreigabe = false;
+        expect(await setzen(), contains(abgelehntText));
+        expect(kartenDialoge, 1);
+        expect(moodle.kartenSpeicherungen, 0);
+      });
+    }
   });
 }

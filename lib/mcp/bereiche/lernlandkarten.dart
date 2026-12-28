@@ -30,6 +30,19 @@ class KartenKontexte {
   void leeren() => karten.clear();
 }
 
+/// Hält Profil und Instanz fest, wie sie beim Aufruf des Helfers sind. Die
+/// Prüfung bricht ab, wenn sich eines davon oder die Anmeldung geändert hat;
+/// [ende] schließt die Meldung. Vor dem ersten `await` anlegen.
+void Function() _bindung(WerkzeugBereich bereich, String ende) {
+  final kennung = bereich.profil.kennung;
+  final basis = bereich.moodle.basis;
+  return () {
+    if (bereich.profil.kennung != kennung || bereich.moodle.basis != basis || !bereich.moodle.anmeldungBesteht) {
+      throw MoodleFehler('Profil oder Instanz hat sich geändert. $ende');
+    }
+  };
+}
+
 /// Meldet die Werkzeuge für Lernlandkarten an. [mapPrototypeCode] liefert den
 /// Code, den die App in Prototypen einbaut.
 void lernlandkartenRegistrieren(
@@ -88,6 +101,7 @@ void lernlandkartenRegistrieren(
     pflicht: ['cmid', 'ort'],
     nurLesen: true,
     ausfuehren: (a) async {
+      final bindungPruefen = _bindung(bereich, 'Zielkontext neu lesen.');
       final kennung = bereich.profil.kennung;
       final basis = moodle.basis;
       final inhalt = await KartenZielkontext.lesen(
@@ -100,13 +114,7 @@ void lernlandkartenRegistrieren(
             ?.map((x) => (x as num).toInt())
             .toList(),
       );
-      if (bereich.profil.kennung != kennung ||
-          moodle.basis != basis ||
-          !moodle.anmeldungBesteht) {
-        throw MoodleFehler(
-          'Profil oder Instanz hat sich geändert. Zielkontext neu lesen.',
-        );
-      }
+      bindungPruefen();
       kontexte.karten.removeWhere((_, k) => DateTime.now().isAfter(k.ablauf));
       if (kontexte.karten.length >= 30) {
         kontexte.karten.remove(kontexte.karten.keys.first);
@@ -199,8 +207,6 @@ void lernlandkartenRegistrieren(
     pflicht: ['cmid', 'name'],
     zerstoerend: true,
     ausfuehren: (a) async {
-      final kennung = bereich.profil.kennung;
-      final basis = moodle.basis;
       return lernlandkarteAendern(
         moodle,
         bereich.freigaben,
@@ -211,11 +217,7 @@ void lernlandkartenRegistrieren(
         ordner: a['ordner'] as String?,
         vollstaendig: a['vollstaendig'] == true,
         reparieren: a['reparieren'] == true,
-        pruefeBindung: () {
-          if (bereich.profil.kennung != kennung || moodle.basis != basis || !moodle.anmeldungBesteht) {
-            throw MoodleFehler('Profil oder Instanz hat sich geändert. Nichts geändert; neu lesen.');
-          }
-        },
+        pruefeBindung: _bindung(bereich, 'Nichts geändert; neu lesen.'),
       );
     },
   );
@@ -227,17 +229,9 @@ Future<String> _kartenZieleSetzen(
   Map<String, dynamic> a,
 ) async {
   final WerkzeugBereich(:moodle, :freigaben) = bereich;
+  final bindungPruefen = _bindung(bereich, 'Nichts zugeordnet; neu lesen.');
   final kennung = bereich.profil.kennung;
   final basis = moodle.basis;
-  void bindungPruefen() {
-    if (bereich.profil.kennung != kennung ||
-        moodle.basis != basis ||
-        !moodle.anmeldungBesteht) {
-      throw MoodleFehler(
-        'Profil oder Instanz hat sich geändert. Nichts zugeordnet; neu lesen.',
-      );
-    }
-  }
 
   final zuordnungen = [
     for (final x in (a['zuordnungen'] as List).whereType<Map>())

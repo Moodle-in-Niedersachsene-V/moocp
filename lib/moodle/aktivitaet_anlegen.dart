@@ -17,7 +17,7 @@ import 'formular_lesen.dart';
 import 'formular_transport.dart';
 import 'image_size.dart';
 import 'kurs.dart';
-import 'lernlandkarte.dart' show mapTargetNames;
+import 'lernlandkarte.dart' show mapImageKept, mapTargetNames;
 import 'lernlandkarte_entwurf.dart';
 import 'moodle_zugang.dart';
 import 'overall_feedback.dart';
@@ -230,28 +230,23 @@ Future<(String, int?, bool)> aktivitaetAnlegenMitErgebnis(
     // Before the first upload: an unknown skeleton stops without a trace.
     if (map != null) readMapSkeleton(wertIn(f.felder, 'svgcode'), wertIn(f.felder, 'placestore'));
     f = await withRepeatedFields(moodle, f, einstellungen, onUnclear: lockUnclear);
-    final (neuGeschrieben, neuGesetzt) = await formularFuellen(
+    final (neuGeschrieben, neuGesetzt, adressen) = await formularFuellen(
       moodle,
       f,
       felder: felder,
       dateien: inhalt.dateien,
-      // The map's background image is uploaded below, its address is needed.
-      bereiche: map == null ? inhalt.bereiche : ({...inhalt.bereiche}..remove('backgroundfile')),
+      bereiche: inhalt.bereiche,
       einstellungen: einstellungen,
       name: f.form.querySelector('input[name="name"]') != null ? name : null,
       was: 'einer ${typName(typ)}',
     );
     if (map case final upload?) {
-      final urls = await bereichSetzen(
-        moodle,
-        f,
-        BereichAenderung('backgroundfile', inhalt.bereiche['backgroundfile']!, const {}),
-      );
       erwarteteKarte = lernlandkarteEntwurfErzeugen(
         upload.draft,
         skeleton: wertIn(f.felder, 'svgcode')!,
         nativesPlacestore: wertIn(f.felder, 'placestore')!,
-        imageUrl: urls.values.single,
+        // Exactly one background image was required above.
+        imageUrl: adressen['backgroundfile']!.values.single,
         height: upload.height,
         activityNames: activityNames,
       );
@@ -306,7 +301,7 @@ Future<(String, int?, bool)> aktivitaetAnlegenMitErgebnis(
         // Every target is checked before anything is uploaded or created.
         if (map != null) {
           try {
-            activityNames = mapTargetNames(map.draft, s.struktur, kurs);
+            activityNames = mapTargetNames(map.draft.places, s.struktur, kurs);
           } on MoodleFehler catch (x) {
             throw MoodleFehler('${x.meldung}; nichts angelegt.');
           }
@@ -515,18 +510,18 @@ Future<(String, int?, bool)> aktivitaetAnlegenMitErgebnis(
           final source = inhalt.bereiche['backgroundfile']!.entries.single;
           final file = File(p.joinAll([g.ordner, 'bereiche', 'backgroundfile', ...source.key.split('/')]));
           final stored = await file.exists() ? await file.readAsBytes() : null;
-          if (stored != null && turnedUprightByMoodle(source.value, stored)) {
-            expectedAreas = {
-              ...inhalt.bereiche,
-              'backgroundfile': {source.key: stored},
-            };
-            imageNote = 'Moodle hat das gedrehte Hintergrundbild beim Hochladen aufrecht neu gespeichert.';
-          } else if (stored != null &&
-              !gleicheBytes(stored, source.value) &&
-              const {2, 3, 4}.contains(exifOrientation(source.value))) {
-            imageNote =
-                'Das Hintergrundbild hat eine EXIF-Drehung, deren Umsetzung sich nicht prüfen lässt: '
-                'das Bild in der Karte ansehen.';
+          if (stored != null && !gleicheBytes(stored, source.value)) {
+            if (mapImageKept(source.value, stored)) {
+              expectedAreas = {
+                ...inhalt.bereiche,
+                'backgroundfile': {source.key: stored},
+              };
+              imageNote = 'Moodle hat das gedrehte Hintergrundbild beim Hochladen aufrecht neu gespeichert.';
+            } else if (const {2, 3, 4}.contains(exifOrientation(source.value))) {
+              imageNote =
+                  'Das Hintergrundbild hat eine EXIF-Drehung, deren Umsetzung sich nicht prüfen lässt: '
+                  'das Bild in der Karte ansehen.';
+            }
           }
         }
         final probe = await zuruecklesen(

@@ -40,7 +40,7 @@ Future<String> buchkapitelAnlegen(MoodleZugang moodle, Freigaben freigaben,
 
   // Was beim Senden entsteht und die Rückleseprobe braucht.
   late _Anlegestand ausgang;
-  late (Map<String, String>, List<Gesetzt>) geschrieben;
+  late (Map<String, String>, List<Gesetzt>, Map<String, Map<String, String>>) geschrieben;
   SchutzPruefung? angehalten;
   int? angelegteId;
 

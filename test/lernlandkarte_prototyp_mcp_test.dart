@@ -11,52 +11,12 @@ import 'hilfen/map_prototype_pages.dart';
 import 'hilfen/moodle_doppel.dart';
 import 'hilfen/schreib_pruefstand.dart';
 
-class _Moodle extends MoodleDoppel {
-  _Moodle() : super(basispfad: '/schule');
-
-  /// cmid -> completion tracking of its form ('0' none, '2' automatic).
-  final completion = <int, String>{101: '2', 102: '2', 103: '2'};
-
-  /// Activities whose form Moodle does not deliver.
-  final unreadable = <int>{};
-
-  /// The editor's modules; a test changes it to another plugin version.
-  String Function(String module) editor = mapEditorSource;
-
-  @override
-  Future<bool> sonderAnfrage(HttpRequest r, String path, Map<String, String> query) async {
-    if (await serveMapEditor(r, path, editor)) return true;
-    final cmid = int.tryParse(query['update'] ?? '');
-    if (r.method != 'GET' || path != '/course/modedit.php' || cmid == null) return false;
-    if (unreadable.contains(cmid)) {
-      r.response.statusCode = HttpStatus.notFound;
-      await r.response.close();
-      return true;
-    }
-    r.response
-      ..headers.contentType = ContentType.html
-      ..write(
-        '<script>M.cfg = {"sesskey":"${MoodleDoppel.sesskey}","courseId":${MoodleDoppel.kurs}};</script>'
-        '<form class="mform" method="post" action="$basis/course/modedit.php">'
-        '<input type="hidden" name="sesskey" value="${MoodleDoppel.sesskey}">'
-        '<input type="hidden" name="modulename" value="page">'
-        '<input type="hidden" name="course" value="${MoodleDoppel.kurs}">'
-        '<input type="hidden" name="update" value="$cmid">'
-        '<input type="text" name="name" value="${aktivitaeten[cmid]!.name}">'
-        '<div id="fitem_id_completion"><select name="completion">'
-        '<option value="${completion[cmid]}" selected>x</option></select></div></form>',
-      );
-    await r.response.close();
-    return true;
-  }
-}
-
 void main() {
-  late _Moodle moodle;
+  late MapPrototypeMoodle moodle;
   late SchreibPruefstand app;
 
   setUp(() async {
-    moodle = _Moodle()
+    moodle = MapPrototypeMoodle(basispfad: '/schule')
       ..aktivitaet(101, 'page', 'ZZ Eins', sichtbar: true)
       ..aktivitaet(102, 'page', 'ZZ Zwei', sichtbar: true)
       ..aktivitaet(103, 'page', 'ZZ Drei', sichtbar: true);
@@ -142,6 +102,22 @@ void main() {
       allOf(contains('Kartenprototyp geschrieben'), contains('Abschlussverfolgung nicht geprüft: „ZZ Zwei“')),
       reason: answer,
     );
+  });
+
+  test('when Moodle does not answer, the other targets are not asked for', () async {
+    moodle.challenged.add(101);
+
+    final answer = await build({'a': chainMap()});
+
+    expect(
+      answer,
+      allOf(
+        contains('Kartenprototyp geschrieben'),
+        contains('Abschlussverfolgung nicht geprüft: „ZZ Eins“, „ZZ Zwei“, „ZZ Drei“'),
+      ),
+      reason: answer,
+    );
+    expect(moodle.forms, [101]);
   });
 
   test('a long title of an existing map is a hint only', () async {

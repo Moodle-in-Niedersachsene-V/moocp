@@ -84,12 +84,16 @@ Future<String> buildMapPrototype(
     }
   }
 
+  // A missing picture is found before Moodle is asked. Errors of the variants
+  // come first; the file is not built then.
+  final inlined = errors.isEmpty ? _inlineImages(html, folder, workFolder) : html;
+
   // Targets against the course like on creation, the course read once.
   final activities = <int, KursAktivitaet>{};
   // Targets that are no activity of the course: an existing map read back may
   // name deleted or foreign ones. Learners do not see such a place.
   final missing = <int>{};
-  if (variants.any((v) => _targets(v.draft).isNotEmpty)) {
+  if (variants.any((v) => v.draft.places.any((o) => o.activity != null))) {
     if (course == null) {
       errors.add('Die Variante(n) nennen Ziele: kurs angeben.');
     } else {
@@ -97,7 +101,7 @@ Future<String> buildMapPrototype(
       activities.addAll(structure.nachCmid);
       for (final v in variants) {
         try {
-          mapTargetNames(v.draft, structure, course, missing: missing);
+          mapTargetNames(v.draft.places, structure, course, missing: missing);
         } on MoodleFehler catch (x) {
           errors.add('Variante ${v.id}: ${x.meldung}');
         }
@@ -115,17 +119,28 @@ Future<String> buildMapPrototype(
   };
   final hints = [for (final v in variants) ..._hints(v, hidden, missing).map((h) => '${v.id}: $h')];
   final untracked = <String>[], unchecked = <String>[];
-  for (final cmid in {for (final v in variants) ..._targets(v.draft).values.map((t) => t.cmid)}.difference(missing)) {
+  final targets = {
+    for (final v in variants)
+      for (final o in v.draft.places) ?o.activity?.cmid,
+  }.difference(missing);
+  var answers = true;
+  for (final cmid in targets) {
     final name = '„${activities[cmid]!.name}“';
+    // Once Moodle does not answer, each further request would only wait again.
+    if (!answers) {
+      unchecked.add(name);
+      continue;
+    }
     try {
       if (!await _completionTracked(moodle, cmid)) untracked.add(name);
     } on MoodleAbgebrochen {
       rethrow;
     } on SitzungAbgelaufen {
       rethrow;
-    } on MoodleFehler {
+    } on MoodleFehler catch (x) {
       // Only a hint depends on this form; the file does not.
       unchecked.add(name);
+      answers = !moodleAntwortetNicht(x);
     }
   }
   if (unchecked.isNotEmpty) hints.add('Abschlussverfolgung nicht geprüft: ${unchecked.join(', ')}');
@@ -151,7 +166,7 @@ Future<String> buildMapPrototype(
   final block =
       '$_begin\n<script type="application/json" id="moocp-prototype-data">$data</script>\n'
       '<script>\n$script</script>\n$_end\n';
-  var result = _inlineImages(html, folder, workFolder);
+  var result = inlined;
   final at = result.toLowerCase().lastIndexOf('</body>');
   result = at < 0 ? '$result\n$block' : '${result.substring(0, at)}$block${result.substring(at)}';
   // Before everything else, so that it holds for everything.
@@ -210,12 +225,6 @@ _Variant _readVariant(dom.Element element, String id, String folder, String work
 
   return (id: id, draft: readMapDraft(json, height: height, titleLimit: null), height: height, image: bytes.$2);
 }
-
-/// Place id -> linked activity; places without are planned ones.
-Map<String, MapActivity> _targets(MapDraft draft) => {
-  for (final o in draft.places)
-    if (o.activity != null) o.id: o.activity!,
-};
 
 /// Bytes and data address of an image of the work folder.
 (List<int>, String) _imageBytes(String name, String folder, String workFolder) {
@@ -291,18 +300,17 @@ Future<bool> _completionTracked(MoodleZugang moodle, int cmid) async {
 /// What works but is unfavourable, for the teacher to decide.
 Iterable<String> _hints(_Variant v, Set<int> hidden, Set<int> missing) sync* {
   final (:draft, :height, id: _, image: _) = v;
-  final targets = _targets(draft);
   final places = draft.places;
   for (final o in places) {
     // An existing map may hold it; only creating refuses it.
-    if (o.title.runes.length > 80) {
-      yield '${o.id}: Titel länger als 80 Zeichen; so lässt sich keine neue Karte anlegen.';
+    if (o.title.runes.length > mapTitleLimit) {
+      yield '${o.id}: Titel länger als $mapTitleLimit Zeichen; so lässt sich keine neue Karte anlegen.';
     }
   }
   if (draft.look['showtext'] == true) {
     for (final o in places) {
       // FreeSans at 20 px: about half the size per character.
-      final width = 10.5 * (targets[o.id]?.name ?? o.title).runes.length;
+      final width = 10.5 * (o.activity?.name ?? o.title).runes.length;
       final left = o.x + o.dx, base = o.y + o.dy;
       if (width > 0 && (left < 0 || left + width > mapWidth || base < 15 || base > height)) {
         yield '${o.id}: Beschriftung ragt vermutlich über den Rand und wird abgeschnitten.';
@@ -311,11 +319,11 @@ Iterable<String> _hints(_Variant v, Set<int> hidden, Set<int> missing) sync* {
   }
   final planned = [
     for (final o in places)
-      if (!targets.containsKey(o.id)) o.id,
+      if (o.activity == null) o.id,
   ];
   if (planned.isNotEmpty) yield 'Orte ohne Ziel (geplant): ${planned.join(', ')} – Lernende sehen sie nicht.';
-  for (final MapEntry(key: place, value: target) in targets.entries) {
-    if (hidden.contains(target.cmid)) {
+  for (final MapPlace(id: place, activity: target) in places) {
+    if (target != null && hidden.contains(target.cmid)) {
       final why = missing.contains(target.cmid)
           ? 'cmid ${target.cmid} ist keine Aktivität des Kurses'
           : 'ist verborgen';
@@ -323,11 +331,7 @@ Iterable<String> _hints(_Variant v, Set<int> hidden, Set<int> missing) sync* {
     }
   }
 
-  final starts = [
-    for (final o in places)
-      if (o.start == true) o.id,
-    if (places.every((o) => o.start == null)) places.first.id,
-  ];
+  final starts = startingPlaces(draft);
   if (starts.isEmpty) yield 'Kein Startort: Lernende sehen anfangs nichts.';
   Set<String> reach(Set<String> usable) {
     final found = {...starts.where(usable.contains)};
@@ -346,19 +350,22 @@ Iterable<String> _hints(_Variant v, Set<int> hidden, Set<int> missing) sync* {
   for (final o in places) {
     if (starts.isNotEmpty && !all.contains(o.id)) yield '${o.id} ist von keinem Startort aus erreichbar.';
   }
-  bool shown(String place) => targets[place] != null && !hidden.contains(targets[place]!.cmid);
+  bool shown(MapPlace o) => switch (o.activity) {
+    final a? => !hidden.contains(a.cmid),
+    null => false,
+  };
   final open = reach({
     for (final o in places)
-      if (shown(o.id)) o.id,
+      if (shown(o)) o.id,
   });
   final behind = [
     for (final o in places)
-      if (shown(o.id) && all.contains(o.id) && !open.contains(o.id)) o.id,
+      if (shown(o) && all.contains(o.id) && !open.contains(o.id)) o.id,
   ];
   if (behind.isNotEmpty) {
     final gaps = [
       for (final o in places)
-        if (!shown(o.id) && all.contains(o.id)) o.id,
+        if (!shown(o) && all.contains(o.id)) o.id,
     ];
     yield 'Lücke: ${behind.join(', ')} erst hinter ${gaps.join(', ')} erreichbar; dorthin kommen Lernende nicht.';
   }
@@ -366,7 +373,7 @@ Iterable<String> _hints(_Variant v, Set<int> hidden, Set<int> missing) sync* {
   bool joined(String a, String b) => draft.paths.any((w) => w.from == a && w.to == b);
   for (final w in draft.paths) {
     for (final o in places) {
-      if (shown(o.id) && joined(w.from, o.id) && joined(o.id, w.to)) {
+      if (shown(o) && joined(w.from, o.id) && joined(o.id, w.to)) {
         yield '${w.from}–${w.to}: mögliche Umgehung von ${o.id}.';
       }
     }

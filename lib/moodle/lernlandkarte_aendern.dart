@@ -36,6 +36,9 @@ class _MapState {
 
   /// The form of a new map in the same section, only for a repair.
   final Formular? skeleton;
+
+  /// The names of the activities the map links to, as the read found them.
+  late final activityNames = {for (final e in read.lernlandkarteTitel.entries) e.key: e.value.$1};
 }
 
 /// The address of the background image in the draft area of the form, which
@@ -183,13 +186,10 @@ Future<String> lernlandkarteAendern(
     return _MapState(form, course, title, structure, read, map, images, written, skeleton);
   }
 
-  Map<String, Object?> current(_MapState s) => mapFormat(
-    s.map['svgcode'],
-    s.map['placestore'],
-    activityNames: {for (final e in s.read.lernlandkarteTitel.entries) e.key: e.value.$1},
-  );
+  Map<String, Object?> current(_MapState s) =>
+      mapFormat(s.map['svgcode'], s.map['placestore'], activityNames: s.activityNames);
 
-  ({String svgcode, String placestore, List<String> points, bool placesChanged}) repair(_MapState s) {
+  MapChange repair(_MapState s) {
     final store = s.map['placestore'] as Map<String, dynamic>;
     final defects = mapDefects(s.map['svgcode'], store);
     if (defects.isEmpty) throw _NothingToChange();
@@ -204,7 +204,7 @@ Future<String> lernlandkarteAendern(
       skeletonPlacestore: wertIn(skeleton.felder, 'placestore') ?? '',
       imageUrl: url,
       height: height,
-      activityNames: {for (final e in s.read.lernlandkarteTitel.entries) e.key: e.value.$1},
+      activityNames: s.activityNames,
     );
     final before = current(s);
     final after = mapFormat(changed.svgcode, jsonDecode(changed.placestore));
@@ -224,8 +224,10 @@ Future<String> lernlandkarteAendern(
     );
   }
 
+  bool replacesImage(_MapState s) => request.image != null && !gleicheBytes(request.image!.$2, s.images.values.single);
+
   // The planned change; the image address is only known after the upload.
-  ({String svgcode, String placestore, List<String> points, bool placesChanged}) plan(_MapState s, {String? imageUrl}) {
+  MapChange plan(_MapState s, {String? imageUrl}) {
     if (reparieren) return repair(s);
     final before = current(s);
     if (before['breite'] != mapWidth) {
@@ -242,9 +244,9 @@ Future<String> lernlandkarteAendern(
       }
     }
     final wanted = mergeMapFormat(before, request.state, complete: vollstaendig);
-    final image = request.image;
-    final replaces = image != null && !gleicheBytes(image.$2, s.images.values.single);
-    var height = replaces ? mapHeight(image.$1, image.$2) : null;
+    // Null: the background image stays.
+    final image = replacesImage(s) ? request.image : null;
+    var height = image == null ? null : mapHeight(image.$1, image.$2);
     final MapDraft old;
     try {
       old = readMapDraft(before, titleLimit: null, allowEmpty: true);
@@ -274,16 +276,10 @@ Future<String> lernlandkarteAendern(
         if (y > limit) throw MoodleFehler('$what liegt mit y $y unter dem Bild (Höhe $limit); nichts geändert.');
       }
     }
-    final relinked = (
-      places: [
-        for (final o in draft.places)
-          if (o.activity != null && !old.places.any((w) => w.id == o.id && w.activity?.cmid == o.activity!.cmid)) o,
-      ],
-      paths: const <MapPath>[],
-      look: const <String, Object>{},
-      altTitle: '',
-      altDescription: '',
-    );
+    final relinked = [
+      for (final o in draft.places)
+        if (o.activity != null && !old.places.any((w) => w.id == o.id && w.activity?.cmid == o.activity!.cmid)) o,
+    ];
     final Map<int, String> targetNames;
     try {
       targetNames = mapTargetNames(relinked, s.structure, s.course);
@@ -297,7 +293,7 @@ Future<String> lernlandkarteAendern(
       placestore: store,
       complete: vollstaendig,
       activityNames: targetNames,
-      image: replaces ? (name: image.$1, height: height!, url: imageUrl ?? '') : null,
+      image: image == null ? null : (name: image.$1, height: height!, url: imageUrl ?? ''),
     );
     if (!empty) return changed;
     // Filled like a new map: image, size and every switch belong to it.
@@ -317,9 +313,7 @@ Future<String> lernlandkarteAendern(
     );
   }
 
-  bool replacesImage(_MapState s) => request.image != null && !gleicheBytes(request.image!.$2, s.images.values.single);
-
-  ({String svgcode, String placestore, List<String> points, bool placesChanged})? sent;
+  MapChange? sent;
   final Schreibergebnis result;
   try {
     result = await schreibvorgang<_MapState>(
@@ -418,8 +412,7 @@ Future<String> lernlandkarteAendern(
           final source = request.image?.$2;
           final imageOk = !newImage
               ? _gleicheHintergrund(_hintergrundHashes(s.read), read)
-              : images.length == 1 &&
-                    (gleicheBytes(images.values.single, source!) || turnedUprightByMoodle(source, images.values.single));
+              : images.length == 1 && mapImageKept(source!, images.values.single);
           final parts = <String, bool>{
             ...checkMapReadback(
               (svgcode: change.svgcode, placestore: change.placestore),

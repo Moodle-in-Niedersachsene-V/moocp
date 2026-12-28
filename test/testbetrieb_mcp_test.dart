@@ -1185,16 +1185,17 @@ void main() {
     ]);
   });
 
-  for (final (title, stored, verified) in [
-    ('turned upright by Moodle counts as the same image', jpegHeader(1200, 1600), true),
-    ('of another size stays a difference', jpegHeader(600, 800), false),
+  for (final (title, orientation, stored, verified, note) in [
+    ('turned upright by Moodle counts as the same image', 6, jpegHeader(1200, 1600), true, 'aufrecht neu gespeichert'),
+    ('of another size stays a difference', 6, jpegHeader(600, 800), false, 'bereiche/backgroundfile/bg.png'),
+    ('by 180 degrees cannot be proven', 3, jpegHeader(1600, 1200), false, 'das Bild in der Karte ansehen'),
   ]) {
     test('learning map: a rotated JPEG $title', () async {
       extern.lernlandkarteAnlegen = true;
       freigaben.stufe = Bestaetigungen.keine;
       await starten();
       final image = await File('${ordner.path}/karte/bereiche/backgroundfile/bg.png').create(recursive: true);
-      await image.writeAsBytes(jpegHeader(1600, 1200, orientation: 6));
+      await image.writeAsBytes(jpegHeader(1600, 1200, orientation: orientation));
       extern
         ..hintergrundDatum = 100
         ..hintergrundBytes = stored
@@ -1203,7 +1204,7 @@ void main() {
         jsonEncode({
           'breite': 800,
           'orte': [
-            {'id': 'p1', 'x': 120, 'y': 900},
+            {'id': 'p1', 'x': 120, 'y': 500},
           ],
           'wege': [],
         }),
@@ -1216,11 +1217,7 @@ void main() {
         'ordner': 'karte',
       });
       expect(answer, contains('verified: $verified'), reason: answer);
-      expect(
-        answer,
-        verified ? contains('aufrecht neu gespeichert') : contains('bereiche/backgroundfile/bg.png'),
-        reason: answer,
-      );
+      expect(answer, contains(note), reason: answer);
     });
   }
 

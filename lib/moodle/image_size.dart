@@ -10,11 +10,15 @@ import 'package:xml/xml.dart';
   return size == null || size.width <= 0 || size.height <= 0 ? null : size;
 }
 
+/// EXIF orientation of a JPEG; 1 for upright and for everything else.
+int exifOrientation(List<int> bytes) => _jpeg(bytes)?.orientation ?? 1;
+
 /// Whether [stored] is what Moodle makes of [source] on upload: a JPEG with an
-/// EXIF rotation is saved anew, turned upright and without the rotation.
+/// EXIF rotation is saved anew, turned upright and without the rotation. Only a
+/// quarter turn (5 to 8) shows in the swapped sides; 2 to 4 cannot be proven.
 bool turnedUprightByMoodle(List<int> source, List<int> stored) {
   final a = _jpeg(source), b = _jpeg(stored);
-  return a != null && b != null && a.orientation > 1 && b.orientation == 1 && _upright(a) == _upright(b);
+  return a != null && b != null && a.orientation >= 5 && a.orientation <= 8 && b.orientation == 1 && _upright(a) == _upright(b);
 }
 
 /// EXIF orientation 5 to 8: the image is shown rotated by 90 degrees.

@@ -495,6 +495,12 @@ Future<(String, int?, bool)> aktivitaetAnlegenMitErgebnis(
               'backgroundfile': {source.key: stored},
             };
             imageNote = 'Moodle hat das gedrehte Hintergrundbild beim Hochladen aufrecht neu gespeichert.';
+          } else if (stored != null &&
+              !gleicheBytes(stored, source.value) &&
+              const {2, 3, 4}.contains(exifOrientation(source.value))) {
+            imageNote =
+                'Das Hintergrundbild hat eine EXIF-Drehung, deren Umsetzung sich nicht prüfen lässt: '
+                'das Bild in der Karte ansehen.';
           }
         }
         final probe = await zuruecklesen(

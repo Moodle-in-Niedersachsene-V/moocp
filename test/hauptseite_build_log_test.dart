@@ -27,10 +27,14 @@ class _UnsavedSettings extends Einstellungen {
 
 class _CountingProtokoll extends Protokoll {
   int hinweiseReads = 0;
+  bool logOnEveryBuild = false;
 
   @override
   List<String> get hinweise {
     hinweiseReads++;
+    if (logOnEveryBuild) {
+      eintrag(Art.fehler, 'persistent build error #$hinweiseReads');
+    }
     return super.hinweise;
   }
 }
@@ -183,6 +187,51 @@ void main() {
     await tester.pump();
     expect(log.hinweiseReads, buildsBefore + 1);
     expect(find.text('immediate notice outside build'), findsNWidgets(2));
+
+    await tester.pumpWidget(const SizedBox());
+    await tester.pump(const Duration(seconds: 1));
+  });
+
+  testWidgets('persistent logging on every build stops looping after one deferred rebuild', (tester) async {
+    tester.view.physicalSize = const Size(1280, 800);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.reset);
+
+    final log = _CountingProtokoll();
+    final entriesToLogDuringBuild = ValueNotifier<List<String>>([]);
+    addTearDown(entriesToLogDuringBuild.dispose);
+
+    await tester.pumpWidget(
+      buildTestApp(
+        log: log,
+        entriesToLogDuringBuild: entriesToLogDuringBuild,
+      ),
+    );
+    await tester.pump();
+    expect(tester.binding.hasScheduledFrame, isFalse);
+
+    // Enable persistent logging on every Hauptseite build and trigger one rebuild.
+    final buildsBefore = log.hinweiseReads;
+    log.logOnEveryBuild = true;
+    log.eintrag(Art.info, 'trigger build with persistent error');
+
+    // Frame 1: Hauptseite rebuilds and logs during build -> schedules one deferred rebuild.
+    await tester.pump();
+    expect(log.hinweiseReads, buildsBefore + 1);
+    expect(tester.binding.hasScheduledFrame, isTrue);
+
+    // Frame 2: Deferred rebuild runs and logs again during build -> must NOT schedule Frame 3.
+    await tester.pump();
+    expect(log.hinweiseReads, buildsBefore + 2);
+    expect(tester.binding.hasScheduledFrame, isFalse);
+
+    // Subsequent idle log entries still update immediately once the error stops.
+    log.logOnEveryBuild = false;
+    log.hinweis('later idle notice');
+    expect(tester.binding.hasScheduledFrame, isTrue);
+    await tester.pump();
+    expect(log.hinweiseReads, buildsBefore + 3);
+    expect(find.text('later idle notice'), findsNWidgets(2));
 
     await tester.pumpWidget(const SizedBox());
     await tester.pump(const Duration(seconds: 1));

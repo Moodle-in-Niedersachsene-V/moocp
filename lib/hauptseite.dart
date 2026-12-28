@@ -1,9 +1,9 @@
 import 'dart:async';
 import 'dart:io';
-import 'package:flutter/scheduler.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 import 'package:window_manager/window_manager.dart';
+import 'frame_safe_rebuild.dart';
 import 'anmeldeart_bereich.dart';
 import 'anmeldedaten.dart';
 import 'ausfuellhilfe_bereich.dart';
@@ -112,7 +112,7 @@ class Hauptseite extends StatefulWidget {
   State<Hauptseite> createState() => _HauptseiteState();
 }
 
-class _HauptseiteState extends State<Hauptseite> with WidgetsBindingObserver {
+class _HauptseiteState extends State<Hauptseite> with WidgetsBindingObserver, FrameSafeRebuild {
   /// Die Stände der unbrauchbaren Skill-Pakete von Plugins aus der letzten
   /// Prüfung (plugin/skills.dart, PluginSkills.fehlerStand).
   Set<String> _skillFehlerStand = const {};
@@ -259,27 +259,9 @@ class _HauptseiteState extends State<Hauptseite> with WidgetsBindingObserver {
     if (mounted) setState(() {});
   }
 
-  bool _rebuildScheduled = false;
-
   // Anmeldestatus und Kopfzeile folgen dem Protokoll: Jede Neuanmeldung oder
   // jedes Verwerfen der Zugangsdaten schreibt dort einen Eintrag.
-  void _aktualisieren() {
-    if (!mounted) return;
-    // Defer during an active frame phase (before postFrameCallbacks) so
-    // logging from build/layout does not throw setState-during-build and
-    // re-enter via FlutterError.onError (#794).
-    final phase = SchedulerBinding.instance.schedulerPhase;
-    if (phase != SchedulerPhase.idle && phase != SchedulerPhase.postFrameCallbacks) {
-      if (_rebuildScheduled) return;
-      _rebuildScheduled = true;
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        _rebuildScheduled = false;
-        if (mounted) setState(() {});
-      });
-      return;
-    }
-    setState(() {});
-  }
+  void _aktualisieren() => scheduleSafeRebuild();
 
   StreamSubscription<void>? _fokusAbo;
 

@@ -1,5 +1,5 @@
-import 'package:flutter/scheduler.dart';
 import 'package:material_ui/material_ui.dart';
+import 'frame_safe_rebuild.dart';
 import 'protokoll.dart';
 
 /// Das Protokoll im Fenster, der neueste Eintrag unten. Steht die Liste ganz
@@ -13,7 +13,7 @@ class ProtokollAnsicht extends StatefulWidget {
   State<ProtokollAnsicht> createState() => _ProtokollAnsichtState();
 }
 
-class _ProtokollAnsichtState extends State<ProtokollAnsicht> {
+class _ProtokollAnsichtState extends State<ProtokollAnsicht> with FrameSafeRebuild {
   static const _symbole = {
     Art.werkzeug: (Icons.smart_toy_outlined, Colors.indigo),
     Art.moodle: (Icons.public, Colors.blueGrey),
@@ -30,8 +30,6 @@ class _ProtokollAnsichtState extends State<ProtokollAnsicht> {
 
   final _scroll = ScrollController();
 
-  bool _rebuildScheduled = false;
-
   // Ob die Liste folgt, ändert sich mit jeder Bewegung (Mausrad,
   // Scrollbalken, Ziehen, eigener Sprung ans Ende). Ein neuer Eintrag ist
   // keine Bewegung: Er verschiebt nur das Ende, und die Liste folgt weiter.
@@ -40,43 +38,25 @@ class _ProtokollAnsichtState extends State<ProtokollAnsicht> {
   bool get _unten =>
       _scroll.position.pixels >= _scroll.position.maxScrollExtent - 1;
 
-  void _onLogChanged() {
-    if (!mounted) return;
-    // Defer during an active frame phase (before postFrameCallbacks) so
-    // logging from build/layout does not throw setState-during-build and
-    // re-enter via FlutterError.onError (#794).
-    final phase = SchedulerBinding.instance.schedulerPhase;
-    if (phase != SchedulerPhase.idle && phase != SchedulerPhase.postFrameCallbacks) {
-      if (_rebuildScheduled) return;
-      _rebuildScheduled = true;
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        _rebuildScheduled = false;
-        if (mounted) setState(() {});
-      });
-      return;
-    }
-    setState(() {});
-  }
-
   @override
   void initState() {
     super.initState();
     _scroll.addListener(() => _folgen = _unten);
-    widget.protokoll.addListener(_onLogChanged);
+    widget.protokoll.addListener(scheduleSafeRebuild);
   }
 
   @override
   void didUpdateWidget(ProtokollAnsicht oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.protokoll != widget.protokoll) {
-      oldWidget.protokoll.removeListener(_onLogChanged);
-      widget.protokoll.addListener(_onLogChanged);
+      oldWidget.protokoll.removeListener(scheduleSafeRebuild);
+      widget.protokoll.addListener(scheduleSafeRebuild);
     }
   }
 
   @override
   void dispose() {
-    widget.protokoll.removeListener(_onLogChanged);
+    widget.protokoll.removeListener(scheduleSafeRebuild);
     _scroll.dispose();
     super.dispose();
   }

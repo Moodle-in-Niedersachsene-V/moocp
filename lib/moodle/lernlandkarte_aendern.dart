@@ -412,8 +412,7 @@ Future<String> lernlandkarteAendern(
           final source = request.image?.$2;
           final imageOk = !newImage
               ? _gleicheHintergrund(_hintergrundHashes(s.read), read)
-              : images.length == 1 &&
-                    (gleicheBytes(images.values.single, source!) || turnedUprightByMoodle(source, images.values.single));
+              : images.length == 1 && mapImageKept(source!, images.values.single);
           final parts = <String, bool>{
             ...checkMapReadback(
               (svgcode: change.svgcode, placestore: change.placestore),

@@ -51,6 +51,10 @@ Map<int, String> mapTargetNames(Iterable<MapPlace> places, KursStruktur struktur
   return names;
 }
 
+/// Whether [stored] is the background image the app sent: the same bytes, or
+/// what Moodle makes of them on upload ([turnedUprightByMoodle]).
+bool mapImageKept(List<int> sent, List<int> stored) => gleicheBytes(sent, stored) || turnedUprightByMoodle(sent, stored);
+
 String _placestoreStruktur(Object? daten) {
   if (daten is Map) {
     final objekt = daten;

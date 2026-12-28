@@ -17,7 +17,7 @@ import 'formular_lesen.dart';
 import 'formular_transport.dart';
 import 'image_size.dart';
 import 'kurs.dart';
-import 'lernlandkarte.dart' show mapTargetNames;
+import 'lernlandkarte.dart' show mapImageKept, mapTargetNames;
 import 'lernlandkarte_entwurf.dart';
 import 'moodle_zugang.dart';
 import 'overall_feedback.dart';
@@ -510,18 +510,18 @@ Future<(String, int?, bool)> aktivitaetAnlegenMitErgebnis(
           final source = inhalt.bereiche['backgroundfile']!.entries.single;
           final file = File(p.joinAll([g.ordner, 'bereiche', 'backgroundfile', ...source.key.split('/')]));
           final stored = await file.exists() ? await file.readAsBytes() : null;
-          if (stored != null && turnedUprightByMoodle(source.value, stored)) {
-            expectedAreas = {
-              ...inhalt.bereiche,
-              'backgroundfile': {source.key: stored},
-            };
-            imageNote = 'Moodle hat das gedrehte Hintergrundbild beim Hochladen aufrecht neu gespeichert.';
-          } else if (stored != null &&
-              !gleicheBytes(stored, source.value) &&
-              const {2, 3, 4}.contains(exifOrientation(source.value))) {
-            imageNote =
-                'Das Hintergrundbild hat eine EXIF-Drehung, deren Umsetzung sich nicht prüfen lässt: '
-                'das Bild in der Karte ansehen.';
+          if (stored != null && !gleicheBytes(stored, source.value)) {
+            if (mapImageKept(source.value, stored)) {
+              expectedAreas = {
+                ...inhalt.bereiche,
+                'backgroundfile': {source.key: stored},
+              };
+              imageNote = 'Moodle hat das gedrehte Hintergrundbild beim Hochladen aufrecht neu gespeichert.';
+            } else if (const {2, 3, 4}.contains(exifOrientation(source.value))) {
+              imageNote =
+                  'Das Hintergrundbild hat eine EXIF-Drehung, deren Umsetzung sich nicht prüfen lässt: '
+                  'das Bild in der Karte ansehen.';
+            }
           }
         }
         final probe = await zuruecklesen(

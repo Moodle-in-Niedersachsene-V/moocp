@@ -23,9 +23,9 @@ part 'lernlandkarte_schreiben.dart';
 
 /// The names of the activities the map's places link to, as Moodle shows them.
 /// Each has to be an activity of course [kurs] with the stated name.
-Map<int, String> mapTargetNames(MapDraft draft, KursStruktur struktur, int kurs, {Set<int>? missing}) {
+Map<int, String> mapTargetNames(Iterable<MapPlace> places, KursStruktur struktur, int kurs, {Set<int>? missing}) {
   final names = <int, String>{};
-  for (final MapPlace(:id, :activity) in draft.places) {
+  for (final MapPlace(:id, :activity) in places) {
     if (activity == null) continue;
     final found = struktur.nachCmid[activity.cmid];
     if (found?.modul == 'learningmap') {

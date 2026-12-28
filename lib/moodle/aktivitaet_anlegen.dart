@@ -306,7 +306,7 @@ Future<(String, int?, bool)> aktivitaetAnlegenMitErgebnis(
         // Every target is checked before anything is uploaded or created.
         if (map != null) {
           try {
-            activityNames = mapTargetNames(map.draft, s.struktur, kurs);
+            activityNames = mapTargetNames(map.draft.places, s.struktur, kurs);
           } on MoodleFehler catch (x) {
             throw MoodleFehler('${x.meldung}; nichts angelegt.');
           }

@@ -177,11 +177,14 @@ Map<String, Object?> mergeMapFormat(Map<String, Object?> current, Map requested,
 /// A new background image of an existing map.
 typedef MapImage = ({String name, int height, String url});
 
+/// What is to be written into a map; [points] names each difference.
+typedef MapChange = ({String svgcode, String placestore, List<String> points, bool placesChanged});
+
 /// Writes the differences between [before] and [after] into the drawing and the
 /// placestore of an existing map. Everything else stays as it is, including what
 /// the map format does not know. [points] names each difference for the
 /// approval; empty means nothing to write.
-({String svgcode, String placestore, List<String> points, bool placesChanged}) changeMap(
+MapChange changeMap(
   MapDraft before,
   MapDraft after, {
   required String svgcode,

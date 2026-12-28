@@ -97,7 +97,7 @@ Future<String> buildMapPrototype(
       activities.addAll(structure.nachCmid);
       for (final v in variants) {
         try {
-          mapTargetNames(v.draft, structure, course, missing: missing);
+          mapTargetNames(v.draft.places, structure, course, missing: missing);
         } on MoodleFehler catch (x) {
           errors.add('Variante ${v.id}: ${x.meldung}');
         }

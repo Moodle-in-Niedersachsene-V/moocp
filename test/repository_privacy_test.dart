@@ -34,7 +34,7 @@ final _url = RegExp(r'''https?://([^/\s"'`<>()?#]+)(/[^\s"'`<>()]*)?''');
 /// Scripts that a Moodle instance has, also below a base path. A directory
 /// name alone (`/admin/`, `/course/`) is too common on other sites.
 final _moodlePath = RegExp(
-  r'/(?:(?:course|mod|admin|question|lib/ajax)/(?:[\w-]+/)*[\w-]+\.php'
+  r'/(?:(?:course|mod|admin|question|lib/ajax)/(?:[\w-]+/)*[\w-]+\.php|user/(?:profile|view)\.php'
   r'|my/(?:$|[?#]|[\w-]+\.php)|login/index\.php|pluginfile\.php)',
 );
 
@@ -124,6 +124,7 @@ void main() {
       '${web}schule.de/moodle/lib/ajax/service.php?sesskey=x',
       '${web}schule.de/question/bank/exportquestions/export.php?cmid=1',
       '${web}schule.de/my/',
+      '${web}schule.de/user/profile.php?id=2',
     ]) {
       expect(_findings('notes.md', bad), hasLength(1), reason: bad);
     }

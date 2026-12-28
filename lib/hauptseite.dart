@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:io';
+import 'package:flutter/scheduler.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 import 'package:window_manager/window_manager.dart';
@@ -258,10 +259,26 @@ class _HauptseiteState extends State<Hauptseite> with WidgetsBindingObserver {
     if (mounted) setState(() {});
   }
 
+  bool _rebuildScheduled = false;
+
   // Anmeldestatus und Kopfzeile folgen dem Protokoll: Jede Neuanmeldung oder
   // jedes Verwerfen der Zugangsdaten schreibt dort einen Eintrag.
   void _aktualisieren() {
-    if (mounted) setState(() {});
+    if (!mounted) return;
+    // Defer during an active frame phase (before postFrameCallbacks) so
+    // logging from build/layout does not throw setState-during-build and
+    // re-enter via FlutterError.onError (#794).
+    final phase = SchedulerBinding.instance.schedulerPhase;
+    if (phase != SchedulerPhase.idle && phase != SchedulerPhase.postFrameCallbacks) {
+      if (_rebuildScheduled) return;
+      _rebuildScheduled = true;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        _rebuildScheduled = false;
+        if (mounted) setState(() {});
+      });
+      return;
+    }
+    setState(() {});
   }
 
   StreamSubscription<void>? _fokusAbo;

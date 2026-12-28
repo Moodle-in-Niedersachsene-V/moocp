@@ -1,3 +1,4 @@
+import 'package:flutter/scheduler.dart';
 import 'package:material_ui/material_ui.dart';
 import 'protokoll.dart';
 
@@ -29,6 +30,8 @@ class _ProtokollAnsichtState extends State<ProtokollAnsicht> {
 
   final _scroll = ScrollController();
 
+  bool _rebuildScheduled = false;
+
   // Ob die Liste folgt, ändert sich mit jeder Bewegung (Mausrad,
   // Scrollbalken, Ziehen, eigener Sprung ans Ende). Ein neuer Eintrag ist
   // keine Bewegung: Er verschiebt nur das Ende, und die Liste folgt weiter.
@@ -37,14 +40,43 @@ class _ProtokollAnsichtState extends State<ProtokollAnsicht> {
   bool get _unten =>
       _scroll.position.pixels >= _scroll.position.maxScrollExtent - 1;
 
+  void _onLogChanged() {
+    if (!mounted) return;
+    // Defer during an active frame phase (before postFrameCallbacks) so
+    // logging from build/layout does not throw setState-during-build and
+    // re-enter via FlutterError.onError (#794).
+    final phase = SchedulerBinding.instance.schedulerPhase;
+    if (phase != SchedulerPhase.idle && phase != SchedulerPhase.postFrameCallbacks) {
+      if (_rebuildScheduled) return;
+      _rebuildScheduled = true;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        _rebuildScheduled = false;
+        if (mounted) setState(() {});
+      });
+      return;
+    }
+    setState(() {});
+  }
+
   @override
   void initState() {
     super.initState();
     _scroll.addListener(() => _folgen = _unten);
+    widget.protokoll.addListener(_onLogChanged);
+  }
+
+  @override
+  void didUpdateWidget(ProtokollAnsicht oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.protokoll != widget.protokoll) {
+      oldWidget.protokoll.removeListener(_onLogChanged);
+      widget.protokoll.addListener(_onLogChanged);
+    }
   }
 
   @override
   void dispose() {
+    widget.protokoll.removeListener(_onLogChanged);
     _scroll.dispose();
     super.dispose();
   }
@@ -92,32 +124,26 @@ class _ProtokollAnsichtState extends State<ProtokollAnsicht> {
         Expanded(
           child: NotificationListener<ScrollMetricsNotification>(
             onNotification: _groesseGeaendert,
-            child: ListenableBuilder(
-              listenable: widget.protokoll,
-              builder: (context, _) {
-                final e = widget.protokoll.eintraege;
-                return ListView.builder(
-                  controller: _scroll,
-                  itemCount: e.length,
-                  itemBuilder: (context, i) {
-                    final x = e[i];
-                    final (symbol, farbe) = _symbole[x.art]!;
-                    return ListTile(
-                      dense: true,
-                      leading: Icon(symbol, color: farbe, size: 18),
-                      title: SelectableText(
-                        x.text,
-                        style: const TextStyle(
-                          fontFamily: 'Consolas',
-                          fontSize: 12.5,
-                        ),
-                      ),
-                      trailing: Text(
-                        _zeit(x.zeit),
-                        style: Theme.of(context).textTheme.bodySmall,
-                      ),
-                    );
-                  },
+            child: ListView.builder(
+              controller: _scroll,
+              itemCount: widget.protokoll.eintraege.length,
+              itemBuilder: (context, i) {
+                final x = widget.protokoll.eintraege[i];
+                final (symbol, farbe) = _symbole[x.art]!;
+                return ListTile(
+                  dense: true,
+                  leading: Icon(symbol, color: farbe, size: 18),
+                  title: SelectableText(
+                    x.text,
+                    style: const TextStyle(
+                      fontFamily: 'Consolas',
+                      fontSize: 12.5,
+                    ),
+                  ),
+                  trailing: Text(
+                    _zeit(x.zeit),
+                    style: Theme.of(context).textTheme.bodySmall,
+                  ),
                 );
               },
             ),

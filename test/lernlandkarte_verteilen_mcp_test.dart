@@ -60,6 +60,9 @@ class _Akt {
   String format = '1';
   bool backgroundImage = false;
   int? completionMinute;
+  String? completion;
+  bool completionFrozen = false;
+  bool completionDisabled = false;
   String? idnummer;
   String svgcode =
       '<svg><circle id="p1" cx="120"/><circle id="p2" cx="480"/><title id="titlep1">ZZ Karte</title><text id="textp1">ZZ Karte</text><title id="titlep2">ZZ Karte</title><text id="textp2">ZZ Karte</text></svg>';
@@ -291,8 +294,42 @@ class _Moodle {
   };
 
   int entwurf = 100;
+  String _completionHtml(_Akt x) {
+    final mode = x.completion;
+    if (mode == null) return '';
+    if (x.completionFrozen) {
+      return '''
+        <input type="hidden" name="completionunlocked" value="0">
+        <input type="submit" name="unlockcompletion" value="Abschlussoptionen entsperren">
+        <div class="fitem row" id="fitem_id_completion"><div class="col-form-label">Abschlussverfolgung</div><div class="felement" data-fieldtype="static">Abschluss bei erfüllten Bedingungen</div></div>
+        <div class="fitem row" id="fgroup_id_conditionsgroup" data-groupname="conditionsgroup"><div class="col-form-label">Bedingungen</div><div class="felement" data-fieldtype="static">Aktivität muss angezeigt werden</div></div>
+        ${x.modul == 'learningmap' ? '<div class="fitem row" id="fitem_id_completiontype"><div class="col-form-label">Abschlussregel</div><div class="felement" data-fieldtype="static">Ein Zielort</div></div>' : ''}
+      ''';
+    }
+    if (x.completionDisabled) {
+      return '''
+        <div class="fitem row" id="fitem_id_completion"><div class="col-form-label">Abschlussverfolgung</div><div class="felement" data-fieldtype="radio">
+          <label><input type="radio" name="completion" value="0" ${mode == '0' ? 'checked' : ''} disabled>Keine</label>
+          <label><input type="radio" name="completion" value="2" ${mode == '2' ? 'checked' : ''} disabled>Automatisch</label>
+        </div></div>
+      ''';
+    }
+    return '''
+      <input type="hidden" name="completionunlocked" value="1">
+      <div class="fitem row" id="fitem_id_completion"><div class="col-form-label">Abschlussverfolgung</div><div class="felement" data-fieldtype="radio">
+        <label><input type="radio" name="completion" value="0" ${mode == '0' ? 'checked' : ''}>Keine</label>
+        <label><input type="radio" name="completion" value="2" ${mode == '2' ? 'checked' : ''}>Automatisch</label>
+      </div></div>
+      <div class="fitem row" id="fgroup_id_conditionsgroup" data-groupname="conditionsgroup"><div class="col-form-label">Bedingungen</div><div class="felement" data-fieldtype="group">
+        <label><input type="checkbox" name="completionview" value="1" checked>Anzeigen</label>
+      </div></div>
+      ${x.modul == 'learningmap' ? '<div class="fitem row" id="fitem_id_completiontype"><div class="col-form-label">Abschlussregel</div><div class="felement" data-fieldtype="select"><select name="completiontype"><option value="1" selected>Ein Zielort</option></select></div></div>' : ''}
+    ''';
+  }
+
   String formFuer(_Akt x) {
     entwurf++;
+    final completionHtml = _completionHtml(x);
     if (x.modul == 'learningmap') {
       final dateiliste = x.backgroundImage
           ? '"list":[{"type":"file","filepath":"/","filename":"background.png","size":${background.length},"datemodified":1,"url":"$basis/draftfile.php/55/user/draft/9/background.png"}]'
@@ -315,6 +352,7 @@ class _Moodle {
         <select name="completionexpected[minute]"><option value="${x.completionMinute ?? erinnerungMinute}" selected>${x.completionMinute ?? erinnerungMinute}</option></select>
         <input type="hidden" name="completionexpected[enabled]" value="0"><input type="checkbox" name="completionexpected[enabled]" value="1" ${erinnerungAktiv ? 'checked' : ''}>
         </div></div>
+        $completionHtml
         <input type="submit" name="submitbutton" value="Speichern"></form>''',
       ).replaceFirst(
         '</form>',
@@ -336,6 +374,7 @@ class _Moodle {
         <select name="completionexpected[minute]"><option value="$erinnerungMinute" selected>$erinnerungMinute</option></select>
         <input type="hidden" name="completionexpected[enabled]" value="0"><input type="checkbox" name="completionexpected[enabled]" value="1" ${erinnerungAktiv ? 'checked' : ''}>
         </div></div>
+        $completionHtml
         <input type="submit" name="submitbutton" value="Speichern"></form>''',
     );
   }
@@ -742,6 +781,7 @@ class _Moodle {
       kopie.intro = x.intro;
       kopie.backgroundImage = x.backgroundImage;
       kopie.completionMinute = x.completionMinute;
+      kopie.completion = x.completion;
       kopie.idnummer = x.idnummer;
       kopie.html = x.html;
       kopien[x.cmid] = kopie;
@@ -1588,6 +1628,65 @@ void _tests(String basispfad) {
       );
       expect(ergebnis, contains('0 verknüpft, 1 offen'));
       expect(moodle.kartenSpeicherungen, 0);
+    },
+  );
+
+  test(
+    'frozen completion fields on source targets and map match unlocked restored copies',
+    () async {
+      moodle.seiteA
+        ..completion = '2'
+        ..completionFrozen = true;
+      moodle.seiteB
+        ..completion = '2'
+        ..completionDisabled = true;
+      moodle.karte
+        ..completion = '2'
+        ..completionFrozen = true;
+      moodle.nativeZielverweise = true;
+
+      final ergebnis = await client.tool('uebertragen', auftrag(ziele: [31]));
+
+      expect(ergebnis, contains('1 verknüpft, 0 offen'), reason: ergebnis);
+      final mapLinks = links(inZiel(31, 'learningmap', 'ZZ Karte'));
+      expect(mapLinks['p1'], inZiel(31, 'page', 'ZZ Seite A').cmid);
+      expect(mapLinks['p2'], inZiel(31, 'page', 'ZZ Seite B').cmid);
+    },
+  );
+
+  test(
+    'frozen completion still rejects genuine content differences on restored targets',
+    () async {
+      moodle.seiteA
+        ..completion = '2'
+        ..completionFrozen = true;
+      moodle.nativeZielverweise = true;
+      moodle.kopieAendern = (a) {
+        if (a.name == 'ZZ Seite A') a.html = '<p>Geänderter Inhalt</p>';
+      };
+
+      final ergebnis = await client.tool('uebertragen', auftrag(ziele: [31]));
+
+      expect(ergebnis, contains('0 verknüpft, 1 offen'), reason: ergebnis);
+      expect(moodle.kartenSpeicherungen, 0);
+    },
+  );
+
+  test(
+    'non-frozen completion setting difference on unlocked source keeps map open',
+    () async {
+      moodle.seiteA.completion = '2';
+      moodle.kopieAendern = (a) {
+        if (a.name == 'ZZ Seite A') a.completion = '0';
+      };
+
+      final ergebnis = await client.tool('uebertragen', auftrag(ziele: [31]));
+
+      expect(ergebnis, contains('0 verknüpft, 1 offen'), reason: ergebnis);
+      expect(
+        ergebnis,
+        contains('Das Ziel ist nicht mit übereinstimmendem Inhalt belegt'),
+      );
     },
   );
 

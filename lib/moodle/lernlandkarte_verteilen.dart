@@ -49,6 +49,7 @@ class KartenOrt {
     this.mitkopiert, {
     this.idnummer,
     this.formularstand,
+    this.completionFrozen = false,
   });
 
   final String ort;
@@ -58,6 +59,7 @@ class KartenOrt {
   final bool mitkopiert;
   final String? idnummer;
   final String? formularstand;
+  final bool completionFrozen;
 }
 
 /// Eine Karte der Auswahl im Quellkurs mit ihren verknüpften Orten.
@@ -69,8 +71,9 @@ class KartenQuelle {
     this.stand,
     this.daten,
     this.formularstand,
-    this.idnummer,
-  );
+    this.idnummer, {
+    this.completionFrozen = false,
+  });
 
   final int cmid;
   final String name;
@@ -79,6 +82,7 @@ class KartenQuelle {
   final Map<String, Object?> daten;
   final String? formularstand;
   final String? idnummer;
+  final bool completionFrozen;
 }
 
 String? _idnummer(Formular form) {
@@ -124,19 +128,23 @@ Future<List<KartenQuelle>> kartenErfassen(
       );
     }
     String? formularstand;
+    var completionFrozen = false;
     try {
+      final kartenLesung = await formularLesen(
+        moodle,
+        Formularziel.aktivitaet(cmid),
+        arbeitsordner,
+      );
+      completionFrozen = kartenLesung.completionFrozen;
       formularstand = formularInhaltsstand(
-        await formularLesen(
-          moodle,
-          Formularziel.aktivitaet(cmid),
-          arbeitsordner,
-        ),
+        kartenLesung,
+        ignoreCompletionRules: completionFrozen,
       );
     } on MoodleFehler {
       // Nicht lesbar bleibt als Prüflücke gespeichert.
     }
     final idnummer = _idnummer(form);
-    final zielBelege = <int, ({String? idnummer, String? stand})>{};
+    final zielBelege = <int, ({String? idnummer, String? stand, bool completionFrozen})>{};
     final orte = <KartenOrt>[];
     for (final o in (daten['orte'] as List).whereType<Map>()) {
       final ziel = ortsziel(o['linkedActivity']);
@@ -144,6 +152,7 @@ Future<List<KartenQuelle>> kartenErfassen(
       final z = struktur.nachCmid[ziel];
       String? zielIdnummer;
       String? zielFormularstand;
+      var zielCompletionFrozen = false;
       if (z != null && z.modul != 'learningmap' && gewaehlt.contains(ziel)) {
         if (!zielBelege.containsKey(ziel)) {
           try {
@@ -156,17 +165,23 @@ Future<List<KartenQuelle>> kartenErfassen(
               Formularziel.aktivitaet(ziel),
               arbeitsordner,
             );
+            final frozen = zielLesung.completionFrozen;
             zielBelege[ziel] = (
               idnummer: _idnummer(zielForm),
-              stand: formularInhaltsstand(zielLesung),
+              stand: formularInhaltsstand(
+                zielLesung,
+                ignoreCompletionRules: frozen,
+              ),
+              completionFrozen: frozen,
             );
           } on MoodleFehler {
-            zielBelege[ziel] = (idnummer: null, stand: null);
+            zielBelege[ziel] = (idnummer: null, stand: null, completionFrozen: false);
           }
         }
         final beleg = zielBelege[ziel]!;
         zielIdnummer = beleg.idnummer;
         zielFormularstand = beleg.stand;
+        zielCompletionFrozen = beleg.completionFrozen;
       }
       orte.add(
         KartenOrt(
@@ -177,6 +192,7 @@ Future<List<KartenQuelle>> kartenErfassen(
           z != null && z.modul != 'learningmap' && gewaehlt.contains(ziel),
           idnummer: zielIdnummer,
           formularstand: zielFormularstand,
+          completionFrozen: zielCompletionFrozen,
         ),
       );
     }
@@ -189,7 +205,16 @@ Future<List<KartenQuelle>> kartenErfassen(
       },
     ]);
     karten.add(
-      KartenQuelle(cmid, a.name, orte, stand, daten, formularstand, idnummer),
+      KartenQuelle(
+        cmid,
+        a.name,
+        orte,
+        stand,
+        daten,
+        formularstand,
+        idnummer,
+        completionFrozen: completionFrozen,
+      ),
     );
   }
   final auswahl = [
@@ -217,6 +242,7 @@ class OrtZuordnung {
     this.neuesZiel,
     this.grund,
     this.quellFormularstand,
+    this.completionFrozen = false,
   });
 
   final String ort;
@@ -225,6 +251,7 @@ class OrtZuordnung {
   final int? neuesZiel;
   final String? grund;
   final String? quellFormularstand;
+  final bool completionFrozen;
 }
 
 /// Die Zuordnung einer Karte in einem Zielkurs. [zielKarte] ist null, wenn die
@@ -250,11 +277,13 @@ class KartenBeleg {
   const KartenBeleg({
     required this.idnummer,
     required this.formularstand,
+    this.formularstandWithoutCompletion,
     this.kartendaten,
   });
 
   final String? idnummer;
   final String? formularstand;
+  final String? formularstandWithoutCompletion;
   final Map<String, Object?>? kartendaten;
 }
 
@@ -266,7 +295,7 @@ List<KartenZuordnung> kartenZuordnen(
   required List<WiederhergestellteAktivitaet> aktuell,
   required Map<int, KartenBeleg> belege,
 }) {
-  final quellen = <int, ({String modul, String titel, KartenBeleg beleg})>{};
+  final quellen = <int, ({String modul, String titel, KartenBeleg beleg, bool completionFrozen})>{};
   for (final k in karten) {
     quellen[k.cmid] = (
       modul: 'learningmap',
@@ -276,6 +305,7 @@ List<KartenZuordnung> kartenZuordnen(
         formularstand: k.formularstand,
         kartendaten: k.daten,
       ),
+      completionFrozen: k.completionFrozen,
     );
     for (final o in k.orte) {
       if (!o.mitkopiert || o.zielModul == null || o.zielName == null) continue;
@@ -286,6 +316,7 @@ List<KartenZuordnung> kartenZuordnen(
           idnummer: o.idnummer,
           formularstand: o.formularstand,
         ),
+        completionFrozen: o.completionFrozen,
       );
     }
   }
@@ -307,7 +338,11 @@ List<KartenZuordnung> kartenZuordnen(
             a.modul == quelle.modul &&
             a.titel == quelle.titel &&
             belege[a.cmid]?.idnummer == nummer &&
-            belege[a.cmid]?.formularstand == stand &&
+            (quelle.completionFrozen
+                    ? (belege[a.cmid]?.formularstandWithoutCompletion ??
+                        belege[a.cmid]?.formularstand)
+                    : belege[a.cmid]?.formularstand) ==
+                stand &&
             (quelle.modul != 'learningmap' ||
                 (belege[a.cmid]?.kartendaten != null &&
                     _svgWithoutMapId(belege[a.cmid]!.kartendaten!) ==
@@ -380,6 +415,7 @@ List<KartenZuordnung> kartenZuordnen(
                         o.zielName,
                         neuesZiel: neu,
                         quellFormularstand: o.formularstand,
+                        completionFrozen: o.completionFrozen,
                       );
               }(),
         ], grund: kopie == null ? grund : null);
@@ -510,6 +546,7 @@ Future<KartenErgebnis> kartenVerknuepfen(
   }
   final zielFormularstand = formularInhaltsstand(
     await formularLesen(moodle, ziel, arbeitsordner),
+    ignoreCompletionRules: zuordnung.quelle.completionFrozen,
   );
   if (zielFormularstand == null || zielFormularstand != quellFormularstand) {
     return KartenErgebnis(
@@ -610,7 +647,11 @@ Future<KartenErgebnis> kartenVerknuepfen(
             if (zielForm.kurs != kurs ||
                 zielForm.modul == 'learningmap' ||
                 zielForm.name != ort.zielName ||
-                formularInhaltsstand(zielLesung) != erwartet) {
+                formularInhaltsstand(
+                      zielLesung,
+                      ignoreCompletionRules: ort.completionFrozen,
+                    ) !=
+                    erwartet) {
               throw MoodleFehler(
                 'Der Inhalt des Zieles hat sich seit der Kopierprüfung geändert. Nichts verknüpft; neu prüfen.',
               );
@@ -651,6 +692,7 @@ Future<KartenErgebnis> kartenVerknuepfen(
         !_gleicherKartenInhalt(rueck, zuordnung.quelle.daten) ||
         formularInhaltsstand(
               await formularLesen(moodle, ziel, arbeitsordner),
+              ignoreCompletionRules: zuordnung.quelle.completionFrozen,
             ) !=
             quellFormularstand) {
       return KartenErgebnis(

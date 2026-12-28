@@ -119,6 +119,25 @@ dom.Element? hauptformular(dom.Document d) {
 bool istEntwurfsId(String schluessel) =>
     schluessel.endsWith('[itemid]') || schluessel == 'backgroundfile';
 
+/// Completion-rule settings that Moodle freezes when learner completions exist
+/// (`completion/classes/form/form_trait.php`), excluding `completionexpected`
+/// which stays editable.
+final _completionRuleKey = RegExp(r'^(?:completion(?!expected)|conditionsgroup$)');
+
+/// Whether [key] is a completion-rule setting frozen by Moodle once learner
+/// completions exist.
+bool isCompletionRuleSetting(String key) => _completionRuleKey.hasMatch(key);
+
+/// Whether Moodle froze the completion settings of [form] because learner
+/// completions already exist (`unlockcompletion` button, `completionunlocked=0`,
+/// or disabled completion-rule controls).
+bool hasFrozenCompletion(dom.Element form) =>
+    form.querySelector('[name="unlockcompletion"]') != null ||
+    wertIn(formularFelder(form), 'completionunlocked') == '0' ||
+    form.querySelectorAll('input[disabled], select[disabled], textarea[disabled]').any(
+      (e) => isCompletionRuleSetting(e.attributes['name'] ?? ''),
+    );
+
 /// Eine Gruppierung, die im Kurs fehlt. Kein stilles Abbrechen: Die Meldung
 /// ist die Rückfrage an die Lehrkraft und nennt den Weg weiter.
 class GruppierungFehlt extends MoodleFehler {

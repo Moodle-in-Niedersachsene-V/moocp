@@ -114,8 +114,12 @@ class FormularGelesen implements GelesenerStand {
     this.mehrdeutigeAuswahl = const [],
     this.werte = const [],
     this.seite = '',
+    this.completionFrozen = false,
   });
   final Formularziel ziel;
+
+  /// Whether Moodle froze the completion settings of this form.
+  final bool completionFrozen;
 
   /// The whole edit page as answered, only in memory: it can name people.
   final String seite;
@@ -926,6 +930,7 @@ Future<FormularGelesen> _formularInStandLesen(
     editorFormate: editorFormate,
     mehrdeutigeAuswahl: unbekannteArt ? const [] : mehrdeutigeAuswahlfelder(form),
     werte: formularFelder(form),
+    completionFrozen: hasFrozenCompletion(form),
   );
   await File(p.join(ziel0.path, 'uebersicht.json')).writeAsString(
     const JsonEncoder.withIndent('  ').convert({

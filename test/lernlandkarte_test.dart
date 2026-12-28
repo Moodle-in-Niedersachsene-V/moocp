@@ -585,56 +585,12 @@ void main() {
       jsonDecode(k.placestore) as Map<String, dynamic>,
     ).replaceAll('/user/draft/9/', '/user/draft/4711/').replaceAll('><', '>\n  <');
 
-    Map<String, bool> check(String svg, [void Function(Map<String, dynamic>)? change]) {
-      final k = build();
-      final store = jsonDecode(k.placestore) as Map<String, dynamic>;
-      change?.call(store);
-      return checkMapReadback(k, svg, store, draft: '4711');
-    }
-
+    // What the read back notices: read_back_tampering_mcp_test.dart.
     test('reshaping by Moodle does not count', () {
-      expect(check(fromMoodle(build())).values, everyElement(isTrue));
-      final k = buildStyled();
-      final store = jsonDecode(k.placestore) as Map<String, dynamic>;
-      expect(checkMapReadback(k, fromMoodle(k), store, draft: '4711').values, everyElement(isTrue));
-    });
-
-    test('a lost look or alternative text is noticed', () {
-      final k = buildStyled();
-      final store = jsonDecode(k.placestore) as Map<String, dynamic>;
-      Map<String, bool> styledCheck(String svg, Map<String, dynamic> s) => checkMapReadback(k, svg, s, draft: '4711');
-      final svg = fromMoodle(k);
-      expect(styledCheck(svg.replaceAll('Eine Insel', ''), store)['Aussehen der Karte'], false);
-      // The hidden outline is in the style block, too: wrong or missing opacity.
-      for (final opacity in ['stroke-opacity: 1;', '']) {
-        final wrong = svg.replaceAll('stroke-opacity: 0;', opacity);
-        expect(wrong, isNot(svg));
-        expect(styledCheck(wrong, store)['Aussehen der Karte'], false);
+      for (final k in [build(), buildStyled()]) {
+        final store = jsonDecode(k.placestore) as Map<String, dynamic>;
+        expect(checkMapReadback(k, fromMoodle(k), store, draft: '4711').values, everyElement(isTrue));
       }
-      expect(styledCheck(svg, {...store, 'slicemode': false})['Aussehen der Karte'], false);
-      expect(
-        styledCheck(svg, {
-          ...store,
-          'startingplaces': ['p1'],
-        })['Orte der Karte'],
-        false,
-      );
-      expect(styledCheck(svg.replaceAll('dx="-40"', 'dx="15"'), store)['Orte der Karte'], false);
-      expect(styledCheck(svg.replaceAll('Q 300 -20', 'Q 300 -21'), store)['Wege der Karte'], false);
-    });
-
-    test('a changed image, place, path or look is noticed', () {
-      final svg = fromMoodle(build());
-      expect(check(svg.replaceAll('karte.png', 'anders.png'))['Hintergrundbild der Karte'], false);
-      // Same file name, but a left-over address of another draft area.
-      expect(check(svg.replaceAll('/user/draft/4711/', '/user/draft/9/'))['Hintergrundbild der Karte'], false);
-      final noPathColour = svg.replaceAll(RegExp(r'\.learningmap-path \{[^}]*\}'), '.learningmap-path { fill: none; }');
-      expect(check(noPathColour)['Aussehen der Karte'], false);
-      expect(check(svg.replaceAll('cx="120"', 'cx="121"'))['Orte der Karte'], false);
-      expect(check(svg.replaceAll('L 680 280', 'L 680 281'))['Wege der Karte'], false);
-      expect(check(svg, (s) => (s['paths'] as List).clear())['Wege der Karte'], false);
-      expect(check(svg.replaceAll('fill: #26a269', 'fill: '))['Aussehen der Karte'], false);
-      expect(check(svg, (s) => s['showtext'] = false)['Aussehen der Karte'], false);
     });
   });
 

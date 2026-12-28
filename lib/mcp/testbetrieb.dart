@@ -280,7 +280,7 @@ class Testbetrieb {
         args['kapitel'] == null &&
         args['wikiseite'] == null) {
       cmid = args['cmid'] as int?;
-    } else if (werkzeug == 'lernlandkarte_verknuepfungen_setzen') {
+    } else if (werkzeug == 'lernlandkarte_verknuepfungen_setzen' || werkzeug == 'lernlandkarte_aendern') {
       cmid = args['cmid'] as int?;
     }
     final eigene = _proben[cmid];
@@ -291,7 +291,7 @@ class Testbetrieb {
         !zugang.kurse.contains(eigene.kurs) ||
         ((werkzeug == 'loeschen' &&
                 (args['kurs'] != eigene.kurs || args['name'] != eigene.name)) ||
-            (werkzeug == 'lernlandkarte_verknuepfungen_setzen' &&
+            ((werkzeug == 'lernlandkarte_verknuepfungen_setzen' || werkzeug == 'lernlandkarte_aendern') &&
                 (eigene.modul != 'learningmap' ||
                     args['name'] != eigene.name)))) {
       return aufruf();
@@ -312,7 +312,8 @@ class Testbetrieb {
       if (werkzeug == 'loeschen') {
         _proben.remove(cmid);
       } else if (werkzeug == 'aendern' ||
-          werkzeug == 'lernlandkarte_verknuepfungen_setzen') {
+          werkzeug == 'lernlandkarte_verknuepfungen_setzen' ||
+          werkzeug == 'lernlandkarte_aendern') {
         final probe = await _probe(cmid);
         if (probe != null && probe.kurs == eigene.kurs) _proben[cmid] = probe;
       }

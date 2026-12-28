@@ -7,15 +7,19 @@ import 'package:path/path.dart' as p;
 import 'package:xml/xml.dart';
 
 import '../freigabe.dart';
+import 'aktivitaet_anlegen.dart' show mapTargetNames;
 import 'formular.dart';
 import 'formular_kontrolle.dart';
 import 'formular_lesen.dart';
+import 'image_size.dart';
 import 'kurs.dart';
+import 'lernlandkarte_entwurf.dart';
 import 'moodle_zugang.dart';
 import 'schreiben.dart';
 import 'formular_transport.dart';
 import 'schreibdatensatz.dart';
 
+part 'lernlandkarte_aendern.dart';
 part 'lernlandkarte_schreiben.dart';
 
 String _placestoreStruktur(Object? daten) {
@@ -335,7 +339,7 @@ bool _gleicheSvgMitNeubeschriftungen(
 
 /// Der Formularstand ohne Entwurfs-IDs als Text, zum Vergleichen; der
 /// Hintergrund steht mit seiner Dateiliste darin, wie beim Ändern.
-String _formularFelderStand(Formular f, {bool nachSpeichern = false}) {
+String _formularFelderStand(Formular f, {bool nachSpeichern = false, bool dateiliste = true}) {
   // SVG-Beschriftungen prüft der Aufrufer anhand der Zielnamen. Moodle ändert
   // außerdem das Änderungsdatum der Hintergrunddatei; ihren Inhalt vergleicht
   // _gleicheHintergrund.
@@ -353,7 +357,7 @@ String _formularFelderStand(Formular f, {bool nachSpeichern = false}) {
         [e.key, _vergleichHtml(e.key, e.value)],
   ];
   final liste = [
-    for (final e in (f.bereiche['backgroundfile']?['list'] as List? ?? const []))
+    for (final e in (dateiliste ? (f.bereiche['backgroundfile']?['list'] as List?) ?? const [] : const []))
       if (e is Map)
         '${e['filepath']}${e['filename']}:${e['size']}'
             '${nachSpeichern ? '' : ':${e['datemodified']}'}',
@@ -367,9 +371,10 @@ bool _gleicheFormularFelder(
   Formular vorher,
   Formular nachher, {
   bool nachSpeichern = false,
+  bool dateiliste = true,
 }) =>
-    _formularFelderStand(vorher, nachSpeichern: nachSpeichern) ==
-    _formularFelderStand(nachher, nachSpeichern: nachSpeichern);
+    _formularFelderStand(vorher, nachSpeichern: nachSpeichern, dateiliste: dateiliste) ==
+    _formularFelderStand(nachher, nachSpeichern: nachSpeichern, dateiliste: dateiliste);
 
 /// Inhalt der Hintergrunddateien (SHA-256) eines gelesenen Stands; null, wenn
 /// eine Datei nicht gelesen werden konnte (zu groß, Abruf gescheitert). Sie
@@ -402,15 +407,16 @@ bool _gleicheEinstellungen(
   FormularGelesen vorher,
   FormularGelesen nachher, {
   bool beschriftungenNeu = false,
+  bool bildNeu = false,
 }) {
   final a = {
     for (final e in vorher.einstellungen)
-      if (!(beschriftungenNeu && e.schluessel == 'svgcode'))
+      if (!(beschriftungenNeu && e.schluessel == 'svgcode') && !(bildNeu && e.schluessel == 'backgroundfile'))
         e.schluessel: e.wert,
   };
   final b = {
     for (final e in nachher.einstellungen)
-      if (!(beschriftungenNeu && e.schluessel == 'svgcode'))
+      if (!(beschriftungenNeu && e.schluessel == 'svgcode') && !(bildNeu && e.schluessel == 'backgroundfile'))
         e.schluessel: e.wert,
   };
   return const JsonEncoder().convert(a) == const JsonEncoder().convert(b);

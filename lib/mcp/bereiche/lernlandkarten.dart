@@ -1,6 +1,6 @@
 // Die Werkzeuge für Lernlandkarten: den Zielkontext eines Kartenorts lesen,
-// entschiedene Zuordnungen von Orten zu Aktivitäten setzen und den
-// Kartenprototyp bauen.
+// entschiedene Zuordnungen von Orten zu Aktivitäten setzen, den Kartenprototyp
+// bauen und eine vorhandene Karte umgestalten.
 import 'dart:convert';
 
 import 'package:mcp_dart/mcp_dart.dart';
@@ -30,8 +30,7 @@ class KartenKontexte {
   void leeren() => karten.clear();
 }
 
-/// Meldet `lernlandkarte_prototyp`, `lernlandkarte_zielkontext` und
-/// `lernlandkarte_verknuepfungen_setzen` an. [mapPrototypeCode] liefert den
+/// Meldet die Werkzeuge für Lernlandkarten an. [mapPrototypeCode] liefert den
 /// Code, den die App in Prototypen einbaut.
 void lernlandkartenRegistrieren(
   WerkzeugBereich bereich,
@@ -166,6 +165,55 @@ void lernlandkartenRegistrieren(
     pflicht: ['cmid', 'name', 'zuordnungen'],
     zerstoerend: true,
     ausfuehren: (a) => _kartenZieleSetzen(bereich, kontexte, a),
+  );
+  aufrufe.registrieren(
+    server,
+    'lernlandkarte_aendern',
+    titel: 'Lernlandkarte umgestalten',
+    beschreibung:
+        'Ändert Hintergrundbild, Orte, Wege, Beschriftungen, Farben, Anzeige, Alternativtext und Ziele einer '
+        'vorhandenen Lernlandkarte; Aktivität und Adresse bleiben. Der gewünschte Stand steht im Kartenformat, '
+        'so wie aktivitaet_lesen ihn in lernlandkarte.json liefert (Skill moodle, references/lernlandkarte.md). '
+        'Entweder karte (nur die Änderungen) oder ordner (der gelesene, bearbeitete Ordner; ein anderes Bild in '
+        'bereiche/backgroundfile/ ersetzt das Hintergrundbild). Was nicht genannt ist, bleibt: Orte gelten je '
+        'id, Wege je von und nach, farben, anzeige und alternativtext je Eintrag; "ziel": null löst ein Ziel, '
+        '"bogen": null macht den Weg gerade. Entfernen nur mit vollstaendig: true: Dann sind orte und wege die '
+        'ganzen Listen, was fehlt, wird entfernt (die Wege eines entfernten Orts mit entfernen). Vor dem '
+        'Schreiben legt die App den alten Stand samt Bild im Arbeitsordner ab und nennt den Ordner; '
+        'zurück mit ordner und vollstaendig: true. vollstaendig: true setzt aktivitaet_lesen voraus; zeigt Moodle '
+        'nicht mehr den zuletzt gelesenen Stand, ändert das Werkzeug nichts (neu lesen). Nennt jede Änderung in der Freigabe und liest zurück. '
+        'Name, Beschreibung und Abschlussregel: aendern.',
+    parameter: {
+      'cmid': cmidSchema,
+      'name': nameSchema,
+      'karte': JsonSchema.object(
+        properties: const {},
+        description: 'Die Änderungen im Kartenformat, etwa {"orte": [{"id": "p2", "x": 300, "y": 120}]}',
+      ),
+      'ordner': JsonSchema.string(description: 'Ordner im Arbeitsordner mit lernlandkarte.json'),
+      'vollstaendig': JsonSchema.boolean(description: 'orte und wege sind die ganzen Listen; Fehlendes entfernen'),
+    },
+    pflicht: ['cmid', 'name'],
+    zerstoerend: true,
+    ausfuehren: (a) async {
+      final kennung = bereich.profil.kennung;
+      final basis = moodle.basis;
+      return lernlandkarteAendern(
+        moodle,
+        bereich.freigaben,
+        arbeitsordner: bereich.arbeitsordner,
+        cmid: zahl(a, 'cmid'),
+        name: text(a, 'name'),
+        karte: a['karte'],
+        ordner: a['ordner'] as String?,
+        vollstaendig: a['vollstaendig'] == true,
+        pruefeBindung: () {
+          if (bereich.profil.kennung != kennung || moodle.basis != basis || !moodle.anmeldungBesteht) {
+            throw MoodleFehler('Profil oder Instanz hat sich geändert. Nichts geändert; neu lesen.');
+          }
+        },
+      );
+    },
   );
 }
 

@@ -345,6 +345,9 @@ def render_fallback_markdown(data, fallback_note=False):
     until_date = data['until'][:10]
     lines.append(f'# moocp – Projektbericht ({since_date} bis {until_date})')
     lines.append('')
+    # The overview the HTML report calls cockpit.
+    lines.append(data['file_sizes']['line'])
+    lines.append('')
     if fallback_note:
         lines.append('> Hinweis: Deterministischer Bericht ohne KI-Zusammenfassung (Fallback).')
         lines.append('')
@@ -443,7 +446,6 @@ def render_fallback_markdown(data, fallback_note=False):
     lines.append(f"- **Verwaiste Zuweisungen (>{STALE_ASSIGNEE_DAYS}d inaktiv, {bg['stale_assigned_total']}):** {stale_list}")
     rfa_list = ', '.join(f"#{i['number']} ({i['title']})" for i in bg['free_ready_for_agent']) or 'keine'
     lines.append(f"- **Freie `ready-for-agent`-Issues ({bg['free_ready_for_agent_total']}):** {rfa_list}")
-    lines.append(f"- {data['file_sizes']['line']}")
     lines.append('')
     return '\n'.join(lines)
 

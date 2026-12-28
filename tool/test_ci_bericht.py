@@ -234,7 +234,7 @@ class ReportCollectorTest(unittest.TestCase):
         self.assertIn('## 2. Fachsprache (`GLOSSARY.md`)', md)
         self.assertIn('## 3. Was passiert ist', md)
         self.assertIn('## 4. Backlog-Hygiene', md)
-        self.assertIn(data['file_sizes']['line'], md)
+        self.assertIn(data['file_sizes']['line'], md.split('## 1.')[0])
 
     def test_file_sizes_compare_30_days_and_stress_only_notable_growth(self):
         fake = FakeBackend()

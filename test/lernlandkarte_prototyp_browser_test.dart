@@ -10,63 +10,18 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:moocp/moodle/cdp_pipe.dart';
-import 'package:moocp/plattform/browser_start.dart';
-import 'package:moocp/plattform/plattform.dart';
 
+import 'hilfen/browser_tab.dart';
 import 'hilfen/map_editor_stand_in.dart';
 import 'hilfen/map_prototype_pages.dart';
-import 'hilfen/moodle_doppel.dart';
 import 'hilfen/schreib_pruefstand.dart';
 
-class _Moodle extends MoodleDoppel {
-  String Function(String module) editor = mapEditorSource;
-
-  @override
-  Future<bool> sonderAnfrage(HttpRequest r, String path, Map<String, String> query) async {
-    if (await serveMapEditor(r, path, editor)) return true;
-    if (r.method != 'GET' || path != '/course/modedit.php') return false;
-    r.response
-      ..headers.contentType = ContentType.html
-      ..write(
-        '<script>M.cfg = {"sesskey":"${MoodleDoppel.sesskey}","courseId":12};</script>'
-        '<form class="mform" method="post" action="$basis/course/modedit.php">'
-        '<input type="hidden" name="sesskey" value="${MoodleDoppel.sesskey}">'
-        '<input type="hidden" name="course" value="12">'
-        '<div id="fitem_id_completion"><select name="completion"><option value="2" selected>x</option>'
-        '</select></div></form>',
-      );
-    await r.response.close();
-    return true;
-  }
-}
-
 class _Page {
-  late CdpSitzung _tab;
-  BrowserProzess? _browser;
-  Directory? _profile;
+  final _browser = BrowserTab();
+  CdpSitzung get _tab => _browser.session;
 
   Future<void> open(String file) async {
-    final folder = _profile = Directory.systemTemp.createTempSync('moocp_map_');
-    final profile = await browserStarter.profilAnlegen(folder.path);
-    final browser = _browser = await browserStarter.starten(Platform.environment['MOOCP_BROWSER_PIPE']!, [
-      '--headless=new', '--remote-debugging-pipe', '--user-data-dir=${profile.path}', '--disable-gpu', //
-      '--window-size=1000,1400',
-      '--no-first-run',
-      '--no-default-browser-check',
-      '--disable-extensions',
-      '--no-sandbox',
-      'about:blank',
-    ], profile);
-    final pipe = CdpPipe(browser.eingang, browser.senden);
-    Map? target;
-    while (target == null) {
-      final all = (await pipe.senden('Target.getTargets'))['targetInfos'] as List;
-      target = all.cast<Map>().where((t) => t['type'] == 'page').firstOrNull;
-      if (target == null) await Future<void>.delayed(const Duration(milliseconds: 100));
-    }
-    final session = await pipe.senden('Target.attachToTarget', {'targetId': target['targetId'], 'flatten': true});
-    _tab = pipe.sitzung('${session['sessionId']}');
-    await _tab.senden('Page.enable');
+    await _browser.start('moocp_map_', arguments: ['--window-size=1000,1400']);
     await _tab.senden('Page.navigate', {'url': Uri.file(file).toString()});
     await until('!!window.moocpPrototype');
   }
@@ -144,27 +99,11 @@ class _Page {
       jsonDecode(await value('JSON.stringify(window.moocpPrototype.variants[0].state)') as String)
           as Map<String, Object?>;
 
-  Future<Object?> value(String js) async =>
-      ((await _tab.senden('Runtime.evaluate', {'expression': js, 'returnByValue': true}))['result'] as Map)['value'];
+  Future<Object?> value(String js) => _browser.value(js);
 
-  Future<void> until(String js) async {
-    for (var i = 0; i < 100; i++) {
-      if (await value(js) == true) return;
-      await Future<void>.delayed(const Duration(milliseconds: 100));
-    }
-    fail('never true: $js');
-  }
+  Future<void> until(String js) => _browser.until(js);
 
-  Future<void> stop() async {
-    await _browser?.beenden();
-    for (var i = 0; i < 40 && (_profile?.existsSync() ?? false); i++) {
-      try {
-        _profile!.deleteSync(recursive: true);
-      } on FileSystemException {
-        await Future<void>.delayed(const Duration(milliseconds: 250));
-      }
-    }
-  }
+  Future<void> stop() => _browser.close();
 }
 
 /// The places and paths of the shown variant, as one text: "p1 p2 / p1-p2".
@@ -188,12 +127,12 @@ const _root = 'document.querySelector("[data-moocp-variante]:not([hidden]) [data
 void main() {
   final browser = Platform.environment['MOOCP_BROWSER_PIPE'];
   final skip = browser == null ? 'MOOCP_BROWSER_PIPE not set' : null;
-  late _Moodle moodle;
+  late MapPrototypeMoodle moodle;
   late SchreibPruefstand app;
   late _Page page;
 
   setUp(() async {
-    moodle = _Moodle()
+    moodle = MapPrototypeMoodle()
       ..aktivitaet(101, 'page', 'ZZ Eins', sichtbar: true)
       ..aktivitaet(102, 'page', 'ZZ Zwei', sichtbar: true)
       ..aktivitaet(103, 'page', 'ZZ Drei', sichtbar: true);

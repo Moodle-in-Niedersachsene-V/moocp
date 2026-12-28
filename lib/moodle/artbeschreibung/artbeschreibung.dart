@@ -19,7 +19,7 @@ enum Aendern {
   nurOptionen,
   /// Nur Gruppenmodus, Gruppierung und Voraussetzungen.
   nurGruppen,
-  /// Über ein eigenes Werkzeug, nicht über `aendern`.
+  /// Places and targets through an own tool; `aendern` works as for [nurOptionen].
   eigenesWerkzeug,
 }
 

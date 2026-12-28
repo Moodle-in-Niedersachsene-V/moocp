@@ -1,9 +1,11 @@
-// Lernlandkarte. Anlegen wie andere Arten; ändern nur über
-// lernlandkarte_verknuepfungen_setzen (Ortsziele in placestore).
+// Lernlandkarte. Created like other types. `aendern` sets name, description and
+// options including the completion rule; place targets in placestore only
+// lernlandkarte_verknuepfungen_setzen.
 import 'artbeschreibung.dart';
 import 'gemeinsam.dart';
 
 const _darstellung = Einstellung.frei();
+const _mapData = Einstellung.gesperrt('Bild, Zeichnung und Kartendaten ändert aendern nicht.');
 
 const lernlandkarte = Artbeschreibung(
   modul: 'learningmap',
@@ -17,6 +19,9 @@ const lernlandkarte = Artbeschreibung(
     'showmaponcoursepage': _darstellung,
     'backlink': _darstellung,
     'usemodal': _darstellung,
+    'backgroundfile': _mapData,
+    'svgcode': _mapData,
+    'placestore': _mapData,
   },
   muster: gemeinsameMuster,
   inhaltsfelder: {'introeditor', 'backgroundfile', 'svgcode', 'placestore'},

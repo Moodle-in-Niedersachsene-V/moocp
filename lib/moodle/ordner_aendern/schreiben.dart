@@ -231,6 +231,17 @@ Future<Probe> ordnerRueckleseProbe(
         'übrige Felder unverändert${anders.isEmpty ? '' : ' (abweichend: '
             '${f == null ? anders.join(', ') : abweichungsText(f.form, anders, nachher: g.einstellungen)})'}');
   }
+  // The area's field only holds a draft number, so the comparison above skips
+  // it; Moodle replaces the map's image with that draft on every save.
+  if (a.vorab.modul == 'learningmap') {
+    String images(Map? area) => [
+      for (final e in (area?['list'] as List? ?? const []).whereType<Map>()) '${e['filename']}:${e['size']}',
+    ].join('|');
+    probe.pruefe(
+        images(dateibereiche(g.seite).where((b) => b['target'] == 'id_backgroundfile').firstOrNull) ==
+            images(a.vorab.bereiche['backgroundfile']),
+        'Hintergrundbild unverändert');
+  }
   if (a.vorab.modul == 'subcourse' && !a.einstellungen.containsKey(targetCourseKey)) {
     probe.pruefe(
         wertIn(g.werte, targetCourseKey) == wertIn(a.vorab.felder, targetCourseKey), 'Zielkurs unverändert');

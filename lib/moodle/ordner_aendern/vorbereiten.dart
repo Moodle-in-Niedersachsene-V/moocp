@@ -1,7 +1,7 @@
 import 'dart:io';
 import 'package:html/parser.dart' as html_parser;
 import 'package:path/path.dart' as p;
-import '../artbeschreibung/arten.dart' show Aendern, artbeschreibung, artenMit, gruppenFelder;
+import '../artbeschreibung/arten.dart' show Aendern, artbeschreibung, artenMit, optionsOnlyTypes, gruppenFelder;
 import '../artbeschreibung/forum.dart' show singleDiscussionNote;
 import '../codeausnahme.dart';
 import '../elemente.dart';
@@ -157,7 +157,7 @@ Future<Aenderung?> ordnerVorbereiten(
   final gespeichert = gespeichertesFormular(stand);
   final gespeicherteFelder = gespeichert == null ? null : formularFelder(gespeichert);
   final gespeicherteArt = gespeicherteFelder == null ? null : wertIn(gespeicherteFelder, 'modulename');
-  if (artenMit(Aendern.nurOptionen).contains(gespeicherteArt) &&
+  if (optionsOnlyTypes.contains(gespeicherteArt) &&
       ordnerDateienGeaendert(quelle, stand)) {
     throw MoodleFehler('${typName(gespeicherteArt)}: Bilder und Dateien ändern wird nicht unterstützt. Nichts gespeichert.');
   }
@@ -186,7 +186,7 @@ Future<Aenderung?> ordnerVorbereiten(
     );
   }
 
-  if (artenMit(Aendern.nurOptionen).contains(gespeicherteArt)) {
+  if (optionsOnlyTypes.contains(gespeicherteArt)) {
     String medien(String text) => html_parser.parseFragment(text)
         .querySelectorAll('img, iframe, video, audio, source, picture, object, embed, svg')
         .map((e) => e.outerHtml).join('\u0000');

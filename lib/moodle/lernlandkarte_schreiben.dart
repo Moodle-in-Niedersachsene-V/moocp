@@ -50,7 +50,7 @@ Future<String> lernlandkarteVerknuepfungenSetzen(
   required List<Map<String, Object?>> zuordnungen,
   void Function()? pruefeBindung,
   Future<void> Function()? pruefeZielInhalte,
-  bool zielInhaltPruefen = false,
+  bool checkTargetContent = false,
   String? begruendung,
 }) async {
   if (zuordnungen.isEmpty) {
@@ -209,7 +209,7 @@ Future<String> lernlandkarteVerknuepfungenSetzen(
               : '„${aktivitaet.name}" (cmid $id)';
         }
 
-        if (zielInhaltPruefen) {
+        if (checkTargetContent) {
           for (final a in zuordnungen) {
             final id = zielVon(a);
             if (id == null || zielInhalte.containsKey(id)) continue;

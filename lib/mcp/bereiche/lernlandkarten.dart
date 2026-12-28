@@ -207,7 +207,7 @@ Future<String> _kartenZieleSetzen(
     zuordnungen: zuordnungen,
     pruefeBindung: bindungPruefen,
     pruefeZielInhalte: () => pruefen(ordnerGesperrt: true),
-    zielInhaltPruefen: true,
+    checkTargetContent: true,
     begruendung: begruendung,
   );
   if (id != null) kontexte.karten.remove(id);

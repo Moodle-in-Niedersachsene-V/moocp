@@ -891,7 +891,7 @@ void _tests(String basispfad) {
             (neu ? a.cmid < 5000 : a.cmid >= 5000),
       );
 
-  test('ein Kandidat aus dem Zielkontext wird bei keine ohne Freigabe zugeordnet', () async {
+  test('a candidate from the target context is linked without approval on "keine"', () async {
     freigaben.stufe = Bestaetigungen.keine;
     final vorher = moodle.karte.placestore;
     final text = await client.tool('lernlandkarte_zielkontext', {
@@ -2107,7 +2107,7 @@ void _tests(String basispfad) {
       expect(links(moodle.karte)['p2'], moodle.seiteA.cmid);
     });
 
-    test('Stufe „keine": ohne Freigabe geschrieben, mit Hinweis und Protokoll', () async {
+    test('level "keine": written without approval, with notice and log entry', () async {
       freigaben.stufe = Bestaetigungen.keine;
       final antwort = await setzen();
       expect(antwort, contains('verified: true'), reason: antwort);
@@ -2121,7 +2121,7 @@ void _tests(String basispfad) {
     });
 
     // Zu füllen, was die App gerade selbst verborgen angelegt hat, gehört zum Anlegen (E20).
-    test('selbst verborgen angelegte Karte: bei „mittel“ ohne Freigabe', () async {
+    test('map created hidden by the app: no approval on "mittel"', () async {
       zugang.selbstAngelegt.add(moodle.karte.cmid);
       moodle.karte.sichtbar = false;
       final antwort = await setzen();
@@ -2130,7 +2130,7 @@ void _tests(String basispfad) {
     });
 
     for (final stufe in [Bestaetigungen.mittel, Bestaetigungen.alle]) {
-      test('Stufe „${stufe.text}": fragt, bei Ablehnung wird nichts geschrieben', () async {
+      test('level "${stufe.text}": asks, a refusal writes nothing', () async {
         freigaben.stufe = stufe;
         kartenFreigabe = false;
         expect(await setzen(), contains(abgelehntText));

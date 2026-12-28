@@ -11,7 +11,9 @@ const lernlandkarte = Artbeschreibung(
   modul: 'learningmap',
   bezeichnung: 'Lernlandkarte',
   lesen: {'aktivitaet_lesen'},
-  eigeneWerkzeuge: {'lernlandkarte_zielkontext', 'lernlandkarte_verknuepfungen_setzen', 'lernlandkarte_aendern'},
+  eigeneWerkzeuge: {
+    'lernlandkarte_prototyp', 'lernlandkarte_zielkontext', 'lernlandkarte_verknuepfungen_setzen', 'lernlandkarte_aendern',
+  },
   anlegen: Anlegen.aktivitaetAnlegen,
   aendern: Aendern.eigenesWerkzeug,
   einstellungen: {

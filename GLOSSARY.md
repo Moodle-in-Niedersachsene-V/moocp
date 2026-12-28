@@ -373,6 +373,19 @@ _Englisch_: planned place
 Die Verbindung zweier Orte einer Lernlandkarte. Ist eine der beiden Aktivitäten abgeschlossen, erscheinen der Weg und der Ort am anderen Ende.
 _Englisch_: path
 
+**Kartenprototyp**
+Eine HTML-Datei, in der die Lehrkraft Darstellungen einer Lernlandkarte vergleicht und als Lernende durchspielt, bevor etwas in Moodle steht. Sie wird danach verworfen.
+_Englisch_: map prototype
+_Nicht zu verwechseln mit_: CodeRunner-Prototyp (eine Frage, von der andere Fragen erben).
+
+**Variante**
+Eine der Darstellungen der Lernlandkarte im Kartenprototyp.
+_Englisch_: variant
+
+**Umgehung**
+Ein zusätzlicher Weg, der an einem Ort vorbeiführt, etwa an einem geplanten Ort, damit Lernende weiterkommen.
+_Englisch_: bypass
+
 **Fortschrittsliste**
 Eine Moodle-Aktivität mit Einträgen, die man abhaken kann. Die App liest nur die Einträge, nie, wer sie abgehakt hat.
 _Englisch_: checklist

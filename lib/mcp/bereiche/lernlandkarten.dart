@@ -1,11 +1,12 @@
 // Die Werkzeuge für Lernlandkarten: den Zielkontext eines Kartenorts lesen,
-// entschiedene Zuordnungen von Orten zu Aktivitäten setzen und eine vorhandene
-// Karte umgestalten.
+// entschiedene Zuordnungen von Orten zu Aktivitäten setzen, den Kartenprototyp
+// bauen und eine vorhandene Karte umgestalten.
 import 'dart:convert';
 
 import 'package:mcp_dart/mcp_dart.dart';
 
 import '../../moodle/lernlandkarte.dart';
+import '../../moodle/lernlandkarte_prototyp.dart';
 import '../../moodle/lernlandkarte_zielkontext.dart';
 import '../../moodle/moodle_antwort.dart';
 import '../werkzeug_bereich.dart';
@@ -29,13 +30,43 @@ class KartenKontexte {
   void leeren() => karten.clear();
 }
 
-/// Meldet die Werkzeuge für Lernlandkarten an.
+/// Meldet die Werkzeuge für Lernlandkarten an. [mapPrototypeCode] liefert den
+/// Code, den die App in Prototypen einbaut.
 void lernlandkartenRegistrieren(
   WerkzeugBereich bereich,
-  KartenKontexte kontexte,
-) {
+  KartenKontexte kontexte, {
+  required Future<String> Function() mapPrototypeCode,
+}) {
   final WerkzeugBereich(:server, :aufrufe, :moodle) = bereich;
 
+  aufrufe.registrieren(
+    server,
+    'lernlandkarte_prototyp',
+    titel: 'Kartenprototyp bauen',
+    beschreibung:
+        'Prüft die Varianten einer Lernlandkarte und baut daraus eine HTML-Datei im Arbeitsordner, in der die '
+        'Lehrkraft sie vergleicht, als Lernende durchspielt und ihren Stand kopiert. Ändert nichts in Moodle. '
+        'Du schreibst das HTML frei (Aufbau, Text, Gestaltung; ohne Netz: keine fremden Skripte, Bilder neben '
+        'der Datei). Je Variante ein Element mit data-moocp-variante="<id>" (optional data-moocp-titel), darin '
+        'genau ein <script type="application/json" data-moocp-bild="<Bild neben der Datei>"> mit der Karte im '
+        'Format von lernlandkarte.json (Ziel am Ort: "ziel": {"cmid": 123, "name": "<Name in Moodle>"}) und '
+        'genau ein leeres Element data-moocp-karte; dort zeichnet die App die Sicht der Lernenden. '
+        'Die App baut Code und Bilder ein und schreibt <Name>.prototyp.html daneben; Fehler (geht im Plugin '
+        'nicht) verhindern die Datei, Hinweise nicht. Gib nur den Pfad weiter; die fertige Datei nicht lesen.',
+    parameter: {
+      'datei': JsonSchema.string(description: 'Deine HTML-Datei im Arbeitsordner'),
+      'kurs': JsonSchema.integer(description: 'Kurs-ID der Ziele; nötig, wenn ein Ort ein Ziel nennt'),
+    },
+    pflicht: ['datei'],
+    nurLesen: true,
+    ausfuehren: (a) => buildMapPrototype(
+      moodle,
+      workFolder: bereich.arbeitsordner,
+      file: text(a, 'datei'),
+      course: zahlOder(a, 'kurs'),
+      code: mapPrototypeCode,
+    ),
+  );
   aufrufe.registrieren(
     server,
     'lernlandkarte_zielkontext',

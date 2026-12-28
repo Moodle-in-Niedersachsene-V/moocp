@@ -88,6 +88,17 @@ void main() {
     expect(read(), before);
   });
 
+  test('a target outside the course stays while something else changes', () async {
+    ((moodle.store['places'] as List).first as Map)['linkedActivity'] = 999;
+
+    final result = await app.mitFreigabe('lernlandkarte_aendern', call({
+      'karte': {'orte': [{'id': 'p2', 'x': 320}]},
+    }), ja: true);
+
+    expect(result.antwort, contains('verified: true'), reason: result.antwort);
+    expect((moodle.store['places'] as List).first, containsPair('linkedActivity', 999));
+  });
+
   test('a new background image replaces the old one and sets the height', () async {
     final image = File('${folder()}/bereiche/backgroundfile/karte.png');
     image.writeAsBytesSync(pngHeader(800, 450));

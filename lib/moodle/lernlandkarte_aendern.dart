@@ -167,13 +167,19 @@ Future<String> lernlandkarteAendern(
       altTitle: '',
       altDescription: '',
     );
+    final Map<int, String> targetNames;
+    try {
+      targetNames = mapTargetNames(relinked, s.structure, s.course);
+    } on MoodleFehler catch (x) {
+      throw MoodleFehler('${x.meldung}; nichts geändert.');
+    }
     return changeMap(
       old,
       draft,
       svgcode: s.map['svgcode'] as String,
       placestore: store,
       complete: vollstaendig,
-      activityNames: mapTargetNames(relinked, s.structure, s.course, outcome: 'nichts geändert'),
+      activityNames: targetNames,
       image: replaces ? (name: image.$1, height: height!, url: imageUrl ?? '') : null,
     );
   }

@@ -393,6 +393,12 @@ Future<String> uebertragen(
             lesung,
             ignoreCompletionRules: true,
           ),
+          formularstandWithoutCompletionAndGradePass: formularInhaltsstand(
+            lesung,
+            ignoreCompletionRules: true,
+            ignoreGradePass: true,
+          ),
+          completionActive: lesung.completionActive,
           kartendaten: kandidat.modul == 'learningmap'
               ? lernlandkarteLesen(form.form)
               : null,

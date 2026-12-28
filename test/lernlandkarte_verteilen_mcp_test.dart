@@ -63,6 +63,8 @@ class _Akt {
   String? completion;
   bool completionFrozen = false;
   bool completionDisabled = false;
+  String? gradePass;
+  bool gradePassFrozen = false;
   String? idnummer;
   String svgcode =
       '<svg><circle id="p1" cx="120"/><circle id="p2" cx="480"/><title id="titlep1">ZZ Karte</title><text id="textp1">ZZ Karte</text><title id="titlep2">ZZ Karte</title><text id="textp2">ZZ Karte</text></svg>';
@@ -295,10 +297,16 @@ class _Moodle {
 
   int entwurf = 100;
   String _completionHtml(_Akt x) {
+    final gradePassHtml = x.gradePass == null
+        ? ''
+        : x.gradePassFrozen
+        ? '<div class="fitem row" id="fitem_id_gradepass"><div class="col-form-label">Bestehensgrenze</div><div class="felement" data-fieldtype="static">${x.gradePass}</div></div>'
+        : '<div class="fitem row" id="fitem_id_gradepass"><div class="col-form-label">Bestehensgrenze</div><div class="felement" data-fieldtype="text"><input type="text" name="gradepass" value="${x.gradePass}"></div></div>';
     final mode = x.completion;
-    if (mode == null) return '';
+    if (mode == null) return gradePassHtml;
     if (x.completionFrozen) {
       return '''
+        $gradePassHtml
         <input type="hidden" name="completionunlocked" value="0">
         <input type="submit" name="unlockcompletion" value="Abschlussoptionen entsperren">
         <div class="fitem row" id="fitem_id_completion"><div class="col-form-label">Abschlussverfolgung</div><div class="felement" data-fieldtype="static">Abschluss bei erfüllten Bedingungen</div></div>
@@ -308,6 +316,7 @@ class _Moodle {
     }
     if (x.completionDisabled) {
       return '''
+        $gradePassHtml
         <div class="fitem row" id="fitem_id_completion"><div class="col-form-label">Abschlussverfolgung</div><div class="felement" data-fieldtype="radio">
           <label><input type="radio" name="completion" value="0" ${mode == '0' ? 'checked' : ''} disabled>Keine</label>
           <label><input type="radio" name="completion" value="2" ${mode == '2' ? 'checked' : ''} disabled>Automatisch</label>
@@ -315,6 +324,7 @@ class _Moodle {
       ''';
     }
     return '''
+      $gradePassHtml
       <input type="hidden" name="completionunlocked" value="1">
       <div class="fitem row" id="fitem_id_completion"><div class="col-form-label">Abschlussverfolgung</div><div class="felement" data-fieldtype="radio">
         <label><input type="radio" name="completion" value="0" ${mode == '0' ? 'checked' : ''}>Keine</label>
@@ -782,6 +792,7 @@ class _Moodle {
       kopie.backgroundImage = x.backgroundImage;
       kopie.completionMinute = x.completionMinute;
       kopie.completion = x.completion;
+      kopie.gradePass = x.gradePass;
       kopie.idnummer = x.idnummer;
       kopie.html = x.html;
       kopien[x.cmid] = kopie;
@@ -1648,9 +1659,64 @@ void _tests(String basispfad) {
       final ergebnis = await client.tool('uebertragen', auftrag(ziele: [31]));
 
       expect(ergebnis, contains('1 verknüpft, 0 offen'), reason: ergebnis);
+      expect(
+        ergebnis,
+        allOf(
+          contains('Abschlusseinstellungen nicht geprüft'),
+          contains('„ZZ Karte“'),
+          contains('„ZZ Seite A“'),
+          contains('„ZZ Seite B“'),
+        ),
+        reason: ergebnis,
+      );
       final mapLinks = links(inZiel(31, 'learningmap', 'ZZ Karte'));
       expect(mapLinks['p1'], inZiel(31, 'page', 'ZZ Seite A').cmid);
       expect(mapLinks['p2'], inZiel(31, 'page', 'ZZ Seite B').cmid);
+    },
+  );
+
+  test(
+    'frozen gradepass alongside pass-grade completion matches unlocked copy while editable gradepass still rejects mismatches',
+    () async {
+      // Frozen gradepass in source matches unlocked copy with editable gradepass.
+      moodle.seiteA
+        ..completion = '2'
+        ..completionFrozen = true
+        ..gradePass = '5,00'
+        ..gradePassFrozen = true;
+      moodle.nativeZielverweise = true;
+
+      final ok = await client.tool('uebertragen', auftrag(ziele: [31]));
+      expect(ok, contains('1 verknüpft, 0 offen'), reason: ok);
+
+      // Editable gradepass in source (even with frozen completion) is still compared.
+      moodle.seiteA.gradePassFrozen = false;
+      moodle.kopieAendern = (a) {
+        if (a.name == 'ZZ Seite A') a.gradePass = '8,00';
+      };
+
+      final mismatch = await client.tool('uebertragen', auftrag(ziele: [32]));
+      expect(mismatch, contains('0 verknüpft, 1 offen'), reason: mismatch);
+    },
+  );
+
+  test(
+    'frozen source completion still keeps map open when target course has completion tracking off',
+    () async {
+      moodle.seiteA
+        ..completion = '2'
+        ..completionFrozen = true;
+      moodle.kopieAendern = (a) {
+        if (a.name == 'ZZ Seite A') a.completion = null;
+      };
+
+      final ergebnis = await client.tool('uebertragen', auftrag(ziele: [31]));
+
+      expect(ergebnis, contains('0 verknüpft, 1 offen'), reason: ergebnis);
+      expect(
+        ergebnis,
+        contains('Das Ziel ist nicht mit übereinstimmendem Inhalt belegt'),
+      );
     },
   );
 

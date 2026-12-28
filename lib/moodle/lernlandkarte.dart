@@ -236,10 +236,13 @@ String? ohneOrtsbeschriftung(Object? svg, {Set<String>? nurOrte}) =>
 /// Beschreibung, nativer Einstellungen und heruntergeladener Dateiinhalte.
 /// Null bedeutet eine ausdrückliche Prüflücke.
 /// With [ignoreCompletionRules], completion-rule settings that Moodle freezes
-/// once learner completions exist are excluded from the fingerprint.
+/// once learner completions exist are excluded from the fingerprint. With
+/// [ignoreGradePass], `gradepass` (which Moodle freezes alongside pass-grade
+/// completion) is excluded as well.
 String? formularInhaltsstand(
   FormularGelesen f, {
   bool ignoreCompletionRules = false,
+  bool ignoreGradePass = false,
 }) {
   if (f.modul == null ||
       f.kurs == null ||
@@ -271,7 +274,8 @@ String? formularInhaltsstand(
     'einstellungen': {
       for (final e in f.einstellungen)
         if (!{'visible', 'backgroundfile', 'svgcode'}.contains(e.schluessel) &&
-            !(ignoreCompletionRules && isCompletionRuleSetting(e.schluessel)))
+            !(ignoreCompletionRules && isCompletionRuleSetting(e.schluessel)) &&
+            !(ignoreGradePass && e.schluessel == 'gradepass'))
           e.schluessel: e.wert,
     },
     'dateien': dateien,

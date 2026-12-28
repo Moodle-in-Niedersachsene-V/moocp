@@ -50,7 +50,7 @@ Future<String> lernlandkarteVerknuepfungenSetzen(
   required List<Map<String, Object?>> zuordnungen,
   void Function()? pruefeBindung,
   Future<void> Function()? pruefeZielInhalte,
-  bool fachlicheEntscheidung = false,
+  bool zielInhaltPruefen = false,
   String? begruendung,
 }) async {
   if (zuordnungen.isEmpty) {
@@ -209,7 +209,7 @@ Future<String> lernlandkarteVerknuepfungenSetzen(
               : '„${aktivitaet.name}" (cmid $id)';
         }
 
-        if (fachlicheEntscheidung) {
+        if (zielInhaltPruefen) {
           for (final a in zuordnungen) {
             final id = zielVon(a);
             if (id == null || zielInhalte.containsKey(id)) continue;
@@ -230,16 +230,11 @@ Future<String> lernlandkarteVerknuepfungenSetzen(
         return FreigabeAnfrage(
           testziel: Testziel(cmids: [cmid]),
           titel: 'Lernlandkarte ändern?',
-          // Fachliche Zuordnungen fragen auf jeder Stufe (E20).
-          ab: fachlicheEntscheidung
-              ? Bestaetigungen.keine
-              : Bestaetigungen.mittel,
+          ab: fuellenAbIn(s.struktur, moodle.selbstAngelegt, [cmid]),
           punkte: [
             'Lernlandkarte „${s.formular.name}" (cmid $cmid, ${s.kursText})',
             for (final a in zuordnungen)
               'Ort ${a['ort']}: ${zielText(aktuellVon(a))} → ${zielText(zielVon(a))}',
-            if (fachlicheEntscheidung)
-              'Fachliche Zuordnung: Sie entscheiden über diesen Vorschlag.',
             if (begruendung != null)
               'Begründung der KI (Vorschlag): $begruendung',
             'SVG, Wege, Ortsdarstellung und andere Kartendaten bleiben erhalten.',
@@ -347,7 +342,6 @@ Future<String> lernlandkarteVerknuepfungenSetzen(
         );
       },
       meldung: (s, wieGeplant) =>
-          '${fachlicheEntscheidung ? 'Fachlicher Vorschlag bestätigt. ' : ''}'
           'Lernlandkarte „${s.formular.name}" zurückgelesen; Ortszuordnungen',
       nachsatz: (s) =>
           'Rückleseprüfung: ${s.pruefungen}. '

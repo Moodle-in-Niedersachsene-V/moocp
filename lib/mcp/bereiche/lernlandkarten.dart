@@ -100,8 +100,7 @@ void lernlandkartenRegistrieren(
         '0 steht für keine Verknüpfung. Das Werkzeug prüft Kartenname, Ortskennung, bisherigen Stand, '
         'Zielkurs und Zielaktivität, fragt in der App nach Freigabe und liest den geschriebenen Stand zurück. '
         'SVG, Wege, Farben und nicht genannte Orte bleiben unverändert. Mehrdeutige oder fehlende Ziele '
-        'werden nicht automatisch entschieden. Fachliche Zuordnungen brauchen immer eine menschliche Entscheidung '
-        'in der App, auch bei Bestätigungen keine. Für KI-Kandidaten vorher lernlandkarte_zielkontext lesen und '
+        'werden nicht automatisch entschieden. Für KI-Kandidaten vorher lernlandkarte_zielkontext lesen und '
         'dessen kontext sowie die fachliche begruendung mit genau einer Zuordnung angeben.',
     parameter: {
       'cmid': cmidSchema,
@@ -208,7 +207,7 @@ Future<String> _kartenZieleSetzen(
     zuordnungen: zuordnungen,
     pruefeBindung: bindungPruefen,
     pruefeZielInhalte: () => pruefen(ordnerGesperrt: true),
-    fachlicheEntscheidung: true,
+    checkTargetContent: true,
     begruendung: begruendung,
   );
   if (id != null) kontexte.karten.remove(id);

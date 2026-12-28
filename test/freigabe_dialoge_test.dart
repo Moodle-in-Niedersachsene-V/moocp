@@ -60,26 +60,23 @@ bool _knopfFrei(WidgetTester tester, String text) =>
 void main() {
   for (final ja in [true, false]) {
     testWidgets(
-      'fachliche Kandidatenentscheidung bei keine: ${ja ? 'bestätigen' : 'ablehnen'}',
+      'deleting a course badge asks on "keine": ${ja ? 'confirm' : 'reject'}',
       (tester) async {
         final freigaben = Freigaben(Protokoll(), stufe: Bestaetigungen.keine);
         await tester.pumpWidget(_fenster(freigaben));
         final antwort = freigaben.anfragen(
           FreigabeAnfrage(
-            titel: 'Lernlandkarte ändern?',
-            punkte: const [
-              'Ort p1: ZZ Quelle → ZZ Vertiefung (cmid 72)',
-              'Begründung der KI (Vorschlag): Gleicher Lerngegenstand.',
-            ],
+            titel: 'Kursbadge löschen?',
+            punkte: const ['Badge „ZZ Abzeichen“ (ID 72), ausgeschaltet und nie verliehen'],
             vergleich: const [],
+            knopf: 'Löschen',
             ab: Bestaetigungen.keine,
           ),
         );
         await tester.pumpAndSettle();
-        expect(find.textContaining('ZZ Vertiefung'), findsOneWidget);
-        expect(find.textContaining('Gleicher Lerngegenstand'), findsOneWidget);
+        expect(find.textContaining('ZZ Abzeichen'), findsOneWidget);
         await tester.pump(Sperrzeit.dauerVorgabe);
-        await tester.tap(find.text(ja ? 'Speichern' : 'Abbrechen'));
+        await tester.tap(find.text(ja ? 'Löschen' : 'Abbrechen'));
         await tester.pumpAndSettle();
         expect(await antwort, ja);
         expect(freigaben.ausgelassen, 0);

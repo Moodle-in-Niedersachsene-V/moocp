@@ -31,7 +31,7 @@ In `lernlandkarte.json` steht nur die Startgrafik. Ein Ort hat eine Kennung `id`
 }
 ```
 
-Die App liest die neue Karte danach zurück und meldet `verified`, wenn Name, Kurs, Sichtbarkeit, SVG und Kartendaten stimmen; berichte diesen Wert wörtlich. Die Ziele der Orte setzt du erst danach mit `lernlandkarte_verknuepfungen_setzen`, nachdem die Ziel-Aktivitäten im selben Kurs stehen (Abschnitt „Ein Ziel ändern“): Die Aktivitäten zuerst anzulegen und die Karte danach zu verbinden ist die Reihenfolge, die ohne Nacharbeit auskommt. Für eine neue Karte steht bei jeder Zuordnung `aktuell: 0`, und alle Orte gehen in einem Aufruf durch eine Freigabe. Diese Freigabe kommt auf jeder Stufe, auch bei „keine“, weil die Zuordnung eine fachliche Entscheidung ist. Sag der Lehrkraft vorher, dass sie kommt.
+Die App liest die neue Karte danach zurück und meldet `verified`, wenn Name, Kurs, Sichtbarkeit, SVG und Kartendaten stimmen; berichte diesen Wert wörtlich. Die Ziele der Orte setzt du erst danach mit `lernlandkarte_verknuepfungen_setzen`, nachdem die Ziel-Aktivitäten im selben Kurs stehen (Abschnitt „Ein Ziel ändern“): Die Aktivitäten zuerst anzulegen und die Karte danach zu verbinden ist die Reihenfolge, die ohne Nacharbeit auskommt. Für eine neue Karte steht bei jeder Zuordnung `aktuell: 0`, und alle Orte gehen in einem Aufruf.
 
 Eine verborgen angelegte Karte zeigt nur Orte, deren Ziel sichtbar ist (Abschnitt „Darstellung prüfen“). Das ist kein Fehler: Sie füllt sich, wenn die Lehrkraft die Aktivitäten freigibt. Kartengrafik, Orte und Wege lassen sich nach dem Anlegen nicht allgemein bearbeiten. Stimmt etwas nicht, legt die Lehrkraft es in der Kartenbearbeitung des Plugins in Moodle selbst richtig, oder du legst nach Rücksprache eine neue Karte an und die Lehrkraft entscheidet, was mit der falschen geschieht.
 
@@ -61,10 +61,9 @@ Kartenname und den einzeln entschiedenen Ortszuordnungen auf. `aktuell` ist
 die bisherige Ziel-cmid, `ziel` die neue Ziel-cmid; jeweils bedeutet `0`
 „keine Verknüpfung". Die App prüft den Kartenname, den aktuellen Stand, die
 Ortskennung und eine vorhandene Aktivität im selben Kurs. Die Freigabe nennt
-jede Änderung. Kündige sie im Chat an. Nach dem Speichern meldet das Werkzeug,
-ob der Stand zurückgelesen und verifiziert wurde; berichte diesen Wert
-wörtlich. Die fachliche Entscheidung in der App bleibt auch bei
-„Bestätigungen: keine“ erforderlich.
+jede Änderung; sie kommt wie bei jedem Ändern je nach Stufe, die `status`
+nennt. Nach dem Speichern meldet das Werkzeug, ob der Stand zurückgelesen und
+verifiziert wurde; berichte diesen Wert wörtlich.
 
 ## Vorhandene Ziele fachlich auswählen
 
@@ -87,10 +86,10 @@ Ziel; einen zusätzlichen Kopierauftrag schlägst du getrennt mit Umfang und
 Grund vor und wartest auf die Entscheidung.
 
 Nach der Entscheidung übergib den gelesenen Kontext mit deiner Begründung an
-`lernlandkarte_verknuepfungen_setzen`. Die App zeigt den konkreten Vorschlag
-zur Entscheidung, auch bei „keine“, und prüft Quelle, Karte und gewählten
-Kandidaten vor dem Schreiben erneut. Ein veränderter Stand verlangt einen
-neuen Vorschlag und eine neue Entscheidung. Eine Ablehnung bleibt offen.
+`lernlandkarte_verknuepfungen_setzen`. Die App prüft Quelle, Karte und
+gewählten Kandidaten vor dem Schreiben erneut; eine Freigabe zeigt den
+konkreten Vorschlag. Ein veränderter Stand verlangt einen neuen Vorschlag und
+eine neue Entscheidung. Eine Ablehnung bleibt offen.
 Berichte getrennt, was du vorgeschlagen hast, was bestätigt wurde und welche
 Ortszuordnung tatsächlich geschrieben und zurückgelesen wurde. Der Aufruf
 verifiziert nur die beauftragten Orte; andere offene Ziele und Prüflücken des

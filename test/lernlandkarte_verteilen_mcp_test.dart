@@ -891,7 +891,7 @@ void _tests(String basispfad) {
             (neu ? a.cmid < 5000 : a.cmid >= 5000),
       );
 
-  test('Zielkontext liest fachliche Belege und bestätigt einen Kandidaten auch bei keine', () async {
+  test('a candidate from the target context is linked without approval on "keine"', () async {
     freigaben.stufe = Bestaetigungen.keine;
     final vorher = moodle.karte.placestore;
     final text = await client.tool('lernlandkarte_zielkontext', {
@@ -918,12 +918,13 @@ void _tests(String basispfad) {
         },
       ],
     });
-    expect(ergebnis, contains('bestätigt'));
+    expect(ergebnis, isNot(contains('bestätigt')));
+    expect(ergebnis, contains('Ohne Freigabe ausgeführt'));
     expect(ergebnis, contains('verified: true'));
     expect(ergebnis, contains('Verknüpfungen der Karte ok'));
     expect(ergebnis, isNot(contains('abweichend')));
     expect(links(moodle.karte)['p1'], moodle.seiteB.cmid);
-    expect(kartenDialoge, 1);
+    expect(kartenDialoge, 0);
     expect(moodle.restoreStarts, 0);
   });
 
@@ -1073,7 +1074,6 @@ void _tests(String basispfad) {
       'begruendung': 'Das vorhandene Blatt behandelt denselben Lerngegenstand.',
       'zuordnungen': [{'ort': 'p1', 'aktuell': moodle.seiteA.cmid, 'ziel': kandidat.cmid}],
     });
-    expect(ergebnis, contains('bestätigt'));
     expect(ergebnis, contains('verified: true'));
     expect(ergebnis, contains('ungelöste andere Ziele'));
     expect(links(karte)['p1'], kandidat.cmid);
@@ -1625,9 +1625,7 @@ void _tests(String basispfad) {
       'ordner': 'cm-${quellKarte.cmid}',
     });
     expect(entwurfGespeichert, contains('verified: true'), reason: entwurfGespeichert);
-    // Eine Karten-Zuordnung ist eine fachliche Entscheidung (ab: keine) und
-    // geht auch im Testbetrieb nie automatisch: Die Lehrkraft gibt sie frei.
-    normaleFreigabe = true;
+    // Die eigene Karte zu verknüpfen ist Ändern wie jedes andere.
     final automatischVorKarte = freigaben.testfreigaben;
     final verknuepft = await client.tool(
       'lernlandkarte_verknuepfungen_setzen',
@@ -1640,15 +1638,10 @@ void _tests(String basispfad) {
         ],
       },
     );
-    normaleFreigabe = false;
     expect(verknuepft, contains('verified: true'), reason: verknuepft);
-    expect(verknuepft, isNot(contains('automatisch freigegeben')));
-    expect(freigaben.testfreigaben, automatischVorKarte);
-    expect(
-      freigabeTitel.where((t) => t == 'Lernlandkarte ändern?'),
-      hasLength(1),
-      reason: 'Die Karten-Zuordnung landet in der normalen Freigabe',
-    );
+    expect(verknuepft, contains('automatisch freigegeben'));
+    expect(freigaben.testfreigaben, automatischVorKarte + 1);
+    expect(freigabeTitel, isNot(contains('Lernlandkarte ändern?')));
     freigabeTitel.clear();
     eigene.add(quellKarte);
     moodle.erinnerungMinute =
@@ -1672,7 +1665,6 @@ void _tests(String basispfad) {
       reason: 'keine persönliche Freigabe im begrenzten eigenen Testablauf',
     );
     final kartenKopie = inZiel(31, 'learningmap', 'ZZ Eigene Karte');
-    normaleFreigabe = true;
     final kopieLink = await client.tool('lernlandkarte_verknuepfungen_setzen', {
       'cmid': kartenKopie.cmid,
       'name': kartenKopie.name,
@@ -1684,7 +1676,6 @@ void _tests(String basispfad) {
         },
       ],
     });
-    normaleFreigabe = false;
     expect(
       kopieLink,
       contains('verified: false'),
@@ -1701,9 +1692,8 @@ void _tests(String basispfad) {
       ),
       isNot(contains('linkedActivity')),
     );
-    expect(kopieLink, isNot(contains('automatisch freigegeben')));
-    expect(freigabeTitel, ['Lernlandkarte ändern?']);
-    freigabeTitel.clear();
+    expect(kopieLink, contains('automatisch freigegeben'));
+    expect(freigabeTitel, isEmpty);
     final kopie = inZiel(31, 'page', 'ZZ Eigene A');
     moodle.dateiInhalt = 'Fremder ausgetauschter Dateiinhalt';
     final dateiGeaendert = await client.tool('loeschen', {
@@ -1809,14 +1799,7 @@ void _tests(String basispfad) {
           ],
         },
       );
-      expect(
-        gesetzt,
-        contains('Nicht ausgeführt'),
-        reason:
-            'Die Karten-Zuordnung geht nie automatisch; niemand gibt sie frei.',
-      );
-      expect(gesetzt, isNot(contains('verified: true')));
-      expect(gesetzt, isNot(contains('automatisch freigegeben')));
+      expect(gesetzt, contains('automatisch freigegeben'));
       final nummer = RegExp(r'Nummer ([a-z0-9]+)')
           .firstMatch(uebernommen)!
           .group(1)!;
@@ -2116,18 +2099,36 @@ void _tests(String basispfad) {
       expect(links(moodle.karte)['p2'], moodle.seiteA.cmid);
     });
 
-    test('Stufe „keine": fragt trotzdem, bei Ablehnung wird nichts geschrieben', () async {
+    test('level "keine": written without approval, with notice and log entry', () async {
       freigaben.stufe = Bestaetigungen.keine;
-      kartenFreigabe = false;
-      final abgelehnt = await setzen();
-      expect(abgelehnt, contains(abgelehntText));
-      expect(kartenDialoge, 1);
-      expect(moodle.kartenSpeicherungen, 0);
-      kartenFreigabe = true;
-      final ja = await setzen();
-      expect(ja, contains('verified: true'), reason: ja);
-      expect(kartenDialoge, 2);
-      expect(sperren(), 0);
+      final antwort = await setzen();
+      expect(antwort, contains('verified: true'), reason: antwort);
+      expect(antwort, contains('Ohne Freigabe ausgeführt'), reason: antwort);
+      expect(kartenDialoge, 0);
+      expect(links(moodle.karte)['p1'], moodle.seiteB.cmid);
+      expect(
+        freigaben.protokoll.eintraege.map((e) => e.text),
+        contains(startsWith('Ohne Freigabe (Bestätigungen: keine): Lernlandkarte ändern?')),
+      );
     });
+
+    // Zu füllen, was die App gerade selbst verborgen angelegt hat, gehört zum Anlegen (E20).
+    test('map created hidden by the app: no approval on "mittel"', () async {
+      zugang.selbstAngelegt.add(moodle.karte.cmid);
+      moodle.karte.sichtbar = false;
+      final antwort = await setzen();
+      expect(antwort, contains('verified: true'), reason: antwort);
+      expect(kartenDialoge, 0);
+    });
+
+    for (final stufe in [Bestaetigungen.mittel, Bestaetigungen.alle]) {
+      test('level "${stufe.text}": asks, a refusal writes nothing', () async {
+        freigaben.stufe = stufe;
+        kartenFreigabe = false;
+        expect(await setzen(), contains(abgelehntText));
+        expect(kartenDialoge, 1);
+        expect(moodle.kartenSpeicherungen, 0);
+      });
+    }
   });
 }

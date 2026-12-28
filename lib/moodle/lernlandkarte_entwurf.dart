@@ -51,7 +51,7 @@ const _switchKeys = {
 };
 
 /// The longest planned title of a place.
-const _titleLimit = 80;
+const mapTitleLimit = 80;
 
 const _shapeLimit = 'Orte sind Kreise in fester Größe; Form und Größe lassen sich nicht ändern.';
 const _colourLimit = 'Eine Farbe je Ort oder Weg kann das Plugin nicht; Farben gelten für die ganze Karte ("farben").';
@@ -154,7 +154,7 @@ int mapHeight(String name, List<int> bytes) {
 /// the vertical position of places stays unchecked.
 /// [titleLimit] null: an existing map, whose titles are kept however long they are.
 /// [allowEmpty]: the state of a map added in Moodle that has no places yet.
-MapDraft readMapDraft(Object? template, {int? height, int? titleLimit = _titleLimit, bool allowEmpty = false}) {
+MapDraft readMapDraft(Object? template, {int? height, int? titleLimit = mapTitleLimit, bool allowEmpty = false}) {
   if (template is! Map) {
     throw MoodleFehler('lernlandkarte.json muss ein JSON-Objekt sein.');
   }
@@ -290,15 +290,18 @@ MapDraft readMapDraft(Object? template, {int? height, int? titleLimit = _titleLi
 String mapPlaceName(Object? svgcode, String id) {
   if (svgcode is! String) return '';
   try {
-    final svg = XmlDocument.parse(svgcode.trim());
-    for (final tag in ['text', 'title']) {
-      final name = _element(svg, tag, '$tag$id')?.innerText.trim() ?? '';
-      if (name.isNotEmpty) return name;
-    }
-    return '';
+    return _placeName(XmlDocument.parse(svgcode.trim()), id);
   } on FormatException {
     return '';
   }
+}
+
+String _placeName(XmlDocument svg, String id) {
+  for (final tag in ['text', 'title']) {
+    final name = _element(svg, tag, '$tag$id')?.innerText.trim() ?? '';
+    if (name.isNotEmpty) return name;
+  }
+  return '';
 }
 
 XmlElement? _element(XmlDocument svg, String tag, String id) =>
@@ -328,11 +331,40 @@ Map<String, Object?> _pathEntry(MapPath w) => {
 
 /// If the file says nothing about starting, the first place is it, like in the
 /// editor. A map without any start is possible there, too.
-List<String> _startingPlaces(MapDraft draft) => [
+List<String> startingPlaces(MapDraft draft) => [
   for (final o in draft.places)
     if (o.start == true) o.id,
   if (draft.places.every((o) => o.start == null)) draft.places.first.id,
 ];
+
+/// The alternative text node [tag] ('title' or 'desc') of the map, with [text].
+void _setAltText(XmlDocument svg, Object? mapid, String tag, String text) {
+  var node = _element(svg, tag, '$tag-$mapid');
+  if (node == null) {
+    node = _tag(tag, {'id': '$tag-$mapid'});
+    svg.rootElement.children.insert(0, node);
+  }
+  _setText(node, text);
+}
+
+void _setText(XmlElement node, String text) => node.children
+  ..clear()
+  ..add(XmlText(text));
+
+/// The drawing and its background image take the size and the address of the image.
+void _setImage(XmlDocument svg, XmlElement image, int height, String url) {
+  svg.rootElement.setAttribute('viewBox', '0 0 $mapWidth $height');
+  image
+    ..setAttribute('width', '$mapWidth')
+    ..setAttribute('height', '$height')
+    ..setAttribute('xlink:href', url);
+}
+
+XmlElement _pathNode(MapPath w, MapPlace a, MapPlace b) =>
+    _tag('path', {'class': 'learningmap-path', 'id': _pathId(w.from, w.to), 'd': _pathData(a, b, w.bow)});
+
+/// A linked place is labelled with the name of its activity, as in the editor.
+String _activityLabel(MapActivity activity, Map<int, String> names) => names[activity.cmid] ?? activity.name;
 
 XmlElement _tag(String tag, Map<String, String> attributes, [List<XmlNode> children = const []]) => XmlElement(
   XmlName(tag),
@@ -380,35 +412,22 @@ XmlElement _placeNode(MapPlace o, String label) => _tag(
   Map<int, String> activityNames = const {},
 }) {
   final (:svg, :store) = readMapSkeleton(skeleton, nativesPlacestore);
-  svg.rootElement.setAttribute('viewBox', '0 0 $mapWidth $height');
-  _element(svg, 'image', 'learningmap-background-image')!
-    ..setAttribute('width', '$mapWidth')
-    ..setAttribute('height', '$height')
-    ..setAttribute('xlink:href', imageUrl);
+  _setImage(svg, _element(svg, 'image', 'learningmap-background-image')!, height, imageUrl);
 
   for (final (tag, text) in [('title', draft.altTitle), ('desc', draft.altDescription)]) {
-    if (text.isEmpty) continue;
-    var node = _element(svg, tag, '$tag-${store['mapid']}');
-    if (node == null) {
-      node = _tag(tag, {'id': '$tag-${store['mapid']}'});
-      svg.rootElement.children.insert(0, node);
-    }
-    node.children
-      ..clear()
-      ..add(XmlText(text));
+    if (text.isNotEmpty) _setAltText(svg, store['mapid'], tag, text);
   }
 
   final pathNodes = _element(svg, 'g', 'pathsGroup')!.children..clear();
   for (final w in draft.paths) {
     final a = draft.places.singleWhere((o) => o.id == w.from);
     final b = draft.places.singleWhere((o) => o.id == w.to);
-    pathNodes.add(_tag('path', {'class': 'learningmap-path', 'id': _pathId(w.from, w.to), 'd': _pathData(a, b, w.bow)}));
+    pathNodes.add(_pathNode(w, a, b));
   }
   final placeNodes = _element(svg, 'g', 'placesGroup')!.children..clear();
   for (final o in draft.places) {
-    // A linked place is labelled with the name of its activity, as in the editor.
     final label = switch (o.activity) {
-      final a? => activityNames[a.cmid] ?? a.name,
+      final a? => _activityLabel(a, activityNames),
       null => o.title,
     };
     placeNodes.add(_placeNode(o, label));
@@ -419,7 +438,7 @@ XmlElement _placeNode(MapPlace o, String label) => _tag(
     'id': _nextNumber(draft.places),
     'places': [for (final o in draft.places) _placeEntry(o)],
     'paths': [for (final w in draft.paths) _pathEntry(w)],
-    'startingplaces': _startingPlaces(draft),
+    'startingplaces': startingPlaces(draft),
     'targetplaces': [
       for (final o in draft.places)
         if (o.target) o.id,
@@ -581,7 +600,7 @@ Map<String, Object?> mapFormat(
     }
     final label = find('text', 'text$id');
     final cmid = ortsziel(entry['linkedActivity']) ?? 0;
-    final title = mapPlaceName(svgcode, id);
+    final title = svg == null || svgcode is! String ? '' : _placeName(svg, id);
     final linked = entry['linkedActivity'];
     if (cmid == 0 && linked != null && '$linked'.trim().isNotEmpty && ortsziel(linked) != 0) {
       gaps?.add('Die Verknüpfung von $id ist nicht lesbar und fehlt im Kartenformat.');
@@ -750,9 +769,11 @@ typedef MapImage = ({String name, int height, String url});
   final old = {for (final o in before.places) o.id: o};
   final now = {for (final o in after.places) o.id: o};
   String at(({num x, num y}) p) => '(${_numberText(p.x)}, ${_numberText(p.y)})';
-  String labelOf(String id) => mapPlaceName(svgcode, id);
+  // Read once, before the drawing is changed below.
+  final oldNames = {for (final o in before.places) o.id: _placeName(svg, o.id)};
+  String labelOf(String id) => oldNames[id] ?? '';
   String named(String id) => labelOf(id).isEmpty ? id : '$id „${labelOf(id)}"';
-  String target(MapActivity? a) => a == null ? 'ohne' : '„${activityNames[a.cmid] ?? a.name}" (cmid ${a.cmid})';
+  String target(MapActivity? a) => a == null ? 'ohne' : '„${_activityLabel(a, activityNames)}" (cmid ${a.cmid})';
   String yes(bool value) => value ? 'ja' : 'nein';
   void member(String key, String id, bool on) {
     if (list(key).contains(id) == on) return;
@@ -789,12 +810,15 @@ typedef MapImage = ({String name, int height, String url});
     drawn = placesChanged = true;
   }
 
-  final starting = _startingPlaces(after).toSet();
+  final starting = startingPlaces(after).toSet();
   for (final o in after.places) {
     final was = old[o.id];
     final start = was == null || after.places.any((p) => p.start != null) ? starting.contains(o.id) : was.start == true;
     if (was == null) {
-      final label = o.activity == null ? o.title : activityNames[o.activity!.cmid] ?? o.activity!.name;
+      final label = switch (o.activity) {
+        final a? => _activityLabel(a, activityNames),
+        null => o.title,
+      };
       need('g', 'placesGroup').children.add(_placeNode(o, label));
       list('places').add(_placeEntry(o));
       member('startingplaces', o.id, start);
@@ -815,9 +839,10 @@ typedef MapImage = ({String name, int height, String url});
     if (relinked) changes.add('Ziel ${target(was.activity)} → ${target(o.activity)}');
     final retitled =
         o.activity == null && (was.title != o.title || (complete && relinked)) && (complete || o.title.isNotEmpty || !relinked);
-    final label = o.activity != null
-        ? (relinked ? activityNames[o.activity!.cmid] ?? o.activity!.name : null)
-        : (retitled ? o.title : null);
+    final label = switch (o.activity) {
+      final a? => relinked ? _activityLabel(a, activityNames) : null,
+      null => retitled ? o.title : null,
+    };
     if (retitled && label != labelOf(o.id)) changes.add('Beschriftung „${labelOf(o.id)}" → „$label"');
     final retargeted = was.target != o.target;
     if (retargeted) changes.add('Zielort ${yes(was.target)} → ${yes(o.target)}');
@@ -859,9 +884,7 @@ typedef MapImage = ({String name, int height, String url});
       final shown = label ?? (retargeted ? text.innerText : null);
       if (shown != null) {
         for (final node in [text, need('title', 'title${o.id}')]) {
-          node.children
-            ..clear()
-            ..add(XmlText(shown));
+          _setText(node, shown);
         }
       }
     }
@@ -871,9 +894,7 @@ typedef MapImage = ({String name, int height, String url});
     final was = before.paths.where((x) => same(w, x)).firstOrNull;
     final a = now[w.from]!, b = now[w.to]!;
     if (was == null) {
-      need('g', 'pathsGroup').children.add(
-        _tag('path', {'class': 'learningmap-path', 'id': _pathId(w.from, w.to), 'd': _pathData(a, b, w.bow)}),
-      );
+      need('g', 'pathsGroup').children.add(_pathNode(w, a, b));
       list('paths').add(_pathEntry(w));
       points.add('Weg ${w.from}–${w.to} neu${w.bow == null ? '' : ' mit Bogen durch ${at(w.bow!)}'}');
       drawn = true;
@@ -909,24 +930,13 @@ typedef MapImage = ({String name, int height, String url});
     ('desc', 'Alternativtext (Beschreibung)', before.altDescription, after.altDescription),
   ]) {
     if (from.trim() == to.trim()) continue;
-    var node = _element(svg, tag, '$tag-${store['mapid']}');
-    if (node == null) {
-      node = _tag(tag, {'id': '$tag-${store['mapid']}'});
-      svg.rootElement.children.insert(0, node);
-    }
-    node.children
-      ..clear()
-      ..add(XmlText(to));
+    _setAltText(svg, store['mapid'], tag, to);
     points.add('$label: „$to"');
     drawn = true;
   }
 
   if (image != null) {
-    svg.rootElement.setAttribute('viewBox', '0 0 $mapWidth ${image.height}');
-    need('image', 'learningmap-background-image')
-      ..setAttribute('width', '$mapWidth')
-      ..setAttribute('height', '${image.height}')
-      ..setAttribute('xlink:href', image.url);
+    _setImage(svg, need('image', 'learningmap-background-image'), image.height, image.url);
     store['height'] = image.height;
     store['width'] = mapWidth;
     points.add('Neues Hintergrundbild „${image.name}" ($mapWidth × ${image.height})');

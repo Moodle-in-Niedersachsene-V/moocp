@@ -295,8 +295,8 @@ Iterable<String> _hints(_Variant v, Set<int> hidden, Set<int> missing) sync* {
   final places = draft.places;
   for (final o in places) {
     // An existing map may hold it; only creating refuses it.
-    if (o.title.runes.length > 80) {
-      yield '${o.id}: Titel länger als 80 Zeichen; so lässt sich keine neue Karte anlegen.';
+    if (o.title.runes.length > mapTitleLimit) {
+      yield '${o.id}: Titel länger als $mapTitleLimit Zeichen; so lässt sich keine neue Karte anlegen.';
     }
   }
   if (draft.look['showtext'] == true) {
@@ -323,11 +323,7 @@ Iterable<String> _hints(_Variant v, Set<int> hidden, Set<int> missing) sync* {
     }
   }
 
-  final starts = [
-    for (final o in places)
-      if (o.start == true) o.id,
-    if (places.every((o) => o.start == null)) places.first.id,
-  ];
+  final starts = startingPlaces(draft);
   if (starts.isEmpty) yield 'Kein Startort: Lernende sehen anfangs nichts.';
   Set<String> reach(Set<String> usable) {
     final found = {...starts.where(usable.contains)};

@@ -92,6 +92,7 @@ Update pluginUpdate(
     ],
     dateiPraefix: '${pluginDateiPraefix}_${b.kurzname}_update',
     protokollName: pluginUpdateName(b),
+    allowTestSource: true,
   );
 }
 

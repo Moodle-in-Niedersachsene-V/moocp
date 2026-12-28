@@ -42,6 +42,7 @@ import '../plattform/privater_ordner.dart';
 import '../plugin/archiv.dart' show PluginArchivFehler, archivPruefsummePruefen;
 import '../protokoll.dart';
 import '../verbindung.dart';
+import 'test_source.dart';
 import 'updateliste.dart';
 import 'update_kanal.dart';
 
@@ -336,6 +337,7 @@ class Update {
     this.paket,
     this.ablage,
     this.archivNamen,
+    this.allowTestSource = false,
   }) : etags = etags ?? {},
        seiten = seiten ?? {};
 
@@ -357,6 +359,10 @@ class Update {
   /// davon samt `<name>.sha256`.
   final List<String> Function(String version)? archivNamen;
   final UpdateKanal kanal;
+
+  /// Whether a folder may replace GitHub in test mode (test_source.dart):
+  /// the marketplace and plugins say yes, moocp's own updates never.
+  final bool allowTestSource;
 
   /// Gespeicherte ETags je Adresse, nach einer gültigen Antwort aktualisiert.
   final Map<String, String> etags;
@@ -780,17 +786,22 @@ class Update {
         }
         throw UpdateFehler('Die Adresse ist nicht erlaubt ($grund).');
       }
-      final anfrage = await klient.getUrl(uri).timeout(grenze);
-      anfrage.followRedirects = false;
-      if (!download) {
-        anfrage.headers.set(HttpHeaders.acceptHeader, 'application/vnd.github+json');
-        final etag = etags[uri.toString()];
-        if (etag != null && _gespeicherteSeite(uri) != null) {
-          anfrage.headers.set(HttpHeaders.ifNoneMatchHeader, etag);
+      var antwort = allowTestSource ? await testSourceResponse(uri) : null;
+      final fromTestSource = antwort != null;
+      if (antwort == null) {
+        final anfrage = await klient.getUrl(uri).timeout(grenze);
+        anfrage.followRedirects = false;
+        if (!download) {
+          anfrage.headers.set(HttpHeaders.acceptHeader, 'application/vnd.github+json');
+          final etag = etags[uri.toString()];
+          if (etag != null && _gespeicherteSeite(uri) != null) {
+            anfrage.headers.set(HttpHeaders.ifNoneMatchHeader, etag);
+          }
         }
+        antwort = await anfrage.close().timeout(grenze);
       }
-      final antwort = await anfrage.close().timeout(grenze);
-      protokoll.eintrag(Art.info, '$protokollName: GET ${_kurz(uri)} → ${antwort.statusCode}');
+      protokoll.eintrag(Art.info, '$protokollName: GET ${_kurz(uri)} → ${antwort.statusCode}'
+          '${fromTestSource ? ' (Testordner statt GitHub)' : ''}');
       if (!download && antwort.statusCode == HttpStatus.notModified) return antwort;
       if (antwort.statusCode >= 300 && antwort.statusCode < 400) {
         final ort = antwort.headers.value(HttpHeaders.locationHeader);

@@ -70,6 +70,7 @@
 - Abgeben aus Elementen: Die KI prüft und erneuert auf Wunsch alle Abgabebausteine eines Kurses, sagt, wo einer fehlt, und wenn Ihr Moodle damit nicht erprobt ist.
 
 ### 🐛 Fehlerbehebungen
+- Datenschutz: Auch Dateibereiche mit Beiträgen und Anhängen von Lernenden in Glossaren, Blogs, Journalen, Boards und Kanban-Boards sind jetzt gesperrt; Beschreibungsbilder der Aktivitäten bleiben weiter lesbar.
 - Plugins: Gefundene Updates bleiben sichtbar, auch nach dem Schmalziehen des Fensters oder dem Wechsel der Kategorie.
 - Einstellungen: Behält Moodle beim Leeren oder Ändern einer Texteinstellung etwas anderes, meldet die KI das jetzt, statt die Änderung als bestätigt zu nennen.
 - Lernlandkarte: Eine neu angelegte Karte zeigt jetzt ihr Hintergrundbild, ihre Farben und nach jedem Abschluss den Weg und den nächsten Ort (bisher nur ein Rechteck, und alle Wege waren von Anfang an sichtbar). Die Karte ist jetzt 800 breit und so hoch wie das Bild es vorgibt; Entwürfe im alten Format 1000 × 560 weist moocp ab. Früher angelegte Karten repariert die KI auf Wunsch.

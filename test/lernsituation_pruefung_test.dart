@@ -1015,7 +1015,7 @@ final List<_Fall> _faelle = [
         ),
       },
     ),
-    r'Ort 1 darf nur id, x, y und titel enthalten',
+    r'Ort 1: "linkedActivity" gibt es nicht. Ziele stehen nicht in lernlandkarte.json.',
   ),
   (
     'Lernlandkarte: Ort außerhalb',

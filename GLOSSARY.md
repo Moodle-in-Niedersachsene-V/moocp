@@ -365,6 +365,10 @@ _Englisch_: learning map
 Ein Punkt der Lernlandkarte, der auf eine Aktivität desselben Kurses verweist.
 _Englisch_: place
 
+**Geplanter Ort**
+Ein Ort der Lernlandkarte mit Namen, dessen Aktivität noch fehlt. Er bleibt gespeichert, Lernende sehen ihn nicht.
+_Englisch_: planned place
+
 **Weg**
 Die Verbindung zweier Orte einer Lernlandkarte. Ist eine der beiden Aktivitäten abgeschlossen, erscheinen der Weg und der Ort am anderen Ende.
 _Englisch_: path

@@ -57,6 +57,7 @@ import 'geheimfelder.dart';
 import 'gruppen_ausgabe.dart';
 import 'kurs.dart';
 import 'lernlandkarte.dart';
+import 'lernlandkarte_entwurf.dart';
 import 'lokale_datei.dart';
 import 'moodle_zugang.dart';
 import 'profilfeld_werte.dart';
@@ -237,10 +238,12 @@ class FormularGelesen implements GelesenerStand {
               ? 'Ziel nicht lesbar: ${ort['linkedActivity']}'
               : 'Ziel nicht prüfbar: cm $ziel',
         };
+        // A named place without a target is planned, not broken.
+        final planned = status == OrtVerknuepfung.fehlend ? mapPlaceName(lernlandkarte!['svgcode'], id) : '';
         b.writeln(
           '  Ort $id${rolle == null ? '' : ' · $rolle'}'
           '${anzahl > 1 ? ' · mehrdeutige Ortskennung' : ''}'
-          ' · Verknüpfung: ${status.bezeichnung}'
+          ' · Verknüpfung: ${planned.isEmpty ? status.bezeichnung : 'geplant „$planned"'}'
           '${zielText == null ? '' : ' · $zielText'}',
         );
       }

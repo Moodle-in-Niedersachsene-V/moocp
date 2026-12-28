@@ -13,9 +13,116 @@ import 'moodle_antwort.dart';
 /// The plugin's unit: fixed width, the height follows the image.
 const mapWidth = 800;
 
-typedef MapPlace = ({String id, num x, num y, String title});
-typedef MapPath = ({String from, String to});
-typedef MapDraft = ({List<MapPlace> places, List<MapPath> paths});
+/// [dx] and [dy] put the label relative to the centre of its place.
+typedef MapPlace = ({String id, num x, num y, String title, num dx, num dy, bool start, bool target});
+
+/// [bow] is the point the curve of a bent path runs through at its middle.
+typedef MapPath = ({String from, String to, ({num x, num y})? bow});
+
+/// Placestore entries the file decides: colours and switches, by their names in
+/// the plugin.
+typedef MapDraft = ({
+  List<MapPlace> places,
+  List<MapPath> paths,
+  Map<String, Object> look,
+  String altTitle,
+  String altDescription,
+});
+
+const _colourKeys = {'ort': 'placecolor', 'besucht': 'visitedcolor', 'linie': 'strokecolor', 'text': 'textcolor'};
+const _switchKeys = {
+  'beschriftung': 'showtext',
+  'alles_zeigen': 'showall',
+  'wege_verbergen': 'hidepaths',
+  'nebel': 'slicemode',
+  'haekchen': 'usecheckmark',
+  'pulsieren': 'pulse',
+  'hervorheben': 'hover',
+  'gegangener_weg': 'showwaygone',
+  'umrandung_verbergen': 'strokeopacity',
+};
+
+const _shapeLimit = 'Orte sind Kreise in fester Größe; Form und Größe lassen sich nicht ändern.';
+const _colourLimit = 'Eine Farbe je Ort oder Weg kann das Plugin nicht; Farben gelten für die ganze Karte ("farben").';
+const _fontLimit = 'Schrift und Schriftgröße sind fest.';
+const _lineLimit = 'Linienstärke und Strichart sind fest.';
+
+const _targetLimit = 'Ziele stehen nicht in lernlandkarte.json.';
+
+/// Keys somebody would try, and why they are not there.
+const _limits = {
+  'linkedActivity': _targetLimit,
+  'ziel': _targetLimit,
+  'form': _shapeLimit,
+  'radius': _shapeLimit,
+  'groesse': _shapeLimit,
+  'größe': _shapeLimit,
+  'farbe': _colourLimit,
+  'farben': _colourLimit,
+  'schrift': _fontLimit,
+  'schriftart': _fontLimit,
+  'schriftgroesse': _fontLimit,
+  'staerke': _lineLimit,
+  'linienstaerke': _lineLimit,
+  'strichart': _lineLimit,
+  'boegen': 'Ein Weg hat höchstens einen Bogen ("bogen": {"x", "y"}).',
+};
+
+/// [value] as an object with no other keys than [allowed].
+Map _object(Object? value, Set<String> allowed, String where) {
+  if (value is! Map) throw MoodleFehler('$where muss ein JSON-Objekt sein.');
+  for (final key in value.keys) {
+    if (allowed.contains(key)) continue;
+    throw MoodleFehler(
+      '$where: "$key" gibt es nicht. ${_limits['$key'] ?? 'Erlaubt sind ${allowed.join(', ')}; was dort fehlt, '
+              'kann die Lernlandkarte nicht (Orte sind gleich große Kreise, Schrift und Linien fest).'}',
+    );
+  }
+  return value;
+}
+
+/// An optional text of the file, "" if it is missing.
+String _text(Object? value, int max, String what) {
+  value ??= '';
+  if (value is! String || value.runes.length > max || value.runes.any((r) => r < 32 && r != 9 && r != 10)) {
+    throw MoodleFehler('$what ist kein druckbarer Text von höchstens $max Zeichen.');
+  }
+  return value;
+}
+
+bool _flag(Object? value, String what, {bool orElse = false}) {
+  value ??= orElse;
+  if (value is! bool) throw MoodleFehler('$what ist true oder false.');
+  return value;
+}
+
+/// Colours and switches with the plugin's defaults, labels on.
+Map<String, Object> _look(Object? colours, Object? switches) {
+  final colourMap = _object(colours ?? const {}, _colourKeys.keys.toSet(), '"farben"');
+  final switchMap = _object(switches ?? const {}, _switchKeys.keys.toSet(), '"anzeige"');
+  String colour(String key, String fallback) {
+    final value = colourMap[key] ?? fallback;
+    if (value is! String || !RegExp(r'^#[0-9a-fA-F]{6}$').hasMatch(value)) {
+      throw MoodleFehler('Die Farbe "$key" steht als #rrggbb da.');
+    }
+    return value.toLowerCase();
+  }
+
+  final line = colour('linie', '#ffffff');
+  final look = <String, Object>{
+    'placecolor': colour('ort', '#c01c28'),
+    'visitedcolor': colour('besucht', '#26a269'),
+    'strokecolor': line,
+    // Like the plugin: without its own value the text follows the line.
+    'textcolor': colour('text', line),
+  };
+  for (final MapEntry(key: name, value: entry) in _switchKeys.entries) {
+    final on = _flag(switchMap[name], '"$name"', orElse: name == 'beschriftung');
+    // The outline is hidden by making it transparent.
+    look[entry] = entry == 'strokeopacity' ? (on ? 0 : 1) : on;
+  }
+  return look;
+}
 
 /// Map height for the background image, rounded down like the plugin's editor.
 int mapHeight(String name, List<int> bytes) {
@@ -39,46 +146,54 @@ MapDraft readMapDraft(Object? template, {int? height}) {
       'angeben.',
     );
   }
+  _object(template, const {'breite', 'orte', 'wege', 'farben', 'anzeige', 'alternativtext'}, 'lernlandkarte.json');
   final rawPlaces = template['orte'];
   final rawPaths = template['wege'];
-  if (template.keys.any((k) => !const {'breite', 'orte', 'wege'}.contains(k)) ||
-      rawPlaces is! List ||
-      rawPlaces.isEmpty ||
-      rawPlaces.length > 64 ||
-      rawPaths is! List ||
-      rawPaths.length > 128) {
-    throw MoodleFehler(
-      'Die Kartenvorlage braucht 1–64 Orte und höchstens 128 Wege; erlaubt sind nur die Felder breite, orte und wege.',
-    );
+  if (rawPlaces is! List || rawPlaces.isEmpty || rawPlaces.length > 64 || rawPaths is! List || rawPaths.length > 128) {
+    throw MoodleFehler('Die Kartenvorlage braucht 1–64 Orte und höchstens 128 Wege.');
+  }
+  final alt = _object(template['alternativtext'] ?? const {}, const {'titel', 'beschreibung'}, '"alternativtext"');
+
+  ({num x, num y}) point(Object? x, Object? y, String what) {
+    if (x is! num || x < 0 || x > mapWidth || y is! num || y < 0 || (height != null && y > height)) {
+      throw MoodleFehler('$what braucht x von 0 bis $mapWidth und y von 0 bis ${height ?? 'zur Höhe des Bilds'}.');
+    }
+    return (x: x, y: y);
   }
 
   final places = <MapPlace>[];
-  for (final (i, place) in rawPlaces.indexed) {
+  for (final (i, raw) in rawPlaces.indexed) {
     final number = i + 1;
-    if (place is! Map || place.keys.any((k) => !const {'id', 'x', 'y', 'titel'}.contains(k))) {
-      throw MoodleFehler(
-        'Ort $number darf nur id, x, y und titel enthalten; Ziele stehen nicht in lernlandkarte.json.',
-      );
-    }
-    final id = place['id'], x = place['x'], y = place['y'], title = place['titel'] ?? '';
+    final place = _object(raw, const {'id', 'x', 'y', 'titel', 'beschriftung', 'startort', 'zielort'}, 'Ort $number');
+    final id = place['id'];
     if (id != 'p$number') {
       throw MoodleFehler('Ort $number muss "p$number" heißen; die Kennungen laufen von p1 an ohne Lücke.');
     }
-    if (x is! num || x < 0 || x > mapWidth || y is! num || y < 0 || (height != null && y > height)) {
-      throw MoodleFehler('$id braucht x von 0 bis $mapWidth und y von 0 bis ${height ?? 'zur Höhe des Bilds'}.');
+    final at = point(place['x'], place['y'], 'p$number');
+    final label = _object(place['beschriftung'] ?? const {'dx': 15, 'dy': 15}, const {
+      'dx',
+      'dy',
+    }, 'Beschriftung von p$number');
+    final dx = label['dx'], dy = label['dy'];
+    if (dx is! num || dy is! num || dx.abs() > mapWidth || dy.abs() > mapWidth) {
+      throw MoodleFehler('Die Beschriftung von p$number braucht dx und dy, den Abstand zur Mitte des Orts.');
     }
-    if (title is! String || title.runes.length > 80 || title.runes.any((r) => r < 32 && r != 9 && r != 10)) {
-      throw MoodleFehler('Der Titel von $id ist kein druckbarer Text von höchstens 80 Zeichen.');
-    }
-    places.add((id: 'p$number', x: x, y: y, title: title));
+    places.add((
+      id: 'p$number',
+      x: at.x,
+      y: at.y,
+      title: _text(place['titel'], 80, 'Der Titel von p$number'),
+      dx: dx,
+      dy: dy,
+      start: _flag(place['startort'], '"startort" von p$number'),
+      target: _flag(place['zielort'], '"zielort" von p$number'),
+    ));
   }
 
   final ids = [for (final o in places) o.id];
   final paths = <MapPath>[];
-  for (final (i, path) in rawPaths.indexed) {
-    if (path is! Map || path.keys.any((k) => !const {'von', 'nach'}.contains(k))) {
-      throw MoodleFehler('Weg ${i + 1} darf nur von und nach enthalten.');
-    }
+  for (final (i, raw) in rawPaths.indexed) {
+    final path = _object(raw, const {'von', 'nach', 'bogen'}, 'Weg ${i + 1}');
     final from = path['von'], to = path['nach'];
     final a = from is String ? ids.indexOf(from) : -1;
     final b = to is String ? ids.indexOf(to) : -1;
@@ -87,11 +202,24 @@ MapDraft readMapDraft(Object? template, {int? height}) {
         'Weg ${i + 1} ($from nach $to) verbindet keine zwei Orte der Karte, und "von" hat die kleinere Nummer.',
       );
     }
-    final next = (from: ids[a], to: ids[b]);
-    if (paths.contains(next)) throw MoodleFehler('Der Weg von $from nach $to steht zweimal.');
-    paths.add(next);
+    ({num x, num y})? bow;
+    if (path['bogen'] case final raw?) {
+      if (raw is List) throw MoodleFehler('Weg ${i + 1}: Ein Weg hat höchstens einen Bogen ("bogen": {"x", "y"}).');
+      final bend = _object(raw, const {'x', 'y'}, 'Bogen von Weg ${i + 1}');
+      bow = point(bend['x'], bend['y'], 'Der Bogen von Weg ${i + 1}');
+    }
+    if (paths.any((w) => w.from == ids[a] && w.to == ids[b])) {
+      throw MoodleFehler('Der Weg von $from nach $to steht zweimal.');
+    }
+    paths.add((from: ids[a], to: ids[b], bow: bow));
   }
-  return (places: places, paths: paths);
+  return (
+    places: places,
+    paths: paths,
+    look: _look(template['farben'], template['anzeige']),
+    altTitle: _text(alt['titel'], 200, 'Der Titel des Alternativtexts'),
+    altDescription: _text(alt['beschreibung'], 1000, 'Die Beschreibung des Alternativtexts'),
+  );
 }
 
 /// The skeleton from the instance's new form and its placestore. If it does not
@@ -126,12 +254,22 @@ MapDraft readMapDraft(Object? template, {int? height}) {
   return (svg: svg, store: store);
 }
 
+/// The name a place carries in the drawing, "" if it has none.
+String mapPlaceName(Object? svgcode, String id) {
+  if (svgcode is! String) return '';
+  try {
+    return _element(XmlDocument.parse(svgcode.trim()), 'title', 'title$id')?.innerText.trim() ?? '';
+  } on FormatException {
+    return '';
+  }
+}
+
 XmlElement? _element(XmlDocument svg, String tag, String id) =>
     svg.rootElement.findAllElements(tag).where((e) => e.getAttribute('id') == id).firstOrNull;
 
-/// Fills the skeleton like the plugin's editor: background image, paths, places
-/// and every placestore entry. Colours and switches are its defaults, labels
-/// are on. Moodle rewrites the style block from the placestore when saving.
+/// Fills the skeleton like the plugin's editor: background image, alternative
+/// text, paths, places and every placestore entry. Moodle rewrites the style
+/// block from the placestore when saving.
 ({String svgcode, String placestore}) lernlandkarteEntwurfErzeugen(
   MapDraft draft, {
   required String skeleton,
@@ -156,6 +294,18 @@ XmlElement? _element(XmlDocument svg, String tag, String id) =>
   String pathId(MapPath w) => 'p${w.from.substring(1)}_${w.to.substring(1)}';
   String linkId(MapPlace o) => 'a${o.id.substring(1)}';
 
+  for (final (tag, text) in [('title', draft.altTitle), ('desc', draft.altDescription)]) {
+    if (text.isEmpty) continue;
+    var node = _element(svg, tag, '$tag-${store['mapid']}');
+    if (node == null) {
+      node = element(tag, {'id': '$tag-${store['mapid']}'});
+      svg.rootElement.children.insert(0, node);
+    }
+    node.children
+      ..clear()
+      ..add(XmlText(text));
+  }
+
   final pathNodes = _element(svg, 'g', 'pathsGroup')!.children..clear();
   for (final w in draft.paths) {
     final a = draft.places.singleWhere((o) => o.id == w.from);
@@ -164,7 +314,14 @@ XmlElement? _element(XmlDocument svg, String tag, String id) =>
       element('path', {
         'class': 'learningmap-path',
         'id': pathId(w),
-        'd': 'M ${number(a.x)} ${number(a.y)} L ${number(b.x)} ${number(b.y)}',
+        // The editor's spelling; the plugin reads it by splitting at blanks.
+        // The control point lies twice as far out as the bow it produces.
+        'd': switch (w.bow) {
+          null => 'M ${number(a.x)} ${number(a.y)} L ${number(b.x)} ${number(b.y)}',
+          final bow =>
+            'M ${number(a.x)} ${number(a.y)} Q ${number(2 * bow.x - (a.x + b.x) / 2)} '
+                '${number(2 * bow.y - (a.y + b.y) / 2)}, ${number(b.x)} ${number(b.y)}',
+        },
       }),
     );
   }
@@ -176,7 +333,10 @@ XmlElement? _element(XmlDocument svg, String tag, String id) =>
         {'id': linkId(o), 'xlink:href': '', 'tabindex': '0'},
         [
           element('circle', {
-            'class': 'learningmap-place learningmap-draggable learningmap-emptyplace',
+            'class': [
+              'learningmap-place learningmap-draggable learningmap-emptyplace',
+              if (o.target) 'learningmap-targetplace',
+            ].join(' '),
             'id': o.id,
             'cx': number(o.x),
             'cy': number(o.y),
@@ -185,7 +345,7 @@ XmlElement? _element(XmlDocument svg, String tag, String id) =>
           element('title', {'id': 'title${o.id}'}, [XmlText(o.title)]),
           element(
             'text',
-            {'id': 'text${o.id}', 'x': number(o.x), 'y': number(o.y), 'dx': '15', 'dy': '15'},
+            {'id': 'text${o.id}', 'x': number(o.x), 'y': number(o.y), 'dx': number(o.dx), 'dy': number(o.dy)},
             [XmlText(o.title)],
           ),
         ],
@@ -204,24 +364,20 @@ XmlElement? _element(XmlDocument svg, String tag, String id) =>
       for (final w in draft.paths)
         {'id': pathId(w), 'fid': w.from, 'sid': w.to, 'strokecolor': null, 'strokedasharray': null, 'hidepath': null},
     ],
-    'startingplaces': [draft.places.first.id],
-    'targetplaces': <String>[],
-    'placecolor': '#c01c28',
-    'strokecolor': '#ffffff',
-    'strokeopacity': 1,
-    'textcolor': '#ffffff',
-    'visitedcolor': '#26a269',
+    // Without a named start the first place is it, like in the editor.
+    'startingplaces': [
+      for (final o in draft.places)
+        if (o.start) o.id,
+      if (!draft.places.any((o) => o.start)) draft.places.first.id,
+    ],
+    'targetplaces': [
+      for (final o in draft.places)
+        if (o.target) o.id,
+    ],
+    ...draft.look,
     'height': height,
     'width': mapWidth,
-    'hidepaths': false,
-    'usecheckmark': false,
     'version': 2024072201,
-    'pulse': false,
-    'hover': false,
-    'showall': false,
-    'showtext': true,
-    'slicemode': false,
-    'showwaygone': false,
   });
   return (svgcode: svg.toXmlString(), placestore: jsonEncode(store));
 }
@@ -287,7 +443,7 @@ Map<String, bool> checkMapReadback(
         colour('.learningmap-place.learningmap-visited', 'fill', 'visitedcolor') &&
         colour('.learningmap-path', 'stroke', 'strokecolor') &&
         colour('text', 'fill', 'textcolor') &&
-        !rules('text').contains('display: none'),
+        rules('text').contains('display: none') == (wantStore['showtext'] != true),
   };
 }
 

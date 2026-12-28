@@ -371,6 +371,144 @@ void main() {
     }
   });
 
+  const styled = {
+    'breite': 800,
+    'farben': {'ort': '#112233', 'besucht': '#445566', 'linie': '#000000'},
+    'anzeige': {'nebel': true, 'beschriftung': false, 'umrandung_verbergen': true},
+    'alternativtext': {'titel': 'Weg & Ziel', 'beschreibung': 'Eine Insel'},
+    'orte': [
+      {
+        'id': 'p1',
+        'x': 100,
+        'y': 200,
+        'titel': 'Los',
+        'startort': true,
+        'beschriftung': {'dx': -40, 'dy': 30},
+      },
+      {'id': 'p2', 'x': 300, 'y': 200, 'titel': 'Auch los', 'startort': true},
+      {'id': 'p3', 'x': 500, 'y': 200, 'titel': 'Ende', 'zielort': true},
+    ],
+    'wege': [
+      {
+        'von': 'p1',
+        'nach': 'p3',
+        'bogen': {'x': 300, 'y': 90},
+      },
+      {'von': 'p2', 'nach': 'p3'},
+    ],
+  };
+
+  ({String svgcode, String placestore}) buildStyled() => lernlandkarteEntwurfErzeugen(
+    readMapDraft(styled, height: 450),
+    skeleton: mapSkeleton(),
+    nativesPlacestore: native,
+    imageUrl: uploadUrl,
+    height: 450,
+  );
+
+  test('create: colours, switches, roles, bow, label offset and alternative text are written', () {
+    final k = buildStyled();
+    final store = jsonDecode(k.placestore) as Map<String, dynamic>;
+    expect(store, containsPair('placecolor', '#112233'));
+    expect(store, containsPair('visitedcolor', '#445566'));
+    expect(store, containsPair('strokecolor', '#000000'));
+    // Without its own value the text follows the line, like in the plugin.
+    expect(store, containsPair('textcolor', '#000000'));
+    expect(store, containsPair('slicemode', true));
+    expect(store, containsPair('showtext', false));
+    expect(store, containsPair('strokeopacity', 0));
+    expect(store['startingplaces'], ['p1', 'p2']);
+    expect(store['targetplaces'], ['p3']);
+    // The bow runs through (300, 90); the editor stores the control point, comma included.
+    expect(k.svgcode, contains('d="M 100 200 Q 300 -20, 500 200"'));
+    final svg = XmlDocument.parse(k.svgcode).rootElement;
+    XmlElement byId(String id) => svg.descendants.whereType<XmlElement>().firstWhere((e) => e.getAttribute('id') == id);
+    expect(byId('textp1').getAttribute('dx'), '-40');
+    expect(byId('textp1').getAttribute('dy'), '30');
+    expect(byId('textp2').getAttribute('dx'), '15');
+    expect(byId('p3').getAttribute('class'), contains('learningmap-targetplace'));
+    expect(byId('title-native-id').innerText, 'Weg & Ziel');
+    expect(byId('desc-native-id').innerText, 'Eine Insel');
+  });
+
+  test('the map file names the limit for what the plugin cannot do', () {
+    final place = (styled['orte'] as List).first as Map;
+    final path = (styled['wege'] as List).first as Map;
+    Object withPlace(Map<String, Object> extra) => {
+      ...styled,
+      'orte': [
+        {...place, ...extra},
+      ],
+      'wege': <Object>[],
+    };
+    Object withPath(Map<String, Object> extra) => {
+      ...styled,
+      'wege': [
+        {...path, ...extra},
+      ],
+    };
+    for (final (wrong, limit) in [
+      (withPlace({'form': 'stern'}), 'Kreise'),
+      (withPlace({'farbe': '#ff0000'}), 'ganze Karte'),
+      (withPath({'farbe': '#ff0000'}), 'ganze Karte'),
+      (
+        withPath({
+          'bogen': [
+            {'x': 1, 'y': 1},
+            {'x': 2, 'y': 2},
+          ],
+        }),
+        'höchstens einen Bogen',
+      ),
+      ({...styled, 'schrift': 'Arial'}, 'Schrift'),
+      (withPlace({'wackeln': true}), 'wackeln'),
+      (
+        {
+          ...styled,
+          'farben': {'ort': 'rot'},
+        },
+        '#rrggbb',
+      ),
+      (
+        {
+          ...styled,
+          'anzeige': {'nebel': 'ja'},
+        },
+        'true oder false',
+      ),
+    ]) {
+      expect(
+        () => readMapDraft(wrong, height: 450),
+        throwsA(isA<MoodleFehler>().having((e) => e.meldung, 'Meldung', contains(limit))),
+        reason: limit,
+      );
+    }
+  });
+
+  test('reading names a place with a name but no target as planned', () {
+    final k = buildStyled();
+    final g = FormularGelesen(
+      Formularziel.aktivitaet(31),
+      12,
+      'ZZ Karte',
+      'learningmap',
+      arbeitsordner.path,
+      const [],
+      const [],
+      const [],
+      const [],
+      const {},
+      const [],
+      lernlandkarte: {
+        'svgcode': k.svgcode,
+        'orte': (jsonDecode(k.placestore) as Map)['places'],
+        'wege': <Object?>[],
+        'placestore': jsonDecode(k.placestore),
+      },
+    );
+    expect(g.zusammenfassung(), contains('Ort p2 · Startort · Verknüpfung: geplant „Auch los"'));
+  });
+
   group('read-back check', () {
     // What Moodle reshapes on save and reload: style block, image address, indentation.
     String fromMoodle(({String svgcode, String placestore}) k) => restyleLikeMoodle(
@@ -387,6 +525,27 @@ void main() {
 
     test('reshaping by Moodle does not count', () {
       expect(check(fromMoodle(build())).values, everyElement(isTrue));
+      final k = buildStyled();
+      final store = jsonDecode(k.placestore) as Map<String, dynamic>;
+      expect(checkMapReadback(k, fromMoodle(k), store, draft: '4711').values, everyElement(isTrue));
+    });
+
+    test('a lost look or alternative text is noticed', () {
+      final k = buildStyled();
+      final store = jsonDecode(k.placestore) as Map<String, dynamic>;
+      Map<String, bool> styledCheck(String svg, Map<String, dynamic> s) => checkMapReadback(k, svg, s, draft: '4711');
+      final svg = fromMoodle(k);
+      expect(styledCheck(svg.replaceAll('Eine Insel', ''), store)['Aussehen der Karte'], false);
+      expect(styledCheck(svg, {...store, 'slicemode': false})['Aussehen der Karte'], false);
+      expect(
+        styledCheck(svg, {
+          ...store,
+          'startingplaces': ['p1'],
+        })['Orte der Karte'],
+        false,
+      );
+      expect(styledCheck(svg.replaceAll('dx="-40"', 'dx="15"'), store)['Orte der Karte'], false);
+      expect(styledCheck(svg.replaceAll('Q 300 -20', 'Q 300 -21'), store)['Wege der Karte'], false);
     });
 
     test('a changed image, place, path or look is noticed', () {

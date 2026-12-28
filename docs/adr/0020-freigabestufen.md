@@ -51,6 +51,8 @@ Die Wege `aktueller_kurs_ersetzen` und `anderer_kurs_ersetzen` leeren den Zielku
 
 ### Zuordnung von Kartenorten
 
+Eine neue Karte bekommt ihre Ziele beim Anlegen: Sie folgt den Regeln für das Anlegen (verborgen fragt nur „alle“), und die Freigabe nennt jede Zuordnung. Die App prüft vor dem ersten Hochladen, dass jede cmid im Kurs liegt und der Name passt.
+
 Die Ziele der Orte einer vorhandenen Lernlandkarte zu ändern (`lernlandkarte_verknuepfungen_setzen`) folgt den normalen Regeln für das Ändern: Es fragt auf „mittel“ und „alle“ (bei einer gerade selbst verborgen angelegten Karte, wie jedes Füllen, erst auf „alle“), auf „keine“ nicht, auch bei Vorschlägen der KI aus dem Zielkontext. Die frühere Ausnahme, auf jeder Stufe zu fragen, entfällt (beide Maintainer, Dezember 2026): Das Plugin speichert keine Daten von Lernenden. Der Dialog zeigt Karte, Kurs, bisherigen und neuen Zielnamen samt Identitäten sowie die Begründung der KI als Vorschlag. Geänderte Quell-, Karten- oder Zielinhalte brechen den Vorgang auf jeder Stufe ab.
 
 Lesebelege für KI-Kandidaten bleiben in der App-Sitzung und verfallen nach 30 Minuten. Sie binden den Vorschlag an Profil, Instanz, Kartenkurs, Ort, Quelle und Kandidateninhalt. Die Fachbeurteilung bleibt bei KI und Lehrkraft; die App prüft Identitäten und Stand. Ohne passenden Kandidaten bleibt der Ort offen. Ein zusätzlicher Kopierauftrag ist eine eigene Entscheidung.

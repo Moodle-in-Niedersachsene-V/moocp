@@ -4,7 +4,7 @@ Lernlandkarten (Plugin `mod_learningmap`, Typ `learningmap`) legt die App an (ve
 
 ## Anlegen
 
-Eine neue Karte legt `aktivitaet_anlegen` mit `typ: "learningmap"` an, aus dem nativen Formular der Instanz. Das Plugin muss auf der Instanz installiert sein; die App erkennt es am Formular und legt ohne es nichts an, das ist dann keine Lücke der App, sondern eine der Instanz. Die Karte entsteht, wie jede Aktivität, verborgen; sichtbar wird sie erst mit `sichtbarkeit_setzen` nach Freigabe oder durch die Lehrkraft in Moodle. Zwei Dinge gehören vorher in den Plan: der Entwurf der Karte (Orte, Reihenfolge, Hintergrund) und welches Ziel jeder Ort bekommt, denn das Anlegen setzt noch keine Ziele.
+Eine neue Karte legt `aktivitaet_anlegen` mit `typ: "learningmap"` an, aus dem nativen Formular der Instanz. Das Plugin muss auf der Instanz installiert sein; die App erkennt es am Formular und legt ohne es nichts an, das ist dann keine Lücke der App, sondern eine der Instanz. Die Karte entsteht, wie jede Aktivität, verborgen; sichtbar wird sie erst mit `sichtbarkeit_setzen` nach Freigabe oder durch die Lehrkraft in Moodle. Zwei Dinge gehören vorher in den Plan: der Entwurf der Karte (Orte, Reihenfolge, Hintergrund) und welches Ziel jeder Ort bekommt. Die Ziele stehen in der Datei, und die Karte entsteht in diesem einen Auftrag fertig verknüpft; die Ziel-Aktivitäten müssen dafür schon im Kurs stehen.
 
 Der Ordner im Arbeitsordner, den du als `ordner` übergibst, enthält:
 
@@ -21,7 +21,7 @@ Der Ordner im Arbeitsordner, den du als `ordner` übergibst, enthält:
   "anzeige": {"beschriftung": true, "pulsieren": true},
   "alternativtext": {"titel": "Lernweg Netzwerk", "beschreibung": "Eine Insel mit fünf Stationen"},
   "orte": [
-    {"id": "p1", "x": 90, "y": 225, "titel": "Einstieg", "startort": true},
+    {"id": "p1", "x": 90, "y": 225, "startort": true, "ziel": {"cmid": 101, "name": "Einstieg ins Netzwerk"}},
     {"id": "p2", "x": 90, "y": 360, "titel": "Vorwissen", "startort": true},
     {"id": "p3", "x": 330, "y": 130, "titel": "Planen", "beschriftung": {"dx": -30, "dy": -20}},
     {"id": "p4", "x": 660, "y": 225, "titel": "Abschluss", "zielort": true}
@@ -34,7 +34,8 @@ Der Ordner im Arbeitsordner, den du als `ordner` übergibst, enthält:
 }
 ```
 
-- **Orte** (1 bis 64): `id` fortlaufend ohne Lücke von `p1` an in dieser Reihenfolge, `x` (0 bis 800) und `y` (0 bis zur Höhe), optional `titel` (höchstens 80 Zeichen, eine Zeile). In der Kartenansicht trägt ein verknüpfter Ort den Namen seines Ziels.
+- **Orte** (1 bis 64): `id` fortlaufend ohne Lücke von `p1` an in dieser Reihenfolge, `x` (0 bis 800) und `y` (0 bis zur Höhe), optional `titel` (höchstens 80 Zeichen, eine Zeile). Ein verknüpfter Ort trägt den Namen seines Ziels.
+- **`ziel`** eines Orts: `{"cmid": 101, "name": "…"}`, eine Aktivität desselben Kurses (nicht die Karte selbst oder eine andere Karte) mit ihrem Namen, wie er jetzt in Moodle steht (`kurs_uebersicht`). Passt eine cmid oder ein Name nicht, legt die App nichts an. Ohne `ziel` ist der Ort geplant.
 - **`beschriftung`** eines Orts: `dx` und `dy` sind der Abstand von der Mitte des Orts zum Anfang der Schrift (links unten), nach rechts und unten positiv; Vorgabe 15 und 15. Wer sie angibt, gibt beide Werte an.
 - **`startort`, `zielort`** (true/false): mehrere sind möglich. Nennt kein Ort `startort`, ist `p1` der Start; steht überall `false`, hat die Karte keinen Startort, und Lernende sehen anfangs nichts (außer mit `alles_zeigen`). Zielorte zählen für die Abschlussregel der Karte („ein Zielort“, „alle Zielorte“) und sind gestrichelt umrandet.
 - **Wege** (höchstens 128): `von` und `nach`, zwei verschiedene Orte; `von` hat die kleinere Nummer, keine doppelten. `bogen` macht aus der Geraden einen Bogen: der Punkt im Bild, durch den der Weg in seiner Mitte läuft (höchstens einer je Weg).
@@ -44,11 +45,11 @@ Der Ordner im Arbeitsordner, den du als `ordner` übergibst, enthält:
 
 **Geplante Orte.** Ein Ort mit `titel`, aber noch ohne Ziel, bleibt mit seinem Namen in der Karte gespeichert; `aktivitaet_lesen` nennt ihn „geplant“. Lernende sehen ihn und seine Wege nicht, der Lernweg ist dort also unterbrochen. Sollen sie weiterkommen, führt ein zusätzlicher Weg daran vorbei.
 
-**Grenzen des Plugins.** Orte sind Kreise in fester Größe; Linienstärke, Schrift und Schriftgröße sind fest; keine Farbe je Ort oder Weg; höchstens ein Bogen je Weg. Die App weist solche Angaben ab und nennt die Grenze; sag der Lehrkraft, dass das nicht geht, statt es anders nachzubauen. Ziele stehen nicht in der Datei, und das frühere Format 1000 × 560 ohne `breite` nimmt die App nicht mehr. SVG und Kartendaten erzeugt die App aus dem Grundgerüst der Instanz; passt es nicht, legt sie nichts an und sagt warum.
+**Grenzen des Plugins.** Orte sind Kreise in fester Größe; Linienstärke, Schrift und Schriftgröße sind fest; keine Farbe je Ort oder Weg; höchstens ein Bogen je Weg. Die App weist solche Angaben ab und nennt die Grenze; sag der Lehrkraft, dass das nicht geht, statt es anders nachzubauen. Das frühere Format 1000 × 560 ohne `breite` nimmt die App nicht mehr. SVG und Kartendaten erzeugt die App aus dem Grundgerüst der Instanz; passt es nicht, legt sie nichts an und sagt warum.
 
 Lernende sehen zuerst den Startort; ist eine Aktivität abgeschlossen, erscheinen ihre Wege und die Orte am anderen Ende. Dafür braucht jede verknüpfte Aktivität eine Abschlussbedingung.
 
-Die App liest die neue Karte danach zurück und meldet `verified`, wenn Name, Kurs, Sichtbarkeit, Bild, Orte, Wege, Farben, Anzeigeschalter und Alternativtext stimmen; berichte diesen Wert wörtlich. Die Ziele der Orte setzt du erst danach mit `lernlandkarte_verknuepfungen_setzen`, nachdem die Ziel-Aktivitäten im selben Kurs stehen (Abschnitt „Ein Ziel ändern“): Die Aktivitäten zuerst anzulegen und die Karte danach zu verbinden ist die Reihenfolge, die ohne Nacharbeit auskommt. Für eine neue Karte steht bei jeder Zuordnung `aktuell: 0`, und alle Orte gehen in einem Aufruf.
+Die App liest die neue Karte danach zurück und meldet `verified`, wenn Name, Kurs, Sichtbarkeit, Bild, Orte samt Zielen, Wege, Farben, Anzeigeschalter und Alternativtext stimmen; berichte diesen Wert wörtlich. Danach ist kein `lernlandkarte_verknuepfungen_setzen` nötig. Lege deshalb zuerst die Aktivitäten an und die Karte zuletzt. Verborgen angelegt fragt die App nur auf der Stufe „alle“; die Freigabe nennt jede Zuordnung.
 
 Eine verborgen angelegte Karte zeigt nur Orte, deren Ziel sichtbar ist (Abschnitt „Darstellung prüfen“). Das ist kein Fehler: Sie füllt sich, wenn die Lehrkraft die Aktivitäten freigibt. Kartengrafik, Orte und Wege lassen sich nach dem Anlegen nicht allgemein bearbeiten. Stimmt etwas nicht, legt die Lehrkraft es in der Kartenbearbeitung des Plugins in Moodle selbst richtig, oder du legst nach Rücksprache eine neue Karte an und die Lehrkraft entscheidet, was mit der falschen geschieht.
 

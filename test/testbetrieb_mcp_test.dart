@@ -59,6 +59,9 @@ class TestMoodle {
   String? kartenSichtbar;
   bool svgBeimRuecklesenAendern = false;
   bool ortsbeschriftungNeuSchreiben = false;
+
+  /// The plugin appends this to the title of a target place.
+  String targetSuffix = '';
   String? ortsbeschriftungNachSpeichern;
   String introHtml =
       '<p><img src="http://127.0.0.1/draftfile.php/5/user/draft/9/karte.png">Beschreibung</p>';
@@ -227,7 +230,7 @@ class TestMoodle {
               svg = beschriftung.hasMatch(svg)
                   ? svg.replaceAllMapped(
                       beschriftung,
-                      (m) => '${m[1]}$label${m[2]}',
+                      (m) => '${m[1]}$label${m[2]!.startsWith('</title') ? targetSuffix : ''}${m[2]}',
                     )
                   : svg.replaceFirst(
                       '</svg>',
@@ -1184,6 +1187,75 @@ void main() {
       {'id': 'w1', 'from': 'p1', 'to': 'p1'},
     ]);
   });
+
+  Future<String> createMapWithTarget(Map<String, Object?> target, {String name = 'ZZ Karte'}) async {
+    extern
+      ..lernlandkarteAnlegen = true
+      ..vorhanden = true
+      ..name = 'ZZ Ziel'
+      ..hintergrundDatum = 100
+      ..hintergrundBytes = pngHeader(1600, 900)
+      ..hintergrundGroesse = pngHeader(1600, 900).length;
+    final image = await File('${ordner.path}/karte/bereiche/backgroundfile/bg.png').create(recursive: true);
+    await image.writeAsBytes(pngHeader(1600, 900));
+    await File('${ordner.path}/karte/lernlandkarte.json').writeAsString(
+      jsonEncode({
+        'breite': 800,
+        'orte': [
+          {'id': 'p1', 'x': 120, 'y': 280, 'zielort': true, 'ziel': target},
+          {'id': 'p2', 'x': 680, 'y': 280, 'titel': 'Folgt'},
+        ],
+        'wege': [
+          {'von': 'p1', 'nach': 'p2'},
+        ],
+      }),
+    );
+    return client.tool('aktivitaet_anlegen', {
+      'kurs': 12,
+      'abschnitt_id': 1,
+      'typ': 'learningmap',
+      'name': name,
+      'ordner': 'karte',
+    });
+  }
+
+  test('a hidden map is created with its targets in one job, without asking on "keine"', () async {
+    extern
+      ..ortsbeschriftungNeuSchreiben = true
+      ..targetSuffix = ' (Zielort)';
+    freigaben.stufe = Bestaetigungen.keine;
+    await starten();
+    final answer = await createMapWithTarget({'cmid': 70, 'name': 'ZZ Ziel'});
+    expect(answer, contains('verified: true'), reason: answer);
+    final places = (jsonDecode(extern.placestore) as Map)['places'] as List;
+    expect([for (final o in places) (o as Map)['linkedActivity']], [70, null]);
+  });
+
+  test('the approval on "alle" lists every target', () async {
+    await starten();
+    // Not a ZZ probe: the test mode leaves the approval to the person.
+    final call = createMapWithTarget({'cmid': 70, 'name': 'ZZ Ziel'}, name: 'Lernweg');
+    await untilApproval(call);
+    final points = freigaben.aktuell!.punkte.join('\n');
+    freigaben.entscheiden(false);
+    await call;
+    expect(points, contains('p1 → „ZZ Ziel" (cmid 70)'));
+    expect(extern.lernlandkarteSpeicherungen, 0);
+  });
+
+  for (final (title, target, message) in [
+    ('of another course or missing', {'cmid': 99, 'name': 'ZZ Ziel'}, 'cmid 99'),
+    ('with another name', {'cmid': 70, 'name': 'ZZ Anderes'}, 'ZZ Anderes'),
+  ]) {
+    test('a target $title: nothing is uploaded or created', () async {
+      freigaben.stufe = Bestaetigungen.keine;
+      await starten();
+      final answer = await createMapWithTarget(target);
+      expect(answer, allOf(contains(message), contains('nichts angelegt')), reason: answer);
+      expect(extern.lernlandkarteSpeicherungen, 0);
+      expect(extern.requests.join('\n'), isNot(contains('repository_ajax')));
+    });
+  }
 
   for (final (title, orientation, stored, verified, note) in [
     ('turned upright by Moodle counts as the same image', 6, jpegHeader(1200, 1600), true, 'aufrecht neu gespeichert'),

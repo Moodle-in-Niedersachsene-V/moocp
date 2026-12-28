@@ -366,6 +366,7 @@ void main() {
       {...template, 'wege': [{'von': 'p1', 'nach': 'other'}]},
       {...template, 'orte': [{'id': 'p1', 'x': 100, 'y': 100, 'linkedActivity': 99}], 'wege': <Object?>[]},
       {...template, 'orte': [{'id': 'p1', 'x': 100, 'y': 500}], 'wege': <Object?>[]},
+      {...template, 'orte': [{'id': 'p1', 'x': 100, 'y': 100, 'ziel': 99}], 'wege': <Object?>[]},
     ]) {
       expect(() => readMapDraft(wrong, height: 450), throwsA(isA<MoodleFehler>()));
     }
@@ -507,6 +508,49 @@ void main() {
         reason: limit,
       );
     }
+  });
+
+  test('create: a place with a target is written as the editor leaves it', () {
+    final k = lernlandkarteEntwurfErzeugen(
+      readMapDraft({
+        'breite': 800,
+        'orte': [
+          {
+            'id': 'p1',
+            'x': 120,
+            'y': 280,
+            'titel': 'Entwurf',
+            'zielort': true,
+            'ziel': {'cmid': 70, 'name': 'ZZ Ziel'},
+          },
+          {'id': 'p2', 'x': 680, 'y': 280, 'titel': 'Später'},
+        ],
+        'wege': <Object?>[],
+      }, height: 450),
+      skeleton: mapSkeleton(),
+      nativesPlacestore: '{"editmode":true,"mapid":"native-id"}',
+      imageUrl: 'http://moodle.invalid/draftfile.php/5/user/draft/9/karte.png',
+      height: 450,
+    );
+    final store = jsonDecode(k.placestore) as Map<String, dynamic>;
+    expect([for (final o in store['places'] as List) (o as Map)['linkedActivity']], [70, null]);
+    XmlElement byId(String id) =>
+        XmlDocument.parse(k.svgcode).descendants.whereType<XmlElement>().firstWhere((e) => e.getAttribute('id') == id);
+    expect(byId('p1').getAttribute('class'), isNot(contains('learningmap-emptyplace')));
+    expect(byId('p2').getAttribute('class'), contains('learningmap-emptyplace'));
+    expect([byId('titlep1').innerText, byId('textp1').innerText], ['ZZ Ziel', 'ZZ Ziel']);
+
+    Map<String, bool> check(String svg, [Map<String, dynamic>? read]) =>
+        checkMapReadback(k, svg, read ?? store, draft: '4711');
+    // On reload the plugin appends its suffix to the title of a target place.
+    final moodle = restyleLikeMoodle(k.svgcode, store)
+        .replaceAll('/user/draft/9/', '/user/draft/4711/')
+        .replaceAll('>ZZ Ziel</title>', '>ZZ Ziel (Zielort)</title>');
+    expect(check(moodle).values, everyElement(isTrue));
+    expect(check(moodle.replaceAll('ZZ Ziel (Zielort)', 'ZZ Anderes'))['Orte der Karte'], false);
+    final lost = jsonDecode(k.placestore) as Map<String, dynamic>;
+    (lost['places'] as List).first['linkedActivity'] = null;
+    expect(check(moodle, lost)['Orte der Karte'], false);
   });
 
   test('reading names a place with a name but no target as planned', () {

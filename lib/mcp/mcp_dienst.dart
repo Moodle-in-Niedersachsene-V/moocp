@@ -77,6 +77,7 @@ class McpDienst implements AufrufKontext {
     this.antwortTimer = Timer.new,
     this.werkzeugquellen = const [],
     this.schucuVorlagen,
+    this.mapPrototypeCode,
     this.notizenOrdner,
     this.fragenSicherungsOrdner,
     this.fragetypNotizGeliefert,
@@ -155,6 +156,9 @@ class McpDienst implements AufrufKontext {
   /// Sie sind Assets der App; laden kann sie nur Flutter, deshalb kommt der
   /// Zugriff von main.dart. Ohne ihn meldet das Werkzeug, dass sie fehlen.
   final Future<Map<String, String>> Function()? schucuVorlagen;
+
+  /// The code the app builds into a map prototype (lernlandkarte_prototyp.dart).
+  final Future<String> Function()? mapPrototypeCode;
 
   /// Lokale Fragetyp-Notizen dieses Profils (E38); ohne Angabe der dauerhafte
   /// Ordner der App je Profil, außerhalb des Arbeitsordners.
@@ -850,7 +854,11 @@ class McpDienst implements AufrufKontext {
       printPreparationState: printPreparationState,
     );
 
-    lernlandkartenRegistrieren(bereich, _kartenKontexte);
+    lernlandkartenRegistrieren(
+      bereich,
+      _kartenKontexte,
+      mapPrototypeCode: mapPrototypeCode ?? (() => throw MoodleFehler('Der Code für Kartenprototypen fehlt.')),
+    );
 
     kursAenderungenRegistrieren(bereich, schucuVorlagen: schucuVorlagen);
 

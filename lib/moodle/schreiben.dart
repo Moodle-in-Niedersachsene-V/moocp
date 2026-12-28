@@ -122,6 +122,7 @@ class Schreibauftrag<S> {
     this.nachsatz,
     this.ordnerSperrpfad,
     this.fertigePruefsummen = false,
+    this.ausgangsstand,
   });
 
   /// Das Objekt; an ihm hängt die Sperre nach unklarem Ausgang (E37). Beim
@@ -151,6 +152,10 @@ class Schreibauftrag<S> {
   /// Der geplante Stand, in derselben Form. Wird erst nach dem ersten
   /// `vorbereiten()` ausgewertet, wenn der E37-Datensatz beginnt.
   final Map<String, String> Function(S stand) zielstand;
+
+  /// The state before the write as aendern_status reads it (checksums), if
+  /// [stand] compares more than that.
+  final Map<String, String> Function(S stand)? ausgangsstand;
 
   /// Der Inhalt der Freigabe, samt der Stufe, ab der sie kommt (E20).
   final Future<FreigabeAnfrage> Function(S stand) anfrage;
@@ -346,7 +351,7 @@ Future<Schreibergebnis> _senden<S>(
       final senden = await aktion.vorbereiten();
       // Erst jetzt: Was nur gelesen hat, sperrt nichts.
       if (!begonnen) {
-        datensatz.beginnen(vorher, pruefsummen(auftrag.zielstand(stand)));
+        datensatz.beginnen(auftrag.ausgangsstand?.call(stand) ?? vorher, pruefsummen(auftrag.zielstand(stand)));
         begonnen = true;
       }
       gesendet = true;

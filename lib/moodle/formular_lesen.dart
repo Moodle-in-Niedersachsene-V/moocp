@@ -57,6 +57,7 @@ import 'geheimfelder.dart';
 import 'gruppen_ausgabe.dart';
 import 'kurs.dart';
 import 'lernlandkarte.dart';
+import 'lernlandkarte_entwurf.dart';
 import 'lokale_datei.dart';
 import 'moodle_zugang.dart';
 import 'profilfeld_werte.dart';
@@ -237,13 +238,23 @@ class FormularGelesen implements GelesenerStand {
               ? 'Ziel nicht lesbar: ${ort['linkedActivity']}'
               : 'Ziel nicht prüfbar: cm $ziel',
         };
+        // A named place without a target is planned, not broken.
+        final planned = status == OrtVerknuepfung.fehlend ? mapPlaceName(lernlandkarte!['svgcode'], id) : '';
         b.writeln(
           '  Ort $id${rolle == null ? '' : ' · $rolle'}'
           '${anzahl > 1 ? ' · mehrdeutige Ortskennung' : ''}'
-          ' · Verknüpfung: ${status.bezeichnung}'
+          ' · Verknüpfung: ${planned.isEmpty ? status.bezeichnung : 'geplant „$planned"'}'
           '${zielText == null ? '' : ' · $zielText'}',
         );
       }
+      final defects = mapDefects(lernlandkarte!['svgcode'], store);
+      if (defects.isNotEmpty) {
+        b.writeln(
+          'Fehlerhaft angelegt: ${defects.join('; ')}. '
+          'Reparieren mit lernlandkarte_aendern(reparieren: true).',
+        );
+      }
+      b.writeln('Der Stand im Kartenformat steht in lernlandkarte.json; ändern mit lernlandkarte_aendern.');
     }
     b.write(uebersichtText(auswertungen, dateiinfo));
     final zeigen = [...?artbeschreibung(modul)?.wichtig, gruppenauswahlSchluessel, gruppenlimitsSchluessel, ...gruppierungsSchluessel, ...immerZeigen];
@@ -885,7 +896,10 @@ Future<FormularGelesen> _formularInStandLesen(
   }
 
   if (karte != null) {
-    final json = const JsonEncoder.withIndent('  ').convert(karte);
+    final json = const JsonEncoder.withIndent('  ').convert(
+      mapFormat(karte['svgcode'], karte['placestore'],
+          activityNames: {for (final e in titel.entries) e.key: e.value.$1}, gaps: hinweise),
+    );
     await File(p.join(ziel0.path, 'lernlandkarte.json'))
         .writeAsString(json, encoding: utf8);
     await File(p.join(ziel0.path, '.stand', 'lernlandkarte.json'))

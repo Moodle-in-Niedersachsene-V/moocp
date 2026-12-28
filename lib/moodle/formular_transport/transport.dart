@@ -416,7 +416,8 @@ class BereichAenderung {
   ].join('; ');
 }
 
-Future<void> bereichSetzen(
+/// Returns the draft area address of every uploaded file.
+Future<Map<String, String>> bereichSetzen(
   MoodleZugang moodle,
   Formular f,
   BereichAenderung b,
@@ -433,10 +434,12 @@ Future<void> bereichSetzen(
     final (pfad, name) = pfadName(k);
     await _entwurfEntfernen(moodle, f, itemid, pfad, name);
   }
+  final urls = <String, String>{};
   for (final k in [...b.geaendert, ...b.neu]) {
     final (pfad, name) = pfadName(k);
-    await hochladen(moodle, f, itemid, pfad, name, b.lokal[k]!);
+    urls[k] = await hochladen(moodle, f, itemid, pfad, name, b.lokal[k]!);
   }
+  return urls;
 }
 
 /// Setzt den Namen, je nachdem, wie das Formular ihn führt: einfaches Feld

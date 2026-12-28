@@ -10,6 +10,7 @@ class _KartenStand {
     required this.daten,
     required this.lesestand,
     required this.hintergrundVorher,
+    required this.written,
     required this.struktur,
     required this.karte,
     required this.kursText,
@@ -25,6 +26,9 @@ class _KartenStand {
 
   /// Gleich beim Lesen gebildet: das spätere Lesen schreibt in denselben Ordner.
   final String? hintergrundVorher;
+
+  /// The read state as aendern_status compares it, taken at the same time.
+  final Map<String, String> written;
   final KursStruktur struktur;
   final KursAktivitaet karte;
   final String kursText;
@@ -50,7 +54,7 @@ Future<String> lernlandkarteVerknuepfungenSetzen(
   required List<Map<String, Object?>> zuordnungen,
   void Function()? pruefeBindung,
   Future<void> Function()? pruefeZielInhalte,
-  bool fachlicheEntscheidung = false,
+  bool checkTargetContent = false,
   String? begruendung,
 }) async {
   if (zuordnungen.isEmpty) {
@@ -136,6 +140,7 @@ Future<String> lernlandkarteVerknuepfungenSetzen(
         }
         final lesestand = await formularLesenOhneSperre(moodle, ziel, arbeitsordner);
         final hintergrundVorher = _hintergrundHashes(lesestand);
+        final written = schreibStand(p.join(lesestand.ordner, '.stand'));
         final struktur = await kursLesen(moodle, kurs);
         final aktivitaet = struktur.nachCmid[cmid];
         if (aktivitaet == null ||
@@ -152,25 +157,31 @@ Future<String> lernlandkarteVerknuepfungenSetzen(
           daten: karte['placestore'] as Map<String, dynamic>,
           lesestand: lesestand,
           hintergrundVorher: hintergrundVorher,
+          written: written,
           struktur: struktur,
           karte: aktivitaet,
           kursText: await kursBezeichnung(moodle, kurs),
         );
       },
+      fertigePruefsummen: true,
       // Alles, worauf sich die Freigabe bezieht: weicht es nach der Freigabe ab,
       // wird nichts geschrieben.
       stand: (s) => {
-        'modul': '${s.formular.modul}',
-        'name': s.formular.name,
-        'kurs': '${s.kurs}',
-        'kursText': s.kursText,
-        'karte': '${s.karte.modul}|${s.karte.name}|${s.karte.abschnittId}',
-        'placestore': s.original,
-        'felder': _formularFelderStand(s.formular),
-        for (final id in beteiligte()..removeWhere((x) => x == cmid))
-          'aktivitaet $id': aktivitaetsStand(s, id),
+        for (final e in {
+          'modul': '${s.formular.modul}',
+          'name': s.formular.name,
+          'kurs': '${s.kurs}',
+          'kursText': s.kursText,
+          'karte': '${s.karte.modul}|${s.karte.name}|${s.karte.abschnittId}',
+          'placestore': s.original,
+          'felder': _formularFelderStand(s.formular),
+          for (final id in beteiligte()..removeWhere((x) => x == cmid))
+            'aktivitaet $id': aktivitaetsStand(s, id),
+        }.entries)
+          e.key: schreibPruefsumme(e.value),
       },
-      zielstand: (s) => {'placestore': s.neuerStore ?? neuerStore(s)},
+      ausgangsstand: (s) => s.written,
+      zielstand: (s) => _mapTarget(s.written, wertIn(s.formular.felder, 'svgcode') ?? '', s.neuerStore ?? neuerStore(s)),
       anfrage: (s) async {
         final orte = (s.daten['places'] as List).whereType<Map>().toList();
         final ids = orte.map((o) => '${o['id'] ?? ''}').toList();
@@ -194,7 +205,10 @@ Future<String> lernlandkarteVerknuepfungenSetzen(
           final neu = zielVon(a);
           if (neu != null) {
             final aktivitaet = s.struktur.nachCmid[neu];
-            if (aktivitaet == null || aktivitaet.modul == 'learningmap') {
+            if (aktivitaet?.modul == 'learningmap') {
+              throw MoodleFehler('Ziel cm $neu ist eine Lernlandkarte; eine Lernlandkarte kann kein Ziel sein.');
+            }
+            if (aktivitaet == null) {
               throw MoodleFehler(
                 'Ziel cm $neu ist keine vorhandene Aktivität in diesem Kurs.',
               );
@@ -209,7 +223,7 @@ Future<String> lernlandkarteVerknuepfungenSetzen(
               : '„${aktivitaet.name}" (cmid $id)';
         }
 
-        if (fachlicheEntscheidung) {
+        if (checkTargetContent) {
           for (final a in zuordnungen) {
             final id = zielVon(a);
             if (id == null || zielInhalte.containsKey(id)) continue;
@@ -230,16 +244,11 @@ Future<String> lernlandkarteVerknuepfungenSetzen(
         return FreigabeAnfrage(
           testziel: Testziel(cmids: [cmid]),
           titel: 'Lernlandkarte ändern?',
-          // Fachliche Zuordnungen fragen auf jeder Stufe (E20).
-          ab: fachlicheEntscheidung
-              ? Bestaetigungen.keine
-              : Bestaetigungen.mittel,
+          ab: fuellenAbIn(s.struktur, moodle.selbstAngelegt, [cmid]),
           punkte: [
             'Lernlandkarte „${s.formular.name}" (cmid $cmid, ${s.kursText})',
             for (final a in zuordnungen)
               'Ort ${a['ort']}: ${zielText(aktuellVon(a))} → ${zielText(zielVon(a))}',
-            if (fachlicheEntscheidung)
-              'Fachliche Zuordnung: Sie entscheiden über diesen Vorschlag.',
             if (begruendung != null)
               'Begründung der KI (Vorschlag): $begruendung',
             'SVG, Wege, Ortsdarstellung und andere Kartendaten bleiben erhalten.',
@@ -287,7 +296,10 @@ Future<String> lernlandkarteVerknuepfungenSetzen(
         var beschriftungenBekannt = true;
         for (final a in zuordnungen) {
           final z = zielVon(a);
-          final aktivitaet = z == null ? null : s.struktur.nachCmid[z];
+          // An unlinked place keeps its old label in the plugin, so it has to
+          // be unchanged like every other place without a new target.
+          if (z == null) continue;
+          final aktivitaet = s.struktur.nachCmid[z];
           if (aktivitaet == null) {
             beschriftungenBekannt = false;
           } else {
@@ -300,6 +312,7 @@ Future<String> lernlandkarteVerknuepfungenSetzen(
               s.lesestand.lernlandkarte?['svgcode'],
               gelesen.lernlandkarte?['svgcode'],
               erwarteteOrtsbeschriftungen,
+              targets: {for (final id in s.daten['targetplaces'] as List) '$id'},
             );
         final speicherOk =
             const JsonEncoder().convert(rueck) ==
@@ -347,7 +360,6 @@ Future<String> lernlandkarteVerknuepfungenSetzen(
         );
       },
       meldung: (s, wieGeplant) =>
-          '${fachlicheEntscheidung ? 'Fachlicher Vorschlag bestätigt. ' : ''}'
           'Lernlandkarte „${s.formular.name}" zurückgelesen; Ortszuordnungen',
       nachsatz: (s) =>
           'Rückleseprüfung: ${s.pruefungen}. '

@@ -1,10 +1,12 @@
-// Die Werkzeuge für Lernlandkarten: den Zielkontext eines Kartenorts lesen und
-// entschiedene Zuordnungen von Orten zu Aktivitäten setzen.
+// Die Werkzeuge für Lernlandkarten: den Zielkontext eines Kartenorts lesen,
+// entschiedene Zuordnungen von Orten zu Aktivitäten setzen, den Kartenprototyp
+// bauen und eine vorhandene Karte umgestalten.
 import 'dart:convert';
 
 import 'package:mcp_dart/mcp_dart.dart';
 
 import '../../moodle/lernlandkarte.dart';
+import '../../moodle/lernlandkarte_prototyp.dart';
 import '../../moodle/lernlandkarte_zielkontext.dart';
 import '../../moodle/moodle_antwort.dart';
 import '../werkzeug_bereich.dart';
@@ -28,13 +30,44 @@ class KartenKontexte {
   void leeren() => karten.clear();
 }
 
-/// Meldet `lernlandkarte_zielkontext` und `lernlandkarte_verknuepfungen_setzen` an.
+/// Meldet die Werkzeuge für Lernlandkarten an. [mapPrototypeCode] liefert den
+/// Code, den die App in Prototypen einbaut.
 void lernlandkartenRegistrieren(
   WerkzeugBereich bereich,
-  KartenKontexte kontexte,
-) {
+  KartenKontexte kontexte, {
+  required Future<String> Function() mapPrototypeCode,
+}) {
   final WerkzeugBereich(:server, :aufrufe, :moodle) = bereich;
 
+  aufrufe.registrieren(
+    server,
+    'lernlandkarte_prototyp',
+    titel: 'Kartenprototyp bauen',
+    beschreibung:
+        'Prüft die Varianten einer Lernlandkarte und baut daraus eine HTML-Datei im Arbeitsordner, in der die '
+        'Lehrkraft sie vergleicht, als Lernende durchspielt, Orte, Beschriftungen und Wege selbst verschiebt (mit '
+        'dem Karteneditor der Instanz, den die App einbaut) und ihren Stand kopiert. Ändert nichts in Moodle. '
+        'Du schreibst das HTML frei (Aufbau, Text, Gestaltung; ohne Netz: keine fremden Skripte, Bilder neben '
+        'der Datei). Je Variante ein Element mit data-moocp-variante="<id>" (optional data-moocp-titel), darin '
+        'genau ein <script type="application/json" data-moocp-bild="<Bild neben der Datei>"> mit der Karte im '
+        'Format von lernlandkarte.json (Ziel am Ort: "ziel": {"cmid": 123, "name": "<Name in Moodle>"}) und '
+        'genau ein leeres Element data-moocp-karte; dort zeichnet die App die Sicht der Lernenden. '
+        'Die App baut Code und Bilder ein und schreibt <Name>.prototyp.html daneben; Fehler (geht im Plugin '
+        'nicht) verhindern die Datei, Hinweise nicht. Gib nur den Pfad weiter; die fertige Datei nicht lesen.',
+    parameter: {
+      'datei': JsonSchema.string(description: 'Deine HTML-Datei im Arbeitsordner'),
+      'kurs': JsonSchema.integer(description: 'Kurs-ID der Ziele; nötig, wenn ein Ort ein Ziel nennt'),
+    },
+    pflicht: ['datei'],
+    nurLesen: true,
+    ausfuehren: (a) => buildMapPrototype(
+      moodle,
+      workFolder: bereich.arbeitsordner,
+      file: text(a, 'datei'),
+      course: zahlOder(a, 'kurs'),
+      code: mapPrototypeCode,
+    ),
+  );
   aufrufe.registrieren(
     server,
     'lernlandkarte_zielkontext',
@@ -100,8 +133,7 @@ void lernlandkartenRegistrieren(
         '0 steht für keine Verknüpfung. Das Werkzeug prüft Kartenname, Ortskennung, bisherigen Stand, '
         'Zielkurs und Zielaktivität, fragt in der App nach Freigabe und liest den geschriebenen Stand zurück. '
         'SVG, Wege, Farben und nicht genannte Orte bleiben unverändert. Mehrdeutige oder fehlende Ziele '
-        'werden nicht automatisch entschieden. Fachliche Zuordnungen brauchen immer eine menschliche Entscheidung '
-        'in der App, auch bei Bestätigungen keine. Für KI-Kandidaten vorher lernlandkarte_zielkontext lesen und '
+        'werden nicht automatisch entschieden. Für KI-Kandidaten vorher lernlandkarte_zielkontext lesen und '
         'dessen kontext sowie die fachliche begruendung mit genau einer Zuordnung angeben.',
     parameter: {
       'cmid': cmidSchema,
@@ -134,6 +166,58 @@ void lernlandkartenRegistrieren(
     pflicht: ['cmid', 'name', 'zuordnungen'],
     zerstoerend: true,
     ausfuehren: (a) => _kartenZieleSetzen(bereich, kontexte, a),
+  );
+  aufrufe.registrieren(
+    server,
+    'lernlandkarte_aendern',
+    titel: 'Lernlandkarte umgestalten',
+    beschreibung:
+        'Ändert Hintergrundbild, Orte, Wege, Beschriftungen, Farben, Anzeige, Alternativtext und Ziele einer '
+        'vorhandenen Lernlandkarte; Aktivität und Adresse bleiben. Der gewünschte Stand steht im Kartenformat, '
+        'so wie aktivitaet_lesen ihn in lernlandkarte.json liefert (Skill moodle, references/lernlandkarte.md). '
+        'Entweder karte (nur die Änderungen) oder ordner (der gelesene, bearbeitete Ordner; ein anderes Bild in '
+        'bereiche/backgroundfile/ ersetzt das Hintergrundbild). Was nicht genannt ist, bleibt: Orte gelten je '
+        'id, Wege je von und nach, farben, anzeige und alternativtext je Eintrag; "ziel": null löst ein Ziel, '
+        '"bogen": null macht den Weg gerade. Entfernen nur mit vollstaendig: true: Dann sind orte und wege die '
+        'ganzen Listen, was fehlt, wird entfernt (die Wege eines entfernten Orts mit entfernen). Vor dem '
+        'Schreiben legt die App den alten Stand samt Bild im Arbeitsordner ab und nennt den Ordner; '
+        'zurück mit ordner und vollstaendig: true. vollstaendig: true setzt aktivitaet_lesen voraus; zeigt Moodle '
+        'nicht mehr den zuletzt gelesenen Stand, ändert das Werkzeug nichts (neu lesen). Nennt jede Änderung in der Freigabe und liest zurück. '
+        'Meldet aktivitaet_lesen eine fehlerhaft angelegte Karte, repariert reparieren: true (allein, ohne karte '
+        'und ordner) sie an Ort und Stelle. Name, Beschreibung und Abschlussregel: aendern.',
+    parameter: {
+      'cmid': cmidSchema,
+      'name': nameSchema,
+      'karte': JsonSchema.object(
+        properties: const {},
+        description: 'Die Änderungen im Kartenformat, etwa {"orte": [{"id": "p2", "x": 300, "y": 120}]}',
+      ),
+      'ordner': JsonSchema.string(description: 'Ordner im Arbeitsordner mit lernlandkarte.json'),
+      'vollstaendig': JsonSchema.boolean(description: 'orte und wege sind die ganzen Listen; Fehlendes entfernen'),
+      'reparieren': JsonSchema.boolean(description: 'Fehler früher angelegter Karten beheben; sonst nichts ändern'),
+    },
+    pflicht: ['cmid', 'name'],
+    zerstoerend: true,
+    ausfuehren: (a) async {
+      final kennung = bereich.profil.kennung;
+      final basis = moodle.basis;
+      return lernlandkarteAendern(
+        moodle,
+        bereich.freigaben,
+        arbeitsordner: bereich.arbeitsordner,
+        cmid: zahl(a, 'cmid'),
+        name: text(a, 'name'),
+        karte: a['karte'],
+        ordner: a['ordner'] as String?,
+        vollstaendig: a['vollstaendig'] == true,
+        reparieren: a['reparieren'] == true,
+        pruefeBindung: () {
+          if (bereich.profil.kennung != kennung || moodle.basis != basis || !moodle.anmeldungBesteht) {
+            throw MoodleFehler('Profil oder Instanz hat sich geändert. Nichts geändert; neu lesen.');
+          }
+        },
+      );
+    },
   );
 }
 
@@ -208,7 +292,7 @@ Future<String> _kartenZieleSetzen(
     zuordnungen: zuordnungen,
     pruefeBindung: bindungPruefen,
     pruefeZielInhalte: () => pruefen(ordnerGesperrt: true),
-    fachlicheEntscheidung: true,
+    checkTargetContent: true,
     begruendung: begruendung,
   );
   if (id != null) kontexte.karten.remove(id);

@@ -465,8 +465,24 @@ Map<String, String> schreibStand(String stand) {
       ohneMarken('${e['auswahlwert'] ?? e['wert']}'),
     );
   }
+  final karte = File(p.join(stand, 'lernlandkarte.json'));
+  if (karte.existsSync()) {
+    result['karte'] = kartenPruefsumme(jsonDecode(karte.readAsStringSync()) as Map);
+  }
   return result;
 }
+
+/// A learning map in the map format, without the names of its targets: those
+/// belong to the activities, not to what was written.
+String kartenPruefsumme(Map karte) => schreibPruefsumme(
+  jsonEncode({
+    ...karte,
+    'orte': [
+      for (final ort in karte['orte'] as List)
+        {...ort as Map, if (ort['ziel'] case final Map ziel) 'ziel': ziel['cmid']},
+    ],
+  }),
+);
 
 bool schreibStandGleich(Map a, Map b) =>
     a.length == b.length && a.entries.every((e) => b[e.key] == e.value);

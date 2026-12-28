@@ -12,7 +12,7 @@ Lies je nach Auftrag:
 
 ## Ablauf für eine neue Karte
 
-Gehe die Schritte der Reihe nach. Sagt die Lehrkraft „mach du mal“, entscheidest du die offenen Gestaltungsfragen selbst; der Plan in Schritt 6 und das Ja bleiben.
+Gehe die Schritte der Reihe nach. Sagt die Lehrkraft „mach du mal“, entscheidest du die offenen Gestaltungsfragen selbst; Prototyp (Schritt 5), Plan (Schritt 6) und Ja bleiben.
 
 **1. Einstieg.** Biete zuerst genau diese drei Wege an, ohne schon ein Motiv, einen Stil oder eine Idee zu nennen:
 
@@ -24,9 +24,11 @@ Hat die Lehrkraft ihre Wünsche schon genannt, ist das „Ich sage, was ich will
 
 **3. Bildwunsch und Bildquelle.** Frag, was das Bild zeigen soll und woher es kommt: von der Lehrkraft (Datei), von dir gezeichnet (`references/zeichnungen.md`) oder aus dem Bildgenerator deines KI-Werkzeugs, falls es einen hat. Fremde Bilder nur nach `references/urheberrecht.md`, erfundene Namen erkennbar erfunden.
 
-**4. Skizze.** Zeichne eine grobe Skizze (SVG) mit dem Seitenverhältnis, das das endgültige Bild bekommen soll: Die Höhe der Karte folgt dem Bild, und bei anderem Verhältnis verrutschen die Orte. Orte, Wege und Namen malst du nicht ins Bild; die zeichnet Moodle. Das endgültige Bild entsteht erst nach der Wahl der Variante. Liefert die Lehrkraft das Bild selbst, arbeitest du gleich mit ihm.
+**4. Skizze.** Zeichne eine grobe Skizze (SVG) mit dem Seitenverhältnis, das das endgültige Bild bekommen soll: Die Höhe der Karte folgt dem Bild, und bei anderem Verhältnis verrutschen die Orte. Skizze wie endgültiges Bild sind reine Kulisse ohne Orte, Namen und Wege, auch ohne angedeutete (Pfad, Straße, Trittsteine): Die zeichnet Moodle, und ein gemalter Weg wäre von Anfang an zu sehen und passt nicht mehr, sobald ein Ort verschoben wird. Das endgültige Bild entsteht erst nach der Wahl der Variante. Liefert die Lehrkraft das Bild selbst, arbeitest du gleich mit ihm.
 
-**5. Prototyp.** Bau mit `lernlandkarte_prototyp` mehrere **Varianten** innerhalb des Bildwunschs, die sich in Bildidee, Wegverlauf und Führung unterscheiden (etwa eine Strecke mit Pflichtstationen, eine Verzweigung mit Wahl, ein Rundweg), nicht nur in Farben. Aufbau der Datei und ein fertiges Beispiel: `references/lernlandkarte-format.md`. Schreib in den Text jeder Variante, was sie ausmacht, und welche Aktivität an welchem Ort liegt, mit dem Vermerk „verborgen“, wo sie verborgen ist.
+**5. Prototyp.** **Vor jeder neuen Karte steht der Prototyp**, auch bei „mach du mal“ oder eigenem Bild. Bau mit `lernlandkarte_prototyp` mehrere **Varianten** (gibt die Lehrkraft Bild oder Weg vor, genügt eine) innerhalb des Bildwunschs, die sich in Bildidee, Wegverlauf und Führung unterscheiden (etwa eine Strecke mit Pflichtstationen, eine Verzweigung mit Wahl, ein Rundweg), nicht nur in Farben. Aufbau der Datei und ein fertiges Beispiel: `references/lernlandkarte-format.md`. Schreib in den Text jeder Variante, was sie ausmacht, und welche Aktivität an welchem Ort liegt, mit dem Vermerk „verborgen“, wo sie verborgen ist.
+
+Jeder Ort mit vorhandener Aktivität bekommt schon im Datenblock sein `ziel`. Arbeite die Hinweise des Werkzeugs ab, bevor du die Datei zeigst: Nennt „Orte ohne Ziel (geplant)“ einen Ort, dessen Aktivität es gibt, ergänze `ziel` und bau neu. Setz schon hier `linie` und `text` in jeder Variante passend zum Bild an der Stelle der Orte: hell auf dunklem, dunkel auf hellem Grund.
 
 Die Lehrkraft öffnet die Datei, notfalls im normalen Browser, und kann dort:
 
@@ -36,7 +38,7 @@ Die Lehrkraft öffnet die Datei, notfalls im normalen Browser, und kann dort:
 
 Der eingefügte Stand ist der Datenblock ihrer Variante. Übernimm ihn unverändert und ändere nichts daran ohne Rückfrage; die eine Ausnahme ist das `ziel` neu angelegter Platzhalter (Schritt 7). Teile verschiedener Varianten setzt du auf Wunsch selbst zusammen.
 
-**6. Plan und Ja.** Vor jedem Schreiben in Moodle nennst du im Plan und wartest auf ein Ja:
+**6. Plan und Ja.** Der Plan zum Anlegen setzt den Stand voraus, den die Lehrkraft aus dem Prototyp kopiert hat; fehlt er, bitte darum. Vor jedem Schreiben in Moodle nennst du im Plan und wartest auf ein Ja:
 
 - Bild und Orte mit der Aktivität, auf die jeder verweist (cmid und Name), oder „geplant“;
 - Wege, Startorte, Zielorte, Farben, Anzeigeschalter;
@@ -44,7 +46,12 @@ Der eingefügte Stand ist der Datenblock ihrer Variante. Übernimm ihn unveränd
 - welche Platzhalter entstehen, ob sie sichtbar werden und dass du ihr `ziel` nach dem Anlegen in den kopierten Stand einträgst;
 - eine Abschlussregel der Karte, falls gewünscht, mit ihrer Folge („Name, Beschreibung, Abschlussregel“).
 
-**7. Anlegen.** Erst die fehlenden Aktivitäten (Platzhalter, samt Sichtbarschalten), dann die Abschlussbedingungen. Trag bei jedem Platzhalter-Ort das `ziel` mit cmid und Name aus der Antwort von `aktivitaet_anlegen` in den kopierten Stand ein und ändere sonst nichts, damit die Lage bleibt. **Zuletzt die Karte**: ein Ordner im Arbeitsordner mit `lernlandkarte.json` (der kopierte Stand), dem Hintergrundbild in `bereiche/backgroundfile/` (PNG, JPG oder SVG, endgültiges Bild, gleiches Seitenverhältnis wie die Skizze) und auf Wunsch `introeditor.html`, dann ein `aktivitaet_anlegen` mit `typ: "learningmap"`. Die Ziele stehen in der Datei; ein zweiter Verknüpfungsschritt ist nicht nötig. Berichte `verified` wörtlich.
+**7. Anlegen**, in dieser Reihenfolge, je Aktivität mit **eigenem Ordner** im Arbeitsordner:
+
+1. Fehlende Aktivitäten, Platzhalter samt Name, Abschluss und Sichtbarschalten („Geplante Orte“).
+2. Abschlussbedingungen („Abschlussverfolgung“).
+3. Bei jedem Platzhalter-Ort im kopierten Stand das `ziel` mit cmid und Name aus der Antwort von `aktivitaet_anlegen` eintragen und sonst nichts ändern, damit die Lage bleibt. `titel` darf stehen bleiben; beschriftet wird mit dem Namen des Ziels.
+4. **Zuletzt die Karte:** `aktivitaet_anlegen` mit `typ: "learningmap"` und einem Ordner mit `lernlandkarte.json`, dem endgültigen Bild in `bereiche/backgroundfile/` (PNG, JPG oder SVG, Seitenverhältnis wie die Skizze) und auf Wunsch `introeditor.html`. Schreib `lernlandkarte.json` erst jetzt und aus dem eingefügten Stand, nie aus deinem eigenen Entwurf, und vergleiche vor dem Anlegen `x` und `y` jedes Orts damit: Sonst liegt ein verschobener Ort wieder am alten Platz. Die Ziele stehen in der Datei; ein zweiter Verknüpfungsschritt ist nicht nötig. Berichte `verified` wörtlich.
 
 Die Karte entsteht verborgen und wird erst sichtbar, wenn die Lehrkraft das will (`sichtbarkeit_setzen`). Lernende sehen nur Orte, deren Aktivität sichtbar ist; verborgene Aktivitäten füllen die Karte, sobald sie freigegeben werden. Stimmt etwas nicht, ändere die Karte („Vorhandene Karte“), lege keine zweite an.
 
@@ -59,7 +66,7 @@ Verlangt die Lehrkraft etwas davon, sag, dass die Lernlandkarte das nicht kann, 
 | andere Schrift, Schriftgröße oder mehrzeilige Beschriftung; Beschriftung, die nicht der Name der Aktivität ist | kurze Aktivitätsnamen (Umbenennen nur auf Wunsch), Versatz der Beschriftung, oder `beschriftung` aus |
 | Linienfarbe und Textfarbe trennt der Editor in Moodle nicht: Stellt die Lehrkraft dort die Linie um, folgt der Text | Farben hier setzen |
 
-**Farben passend zum Bild:** Ohne Angabe sind Linien und Schrift weiß und auf hellem Grund kaum lesbar. Setz bei jeder Karte `linie` und `text` sichtbar gegen das Bild, etwa dunkel auf hellem Grund. Beschriftungen, die über den Kartenrand ragen, schneidet Moodle ab; der Prototyp warnt davor.
+**Farben passend zum Bild:** Ohne Angabe sind Linien und Schrift weiß und auf hellem Grund kaum lesbar. Setz bei jeder Karte `linie` und `text` sichtbar gegen das Bild (Schritt 5). Beschriftungen, die über den Kartenrand ragen, schneidet Moodle ab; der Prototyp warnt davor.
 
 ## Geplante Orte
 
@@ -67,10 +74,10 @@ Ein Ort für eine Aktivität, die es noch nicht gibt. Frag zuerst: **Sollen Lern
 
 **Nein:** Ort mit `titel` und ohne `ziel`. Er bleibt in der Karte gespeichert, Lernende sehen ihn und seine Wege nicht, **der Lernweg ist dort unterbrochen**. Sollen sie weiterkommen, führt ein zusätzlicher Weg vom Ort davor zum Ort danach (**Umgehung**).
 
-**Ja:** Leg eine Textseite an (`aktivitaet_anlegen`, `page`) mit dem kurzen Namen des Orts und dem Zusatz „folgt noch“ als Platzhalter; der Name ist die Beschriftung des Orts. Verknüpf den Ort mit ihr. Frag dazu nur „weiterarbeiten oder warten?“:
+**Ja:** Frag nur noch „weiterarbeiten oder warten?“ und leg als Platzhalter eine Textseite an (`aktivitaet_anlegen`, `page`), mit der der Ort verknüpft wird. Beides gehört zwingend dazu:
 
-- **weiterarbeiten:** Abschluss der Seite automatisch mit der Bedingung „Aktivität ansehen“. Wer sie öffnet, kommt weiter.
-- **warten:** keine Abschlussverfolgung (`completion` auf „keine“). Der Weg endet dort.
+- **Name:** kurzer Name des Orts mit dem Zusatz „folgt noch“; er ist die Beschriftung des Orts.
+- **Abschluss:** bei **weiterarbeiten** automatisch mit der Bedingung „Aktivität ansehen“ (wer sie öffnet, kommt weiter), bei **warten** keine Abschlussverfolgung (`completion` auf „keine“; der Weg endet dort).
 
 Damit Lernende den Platzhalter sehen, muss er nach dem Anlegen mit `sichtbarkeit_setzen` sichtbar werden; das gehört in den Plan.
 
@@ -78,7 +85,13 @@ Damit Lernende den Platzhalter sehen, muss er nach dem Anlegen mit `sichtbarkeit
 
 ## Abschlussverfolgung
 
-Ohne Abschlussbedingung an einer verknüpften Aktivität erscheint nach ihr nie der nächste Ort. Prüf das für jede verknüpfte Aktivität außer Platzhaltern mit „warten“; dass der Prototyp diese nennt, ist beabsichtigt (`aktivitaet_lesen`, `completion` in `einstellungen.json`, `0` heißt aus; der Prototyp nennt sie als Hinweis). Nenne die Fehlenden, schlag je Aktivität eine Bedingung mit Grund vor (etwa bei einer Textseite „ansehen“, bei einer Aufgabe „abgeben“) und stell sie erst nach dem Ja mit `aendern` ein. Ändere dabei nur die Abschlussbedingung, keine Inhalte, Reihenfolge oder Voraussetzungen. Meldet das Werkzeug, die Felder seien eingefroren, liegen schon Abschlüsse vor: Lass sie stehen, sag es der Lehrkraft, entsperrt wird nichts. Meldet `status`, dass die Abschlussverfolgung abgeschaltet ist, sag, dass die Karte dann nichts aufdeckt.
+Ohne Abschlussbedingung an einer verknüpften Aktivität erscheint nach ihr nie der nächste Ort. Prüf **jede verknüpfte Aktivität einzeln** (`aktivitaet_lesen`, `completion` in `einstellungen.json`); Platzhalter mit „warten“ sind ausgenommen, dass der Prototyp sie nennt, ist beabsichtigt.
+
+- `completion` ist `0` („keine“): Die Bedingung fehlt.
+- Ein anderer Wert: Sie besteht.
+- **`completion` steht nicht darin:** Das ist nicht `0`. Meist ist das Feld eingefroren, weil schon Abschlüsse vorliegen; dann besteht die Bedingung, lass sie so. Genauso sieht abgeschaltete Verfolgung aus: für die Instanz nennt `status` sie, für den Kurs `kursblock_lesen`. Ist sie abgeschaltet, sag, dass die Karte nichts aufdeckt.
+
+Nenne die Aktivitäten, denen die Bedingung fehlt, und schlag je eine mit Grund vor (etwa Textseite „ansehen“, Aufgabe „abgeben“). Stell sie erst nach dem Ja ein: `aendern` mit dem Parameter `einstellungen`, Schlüssel wie in `einstellungen.json`; die Datei im Ordner zu bearbeiten bewirkt nichts. Ändere dabei nur die Abschlussbedingung, keine Inhalte, Reihenfolge oder Voraussetzungen. Eingefrorenes wird nie entsperrt.
 
 ## Vorhandene Karte
 
@@ -99,7 +112,7 @@ Hat die Karte eine Abschlussregel, kann sich durch Änderungen an Orten, Wegen, 
 
 ## Name, Beschreibung, Abschlussregel
 
-Mit `aendern` nach `aktivitaet_lesen`: Name als Einstellung `name`, Beschreibung in `introeditor.html`, Abschlussregel („ein Zielort“, „alle Zielorte“, „alle Orte“) in `completion` und `completiontype` (Werte aus `einstellungen.json`; `completiontype` gilt nur bei automatischem Abschluss). Eine Regel ändert, wer die Karte abgeschlossen hat und was im Kurs daran hängt (Voraussetzungen, Badges, Kursabschluss): Nenne das im Plan; die Entscheidung liegt bei der Lehrkraft. Sind die Felder eingefroren, bleibt alles, wie es ist. Bild, Orte, Wege und Ziele bleiben beim `aendern` unverändert.
+Mit `aendern` nach `aktivitaet_lesen`, Parameter `einstellungen`: Name als `name`, Beschreibung in `introeditor.html`, Abschlussregel („ein Zielort“, „alle Zielorte“, „alle Orte“) in `completion` und `completiontype` (Werte aus `einstellungen.json`; `completiontype` gilt nur bei automatischem Abschluss). Eine Regel ändert, wer die Karte abgeschlossen hat und was im Kurs daran hängt (Voraussetzungen, Badges, Kursabschluss): Nenne das im Plan; die Entscheidung liegt bei der Lehrkraft. Fehlen die Felder, siehe „Abschlussverfolgung“. Bild, Orte, Wege und Ziele bleiben beim `aendern` unverändert.
 
 ## Darstellung prüfen
 

@@ -4,12 +4,17 @@ cmake_minimum_required(VERSION 3.14)
 # The debug build with test mode (.github/workflows/debug-build.yml) runs on a
 # Windows without Visual Studio. Microsoft does not allow shipping the debug
 # runtime, so that build links the release runtime instead.
-if("$ENV{MOOCP_RELEASE_RUNTIME}" STREQUAL "true")
-  set(CMAKE_POLICY_DEFAULT_CMP0091 NEW)
+set(RELEASE_RUNTIME "$ENV{MOOCP_RELEASE_RUNTIME}")
+if(RELEASE_RUNTIME)
+  cmake_policy(SET CMP0091 NEW)
   set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreadedDLL")
 endif()
 
 project(moocp LANGUAGES CXX)
+if(RELEASE_RUNTIME)
+  # Where the flag is still part of the per-configuration flags.
+  string(REPLACE "/MDd" "/MD" CMAKE_CXX_FLAGS_DEBUG "${CMAKE_CXX_FLAGS_DEBUG}")
+endif()
 
 # The name of the executable created for the application. Change this to change
 # the on-disk name of your application.
@@ -51,7 +56,7 @@ function(APPLY_STANDARD_SETTINGS TARGET)
   target_compile_options(${TARGET} PRIVATE /W4 /WX /wd"4100")
   target_compile_options(${TARGET} PRIVATE /EHsc)
   target_compile_definitions(${TARGET} PRIVATE "_HAS_EXCEPTIONS=0")
-  if(NOT CMAKE_MSVC_RUNTIME_LIBRARY)
+  if(NOT RELEASE_RUNTIME)
     target_compile_definitions(${TARGET} PRIVATE "$<$<CONFIG:Debug>:_DEBUG>")
   endif()
 endfunction()

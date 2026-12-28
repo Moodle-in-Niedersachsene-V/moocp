@@ -82,6 +82,12 @@ jobs:
           : > "$bundle/instanzfaehig"
           echo "${GITHUB_SHA}" > "$bundle/build-commit.txt"
           test -f "$bundle/moocp-bruecke.exe"
+          # A Windows without Visual Studio lacks the debug runtime. dartjni.dll is
+          # left out: a build hook makes it, and Windows never loads it.
+          if grep -liaE '(vcruntime|msvcp)140(_[0-9])?d\.dll|ucrtbased\.dll' "$bundle/moocp.exe" "$bundle"/*_plugin.dll; then
+            echo '::error::The files above need the debug runtime of Visual C++.'
+            exit 1
+          fi
       - uses: actions/upload-artifact@v7
         with:
           name: moocp-windows-debug-testbetrieb

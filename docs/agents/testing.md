@@ -17,6 +17,7 @@ Lieber wenige, aussagekräftige Tests für echtes Anwendungsverhalten als ersch�
 - **Vertragstests und Basispfad bei neuen Werkzeugen:**
   - Neue Schreibwerkzeuge hängen sich an den zentralen Vertragstest (`test/schreib_vertrag_mcp_test.dart`), statt Namensprüfung, Stand-Prüfung, Ablehnung und E37-Sperre erneut zu testen. Eigene Werkzeugtests prüfen nur den Hauptpfad und artspezifische Besonderheiten.
   - Neue MCP- und Werkzeugtests laufen nur unter dem Basispfad `/schule`; die Wurzel prüfen die zentralen Basispfad-Tests.
+  - Neue oder geänderte Werkzeuge, die über ein Aktivitätsformular (`modedit.php`) schreiben, prüfen mit `test/hilfen/read_back_tampering.dart`, dass die Rückleseprobe jedes geschriebene Feld bemerkt.
 
 ## Arbeitsregeln für Tests und Durchspielen
 

@@ -53,6 +53,20 @@ Die App liest die neue Karte danach zurück und meldet `verified`, wenn Name, Ku
 
 Eine verborgen angelegte Karte zeigt nur Orte, deren Ziel sichtbar ist (Abschnitt „Darstellung prüfen“). Das ist kein Fehler: Sie füllt sich, wenn die Lehrkraft die Aktivitäten freigibt. Kartengrafik, Orte und Wege lassen sich nach dem Anlegen nicht allgemein bearbeiten. Stimmt etwas nicht, legt die Lehrkraft es in der Kartenbearbeitung des Plugins in Moodle selbst richtig, oder du legst nach Rücksprache eine neue Karte an und die Lehrkraft entscheidet, was mit der falschen geschieht.
 
+## Kartenprototyp
+
+Will die Lehrkraft Darstellungen vergleichen, bevor etwas in Moodle steht, baust du einen Kartenprototyp mit `lernlandkarte_prototyp(datei, kurs)`. Du schreibst eine HTML-Datei in den Arbeitsordner; Aufbau, Text und Gestaltung sind frei, die Datei muss ohne Netz laufen: Stil und Skripte stehen im HTML, Bilder liegen daneben und kommen über `<img src>` hinein. Die Schrift der Karte ist FreeSans oder, wo sie fehlt, Arial; Beschriftungsbreiten können minimal abweichen. Die Karte selbst zeichnet die App aus Datenblöcken, je Variante einer:
+
+```html
+<section data-moocp-variante="insel" data-moocp-titel="Insel">
+  <p>Deine Beschreibung der Idee</p>
+  <div data-moocp-karte></div>
+  <script type="application/json" data-moocp-bild="insel.svg">{ "breite": 800, "orte": […], "wege": […] }</script>
+</section>
+```
+
+Der Datenblock ist `lernlandkarte.json` (oben, samt `ziel`); nennt ein Ort ein Ziel, gib `kurs` an. Ein Ort ohne `ziel` ist geplant und für Lernende nicht da. `data-moocp-bild` ist das Hintergrundbild relativ zur HTML-Datei. Zeichne die Karte nicht selbst nach: Ins Element `data-moocp-karte` setzt die App die Sicht der Lernenden mit „Von vorn“ (ein Klick auf einen Ort gilt als erledigt) und „Stand kopieren“; bei mehreren Varianten auch den Umschalter. Fehler verhindern die Datei, Hinweise (Beschriftung über dem Rand, unerreichbar, Lücke, mögliche Umgehung, verborgenes Ziel, fehlende Abschlussverfolgung) nicht: Nenne sie der Lehrkraft und lass sie entscheiden. Gib ihr den Pfad von `<Name>.prototyp.html`; lies die fertige Datei nicht. Fügt die Lehrkraft einen kopierten Stand in den Chat ein, ist er der Datenblock für das Anlegen (`lernlandkarte.json` samt Bild); ändere nichts daran ohne Rückfrage. Eine vorhandene Karte nimmst du als Ausgangsvariante, indem du Orte, Wege und Ziele aus `aktivitaet_lesen` in dieses Format überträgst und das gelesene Hintergrundbild daneben legst.
+
 ## Name, Beschreibung, Abschlussregel
 
 Lies die Karte mit `aktivitaet_lesen(cmid)` und speichere mit `aendern`: den

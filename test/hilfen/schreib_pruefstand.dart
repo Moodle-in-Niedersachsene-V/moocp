@@ -89,7 +89,7 @@ class SchreibPruefstand {
   /// Startet das Doppel [doppel] und die App davor.
   static Future<SchreibPruefstand> starten(MoodleDoppel doppel,
       {Bestaetigungen stufe = Bestaetigungen.mittel, Duration? angebotsFrist, String mcpName = 'test',
-      List<ScriptOffer> Function(String profil)? scriptOffers}) async {
+      List<ScriptOffer> Function(String profil)? scriptOffers, Future<String> Function()? mapPrototypeCode}) async {
     await doppel.starten();
     final ordner = Directory.systemTemp.createTempSync('schreib-pruefstand-');
     final socket = await ServerSocket.bind(InternetAddress.loopbackIPv4, 0);
@@ -111,6 +111,7 @@ class SchreibPruefstand {
       sicherungsordner: '${ordner.path}/mbz',
       angebotsFrist: angebotsFrist ?? const Duration(seconds: 30),
       scriptOffers: scriptOffers,
+      mapPrototypeCode: mapPrototypeCode,
     );
     await dienst.starten();
     final client = McpTestClient(port);

@@ -10,7 +10,7 @@ void main() {
   test('mit einer fehlenden Art verschwinden genau ihre eigenen Werkzeuge', () {
     const erwartet = {
       'assign': {'abgabebaustein_setzen', 'abgabebausteine_im_kurs_tauschen'},
-      'learningmap': {'lernlandkarte_zielkontext', 'lernlandkarte_verknuepfungen_setzen'},
+      'learningmap': {'lernlandkarte_prototyp', 'lernlandkarte_zielkontext', 'lernlandkarte_verknuepfungen_setzen'},
       'board': {'board_lesen', 'board_aendern'},
       'kanban': {'kanban_lesen', 'kanban_aendern'},
       'checklist': {'fortschrittsliste_lesen', 'fortschrittsliste_aendern'},

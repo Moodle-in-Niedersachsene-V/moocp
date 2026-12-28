@@ -9,6 +9,7 @@ import 'einstellungen.dart';
 import 'einstellungen_ort.dart';
 import 'log.dart';
 import 'mcp/kanal.dart';
+import 'moodle/lernlandkarte_prototyp.dart' show mapPrototypeAsset;
 import 'moodle/lernsituation_pruefung.dart' show schucuVorlagenDateien, schucuVorlagenOrdner;
 import 'plugin/werkzeugliste.dart';
 import 'profil.dart';
@@ -32,6 +33,9 @@ Future<Map<String, String>> mitgelieferteSchucuVorlagen() async => {
   for (final MapEntry(key: art, value: datei) in schucuVorlagenDateien.entries)
     art: await rootBundle.loadString('$schucuVorlagenOrdner/$datei', cache: false),
 };
+
+/// The code of a map prototype, bundled with the app (pubspec.yaml).
+Future<String> bundledMapPrototypeCode() => rootBundle.loadString(mapPrototypeAsset, cache: false);
 
 /// Aufruf durch die Deinstallation (installer/moocp.nsi): die
 /// Einrichtung in den KI-Werkzeugen entfernen und mit dem Code aus [Entfernt]

@@ -8,14 +8,19 @@ import 'dart:convert';
 import 'package:xml/xml.dart';
 
 import 'image_size.dart';
+import 'lernlandkarte.dart' show titleNamesPlace;
 import 'moodle_antwort.dart';
 
 /// The plugin's unit: fixed width, the height follows the image.
 const mapWidth = 800;
 
+/// The activity a place links to, named as in Moodle.
+typedef MapActivity = ({int cmid, String name});
+
 /// [dx] and [dy] put the label relative to the centre of its place. [start] is
-/// null if the file says nothing about it.
-typedef MapPlace = ({String id, num x, num y, String title, num dx, num dy, bool? start, bool target});
+/// null if the file says nothing about it. A place without [activity] is a
+/// planned one.
+typedef MapPlace = ({String id, num x, num y, String title, num dx, num dy, bool? start, bool target, MapActivity? activity});
 
 /// [bow] is the point the curve of a bent path runs through at its middle.
 typedef MapPath = ({String from, String to, ({num x, num y})? bow});
@@ -48,12 +53,11 @@ const _colourLimit = 'Eine Farbe je Ort oder Weg kann das Plugin nicht; Farben g
 const _fontLimit = 'Schrift und Schriftgröße sind fest.';
 const _lineLimit = 'Linienstärke und Strichart sind fest.';
 
-const _targetLimit = 'Ziele stehen nicht in lernlandkarte.json.';
+const _targetLimit = 'Ein Ziel steht am Ort als "ziel": {"cmid", "name"}.';
 
 /// Keys somebody would try, and why they are not there.
 const _limits = {
   'linkedActivity': _targetLimit,
-  'ziel': _targetLimit,
   'form': _shapeLimit,
   'radius': _shapeLimit,
   'groesse': _shapeLimit,
@@ -169,7 +173,9 @@ MapDraft readMapDraft(Object? template, {int? height}) {
   final places = <MapPlace>[];
   for (final (i, raw) in rawPlaces.indexed) {
     final number = i + 1;
-    final place = _object(raw, const {'id', 'x', 'y', 'titel', 'beschriftung', 'startort', 'zielort'}, 'Ort $number');
+    final place = _object(raw, const {
+      'id', 'x', 'y', 'titel', 'beschriftung', 'startort', 'zielort', 'ziel', //
+    }, 'Ort $number');
     final id = place['id'];
     if (id != 'p$number') {
       throw MoodleFehler('Ort $number muss "p$number" heißen; die Kennungen laufen von p1 an ohne Lücke.');
@@ -183,6 +189,17 @@ MapDraft readMapDraft(Object? template, {int? height}) {
     if (dx is! num || dy is! num || dx.abs() > mapWidth || dy.abs() > mapWidth) {
       throw MoodleFehler('Die Beschriftung von p$number braucht dx und dy, den Abstand zur Mitte des Orts.');
     }
+    MapActivity? activity;
+    if (place['ziel'] case final raw?) {
+      final link = _object(raw, const {'cmid', 'name'}, 'Ziel von p$number');
+      final cmid = link['cmid'];
+      // The longest activity name Moodle stores.
+      final name = _text(link['name'], 1333, 'Der Name des Ziels von p$number');
+      if (cmid is! int || cmid < 1 || name.trim().isEmpty) {
+        throw MoodleFehler('Das Ziel von p$number braucht "cmid" und "name", den Namen der Aktivität wie in Moodle.');
+      }
+      activity = (cmid: cmid, name: name);
+    }
     places.add((
       id: 'p$number',
       x: at.x,
@@ -192,6 +209,7 @@ MapDraft readMapDraft(Object? template, {int? height}) {
       dy: dy,
       start: place['startort'] == null ? null : _flag(place['startort'], '"startort" von p$number'),
       target: _flag(place['zielort'], '"zielort" von p$number'),
+      activity: activity,
     ));
   }
 
@@ -287,6 +305,7 @@ XmlElement? _element(XmlDocument svg, String tag, String id) =>
   required String nativesPlacestore,
   required String imageUrl,
   required int height,
+  Map<int, String> activityNames = const {},
 }) {
   final (:svg, :store) = readMapSkeleton(skeleton, nativesPlacestore);
   svg.rootElement.setAttribute('viewBox', '0 0 $mapWidth $height');
@@ -338,6 +357,11 @@ XmlElement? _element(XmlDocument svg, String tag, String id) =>
   }
   final placeNodes = _element(svg, 'g', 'placesGroup')!.children..clear();
   for (final o in draft.places) {
+    // A linked place is labelled with the name of its activity, as in the editor.
+    final label = switch (o.activity) {
+      final a? => activityNames[a.cmid] ?? a.name,
+      null => o.title,
+    };
     placeNodes.add(
       element(
         'a',
@@ -345,7 +369,8 @@ XmlElement? _element(XmlDocument svg, String tag, String id) =>
         [
           element('circle', {
             'class': [
-              'learningmap-place learningmap-draggable learningmap-emptyplace',
+              'learningmap-place learningmap-draggable',
+              if (o.activity == null) 'learningmap-emptyplace',
               if (o.target) 'learningmap-targetplace',
             ].join(' '),
             'id': o.id,
@@ -353,11 +378,11 @@ XmlElement? _element(XmlDocument svg, String tag, String id) =>
             'cy': number(o.y),
             'r': '10',
           }),
-          element('title', {'id': 'title${o.id}'}, [XmlText(o.title)]),
+          element('title', {'id': 'title${o.id}'}, [XmlText(label)]),
           element(
             'text',
             {'id': 'text${o.id}', 'x': number(o.x), 'y': number(o.y), 'dx': number(o.dx), 'dy': number(o.dy)},
-            [XmlText(o.title)],
+            [XmlText(label)],
           ),
         ],
       ),
@@ -369,7 +394,13 @@ XmlElement? _element(XmlDocument svg, String tag, String id) =>
     'id': draft.places.length + 1,
     'places': [
       for (final o in draft.places)
-        {'id': o.id, 'linkId': linkId(o), 'linkedActivity': null, 'placecolor': null, 'visitedcolor': null},
+        {
+          'id': o.id,
+          'linkId': linkId(o),
+          'linkedActivity': o.activity?.cmid,
+          'placecolor': null,
+          'visitedcolor': null,
+        },
     ],
     'paths': [
       for (final w in draft.paths)
@@ -415,6 +446,18 @@ Map<String, bool> checkMapReadback(
     got = null;
   }
   final gotStore = placestore is Map ? placestore : const {};
+  // On reload the plugin appends its suffix to the title of a linked target place.
+  if (got != null) {
+    for (final place in wantStore['places'] as List) {
+      final id = (place as Map)['id'] as String;
+      final title = _element(got, 'title', 'title$id');
+      final name = _element(want, 'title', 'title$id')!.innerText;
+      final target = (wantStore['targetplaces'] as List).contains(id);
+      if (place['linkedActivity'] != null && title != null && titleNamesPlace(title.innerText, name, target: target)) {
+        title.innerText = name;
+      }
+    }
+  }
 
   bool same(Object? a, Object? b) => jsonEncode(a) == jsonEncode(b);
   bool part(String tag, String id) {

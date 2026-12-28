@@ -62,6 +62,29 @@ Future<(int, String)> _neueAktivitaet(
   return (neu.single.cmid, neu.single.name);
 }
 
+/// The names of the activities the map's places link to, as Moodle shows them.
+/// Each has to be an activity of course [kurs] with the stated name.
+Map<int, String> _mapTargetNames(MapDraft draft, KursStruktur struktur, int kurs) {
+  final names = <int, String>{};
+  for (final MapPlace(:id, :activity) in draft.places) {
+    if (activity == null) continue;
+    final found = struktur.nachCmid[activity.cmid];
+    if (found == null || found.modul == 'learningmap') {
+      throw MoodleFehler(
+        'Ziel von $id: cmid ${activity.cmid} ist keine vorhandene Aktivität in Kurs $kurs; nichts angelegt.',
+      );
+    }
+    if (nameNormal(found.name) != nameNormal(activity.name)) {
+      throw MoodleFehler(
+        'Ziel von $id: cmid ${activity.cmid} heißt in Moodle „${found.name}", nicht „${activity.name}"; '
+        'nichts angelegt.',
+      );
+    }
+    names[activity.cmid] = found.name;
+  }
+  return names;
+}
+
 Future<String> aktivitaetAnlegen(
   MoodleZugang moodle,
   Freigaben freigaben, {
@@ -114,6 +137,8 @@ Future<(String, int?, bool)> aktivitaetAnlegenMitErgebnis(
   final inhalt = await quelleLesen(quelle, kopf: elementKopfFuer(moodle), modul: typ);
   ({MapDraft draft, int height})? map;
   ({String svgcode, String placestore})? erwarteteKarte;
+  // The names of the linked activities as Moodle shows them.
+  var activityNames = <int, String>{};
   if (typ == 'learningmap') {
     final datei = quelle == null ? null : File(p.join(quelle, 'lernlandkarte.json'));
     if (datei != null && datei.existsSync()) {
@@ -245,6 +270,7 @@ Future<(String, int?, bool)> aktivitaetAnlegenMitErgebnis(
         nativesPlacestore: wertIn(f.felder, 'placestore')!,
         imageUrl: urls.values.single,
         height: upload.height,
+        activityNames: activityNames,
       );
       setze(f.felder, 'svgcode', erwarteteKarte!.svgcode);
       setze(f.felder, 'placestore', erwarteteKarte!.placestore);
@@ -282,6 +308,10 @@ Future<(String, int?, bool)> aktivitaetAnlegenMitErgebnis(
       stand: (s) => {
         'abschnitt': '${s.abschnitt.nummer}|${s.abschnitt.titel}|${s.abschnitt.sichtbar}',
         'vorher': ([...s.vorher]..sort()).join(','),
+        // What the approval shows of the linked activities (map targets).
+        for (final place in map?.draft.places ?? const <MapPlace>[])
+          if (place.activity case final link?)
+            'ziel ${link.cmid}': '${s.struktur.nachCmid[link.cmid]?.modul}|${s.struktur.nachCmid[link.cmid]?.name}',
       },
       zielstand: (s) => {
         'abschnitt': '${s.abschnitt.nummer}|${s.abschnitt.titel}|${s.abschnitt.sichtbar}',
@@ -290,6 +320,8 @@ Future<(String, int?, bool)> aktivitaetAnlegenMitErgebnis(
         for (final e in einstellungen.entries) 'einstellung:${e.key}': '${e.value}',
       },
       anfrage: (s) async {
+        // Every target is checked before anything is uploaded or created.
+        if (map != null) activityNames = _mapTargetNames(map.draft, s.struktur, kurs);
         // Eine Fragensammlung ist eine Aktivität, aber keine Kursseite: Moodle nimmt
         // sie nur im allgemeinen Abschnitt an (gemessen: add=qbank&section=0 -> 200,
         // jeder andere Abschnitt -> 404), und sie steht nicht in der Kursstruktur.
@@ -351,9 +383,14 @@ Future<(String, int?, bool)> aktivitaetAnlegenMitErgebnis(
             ?subscribes,
             ?paket?.hinweis,
             if (einrueckung != null) 'Einrückung: Stufe $einrueckung (gehört zum Anlegen)',
-            if (map != null)
-              'Kartenvorlage: ${map.draft.places.length} Orte, ${map.draft.paths.length} Wege; '
-                  'Ziele bleiben zunächst leer.',
+            if (map != null) ...[
+              'Kartenvorlage: ${map.draft.places.length} Orte, ${map.draft.paths.length} Wege.',
+              for (final place in map.draft.places)
+                switch (place.activity) {
+                  final link? => 'Ziel von ${place.id} → „${activityNames[link.cmid]}" (cmid ${link.cmid})',
+                  null => '${place.id} ohne Ziel${place.title.isEmpty ? '' : ' (geplant: „${place.title}")'}',
+                },
+            ],
           ],
           vergleich: const [],
           knopf: sichtbar ? 'Sichtbar anlegen' : 'Anlegen',

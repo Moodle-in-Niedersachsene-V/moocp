@@ -935,9 +935,12 @@ final List<_Fall> _faelle = [
     r'genau eine \.zip-Datei .*gefunden: 2',
   ),
   (
-    'Lernlandkarte: Ort ohne Ziel',
+    'learning map: a place without target and title',
     _eineWeitere(
       7,
+      dateien: {
+        'lernlandkarte.json': _karteJson(orte: [..._karteOrte.take(2), {'id': 'p3', 'x': 680, 'y': 280}]),
+      },
       extra: {'ziele': Map.fromEntries(_karteZiele.entries.take(2))},
     ),
     r'p3 hat kein Ziel',
@@ -1015,7 +1018,7 @@ final List<_Fall> _faelle = [
         ),
       },
     ),
-    r'Ort 1: "linkedActivity" gibt es nicht. Ziele stehen nicht in lernlandkarte.json.',
+    r'Ort 1: "linkedActivity" gibt es nicht. Ein Ziel steht am Ort',
   ),
   (
     'Lernlandkarte: Ort außerhalb',
@@ -1053,7 +1056,7 @@ final List<_Fall> _faelle = [
     },
     r'genau ein Hintergrundbild',
   ),
-  ('Lernlandkarte ohne Ziele', _eineWeitere(7, extra: {'ziele': 'p1'}), r'Lernlandkarte ohne Ziele'),
+  ('learning map: ziele is not an object', _eineWeitere(7, extra: {'ziele': 'p1'}), r'ziele ist kein Objekt'),
   (
     'Befragung: unbekannter Fragetyp',
     _eineWeitere(8, dateien: {'befragung.json': '[{"typ": "schieberegler", "text": "Z"}]'}),
@@ -1204,6 +1207,26 @@ final List<_Fall> _gute = [
     r'OK --',
   ),
   ('alle weiteren Aktivitäten', (o) => _weitere(o, _alleWeiteren), r'OK -- 26 Aktivitäten, 26 davon'),
+  (
+    'learning map with a planned place',
+    _eineWeitere(7, extra: {'ziele': Map.fromEntries(_karteZiele.entries.take(2))}),
+    r'p3 ist ein geplanter Ort',
+  ),
+  (
+    'learning map with targets at its places, as after transfer',
+    _eineWeitere(
+      7,
+      dateien: {
+        'lernlandkarte.json': _karteJson(
+          orte: [
+            for (final (i, o) in _karteOrte.indexed) {...o, 'ziel': {'cmid': i + 1, 'name': 'ZZ Ziel'}},
+          ],
+        ),
+      },
+      extra: {'ziele': null},
+    ),
+    r'OK --',
+  ),
 ];
 
 // ---- Der Stand in Moodle ---------------------------------------------------

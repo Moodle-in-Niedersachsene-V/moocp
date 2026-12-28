@@ -23,8 +23,8 @@ bool? _jaNein(Object? w) {
 /// Setzt ein einzelnes Steuerelement in [f]; gibt den neuen lesbaren Wert
 /// zurück (wie [steuerWert]). Auswahl: Text oder value einer Option;
 /// Kontrollkästchen: ja oder nein.
-String steuerSetzen(dom.Element form, Felder f, dom.Element e, Object? wert, String wo) {
-  final name = e.attributes['name']!;
+String steuerSetzen(dom.Element form, Felder f, dom.Element e, Object? wert, String wo, {String? feldname}) {
+  final name = feldname ?? controlName(e) ?? '';
   if (istGeheim(form, e)) {
     throw MoodleFehler('$wo: Dieses Kennwort oder diesen Schlüssel setzt die App nicht; die KI erfährt nur, '
         'ob er gesetzt ist. Die Lehrkraft trägt ihn in Moodle ein. Nichts geändert.');
@@ -182,7 +182,7 @@ List<Gesetzt> einstellungenSetzen(dom.Element form, Felder f, Map<String, Object
       final n = _setzeDatum(f, z, a.value);
       aus.add(Gesetzt(z.schluessel, z.label, vorher, n));
     } else if (z.steuer.length == 1 || z.typ == 'radio') {
-      var n = steuerSetzen(form, f, z.steuer.first, a.value, z.label);
+      var n = steuerSetzen(form, f, z.steuer.first, a.value, z.label, feldname: z.typ == 'radio' ? z.schluessel : null);
       ({String vorher, String nachher})? klar;
       // Verglichen wird, was beim Zurücklesen dasteht -- sonst schlüge das
       // Entfernen immer fehl, und ein ignoriertes bestünde.
@@ -320,7 +320,7 @@ Set<String> geaenderteFelder(
   return {
     for (final k in einstellungen) ...[
       k,
-      for (final e in zeilen[k]?.steuer ?? const <dom.Element>[]) e.attributes['name']!,
+      for (final e in zeilen[k]?.steuer ?? const <dom.Element>[]) ?controlName(e),
       if (k == overallFeedbackKey) ...['feedbacktext', 'feedbackboundaries', overallFeedbackCounter],
       if (k == choiceOptionsKey) ...['option', 'limit', 'optionid', choiceOptionsCounter],
       if (k == gruppenauswahlSchluessel || k == gruppenlimitsSchluessel) ...[

@@ -86,6 +86,33 @@ Der Testbetrieb läuft wie auf dem Mac aus einem Debug-Bau: `bash tool/linux_bau
 
 Ohne Lehrkraft-Konto, etwa auf einem Rechner ohne die Testumgebung, lässt sich die App selbst mit einer Moodle-Attrappe (ein Programm, das Anmeldung und ein paar Ajax-Antworten mit erfundenen Daten liefert) durchspielen: Anmeldung, MCP-Server und lesende Werkzeuge. Der Testbetrieb lässt Anmeldung nur über https zu; die Attrappe braucht also ein Zertifikat, dem Dart vertraut. Dart liest nur den Zertifikatsordner des Systems (`/etc/ssl/certs`), nicht `SSL_CERT_FILE`; ohne Root geht das in einem Benutzer-Namensraum (`unshare -Urm`) mit einem darübergelegten Ordner (`mount --bind`), in dem das selbst signierte Zertifikat liegt. Für eine Sitzung ohne Bildschirm taugt Xvfb mit `xdotool` zum Bedienen; die Anzeige liest man aus dem Bildspeicher (`Xvfb -fbdir`). Ein Schlüsselbund dafür: `dbus-run-session` mit `gnome-keyring-daemon --unlock`, mit einem eigenen `HOME`, damit nichts in den echten Einstellungen landet.
 
+## Marketplace ohne GitHub durchspielen
+
+Update, Rückruf und „eingestellt“ lassen sich prüfen, ohne im echten Marketplace etwas anzulegen: `tool/test_marketplace.py` baut aus den beiden Beispiel-Plugins einen erfundenen in einem Ordner, und die App liest ihn statt GitHub (`lib/update/test_source.dart`). Das wirkt nur im Debug-Bau mit Testbetrieb **und** in einer zweiten Instanz (`MOOCP_INSTANZ`, siehe auch „Windows: zweite Instanz“); das Update von moocp selbst bleibt unberührt.
+
+```bash
+M=~/.cache/moocp-testmarktplatz
+python3 tool/test_marketplace.py $M new                     # beide Plugins in 1.0.0, braucht dart
+MOOCP_INSTANZ=test MOOCP_TEST_GITHUB=$M/github <Bau>/moocp
+python3 tool/test_marketplace.py $M version beispiel 1.1.0  # Update; mit --rights: neue Zustimmung
+python3 tool/test_marketplace.py $M recall beispiel 1.1.0   # ohne Version: ganzes Plugin
+python3 tool/test_marketplace.py $M discontinue merkblatt
+python3 tool/test_marketplace.py $M restore beispiel        # hebt beides auf
+```
+
+Die App direkt starten, nicht über `tool/linux_start.sh`: Das Skript startet mit `--kein-update`, und damit sucht die App weder beim Start noch auf Klick nach Updates von Plugins. Den Ordner liest sie, wann sie sonst GitHub fragte: beim Öffnen des Marketplace, bei der Suche nach Updates und beim Start höchstens einmal am Tag. Die Archive unter `$M/files` sind für „Plugin aus Datei installieren“.
+
+## Windows: zweite Instanz
+
+`MOOCP_INSTANZ` wirkt auch unter Windows ([E27](../adr/0027-einzelstart-mac.md)): Einstellungen, Protokoll und Plugins liegen in `%APPDATA%\moocp-<name>`, das Fenster heißt „moocp – TESTINSTANZ <name>“, die Brücke mit derselben Variable erreicht nur diese Instanz. Wie unter Linux richtet sie nichts ein, speichert keine Anmeldung und fasst den sicheren Speicher für Geheimnisse von Plugins nicht an. Startskripte wie `tool/linux_start.sh` gibt es für Windows nicht. Für den Testmarktplatz braucht der Rechner Python und Dart (Variable `DART`, wenn `dart` nicht im Suchpfad liegt); `MOOCP_TEST_GITHUB` wird wie `MOOCP_INSTANZ` vor dem Start gesetzt.
+
+Den Debug-Bau mit Testbetrieb baut GitHub (`.github/workflows/debug-build.yml`, Zweig `ci/debug-*`, Artefakt `moocp-windows-debug-testbetrieb`). Er läuft auf einem Windows ohne Visual Studio, weil er die Release-Laufzeit von Visual C++ benutzt (`MOOCP_RELEASE_RUNTIME`); die Debug-Laufzeit darf nicht mitgeliefert werden. Entpackt liegt er neben der installierten App:
+
+```powershell
+$env:MOOCP_INSTANZ = 'test'
+& '<Ordner>\moocp.exe'
+```
+
 ## Wiederholbarer Testplan für beide Instanzen
 
 1. Private Zuordnung aus der lokalen Testumgebung lesen (siehe `CLAUDE.local.md`) und für jede Instanz ausdrücklich Profilkennung, vollständige Adresse, Zugangspfad und freigegebene Testkurse binden. Nichts aus Anzeigenamen oder einer Kursnummer ableiten. Zugangsinhalte nicht lesen. `courses` und `screenshots` nur für den bestätigten Testumfang setzen.

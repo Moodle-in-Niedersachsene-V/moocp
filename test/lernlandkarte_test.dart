@@ -593,6 +593,12 @@ void main() {
     });
   });
 
+  test('a title may carry an added suffix only on a target place', () {
+    expect(titleNamesPlace('A (Zielort)', 'A', target: true), isTrue);
+    expect(titleNamesPlace('A (Zielort)', 'A', target: false), isFalse);
+    expect(titleNamesPlace('A B', 'A', target: true), isFalse);
+  });
+
   test('image size of PNG, rotated JPEG and SVG', () {
     expect(mapHeight('a.png', pngHeader(1600, 900)), 450);
     // Portrait photo: EXIF orientation 6 swaps the dimensions.

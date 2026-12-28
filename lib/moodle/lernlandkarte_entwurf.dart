@@ -259,11 +259,17 @@ MapDraft readMapDraft(Object? template, {int? height}) {
   return (svg: svg, store: store);
 }
 
-/// The name a place carries in the drawing, "" if it has none.
+/// The name a place carries in the drawing, "" if it has none. The label text
+/// comes first: the title of a former target place keeps the plugin's suffix.
 String mapPlaceName(Object? svgcode, String id) {
   if (svgcode is! String) return '';
   try {
-    return _element(XmlDocument.parse(svgcode.trim()), 'title', 'title$id')?.innerText.trim() ?? '';
+    final svg = XmlDocument.parse(svgcode.trim());
+    for (final tag in ['text', 'title']) {
+      final name = _element(svg, tag, '$tag$id')?.innerText.trim() ?? '';
+      if (name.isNotEmpty) return name;
+    }
+    return '';
   } on FormatException {
     return '';
   }

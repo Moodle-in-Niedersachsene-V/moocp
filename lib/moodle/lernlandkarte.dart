@@ -4,6 +4,7 @@ import 'dart:io';
 import 'package:crypto/crypto.dart';
 import 'package:html/dom.dart' as dom;
 import 'package:path/path.dart' as p;
+import 'package:xml/xml.dart';
 
 import '../freigabe.dart';
 import 'formular.dart';
@@ -279,13 +280,20 @@ String _openEmptyLabels(String svg) => svg.replaceAllMapped(
   (m) => '<${m[1]}${m[2] ?? ''}></${m[1]}>',
 );
 
+/// Whether [title] names a place after the activity [name]. The plugin appends
+/// " (…)" to the title of a target place, in the language of the form; the
+/// label text stays the bare name.
+bool titleNamesPlace(String title, String name, {required bool target}) =>
+    title == name || (target && title.startsWith('$name (') && title.endsWith(')'));
+
 /// Moodle darf nur die Beschriftung eines geänderten Orts aus dessen neuem
 /// Aktivitätsnamen erzeugen. Alle anderen SVG-Texte bleiben Teil des Vergleichs.
 bool _gleicheSvgMitNeubeschriftungen(
   Object? vorher,
   Object? nachher,
-  Map<String, String> erwarteteNamen,
-) {
+  Map<String, String> erwarteteNamen, {
+  Set<String> targets = const {},
+}) {
   if (vorher is! String || nachher is! String) return false;
   final before = _openEmptyLabels(vorher);
   var normalisiert = _openEmptyLabels(nachher);
@@ -305,7 +313,9 @@ bool _gleicheSvgMitNeubeschriftungen(
         continue;
       }
       ortsbeschriftungVorhanden = true;
-      if (nachherTreffer.single.group(2) != e.value) return false;
+      // Moodle escapes the name in the drawing.
+      final shown = const XmlDefaultEntityMapping.xml().decode(nachherTreffer.single.group(2)!);
+      if (!titleNamesPlace(shown, e.value, target: tag == 'title' && targets.contains(e.key))) return false;
       final original = vorherTreffer.isEmpty
           ? null
           : vorherTreffer.single.group(2);

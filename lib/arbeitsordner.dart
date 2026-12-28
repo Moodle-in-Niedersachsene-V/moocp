@@ -70,9 +70,9 @@ class Arbeitsordner {
       );
       return (a, a.leeren());
     }
-    // Auf dem Mac teilen sich alle Instanzen des Kontos den Temp-Ordner; eine
-    // zweite (MOOCP_INSTANZ) darf den der normalen App nicht leeren.
-    final zusatz = instanzZusatz(umgebung ?? Platform.environment, linux: false, macos: macos ?? Platform.isMacOS);
+    // Auf dem Mac und unter Windows teilen sich alle Instanzen des Kontos den
+    // Temp-Ordner; eine zweite (MOOCP_INSTANZ) darf den der normalen App nicht leeren.
+    final zusatz = instanzZusatz(umgebung ?? Platform.environment);
     final d = Directory(p.join(temp ?? Directory.systemTemp.path, '$ordnername$zusatz'))..createSync(recursive: true);
     final a = Arbeitsordner(d.resolveSymbolicLinksSync());
     return (a, a.leeren());

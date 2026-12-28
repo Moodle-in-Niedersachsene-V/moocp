@@ -36,7 +36,9 @@ void main() {
 
     final html = built().readAsStringSync();
     expect(html, allOf(contains('<h2>Variante a</h2>'), contains('moocpPrototype'), contains('data:image/svg+xml')));
-    expect(answer, allOf(contains(built().path), contains('Nicht geprüft'), contains('a, b')), reason: answer);
+    // The answer names the resolved path; on Windows the temp folder may be a short 8.3 name.
+    final path = built().resolveSymbolicLinksSync();
+    expect(answer, allOf(contains(path), contains('Nicht geprüft'), contains('a, b')), reason: answer);
     expect(answer, isNot(contains('moocpPrototype')));
     expect(answer.length, lessThan(600), reason: answer);
     expect(moodle.schreibversuche, isEmpty);

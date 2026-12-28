@@ -13,6 +13,7 @@ import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:moocp/einstellungen_ort.dart';
 import 'package:moocp/mcp/bruecke.dart' show werkzeuglisteFuerStart;
 import 'package:moocp/mcp/kanal.dart';
 import 'package:moocp/mcp/kanal_windows.dart';
@@ -476,6 +477,12 @@ void main() {
       expect(pipeName(sid, 'moodle'), r'\\.\pipe\moocp-S-1-5-21-1004336348-1177238915-682003330-1000-moodle');
       expect(pipeName(sid, 'moodle-test'), isNot(pipeName(sid, 'moodle')));
       expect(pipeName('S-1-5-21-1-2-3-1001', 'moodle'), isNot(pipeName(sid, 'moodle')));
+      final normal = pipeName(sid, 'moodle');
+      final environment = umgebungFuerOrte!;
+      addTearDown(() => umgebungFuerOrte = environment);
+      umgebungFuerOrte = {...environment, instanzVariable: 'test'};
+      expect(pipeName(sid, 'moodle'), r'\\.\pipe\moocp.test-' '$sid-moodle');
+      expect(pipeName(sid, 'moodle'), isNot(normal));
     });
 
     test('die Zugriffsliste erlaubt nur der SID des Kontos etwas, geschützt und ohne Vererbung', () {

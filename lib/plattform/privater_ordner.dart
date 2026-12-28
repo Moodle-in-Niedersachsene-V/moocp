@@ -213,7 +213,7 @@ String privaterOrdnerAnlegen(
 String privatesBasisPfad({Map<String, String>? umgebung, String? temp, PrivatSystem? system}) {
   final s = system ?? UnixPrivatSystem();
   final env = umgebung ?? Platform.environment;
-  final zusatz = instanzZusatz(env, linux: Platform.isLinux, macos: Platform.isMacOS);
+  final zusatz = instanzZusatz(env);
   final x = env['XDG_RUNTIME_DIR'];
   if (x != null && p.isAbsolute(x) && _privat(s.angabe(x), s.uid)) return p.join(x, 'moocp$zusatz');
   return p.join(temp ?? Directory.systemTemp.path, 'moocp-${s.uid}$zusatz');

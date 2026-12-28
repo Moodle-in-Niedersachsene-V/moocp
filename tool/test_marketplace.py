@@ -17,6 +17,7 @@ installieren".
 
 import hashlib
 import json
+import os
 import platform
 import shutil
 import subprocess
@@ -47,7 +48,7 @@ def archive_name(name: str, description: dict) -> str:
     version = description['version']
     if 'program' not in description:
         return f'{name}_{version}.moocp'
-    system = 'macos' if sys.platform == 'darwin' else 'linux'
+    system = {'darwin': 'macos', 'win32': 'windows'}.get(sys.platform, 'linux')
     arch = 'arm64' if platform.machine() in ('arm64', 'aarch64') else 'x64'
     return f'{name}_{system}_{arch}_{version}.moocp'
 
@@ -70,7 +71,8 @@ def release(folder: Path, name: str, version: str, rights: bool) -> None:
         for file in sorted(build.rglob('*')):
             z.write(file, file.relative_to(build))
     checksum = f'{hashlib.sha256(archive.read_bytes()).hexdigest()}  {archive.name}\n'
-    Path(f'{archive}.sha256').write_text(checksum, 'utf-8')
+    # As bytes: the app reads the file with LF, also on Windows.
+    Path(f'{archive}.sha256').write_bytes(checksum.encode('utf-8'))
 
     # The folder of the repository shows the latest release only.
     target = folder / 'github' / 'testmarkt' / name
@@ -81,12 +83,21 @@ def release(folder: Path, name: str, version: str, rights: bool) -> None:
     (target / 'plugin.json').write_text(text, 'utf-8')
 
 
+def build_command(target: Path) -> list:
+    """The script that compiles the example plugin; dart from DART, else the search path."""
+    script = EXAMPLES / 'example-plugin'
+    if sys.platform != 'win32':
+        return ['bash', str(script / 'bauen.sh'), str(target)]
+    command = ['powershell', '-ExecutionPolicy', 'Bypass', '-File', str(script / 'bauen.ps1'), '-Ziel', str(target)]
+    return command + (['-Dart', os.environ['DART']] if os.environ.get('DART') else [])
+
+
 def new(folder: Path) -> None:
     if folder.exists() and any(folder.iterdir()) and not list_path(folder).exists():
         sys.exit(f'{folder} is neither empty nor a test marketplace.')
     for part in ('build', 'github', 'files'):
         shutil.rmtree(folder / part, ignore_errors=True)
-    subprocess.run(['bash', str(EXAMPLES / 'example-plugin' / 'bauen.sh'), str(source(folder, 'beispiel'))], check=True)
+    subprocess.run(build_command(source(folder, 'beispiel')), check=True)
     shutil.copytree(EXAMPLES / 'example-skill-plugin' / 'skills', source(folder, 'merkblatt') / 'skills')
     list_path(folder).parent.mkdir(parents=True)
     write_list(folder, {

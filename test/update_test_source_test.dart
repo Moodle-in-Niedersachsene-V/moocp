@@ -1,7 +1,6 @@
 // The folder that replaces GitHub for the marketplace and plugin updates in
 // test mode (lib/update/test_source.dart, docs/agents/testing.md): when it takes
 // effect, and that list, release query and archive come from it.
-@TestOn('linux || mac-os')
 library;
 
 import 'dart:convert';

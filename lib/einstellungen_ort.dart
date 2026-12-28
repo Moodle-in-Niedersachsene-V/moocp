@@ -38,18 +38,18 @@ Map<String, String> get locationEnvironment {
   return Platform.environment;
 }
 
-/// Name einer zweiten Instanz neben der normalen App, unter Linux (#612) und
-/// auf dem Mac (#665): eigene Ordner für Einstellungen (`moocp-<name>`),
-/// Arbeitsordner und Kanal, keine KI-Werkzeuge. Den Schlüsselbund benutzt sie
-/// unter Linux nicht, auf dem Mac mit eigenem Dienstnamen
-/// (plattform/mac_schluesselbund.dart). Gelesen wird sie von App und Brücke.
+/// Name of a second instance next to the normal app (E27): its own folders for
+/// settings (`moocp-<name>`), work files and channel, no AI tools. It leaves the
+/// secret store of the normal app alone; on the Mac it has its own service name
+/// (plattform/mac_schluesselbund.dart). App, bridge and the Windows runner
+/// (windows/runner/main.cpp) read it.
 const instanzVariable = 'MOOCP_INSTANZ';
 
 /// Null ohne die Variable. Ein ungültiger Name ist ein Fehler und fällt nie
 /// auf die Ordner der normalen App zurück.
-String? instanzName(Map<String, String> umgebung, {required bool linux, required bool macos}) {
+String? instanzName(Map<String, String> umgebung) {
   final name = umgebung[instanzVariable];
-  if (!(linux || macos) || name == null || name.isEmpty) return null;
+  if (name == null || name.isEmpty) return null;
   if (!RegExp(r'^[a-z0-9][a-z0-9-]{0,15}$').hasMatch(name)) {
     throw StateError('$instanzVariable: erlaubt sind bis zu 16 Kleinbuchstaben, Ziffern und Bindestriche.');
   }
@@ -57,13 +57,13 @@ String? instanzName(Map<String, String> umgebung, {required bool linux, required
 }
 
 /// Anhang an Ordnernamen einer zweiten Instanz: `-<name>`, sonst leer.
-String instanzZusatz(Map<String, String> umgebung, {required bool linux, required bool macos}) {
-  final name = instanzName(umgebung, linux: linux, macos: macos);
+String instanzZusatz(Map<String, String> umgebung) {
+  final name = instanzName(umgebung);
   return name == null ? '' : '-$name';
 }
 
 /// Ob diese App eine zweite Instanz ist.
-bool get zweiteInstanz => instanzName(locationEnvironment, linux: Platform.isLinux, macos: Platform.isMacOS) != null;
+bool get zweiteInstanz => instanzName(locationEnvironment) != null;
 
 /// `%APPDATA%\moocp` unter Windows, `~/Library/Application Support/moocp` auf
 /// dem Mac, `~/.config/moocp` unter Linux: Einstellungen und Protokoll.
@@ -88,13 +88,13 @@ String einstellungenOrdnerFuer(
     if (heim == null || heim.isEmpty) {
       throw StateError('Der Benutzerordner (HOME) ist nicht gesetzt; die Einstellungen können nicht gespeichert werden.');
     }
-    return p.join(heim, 'Library', 'Application Support', 'moocp${instanzZusatz(umgebung, linux: false, macos: true)}');
+    return p.join(heim, 'Library', 'Application Support', 'moocp${instanzZusatz(umgebung)}');
   }
   if (linux) {
     // XDG Base Directory: $XDG_CONFIG_HOME, wenn gesetzt und absolut (die
     // Spezifikation verlangt, ein relativer Wert wird ignoriert), sonst
     // ~/.config.
-    final ordner = 'moocp${instanzZusatz(umgebung, linux: true, macos: false)}';
+    final ordner = 'moocp${instanzZusatz(umgebung)}';
     final xdg = umgebung['XDG_CONFIG_HOME'];
     if (xdg != null && p.posix.isAbsolute(xdg)) return p.join(xdg, ordner);
     final heim = umgebung['HOME'];
@@ -107,7 +107,7 @@ String einstellungenOrdnerFuer(
   if (appdata == null || appdata.isEmpty) {
     throw StateError('Der Ordner %APPDATA% ist nicht gesetzt; die Einstellungen können nicht gespeichert werden.');
   }
-  return p.join(appdata, 'moocp');
+  return p.join(appdata, 'moocp${instanzZusatz(umgebung)}');
 }
 
 File get einstellungenDatei => File(p.join(einstellungenOrdner, 'einstellungen.json'));

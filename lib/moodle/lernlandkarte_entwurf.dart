@@ -8,7 +8,7 @@ import 'dart:convert';
 import 'package:xml/xml.dart';
 
 import 'image_size.dart';
-import 'lernlandkarte.dart' show titleNamesPlace;
+import 'lernlandkarte.dart' show ortsziel, titleNamesPlace;
 import 'moodle_antwort.dart';
 
 /// The plugin's unit: fixed width, the height follows the image.
@@ -48,6 +48,9 @@ const _switchKeys = {
   'umrandung_verbergen': 'strokeopacity',
 };
 
+/// The longest planned title of a place.
+const _titleLimit = 80;
+
 const _shapeLimit = 'Orte sind Kreise in fester Größe; Form und Größe lassen sich nicht ändern.';
 const _colourLimit = 'Eine Farbe je Ort oder Weg kann das Plugin nicht; Farben gelten für die ganze Karte ("farben").';
 const _fontLimit = 'Schrift und Schriftgröße sind fest.';
@@ -72,6 +75,9 @@ const _limits = {
   'strichart': _lineLimit,
   'boegen': 'Ein Weg hat höchstens einen Bogen ("bogen": {"x", "y"}).',
 };
+
+final _placeId = RegExp(r'^p(0|[1-9][0-9]{0,5})$');
+int _number(String id) => int.parse(id.substring(1));
 
 /// [value] as an object with no other keys than [allowed].
 Map _object(Object? value, Set<String> allowed, String where) {
@@ -172,43 +178,43 @@ MapDraft readMapDraft(Object? template, {int? height}) {
 
   final places = <MapPlace>[];
   for (final (i, raw) in rawPlaces.indexed) {
-    final number = i + 1;
     final place = _object(raw, const {
       'id', 'x', 'y', 'titel', 'beschriftung', 'startort', 'zielort', 'ziel', //
-    }, 'Ort $number');
+    }, 'Ort ${i + 1}');
+    // The editor of the plugin starts at p0 and leaves gaps after deleting.
     final id = place['id'];
-    if (id != 'p$number') {
-      throw MoodleFehler('Ort $number muss "p$number" heißen; die Kennungen laufen von p1 an ohne Lücke.');
+    if (id is! String || !_placeId.hasMatch(id) || places.any((o) => o.id == id)) {
+      throw MoodleFehler('Ort ${i + 1} braucht eine eigene Kennung "p<Nummer>", etwa "p${i + 1}".');
     }
-    final at = point(place['x'], place['y'], 'p$number');
+    final at = point(place['x'], place['y'], id);
     final label = _object(place['beschriftung'] ?? const {'dx': 15, 'dy': 15}, const {
       'dx',
       'dy',
-    }, 'Beschriftung von p$number');
+    }, 'Beschriftung von $id');
     final dx = label['dx'], dy = label['dy'];
     if (dx is! num || dy is! num || dx.abs() > mapWidth || dy.abs() > mapWidth) {
-      throw MoodleFehler('Die Beschriftung von p$number braucht dx und dy, den Abstand zur Mitte des Orts.');
+      throw MoodleFehler('Die Beschriftung von $id braucht dx und dy, den Abstand zur Mitte des Orts.');
     }
     MapActivity? activity;
     if (place['ziel'] case final raw?) {
-      final link = _object(raw, const {'cmid', 'name'}, 'Ziel von p$number');
+      final link = _object(raw, const {'cmid', 'name'}, 'Ziel von $id');
       final cmid = link['cmid'];
       // The longest activity name Moodle stores.
-      final name = _text(link['name'], 1333, 'Der Name des Ziels von p$number');
+      final name = _text(link['name'], 1333, 'Der Name des Ziels von $id');
       if (cmid is! int || cmid < 1 || name.trim().isEmpty) {
-        throw MoodleFehler('Das Ziel von p$number braucht "cmid" und "name", den Namen der Aktivität wie in Moodle.');
+        throw MoodleFehler('Das Ziel von $id braucht "cmid" und "name", den Namen der Aktivität wie in Moodle.');
       }
       activity = (cmid: cmid, name: name);
     }
     places.add((
-      id: 'p$number',
+      id: id,
       x: at.x,
       y: at.y,
-      title: _text(place['titel'], 80, 'Der Titel von p$number'),
+      title: _text(place['titel'], _titleLimit, 'Der Titel von $id'),
       dx: dx,
       dy: dy,
-      start: place['startort'] == null ? null : _flag(place['startort'], '"startort" von p$number'),
-      target: _flag(place['zielort'], '"zielort" von p$number'),
+      start: place['startort'] == null ? null : _flag(place['startort'], '"startort" von $id'),
+      target: _flag(place['zielort'], '"zielort" von $id'),
       activity: activity,
     ));
   }
@@ -218,9 +224,7 @@ MapDraft readMapDraft(Object? template, {int? height}) {
   for (final (i, raw) in rawPaths.indexed) {
     final path = _object(raw, const {'von', 'nach', 'bogen'}, 'Weg ${i + 1}');
     final from = path['von'], to = path['nach'];
-    final a = from is String ? ids.indexOf(from) : -1;
-    final b = to is String ? ids.indexOf(to) : -1;
-    if (a < 0 || b <= a) {
+    if (from is! String || to is! String || !ids.contains(from) || !ids.contains(to) || _number(from) >= _number(to)) {
       throw MoodleFehler(
         'Weg ${i + 1} ($from nach $to) verbindet keine zwei Orte der Karte, und "von" hat die kleinere Nummer.',
       );
@@ -231,10 +235,10 @@ MapDraft readMapDraft(Object? template, {int? height}) {
       final bend = _object(raw, const {'x', 'y'}, 'Bogen von Weg ${i + 1}');
       bow = point(bend['x'], bend['y'], 'Der Bogen von Weg ${i + 1}');
     }
-    if (paths.any((w) => w.from == ids[a] && w.to == ids[b])) {
+    if (paths.any((w) => w.from == from && w.to == to)) {
       throw MoodleFehler('Der Weg von $from nach $to steht zweimal.');
     }
-    paths.add((from: ids[a], to: ids[b], bow: bow));
+    paths.add((from: from, to: to, bow: bow));
   }
   return (
     places: places,
@@ -296,6 +300,70 @@ String mapPlaceName(Object? svgcode, String id) {
 XmlElement? _element(XmlDocument svg, String tag, String id) =>
     svg.rootElement.findAllElements(tag).where((e) => e.getAttribute('id') == id).firstOrNull;
 
+int _nextNumber(List<MapPlace> places) => places.map((o) => _number(o.id)).reduce((a, b) => a > b ? a : b) + 1;
+String _linkId(String id) => 'a${_number(id)}';
+String _pathId(String from, String to) => 'p${_number(from)}_${_number(to)}';
+String _numberText(num n) => n == n.roundToDouble() ? '${n.toInt()}' : '$n';
+
+Map<String, Object?> _placeEntry(MapPlace o) => {
+  'id': o.id,
+  'linkId': _linkId(o.id),
+  'linkedActivity': o.activity?.cmid,
+  'placecolor': null,
+  'visitedcolor': null,
+};
+
+Map<String, Object?> _pathEntry(MapPath w) => {
+  'id': _pathId(w.from, w.to),
+  'fid': w.from,
+  'sid': w.to,
+  'strokecolor': null,
+  'strokedasharray': null,
+  'hidepath': null,
+};
+
+/// If the file says nothing about starting, the first place is it, like in the
+/// editor. A map without any start is possible there, too.
+List<String> _startingPlaces(MapDraft draft) => [
+  for (final o in draft.places)
+    if (o.start == true) o.id,
+  if (draft.places.every((o) => o.start == null)) draft.places.first.id,
+];
+
+XmlElement _tag(String tag, Map<String, String> attributes, [List<XmlNode> children = const []]) => XmlElement(
+  XmlName(tag),
+  [for (final a in attributes.entries) XmlAttribute(XmlName(a.key), a.value)],
+  children,
+  false,
+);
+
+/// The editor's spelling; the plugin reads it by splitting at blanks. The
+/// control point lies twice as far out as the bow it produces.
+String _pathData(MapPlace a, MapPlace b, ({num x, num y})? bow) => bow == null
+    ? 'M ${_numberText(a.x)} ${_numberText(a.y)} L ${_numberText(b.x)} ${_numberText(b.y)}'
+    : 'M ${_numberText(a.x)} ${_numberText(a.y)} Q ${_numberText(2 * bow.x - (a.x + b.x) / 2)} '
+          '${_numberText(2 * bow.y - (a.y + b.y) / 2)}, ${_numberText(b.x)} ${_numberText(b.y)}';
+
+String _placeClass(MapPlace o) => [
+  'learningmap-place learningmap-draggable',
+  if (o.activity == null) 'learningmap-emptyplace',
+  if (o.target) 'learningmap-targetplace',
+].join(' ');
+
+XmlElement _placeNode(MapPlace o, String label) => _tag(
+  'a',
+  {'id': _linkId(o.id), 'xlink:href': '', 'tabindex': '0'},
+  [
+    _tag('circle', {'class': _placeClass(o), 'id': o.id, 'cx': _numberText(o.x), 'cy': _numberText(o.y), 'r': '10'}),
+    _tag('title', {'id': 'title${o.id}'}, [XmlText(label)]),
+    _tag(
+      'text',
+      {'id': 'text${o.id}', 'x': _numberText(o.x), 'y': _numberText(o.y), 'dx': _numberText(o.dx), 'dy': _numberText(o.dy)},
+      [XmlText(label)],
+    ),
+  ],
+);
+
 /// Fills the skeleton like the plugin's editor: background image, alternative
 /// text, paths, places and every placestore entry. Moodle rewrites the style
 /// block from the placestore when saving.
@@ -314,21 +382,11 @@ XmlElement? _element(XmlDocument svg, String tag, String id) =>
     ..setAttribute('height', '$height')
     ..setAttribute('xlink:href', imageUrl);
 
-  String number(num n) => n == n.roundToDouble() ? '${n.toInt()}' : '$n';
-  XmlElement element(String tag, Map<String, String> attributes, [List<XmlNode> children = const []]) => XmlElement(
-    XmlName(tag),
-    [for (final a in attributes.entries) XmlAttribute(XmlName(a.key), a.value)],
-    children,
-    false,
-  );
-  String pathId(MapPath w) => 'p${w.from.substring(1)}_${w.to.substring(1)}';
-  String linkId(MapPlace o) => 'a${o.id.substring(1)}';
-
   for (final (tag, text) in [('title', draft.altTitle), ('desc', draft.altDescription)]) {
     if (text.isEmpty) continue;
     var node = _element(svg, tag, '$tag-${store['mapid']}');
     if (node == null) {
-      node = element(tag, {'id': '$tag-${store['mapid']}'});
+      node = _tag(tag, {'id': '$tag-${store['mapid']}'});
       svg.rootElement.children.insert(0, node);
     }
     node.children
@@ -340,20 +398,7 @@ XmlElement? _element(XmlDocument svg, String tag, String id) =>
   for (final w in draft.paths) {
     final a = draft.places.singleWhere((o) => o.id == w.from);
     final b = draft.places.singleWhere((o) => o.id == w.to);
-    pathNodes.add(
-      element('path', {
-        'class': 'learningmap-path',
-        'id': pathId(w),
-        // The editor's spelling; the plugin reads it by splitting at blanks.
-        // The control point lies twice as far out as the bow it produces.
-        'd': switch (w.bow) {
-          null => 'M ${number(a.x)} ${number(a.y)} L ${number(b.x)} ${number(b.y)}',
-          final bow =>
-            'M ${number(a.x)} ${number(a.y)} Q ${number(2 * bow.x - (a.x + b.x) / 2)} '
-                '${number(2 * bow.y - (a.y + b.y) / 2)}, ${number(b.x)} ${number(b.y)}',
-        },
-      }),
-    );
+    pathNodes.add(_tag('path', {'class': 'learningmap-path', 'id': _pathId(w.from, w.to), 'd': _pathData(a, b, w.bow)}));
   }
   final placeNodes = _element(svg, 'g', 'placesGroup')!.children..clear();
   for (final o in draft.places) {
@@ -362,57 +407,15 @@ XmlElement? _element(XmlDocument svg, String tag, String id) =>
       final a? => activityNames[a.cmid] ?? a.name,
       null => o.title,
     };
-    placeNodes.add(
-      element(
-        'a',
-        {'id': linkId(o), 'xlink:href': '', 'tabindex': '0'},
-        [
-          element('circle', {
-            'class': [
-              'learningmap-place learningmap-draggable',
-              if (o.activity == null) 'learningmap-emptyplace',
-              if (o.target) 'learningmap-targetplace',
-            ].join(' '),
-            'id': o.id,
-            'cx': number(o.x),
-            'cy': number(o.y),
-            'r': '10',
-          }),
-          element('title', {'id': 'title${o.id}'}, [XmlText(label)]),
-          element(
-            'text',
-            {'id': 'text${o.id}', 'x': number(o.x), 'y': number(o.y), 'dx': number(o.dx), 'dy': number(o.dy)},
-            [XmlText(label)],
-          ),
-        ],
-      ),
-    );
+    placeNodes.add(_placeNode(o, label));
   }
 
   store.addAll({
     // The next free number for the editor.
-    'id': draft.places.length + 1,
-    'places': [
-      for (final o in draft.places)
-        {
-          'id': o.id,
-          'linkId': linkId(o),
-          'linkedActivity': o.activity?.cmid,
-          'placecolor': null,
-          'visitedcolor': null,
-        },
-    ],
-    'paths': [
-      for (final w in draft.paths)
-        {'id': pathId(w), 'fid': w.from, 'sid': w.to, 'strokecolor': null, 'strokedasharray': null, 'hidepath': null},
-    ],
-    // If the file says nothing about starting, the first place is it, like in
-    // the editor. A map without any start is possible there, too.
-    'startingplaces': [
-      for (final o in draft.places)
-        if (o.start == true) o.id,
-      if (draft.places.every((o) => o.start == null)) draft.places.first.id,
-    ],
+    'id': _nextNumber(draft.places),
+    'places': [for (final o in draft.places) _placeEntry(o)],
+    'paths': [for (final w in draft.paths) _pathEntry(w)],
+    'startingplaces': _startingPlaces(draft),
     'targetplaces': [
       for (final o in draft.places)
         if (o.target) o.id,
@@ -451,9 +454,12 @@ Map<String, bool> checkMapReadback(
     for (final place in wantStore['places'] as List) {
       final id = (place as Map)['id'] as String;
       final title = _element(got, 'title', 'title$id');
-      final name = _element(want, 'title', 'title$id')!.innerText;
+      final name = _element(want, 'title', 'title$id')?.innerText;
       final target = (wantStore['targetplaces'] as List).contains(id);
-      if (place['linkedActivity'] != null && title != null && titleNamesPlace(title.innerText, name, target: target)) {
+      if (place['linkedActivity'] != null &&
+          title != null &&
+          name != null &&
+          titleNamesPlace(title.innerText, name, target: target)) {
         title.innerText = name;
       }
     }
@@ -476,10 +482,10 @@ Map<String, bool> checkMapReadback(
     for (final rule in RegExp(r'([^{}]+)\{([^{}]*)\}').allMatches(style))
       if (rule[1]!.split(',').any((s) => s.trim() == '#learningmap-svgmap-${wantStore['mapid']} $selector')) rule[2]!,
   ].join(';');
-  bool colour(String selector, String property, String key) => RegExp(
-    '(^|;)\\s*$property:\\s*${wantStore[key]}\\s*(;|\$)',
-    caseSensitive: false,
-  ).hasMatch(rules(selector));
+  // A map built with an older plugin may lack a colour; nothing to compare then.
+  bool colour(String selector, String property, String key) =>
+      wantStore[key] == null ||
+      RegExp('(^|;)\\s*$property:\\s*${wantStore[key]}\\s*(;|\$)', caseSensitive: false).hasMatch(rules(selector));
   Object rest(XmlDocument d) => _canonical(d.rootElement, skip: const {'pathsGroup', 'placesGroup', 'backgroundGroup'});
 
   return {
@@ -530,3 +536,371 @@ String _fileName(String address) =>
     address.contains('draftfile.php/') || address.contains('pluginfile.php/') || address.startsWith('@@PLUGINFILE@@/')
     ? address.split('?').first.split('/').last
     : address;
+
+/// The current state of an existing map in the map format, as far as the format
+/// can express it. Never fails: a map built differently (or broken) yields what
+/// can be read. [activityNames] are the names of the linked activities.
+Map<String, Object?> mapFormat(Object? svgcode, Object? placestore, {Map<int, String> activityNames = const {}}) {
+  XmlDocument? svg;
+  try {
+    svg = XmlDocument.parse('$svgcode'.trim());
+  } on FormatException {
+    svg = null;
+  }
+  final store = placestore is Map ? placestore : const {};
+  XmlElement? find(String tag, String id) => svg == null ? null : _element(svg, tag, id);
+  List<Map> list(String key) => [for (final e in store[key] is List ? store[key] as List : const []) if (e is Map) e];
+  Set<String> marked(String key) => {for (final id in store[key] is List ? store[key] as List : const []) '$id'};
+  num? number(XmlElement? node, String name) {
+    final value = num.tryParse(node?.getAttribute(name) ?? '');
+    return value == null || value != value.roundToDouble() ? value : value.toInt();
+  }
+
+  String text(String tag, String id) => find(tag, id)?.innerText ?? '';
+  final viewBox = (svg?.rootElement.getAttribute('viewBox') ?? '').trim().split(RegExp(r'\s+'));
+  final width = viewBox.length == 4 ? num.tryParse(viewBox[2]) : null;
+  final starting = marked('startingplaces'), targets = marked('targetplaces');
+  final places = <Map<String, Object?>>[];
+  for (final entry in list('places')) {
+    final id = '${entry['id']}';
+    final circle = find('circle', id);
+    final x = number(circle, 'cx'), y = number(circle, 'cy');
+    if (x == null || y == null) continue;
+    final label = find('text', 'text$id');
+    final cmid = ortsziel(entry['linkedActivity']) ?? 0;
+    final title = mapPlaceName(svgcode, id);
+    places.add({
+      'id': id,
+      'x': x,
+      'y': y,
+      // A linked place carries the name of its activity, no title of its own.
+      if (cmid == 0 && title.isNotEmpty && title.runes.length <= _titleLimit) 'titel': title,
+      'beschriftung': {'dx': number(label, 'dx') ?? 15, 'dy': number(label, 'dy') ?? 15},
+      'startort': starting.contains(id),
+      'zielort': targets.contains(id),
+      if (cmid != 0) 'ziel': {'cmid': cmid, 'name': activityNames[cmid] ?? '(nicht im Kurs)'},
+    });
+  }
+  String colour(String key, String fallback) => store[key] is String ? store[key] as String : fallback;
+  final line = colour('strokecolor', '#ffffff');
+  return {
+    'breite': width == null || width == mapWidth ? mapWidth : width,
+    'alternativtext': {
+      'titel': text('title', 'title-${store['mapid']}').trim(),
+      'beschreibung': text('desc', 'desc-${store['mapid']}').trim(),
+    },
+    'farben': {
+      'ort': colour('placecolor', '#c01c28'),
+      'besucht': colour('visitedcolor', '#26a269'),
+      'linie': line,
+      'text': colour('textcolor', line),
+    },
+    'anzeige': {
+      for (final MapEntry(key: name, value: key) in _switchKeys.entries)
+        name: key == 'strokeopacity' ? (num.tryParse('${store[key]}') ?? 1) < 1 : store[key] == true,
+    },
+    'orte': places,
+    'wege': [
+      for (final path in list('paths'))
+        if (path['fid'] is String && path['sid'] is String)
+          {
+            'von': path['fid'],
+            'nach': path['sid'],
+            'bogen': ?_bowOf(find('path', '${path['id']}')?.getAttribute('d')),
+          },
+    ],
+  };
+}
+
+final _pathShape = RegExp(
+  r'^\s*M\s+(-?[\d.]+)\s+(-?[\d.]+)\s+(?:L\s+(-?[\d.]+)\s+(-?[\d.]+)|Q\s+(-?[\d.]+)[\s,]+(-?[\d.]+)[\s,]+(-?[\d.]+)\s+(-?[\d.]+))\s*$',
+);
+
+/// The bow of a path as the editor draws it: the point the curve runs through
+/// at its middle. Null for a straight line and for any other shape.
+Map<String, num>? _bowOf(String? d) {
+  final m = _pathShape.firstMatch(d ?? '');
+  if (m == null || m[5] == null) return null;
+  final n = [for (final i in const [1, 2, 5, 6, 7, 8]) num.parse(m[i]!)];
+  num middle(num control, num a, num b) {
+    final value = (control + (a + b) / 2) / 2;
+    return value == value.roundToDouble() ? value.toInt() : value;
+  }
+
+  return {'x': middle(n[2], n[0], n[4]), 'y': middle(n[3], n[1], n[5])};
+}
+
+/// The [requested] state laid over the [current] one (both in the map format).
+/// What is not named stays. With [complete], `orte` and `wege` are the whole
+/// lists: what is missing is removed, and each entry counts as written.
+Map<String, Object?> mergeMapFormat(Map<String, Object?> current, Map requested, {required bool complete}) {
+  _object(requested, const {'breite', 'orte', 'wege', 'farben', 'anzeige', 'alternativtext'}, 'Die Karte');
+  List<Map> entries(Object? value, String name) {
+    if (value is! List || value.any((e) => e is! Map)) throw MoodleFehler('"$name" ist eine Liste von Objekten.');
+    return value.cast<Map>();
+  }
+
+  List<Map> merged(String name, String Function(Map) key) {
+    final before = entries(current[name], name);
+    if (requested[name] == null) return before;
+    final given = entries(requested[name], name);
+    if (given.map(key).toSet().length != given.length) throw MoodleFehler('"$name" nennt einen Eintrag zweimal.');
+    if (complete) return given;
+    final result = {for (final e in before) key(e): {...e}};
+    for (final e in given) {
+      final entry = result[key(e)] ??= {};
+      entry.addAll(e);
+      // "ziel": null unlinks, "bogen": null straightens.
+      entry.removeWhere((_, value) => value == null);
+    }
+    return result.values.toList();
+  }
+
+  Object? group(String name) {
+    final given = requested[name];
+    if (given != null && given is! Map) throw MoodleFehler('"$name" muss ein JSON-Objekt sein.');
+    return {...?(current[name] as Map?), ...?(given as Map?)};
+  }
+
+  return {
+    'breite': requested['breite'] ?? current['breite'],
+    'orte': merged('orte', (e) => '${e['id']}'),
+    'wege': merged('wege', (e) => '${e['von']} ${e['nach']}'),
+    for (final name in const ['farben', 'anzeige', 'alternativtext']) name: group(name),
+  };
+}
+
+/// A new background image of an existing map.
+typedef MapImage = ({String name, int height, String url});
+
+/// Writes the differences between [before] and [after] into the drawing and the
+/// placestore of an existing map. Everything else stays as it is, including what
+/// the map format does not know. [points] names each difference for the
+/// approval; empty means nothing to write.
+({String svgcode, String placestore, List<String> points, bool placesChanged}) changeMap(
+  MapDraft before,
+  MapDraft after, {
+  required String svgcode,
+  required Map<String, dynamic> placestore,
+  required bool complete,
+  Map<int, String> activityNames = const {},
+  MapImage? image,
+}) {
+  Never unfit(String what) => throw MoodleFehler(
+    'Die Karte lässt sich so nicht ändern, ohne etwas zu verlieren: $what. Nichts geändert.',
+  );
+  final XmlDocument svg;
+  try {
+    svg = XmlDocument.parse(svgcode.trim());
+  } on FormatException {
+    unfit('die Zeichnung ist nicht lesbar');
+  }
+  final store = jsonDecode(jsonEncode(placestore)) as Map<String, dynamic>;
+  final points = <String>[];
+  var drawn = false, placesChanged = false;
+  List list(String key) => store[key] as List;
+  XmlElement need(String tag, String id) => _element(svg, tag, id) ?? unfit('<$tag id="$id"> fehlt');
+  final entries = list('places').whereType<Map>().toList();
+  if (entries.length != before.places.length) unfit('Orte in den Kartendaten fehlen in der Zeichnung');
+  if (list('paths').any((e) => e is! Map || e['fid'] is! String || e['sid'] is! String)) {
+    unfit('Wege stehen nicht so in den Kartendaten, wie das Plugin sie liest (fehlerhaft angelegte Karte)');
+  }
+
+  final old = {for (final o in before.places) o.id: o};
+  final now = {for (final o in after.places) o.id: o};
+  String at(({num x, num y}) p) => '(${_numberText(p.x)}, ${_numberText(p.y)})';
+  String labelOf(String id) => mapPlaceName(svgcode, id);
+  String named(String id) => labelOf(id).isEmpty ? id : '$id „${labelOf(id)}"';
+  String target(MapActivity? a) => a == null ? 'ohne' : '„${activityNames[a.cmid] ?? a.name}" (cmid ${a.cmid})';
+  String yes(bool value) => value ? 'ja' : 'nein';
+  void member(String key, String id, bool on) {
+    if (list(key).contains(id) == on) return;
+    on ? list(key).add(id) : list(key).remove(id);
+  }
+
+  Map path(MapPath w) => list('paths').cast<Map>().firstWhere((e) => e['fid'] == w.from && e['sid'] == w.to);
+  bool same(MapPath a, MapPath b) => a.from == b.from && a.to == b.to;
+
+  for (final w in before.paths) {
+    if (after.paths.any((x) => same(w, x))) continue;
+    final entry = path(w);
+    _element(svg, 'path', '${entry['id']}')?.remove();
+    list('paths').remove(entry);
+    points.add('Weg ${w.from}–${w.to} entfernt');
+    drawn = true;
+  }
+
+  for (final o in before.places) {
+    if (now.containsKey(o.id)) continue;
+    final circle = need('circle', o.id);
+    final link = circle.parentElement;
+    if (link != null && link.name.local == 'a') {
+      link.remove();
+    } else {
+      circle.remove();
+      _element(svg, 'title', 'title${o.id}')?.remove();
+      _element(svg, 'text', 'text${o.id}')?.remove();
+    }
+    list('places').removeWhere((e) => e is Map && e['id'] == o.id);
+    member('startingplaces', o.id, false);
+    member('targetplaces', o.id, false);
+    points.add('Ort ${named(o.id)} entfernt');
+    drawn = placesChanged = true;
+  }
+
+  final starting = _startingPlaces(after).toSet();
+  for (final o in after.places) {
+    final was = old[o.id];
+    final start = was == null || after.places.any((p) => p.start != null) ? starting.contains(o.id) : was.start == true;
+    if (was == null) {
+      final label = o.activity == null ? o.title : activityNames[o.activity!.cmid] ?? o.activity!.name;
+      need('g', 'placesGroup').children.add(_placeNode(o, label));
+      list('places').add(_placeEntry(o));
+      member('startingplaces', o.id, start);
+      member('targetplaces', o.id, o.target);
+      points.add(
+        'Ort ${o.id} neu bei ${at((x: o.x, y: o.y))}, '
+        '${o.activity == null ? 'geplant „${o.title}"' : 'Ziel ${target(o.activity)}'}',
+      );
+      drawn = placesChanged = true;
+      continue;
+    }
+    final changes = <String>[];
+    final moved = was.x != o.x || was.y != o.y;
+    if (moved) changes.add('verschoben von ${at((x: was.x, y: was.y))} nach ${at((x: o.x, y: o.y))}');
+    final shifted = was.dx != o.dx || was.dy != o.dy;
+    if (shifted) changes.add('Beschriftung verschoben');
+    final relinked = was.activity?.cmid != o.activity?.cmid;
+    if (relinked) changes.add('Ziel ${target(was.activity)} → ${target(o.activity)}');
+    final retitled =
+        o.activity == null && (was.title != o.title || (complete && relinked)) && (complete || o.title.isNotEmpty || !relinked);
+    final label = o.activity != null
+        ? (relinked ? activityNames[o.activity!.cmid] ?? o.activity!.name : null)
+        : (retitled ? o.title : null);
+    if (retitled && label != labelOf(o.id)) changes.add('Beschriftung „${labelOf(o.id)}" → „$label"');
+    final retargeted = was.target != o.target;
+    if (retargeted) changes.add('Zielort ${yes(was.target)} → ${yes(o.target)}');
+    final restarted = start != (was.start == true);
+    if (restarted) changes.add('Startort ${yes(was.start == true)} → ${yes(start)}');
+    if (changes.isEmpty) continue;
+    points.add('Ort ${named(o.id)}: ${changes.join('; ')}');
+    if (relinked || retargeted || restarted) placesChanged = true;
+    member('startingplaces', o.id, start);
+    member('targetplaces', o.id, o.target);
+    if (relinked) entries.singleWhere((e) => e['id'] == o.id)['linkedActivity'] = o.activity?.cmid;
+    if (!moved && !shifted && !relinked && !retargeted && label == null) continue;
+    drawn = true;
+    final circle = need('circle', o.id);
+    if (moved) {
+      circle
+        ..setAttribute('cx', _numberText(o.x))
+        ..setAttribute('cy', _numberText(o.y));
+    }
+    if (relinked || retargeted) {
+      final classes = {...(circle.getAttribute('class') ?? '').split(' ')}
+        ..removeAll(['learningmap-emptyplace', 'learningmap-targetplace', ''])
+        ..addAll([if (o.activity == null) 'learningmap-emptyplace', if (o.target) 'learningmap-targetplace']);
+      circle.setAttribute('class', classes.join(' '));
+    }
+    if (moved || shifted || label != null || retargeted) {
+      final text = need('text', 'text${o.id}');
+      if (moved) {
+        text
+          ..setAttribute('x', _numberText(o.x))
+          ..setAttribute('y', _numberText(o.y));
+      }
+      if (shifted) {
+        text
+          ..setAttribute('dx', _numberText(o.dx))
+          ..setAttribute('dy', _numberText(o.dy));
+      }
+      // The title of a target place carries the plugin's suffix; write it anew.
+      final shown = label ?? (retargeted ? text.innerText : null);
+      if (shown != null) {
+        for (final node in [text, need('title', 'title${o.id}')]) {
+          node.children
+            ..clear()
+            ..add(XmlText(shown));
+        }
+      }
+    }
+  }
+
+  for (final w in after.paths) {
+    final was = before.paths.where((x) => same(w, x)).firstOrNull;
+    final a = now[w.from]!, b = now[w.to]!;
+    if (was == null) {
+      need('g', 'pathsGroup').children.add(
+        _tag('path', {'class': 'learningmap-path', 'id': _pathId(w.from, w.to), 'd': _pathData(a, b, w.bow)}),
+      );
+      list('paths').add(_pathEntry(w));
+      points.add('Weg ${w.from}–${w.to} neu${w.bow == null ? '' : ' mit Bogen durch ${at(w.bow!)}'}');
+      drawn = true;
+      continue;
+    }
+    final bent = was.bow != w.bow;
+    if (bent) points.add('Weg ${w.from}–${w.to}: ${w.bow == null ? 'gerade' : 'Bogen durch ${at(w.bow!)}'}');
+    bool moved(String id) => old[id]!.x != now[id]!.x || old[id]!.y != now[id]!.y;
+    if (!bent && !moved(w.from) && !moved(w.to)) continue;
+    final node = need('path', '${path(w)['id']}');
+    if (!bent && !_pathShape.hasMatch(node.getAttribute('d') ?? '')) {
+      unfit('Weg ${w.from}–${w.to} hat eine Form, die das Kartenformat nicht kennt, und sein Ort soll verschoben werden');
+    }
+    node.setAttribute('d', _pathData(a, b, w.bow));
+    drawn = true;
+  }
+
+  const names = {'farben': _colourKeys, 'anzeige': _switchKeys};
+  for (final MapEntry(key: group, value: keys) in names.entries) {
+    for (final MapEntry(key: name, value: key) in keys.entries) {
+      if (before.look[key] == after.look[key]) continue;
+      store[key] = after.look[key];
+      points.add(
+        group == 'farben'
+            ? 'Farbe $name: ${before.look[key]} → ${after.look[key]}'
+            : 'Anzeige $name: ${after.look[key] == true || after.look[key] == 0 ? 'an' : 'aus'}',
+      );
+    }
+  }
+
+  for (final (tag, label, from, to) in [
+    ('title', 'Alternativtext (Titel)', before.altTitle, after.altTitle),
+    ('desc', 'Alternativtext (Beschreibung)', before.altDescription, after.altDescription),
+  ]) {
+    if (from.trim() == to.trim()) continue;
+    var node = _element(svg, tag, '$tag-${store['mapid']}');
+    if (node == null) {
+      node = _tag(tag, {'id': '$tag-${store['mapid']}'});
+      svg.rootElement.children.insert(0, node);
+    }
+    node.children
+      ..clear()
+      ..add(XmlText(to));
+    points.add('$label: „$to"');
+    drawn = true;
+  }
+
+  if (image != null) {
+    svg.rootElement.setAttribute('viewBox', '0 0 $mapWidth ${image.height}');
+    need('image', 'learningmap-background-image')
+      ..setAttribute('width', '$mapWidth')
+      ..setAttribute('height', '${image.height}')
+      ..setAttribute('xlink:href', image.url);
+    store['height'] = image.height;
+    store['width'] = mapWidth;
+    points.add('Neues Hintergrundbild „${image.name}" ($mapWidth × ${image.height})');
+    drawn = true;
+  }
+
+  // The next free number for the editor of the plugin.
+  if (after.places.any((o) => !old.containsKey(o.id))) {
+    final next = _nextNumber(after.places);
+    if ((store['id'] is num ? store['id'] as num : 0) < next) store['id'] = next;
+  }
+  return (
+    svgcode: drawn ? svg.toXmlString() : svgcode,
+    placestore: jsonEncode(store),
+    points: points,
+    placesChanged: placesChanged,
+  );
+}

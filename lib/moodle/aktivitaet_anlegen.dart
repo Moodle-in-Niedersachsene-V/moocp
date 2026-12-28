@@ -63,21 +63,24 @@ Future<(int, String)> _neueAktivitaet(
 }
 
 /// The names of the activities the map's places link to, as Moodle shows them.
-/// Each has to be an activity of course [kurs] with the stated name.
-Map<int, String> _mapTargetNames(MapDraft draft, KursStruktur struktur, int kurs) {
+/// Each has to be an activity of course [kurs] with the stated name. [outcome]
+/// ends the message.
+Map<int, String> mapTargetNames(MapDraft draft, KursStruktur struktur, int kurs, {String outcome = 'nichts angelegt'}) {
   final names = <int, String>{};
   for (final MapPlace(:id, :activity) in draft.places) {
     if (activity == null) continue;
     final found = struktur.nachCmid[activity.cmid];
-    if (found == null || found.modul == 'learningmap') {
+    if (found?.modul == 'learningmap') {
       throw MoodleFehler(
-        'Ziel von $id: cmid ${activity.cmid} ist keine vorhandene Aktivität in Kurs $kurs; nichts angelegt.',
+        'Ziel von $id: cmid ${activity.cmid} ist eine Lernlandkarte; eine Lernlandkarte kann kein Ziel sein; $outcome.',
       );
+    }
+    if (found == null) {
+      throw MoodleFehler('Ziel von $id: cmid ${activity.cmid} ist keine vorhandene Aktivität in Kurs $kurs; $outcome.');
     }
     if (nameNormal(found.name) != nameNormal(activity.name)) {
       throw MoodleFehler(
-        'Ziel von $id: cmid ${activity.cmid} heißt in Moodle „${found.name}", nicht „${activity.name}"; '
-        'nichts angelegt.',
+        'Ziel von $id: cmid ${activity.cmid} heißt in Moodle „${found.name}", nicht „${activity.name}"; $outcome.',
       );
     }
     names[activity.cmid] = found.name;
@@ -321,7 +324,7 @@ Future<(String, int?, bool)> aktivitaetAnlegenMitErgebnis(
       },
       anfrage: (s) async {
         // Every target is checked before anything is uploaded or created.
-        if (map != null) activityNames = _mapTargetNames(map.draft, s.struktur, kurs);
+        if (map != null) activityNames = mapTargetNames(map.draft, s.struktur, kurs);
         // Eine Fragensammlung ist eine Aktivität, aber keine Kursseite: Moodle nimmt
         // sie nur im allgemeinen Abschnitt an (gemessen: add=qbank&section=0 -> 200,
         // jeder andere Abschnitt -> 404), und sie steht nicht in der Kursstruktur.

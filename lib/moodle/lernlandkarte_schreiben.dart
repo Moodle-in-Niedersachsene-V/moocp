@@ -194,7 +194,10 @@ Future<String> lernlandkarteVerknuepfungenSetzen(
           final neu = zielVon(a);
           if (neu != null) {
             final aktivitaet = s.struktur.nachCmid[neu];
-            if (aktivitaet == null || aktivitaet.modul == 'learningmap') {
+            if (aktivitaet?.modul == 'learningmap') {
+              throw MoodleFehler('Ziel cm $neu ist eine Lernlandkarte; eine Lernlandkarte kann kein Ziel sein.');
+            }
+            if (aktivitaet == null) {
               throw MoodleFehler(
                 'Ziel cm $neu ist keine vorhandene Aktivität in diesem Kurs.',
               );

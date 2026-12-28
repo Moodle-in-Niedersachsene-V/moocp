@@ -1,6 +1,6 @@
 // Lernlandkarte. Created like other types. `aendern` sets name, description and
-// options including the completion rule; place targets in placestore only
-// lernlandkarte_verknuepfungen_setzen.
+// options including the completion rule; image, drawing and map data only
+// lernlandkarte_aendern, single targets also lernlandkarte_verknuepfungen_setzen.
 import 'artbeschreibung.dart';
 import 'gemeinsam.dart';
 
@@ -11,7 +11,7 @@ const lernlandkarte = Artbeschreibung(
   modul: 'learningmap',
   bezeichnung: 'Lernlandkarte',
   lesen: {'aktivitaet_lesen'},
-  eigeneWerkzeuge: {'lernlandkarte_zielkontext', 'lernlandkarte_verknuepfungen_setzen'},
+  eigeneWerkzeuge: {'lernlandkarte_zielkontext', 'lernlandkarte_verknuepfungen_setzen', 'lernlandkarte_aendern'},
   anlegen: Anlegen.aktivitaetAnlegen,
   aendern: Aendern.eigenesWerkzeug,
   einstellungen: {

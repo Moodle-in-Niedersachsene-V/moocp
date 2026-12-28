@@ -990,20 +990,20 @@ final List<_Fall> _faelle = [
     r'Weg 1 \(p2 nach p1\)',
   ),
   (
-    'Lernlandkarte: Kennung mit Lücke',
+    'Lernlandkarte: doppelte Kennung',
     _eineWeitere(
       7,
       dateien: {
         'lernlandkarte.json': _karteJson(
           orte: [
             _karteOrte[0],
-            {..._karteOrte[1], 'id': 'p3'},
+            {..._karteOrte[1], 'id': 'p1'},
           ],
           wege: [],
         ),
       },
     ),
-    r'Ort 2 muss "p2" heißen',
+    r'Ort 2 braucht eine eigene Kennung',
   ),
   (
     'Lernlandkarte: Ziel in der Datei',

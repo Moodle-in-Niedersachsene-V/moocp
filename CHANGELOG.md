@@ -16,6 +16,7 @@
 - Lernlandkarten: Beim Anlegen bestimmen Sie das Aussehen: Farben, Anzeigeschalter, gebogene Wege, Lage der Beschriftungen, mehrere Start- und Zielorte, Alternativtext und geplante Orte ohne Ziel.
 - Lernlandkarten: Die KI legt eine Karte samt den Zielen ihrer Orte in einem Auftrag an. Beim Übertragen einer Lernsituation entsteht die Karte zuletzt, gleich verknüpft.
 - Lernlandkarten: Die KI ändert Name, Beschreibung und Abschlussregel einer vorhandenen Karte. Bild, Orte, Wege und Ziele bleiben dabei unverändert.
+- Lernlandkarten: Die KI gestaltet eine vorhandene Karte um – Bild, Orte, Wege, Beschriftungen, Farben, Anzeige und Ziele –, auch eine in Moodle von Hand gebaute. Die Karte behält ihre Adresse, die Freigabe nennt jede Änderung, und der alte Stand lässt sich zurückschreiben.
 - Abstimmungen: Die KI legt sie an und ändert sie, mit Antwortoptionen, Obergrenzen und Zeitraum. Antworten liest moocp nie; sobald jemand abgestimmt hat, entfernt oder leert es keine Option mehr.
 - Feedback (die Moodle-Aktivität): Die KI legt es an und ändert seine Einstellungen, auch die Seite nach der Abgabe. Sie liest die Fragen, legt neue an, ändert, ordnet und löscht sie. Eine Frage löschen oder ihre Auswahl ändern geht nur ohne Abgabe und ohne Seitenumbruch; sonst tun Sie das in Moodle. Antworten liest moocp nie.
 - Foren: Die KI legt sie an und ändert ihre Einstellungen. Bei verbindlichem oder automatischem Abonnement sagt moocp, dass Moodle die Teilnehmenden abonniert; Beiträge liest es dabei nicht.

@@ -83,23 +83,30 @@
     // Without "alles zeigen" what is not reached is not there at all.
     var drawn = shown.filter(function (o) { return l.showAll || active[o.id]; });
     var ids = drawn.map(function (o) { return o.id; });
+    // The first path between the places of two activities, -1 if there is none.
+    function pathBetween(cmidA, cmidB) {
+      var from = shown.filter(function (o) { return o.ziel.cmid === cmidA; });
+      var to = shown.filter(function (o) { return o.ziel.cmid === cmidB; });
+      for (var a = 0; a < from.length; a++) {
+        for (var b = 0; b < to.length; b++) {
+          for (var k = 0; k < paths.length; k++) {
+            var w = paths[k];
+            if ((w.von === from[a].id && w.nach === to[b].id) || (w.nach === from[a].id && w.von === to[b].id)) return k;
+          }
+        }
+      }
+      return -1;
+    }
     var gone = {};
     if (l.wayGone) {
       var order = done.filter(function (cmid) { return shown.some(function (o) { return o.ziel.cmid === cmid; }); });
       for (var i = 0; i + 1 < order.length; i++) {
-        var next = shown.filter(function (o) { return o.ziel.cmid === order[i + 1]; });
-        search: for (var j = i; j >= 0; j--) {
-          var from = shown.filter(function (o) { return o.ziel.cmid === order[j]; });
-          for (var a = 0; a < from.length; a++) {
-            for (var b = 0; b < next.length; b++) {
-              for (var k = 0; k < paths.length; k++) {
-                var w = paths[k];
-                if ((w.von === from[a].id && w.nach === next[b].id) || (w.nach === from[a].id && w.von === next[b].id)) {
-                  gone[k] = true;
-                  break search;
-                }
-              }
-            }
+        // Walked from the last one completed before that a path leads from.
+        for (var j = i; j >= 0; j--) {
+          var walkedPath = pathBetween(order[j], order[i + 1]);
+          if (walkedPath >= 0) {
+            gone[walkedPath] = true;
+            break;
           }
         }
       }
@@ -168,11 +175,11 @@
       return box && (box.x < 0 || box.y < 0 || box.x + box.width > 800 || box.y + box.height > v.height);
     }).map(function (t) { return 'Beschriftung „' + t.textContent + '“ läuft über den Kartenrand und wird abgeschnitten.'; })
       .join(' ');
-    if (l.fog && seen.incomplete && corners.length) fog(svg, places, corners, l.labels ? labels : [], v.height);
+    if (l.fog && seen.incomplete && corners.length) fog(places, corners, l.labels ? labels : [], v.height);
   }
 
   // A rectangle around what is there stays clear.
-  function fog(svg, group, corners, labels, height) {
+  function fog(group, corners, labels, height) {
     var xs = corners.map(function (c) { return c.x; }), ys = corners.map(function (c) { return c.y; });
     labels.forEach(function (t) {
       var box = t.getBBox();

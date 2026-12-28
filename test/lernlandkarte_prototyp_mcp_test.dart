@@ -6,6 +6,7 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 
+import 'hilfen/map_editor_stand_in.dart';
 import 'hilfen/map_prototype_pages.dart';
 import 'hilfen/moodle_doppel.dart';
 import 'hilfen/schreib_pruefstand.dart';
@@ -16,8 +17,12 @@ class _Moodle extends MoodleDoppel {
   /// cmid -> completion tracking of its form ('0' none, '2' automatic).
   final completion = <int, String>{101: '2', 102: '2', 103: '2'};
 
+  /// The editor's modules; a test changes it to another plugin version.
+  String Function(String module) editor = mapEditorSource;
+
   @override
   Future<bool> sonderAnfrage(HttpRequest r, String path, Map<String, String> query) async {
+    if (await serveMapEditor(r, path, editor)) return true;
     final cmid = int.tryParse(query['update'] ?? '');
     if (r.method != 'GET' || path != '/course/modedit.php' || cmid == null) return false;
     r.response
@@ -67,6 +72,56 @@ void main() {
     expect(answer, isNot(contains('moocpPrototype')));
     expect(answer.length, lessThan(600), reason: answer);
     expect(moodle.schreibversuche, isEmpty);
+  });
+
+  test('builds the editor of the instance into the file, without its address', () async {
+    final answer = await build({'a': chainMap()});
+
+    final html = built().readAsStringSync();
+    // The module's definition, as text in the data block.
+    expect(html, contains(r'define(\"mod_learningmap/learningmap\"'));
+    expect(html, isNot(contains('sourceMappingURL=')));
+    expect(answer, isNot(contains('Ohne eingebauten Karteneditor')));
+  });
+
+  test('an editor that does not fit leaves it out and tells the AI what to do', () async {
+    moodle.editor = (module) => module == 'placestore'
+        ? mapEditorSource(module)
+        : mapEditorSource(module)
+              .replaceFirst('"mod_learningmap/placestore"', '"mod_learningmap/placestore","core/modal"');
+
+    final answer = await build({'a': chainMap()});
+
+    expect(built().readAsStringSync(), allOf(contains('"editor":null'), isNot(contains(r'define(\"mod_learningmap'))));
+    expect(
+      answer,
+      allOf([
+        contains('Kartenprototyp geschrieben'),
+        contains('Ohne eingebauten Karteneditor'),
+        contains('core/modal'),
+        contains('window.moocpPrototype.variants'),
+        contains('Befundblock'),
+      ]),
+      reason: answer,
+    );
+    expect(answer, isNot(contains(moodle.basis)), reason: answer);
+  });
+
+  test('a target that is gone is a hint, and its place is missing for learners', () async {
+    final answer = await build({
+      'a': chainMap(
+        second: {
+          'id': 'p2',
+          'x': 350,
+          'y': 200,
+          'ziel': {'cmid': 999, 'name': '(nicht im Kurs)'},
+        },
+      ),
+    });
+
+    expect(answer, allOf(contains('Kartenprototyp geschrieben'), contains('999 ist keine Aktivität')), reason: answer);
+    final html = built().readAsStringSync();
+    expect(html, allOf(contains('"hidden":[999]'), contains('"cmid":999,"name":"(nicht im Kurs)"')));
   });
 
   test('errors of any variant keep the file from being written', () async {

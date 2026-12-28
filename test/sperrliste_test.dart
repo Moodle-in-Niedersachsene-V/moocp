@@ -6,6 +6,7 @@ import 'dart:convert';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:moocp/moodle/browserliste.dart';
 import 'package:moocp/moodle/instanzadresse.dart';
+import 'package:moocp/moodle/lernlandkarte_editor.dart';
 import 'package:moocp/moodle/moodle_zugang.dart';
 import 'package:moocp/moodle/sperrliste.dart';
 import 'package:moocp/plugin/moodle_lesen.dart' show PluginAufrufer;
@@ -305,6 +306,33 @@ void main() {
     }
     expect(z.erlaubt('POST', u('/theme/styles.php/boost/1700000000_1/all')), isFalse);
     expect(z.erlaubt('GET', u('/schule/theme/styles.php/boost/1700000000_1/all')), isFalse);
+  });
+
+  test('map editor (#808): only its two modules, each alone, for the app only', () {
+    final z = MoodleZugang(Protokoll());
+    Uri u(String a) => Uri.parse('https://m.example$a');
+    for (final module in mapEditorModules) {
+      final a = mapEditorModulePath(module);
+      expect(gesperrt(u(a)), isFalse, reason: a);
+      expect(z.erlaubt('GET', u(a)), isTrue, reason: a);
+      expect(z.erlaubtZumLesen(u(a)), isFalse, reason: '$a: kein Lesen für Plugins');
+      expect(z.erlaubt('POST', u(a)), isFalse, reason: a);
+    }
+    for (final a in [
+      // The real revision would deliver every module of the instance.
+      '/lib/requirejs.php/1700000000/mod_learningmap/learningmap.js',
+      '/lib/requirejs.php/-1/mod_learningmap/renderer.js',
+      '/lib/requirejs.php/-1/mod_learningmap/linkmodal.js',
+      '/lib/requirejs.php/-1/mod_learningmap/learningmap-lazy.js',
+      '/lib/requirejs.php/-1/mod_forum/discussion.js',
+      '/lib/requirejs.php/-1/core/first.js',
+      '/lib/requirejs.php/-1/mod_learningmap/learningmap.js?x=1',
+      '/lib/requirejs.php/-1/mod_learningmap/learningmap.js/x',
+      '/lib/requirejs.php?file=/-1/mod_learningmap/learningmap.js',
+      '/lib/jssourcemap.php/mod_learningmap/learningmap.js',
+    ]) {
+      expect(z.erlaubt('GET', u(a)), isFalse, reason: a);
+    }
   });
 
   test('letter steps (#568): only course contexts the app determined itself, only the form', () {

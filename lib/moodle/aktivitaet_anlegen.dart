@@ -64,11 +64,16 @@ Future<(int, String)> _neueAktivitaet(
 
 /// The names of the activities the map's places link to, as Moodle shows them.
 /// Each has to be an activity of course [kurs] with the stated name.
-Map<int, String> mapTargetNames(MapDraft draft, KursStruktur struktur, int kurs) {
+Map<int, String> mapTargetNames(MapDraft draft, KursStruktur struktur, int kurs, {Set<int>? missing}) {
   final names = <int, String>{};
   for (final MapPlace(:id, :activity) in draft.places) {
     if (activity == null) continue;
     final found = struktur.nachCmid[activity.cmid];
+    // With [missing], a cmid without an activity is collected there instead.
+    if (found == null && missing != null) {
+      missing.add(activity.cmid);
+      continue;
+    }
     if (found == null || found.modul == 'learningmap') {
       throw MoodleFehler(
         'Ziel von $id: cmid ${activity.cmid} ist keine vorhandene Aktivität in Kurs $kurs',

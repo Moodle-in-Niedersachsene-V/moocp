@@ -3,8 +3,22 @@
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:moocp/moodle/lernlandkarte_prototyp.dart' show mapPrototypeAssets;
+
 /// The code the app builds into a prototype, read like the bundled asset.
-Future<String> mapPrototypeCode() => File('assets/kartenprototyp/map_prototype.js').readAsString();
+Future<String> mapPrototypeCode() async =>
+    (await Future.wait([for (final a in mapPrototypeAssets) File(a).readAsString()])).join('\n');
+
+/// Serves the editor's modules like requirejs.php, the sources by [source].
+Future<bool> serveMapEditor(HttpRequest r, String path, String Function(String module) source) async {
+  final match = RegExp(r'^/lib/requirejs\.php/-1/mod_learningmap/(\w+)\.js$').firstMatch(path);
+  if (match == null) return false;
+  r.response
+    ..headers.contentType = ContentType('application', 'javascript', charset: 'utf-8')
+    ..write(source(match[1]!));
+  await r.response.close();
+  return true;
+}
 
 const backgroundSvg =
     '<svg xmlns="http://www.w3.org/2000/svg" width="800" height="450">'

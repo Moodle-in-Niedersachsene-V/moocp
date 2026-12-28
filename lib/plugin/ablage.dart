@@ -128,10 +128,9 @@ class SystemGeheimnisSpeicher implements GeheimnisSpeicher {
     return vorgang();
   }
 
-  // Unter Linux fasst eine zweite Instanz (MOOCP_INSTANZ) den Schlüsselbund
-  // nicht an: Der ganze Bestand liegt dort in einem Eintrag, den die normale App
-  // mitbenutzt. Auf dem Mac hat sie einen eigenen Dienstnamen.
-  bool get _gesperrt => _innen == null && _linux && zweiteInstanz;
+  // Under Linux and Windows a second instance leaves the secret store alone: it
+  // is shared with the normal app. On the Mac it has its own service name.
+  bool get _gesperrt => _innen == null && !Platform.isMacOS && zweiteInstanz;
 
   @override
   Future<String?> lesen(String schluessel) async => _gesperrt

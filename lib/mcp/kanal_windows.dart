@@ -53,13 +53,18 @@ import 'dart:typed_data';
 
 import 'package:ffi/ffi.dart';
 
+import '../einstellungen_ort.dart';
 import 'kanal.dart';
 import 'schreiben_mit_frist.dart';
 
 /// Der Name der Pipe: SID des Kontos und Profilname. Die SID besteht nur aus
 /// `S`, Ziffern und Bindestrichen, der Profilname nur aus Kleinbuchstaben,
-/// Ziffern und Bindestrichen ([kanalNameGueltig]).
-String pipeName(String sid, String profil) => r'\\.\pipe\moocp-' '$sid-$profil';
+/// Ziffern und Bindestrichen ([kanalNameGueltig]). A second instance has its
+/// own pipes; the dot keeps them apart from every profile of the normal app.
+String pipeName(String sid, String profil) {
+  final instance = instanzName(locationEnvironment);
+  return r'\\.\pipe\moocp' '${instance == null ? '' : '.$instance'}-$sid-$profil';
+}
 
 /// Ob [sid] wie eine SID aussieht (`S-1-5-21-…`): Nur sie kommt in einen
 /// Pipe-Namen und in die Zugriffsliste.

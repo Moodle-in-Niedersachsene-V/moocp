@@ -8,9 +8,11 @@ Auf dem Mac und unter Linux sperrt ein Unix-Socket `moocp.sock` im Einstellungso
 
 Gründe nach dem Kommentar in `lib/einzelstart.dart`: Eine zweite App würde Einstellungen und Arbeitsordner mit der ersten teilen; der Arbeitsordner wird bei Start und Ende geleert ([E5](0005-ergebnisse-als-dateien.md)). Stirbt die App, bleibt die Socket-Datei liegen; der nächste Start merkt das an der abgelehnten Verbindung und legt sie neu an, so dass keine Sperrdatei den Start blockiert.
 
-## Zweite Instanz für den Testbetrieb (Linux und Mac)
+## Zweite Instanz für den Testbetrieb
 
-Mit `MOOCP_INSTANZ=<name>` (bis zu 16 Kleinbuchstaben, Ziffern, Bindestriche) läuft unter Linux und auf dem Mac (#665) eine zweite App neben der normalen, etwa der Testbau neben der angemeldeten App. Einstellungen, Einzelstart-Socket, Protokoll, Plugins und Sicherungen liegen in `moocp-<name>` statt `moocp`, ebenso Arbeitsordner und MCP-Kanal im Laufzeitordner; die Brücke mit derselben Variable erreicht nur diese Instanz. Die Instanz richtet keine KI-Werkzeuge ein und trägt keine aus, speichert keine Anmeldung und aktualisiert sich nicht. Schlüsselbund und `shared_preferences` hängen an der Programmkennung und wären sonst mit der normalen App geteilt. Unter Linux benutzt sie den Schlüsselbund deshalb gar nicht.
+Mit `MOOCP_INSTANZ=<name>` (bis zu 16 Kleinbuchstaben, Ziffern, Bindestriche) läuft auf allen drei Systemen eine zweite App neben der normalen, etwa der Testbau neben der angemeldeten App. Einstellungen, Einzelstart-Socket, Protokoll, Plugins und Sicherungen liegen in `moocp-<name>` statt `moocp`, ebenso Arbeitsordner und MCP-Kanal im Laufzeitordner; die Brücke mit derselben Variable erreicht nur diese Instanz. Die Instanz richtet keine KI-Werkzeuge ein und trägt keine aus, speichert keine Anmeldung und aktualisiert sich nicht. Schlüsselbund und `shared_preferences` hängen an der Programmkennung und wären sonst mit der normalen App geteilt. Unter Linux benutzt sie den Schlüsselbund deshalb gar nicht.
+
+**Windows** (#826). Mutex und Fenstertitel (`windows/runner/main.cpp`), Einstellungsordner `%APPDATA%\moocp-<name>`, Pipe der Brücke (`moocp.<name>-…`), Arbeitsordner und Plugin-Downloads tragen den Namen. Den sicheren Speicher benutzt die Instanz wie unter Linux nicht, `shared_preferences` schreibt sie nicht. Auf Windows als Ganzes noch nicht geprüft.
 
 **Mac.** Einstellungsordner, Sperre und Kanal liegen unter `~/Library/Application Support/moocp-<name>`, der Ausweichkanal in `/tmp/moocp-<uid>-<name>`. Arbeitsordner und Plugin-Downloads liegen im Temp-Ordner, den alle Instanzen teilen, und tragen dort den Anhang `-<name>`. Im Schlüsselbund hat die Instanz einen eigenen Dienstnamen (`lib/plattform/mac_schluesselbund.dart`): Geheimnisse von Plugins lassen sich dort speichern, ohne die der normalen App zu erreichen ([E26](0026-schluesselbund-mac.md)); Anmeldungen speichert sie trotzdem nicht. `tool/mac_start.sh` startet mit Testbetrieb die Instanz `test` und beendet nur Prozesse dieser Instanz, ohne Instanz nie eine benannte. Als Ganzes auf einem Mac noch nicht geprüft.
 
@@ -18,7 +20,7 @@ Mit `MOOCP_INSTANZ=<name>` (bis zu 16 Kleinbuchstaben, Ziffern, Bindestriche) l�
 
 Verworfen: Einträge im Benutzerprofil anlegen und wieder entfernen: Andere Sitzungen sähen die Testserver, und ein Absturz ließe sie dort liegen.
 
-Verworfen: nur `XDG_CONFIG_HOME` und `XDG_RUNTIME_DIR` umzubiegen. Ein anderer Laufzeitordner trennt Wayland von der Anzeige, die Brücke fiele auf den Kanal der normalen App zurück, und Schlüsselbund wie Einrichtung blieben geteilt. Windows ist offen.
+Verworfen: nur `XDG_CONFIG_HOME` und `XDG_RUNTIME_DIR` umzubiegen. Ein anderer Laufzeitordner trennt Wayland von der Anzeige, die Brücke fiele auf den Kanal der normalen App zurück, und Schlüsselbund wie Einrichtung blieben geteilt.
 
 ## Verworfen
 

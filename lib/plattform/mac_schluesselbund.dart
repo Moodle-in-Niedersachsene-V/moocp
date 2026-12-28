@@ -14,7 +14,7 @@ import '../einstellungen_ort.dart';
 /// Einträge gelten; eine zweite Instanz hat einen eigenen und erreicht die der
 /// normalen App weder lesend noch schreibend.
 MacOsOptions macSchluesselbundOptionen([Map<String, String>? umgebung]) {
-  final name = instanzName(umgebung ?? umgebungFuerOrte ?? Platform.environment, linux: false, macos: true);
+  final name = instanzName(umgebung ?? umgebungFuerOrte ?? Platform.environment);
   return MacOsOptions(
     usesDataProtectionKeychain: false,
     accountName: name == null ? AppleOptions.defaultAccountName : '${AppleOptions.defaultAccountName}.moocp-$name',

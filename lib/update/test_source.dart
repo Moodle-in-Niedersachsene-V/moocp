@@ -3,8 +3,7 @@
 // "discontinued" can be walked through without touching the real marketplace.
 //
 // It takes effect only if everything comes together: a debug build with test
-// mode (testschalter.dart), a second instance (MOOCP_INSTANZ, so never on
-// Windows) and [testSourceVariable]. The second instance has its own settings,
+// mode (testschalter.dart), a second instance (MOOCP_INSTANZ) and [testSourceVariable]. The second instance has its own settings,
 // so an invented recall never ends up in those of the normal app.
 //
 // The allow list (updateliste.dart) checks the addresses first, as always. The

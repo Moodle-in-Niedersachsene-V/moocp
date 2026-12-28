@@ -80,7 +80,7 @@ class PluginDownloads {
       return (pd, pd.leeren());
     }
     // Wie beim Arbeitsordner: eine zweite Instanz auf dem Mac leert ihren eigenen.
-    final zusatz = instanzZusatz(umgebung ?? Platform.environment, linux: false, macos: macos ?? Platform.isMacOS);
+    final zusatz = instanzZusatz(umgebung ?? Platform.environment);
     final roh = p.normalize(p.absolute(basis ?? Directory.systemTemp.path, '$ordnername$zusatz'));
     final d = Directory(roh)..createSync(recursive: true);
     final lang = d.resolveSymbolicLinksSync();

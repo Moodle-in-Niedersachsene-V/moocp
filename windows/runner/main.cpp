@@ -3,6 +3,7 @@
 #include <windows.h>
 
 #include <algorithm>
+#include <string>
 
 #include "flutter_window.h"
 #include "utils.h"
@@ -20,7 +21,7 @@ namespace {
 // Dart-Code kommt. Den Mutex gibt Windows frei, wenn der Prozess endet, auch
 // nach einem Absturz oder taskkill /F; eine Sperrdatei bliebe dann liegen.
 // „Local\" heißt je Windows-Sitzung, so wie die Ordner je Benutzer liegen.
-constexpr const wchar_t kSperre[] = L"Local\\moocp";
+const std::wstring kSperre = L"Local\\moocp";
 
 // Wie claudeEntfernenSchalter in lib/einrichtung.dart. Dieser Aufruf aus der
 // Deinstallation bleibt ohne Sperre: Er fasst weder Arbeitsordner noch
@@ -38,13 +39,27 @@ constexpr const char kClaudeEntfernen[] = "--claude-entfernen";
 constexpr const char kWerkzeugliste[] = "--werkzeugliste";
 constexpr const char kVersion[] = "--version";
 
-constexpr const wchar_t kTitel[] = L"moocp";
+// A second instance next to the normal app (MOOCP_INSTANZ, E27) has its own
+// lock and window title. The name is checked in lib/einstellungen_ort.dart,
+// which refuses to start with an invalid one.
+std::wstring Instanz() {
+  wchar_t name[17];
+  DWORD length = ::GetEnvironmentVariableW(L"MOOCP_INSTANZ", name, 17);
+  return length > 0 && length < 17 ? std::wstring(name, length)
+                                   : std::wstring();
+}
+
+std::wstring Titel() {
+  std::wstring instance = Instanz();
+  return instance.empty() ? L"moocp" : L"moocp \u2013 TESTINSTANZ " + instance;
+}
 
 // Holt das Fenster der laufenden App nach vorn, aus der Minimierung auch.
 // Liefert false, wenn sie (noch oder nicht mehr) keins hat. Die Klasse wie
 // kWindowClassName in win32_window.cpp.
 bool FensterNachVorn() {
-  HWND fenster = ::FindWindowW(L"FLUTTER_RUNNER_WIN32_WINDOW", kTitel);
+  HWND fenster =
+      ::FindWindowW(L"FLUTTER_RUNNER_WIN32_WINDOW", Titel().c_str());
   if (!fenster) {
     return false;
   }
@@ -65,7 +80,9 @@ bool FensterNachVorn() {
 // Der Mutex gehört danach dem Hauptthread und bleibt bis zum Ende des
 // Prozesses; das Handle wird absichtlich nie geschlossen.
 bool AlleinStarten() {
-  HANDLE sperre = ::CreateMutexW(nullptr, TRUE, kSperre);
+  std::wstring instance = Instanz();
+  std::wstring name = instance.empty() ? kSperre : kSperre + (L"-" + instance);
+  HANDLE sperre = ::CreateMutexW(nullptr, TRUE, name.c_str());
   if (!sperre) {
     // Hält ihn eine App mit Administratorrechten, verweigert Windows den
     // Zugriff; auch das heißt: Sie läuft schon.
@@ -126,7 +143,7 @@ int APIENTRY wWinMain(_In_ HINSTANCE instance, _In_opt_ HINSTANCE prev,
   FlutterWindow window(project);
   Win32Window::Point origin(10, 10);
   Win32Window::Size size(1280, 720);
-  if (!window.Create(kTitel, origin, size)) {
+  if (!window.Create(Titel(), origin, size)) {
     return EXIT_FAILURE;
   }
   window.SetQuitOnClose(true);

@@ -1,5 +1,14 @@
 # Project-level configuration.
 cmake_minimum_required(VERSION 3.14)
+
+# The debug build with test mode (.github/workflows/debug-build.yml) runs on a
+# Windows without Visual Studio. Microsoft does not allow shipping the debug
+# runtime, so that build links the release runtime instead.
+if("$ENV{MOOCP_RELEASE_RUNTIME}" STREQUAL "true")
+  set(CMAKE_POLICY_DEFAULT_CMP0091 NEW)
+  set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreadedDLL")
+endif()
+
 project(moocp LANGUAGES CXX)
 
 # The name of the executable created for the application. Change this to change
@@ -42,7 +51,9 @@ function(APPLY_STANDARD_SETTINGS TARGET)
   target_compile_options(${TARGET} PRIVATE /W4 /WX /wd"4100")
   target_compile_options(${TARGET} PRIVATE /EHsc)
   target_compile_definitions(${TARGET} PRIVATE "_HAS_EXCEPTIONS=0")
-  target_compile_definitions(${TARGET} PRIVATE "$<$<CONFIG:Debug>:_DEBUG>")
+  if(NOT CMAKE_MSVC_RUNTIME_LIBRARY)
+    target_compile_definitions(${TARGET} PRIVATE "$<$<CONFIG:Debug>:_DEBUG>")
+  endif()
 endfunction()
 
 # Flutter library and tool build rules.

@@ -1,4 +1,4 @@
-# Debug-Bau mit Testbetrieb für Linux (E20, docs/agents/testing.md). Er läuft auf
+# Debug-Bau mit Testbetrieb für Linux und Windows (E20, docs/agents/testing.md). Er läuft auf
 # GitHub, damit die Entwicklungsrechner nicht unter dem Flutter-Bau leiden. Der
 # Bau enthält den Testbetrieb (--dart-define=MOOCP_TESTBETRIEB=true) und ist nie
 # für Lehrkräfte bestimmt; das Artefakt lebt drei Tage. Gebaut wird der gepushte
@@ -6,7 +6,7 @@
 # Zugangsdaten: Profile und Zugangsdateien kommen erst beim Start auf dem Rechner.
 # Ein Zweig `ci/debug-ohne-klicks-*` baut zusätzlich den Testbetrieb ohne Klicks
 # (--dart-define=MOOCP_TESTBETRIEB_OHNE_KLICKS=true, E20).
-name: Debug build (Linux, Testbetrieb)
+name: Debug build (Linux und Windows, Testbetrieb)
 run-name: Debug build ${{ github.sha }}
 on:
   push:
@@ -56,5 +56,35 @@ jobs:
         with:
           name: moocp-linux-debug-testbetrieb
           path: dist/*
+          if-no-files-found: error
+          retention-days: 3
+  windows:
+    if: github.repository == 'Moodle-in-Niedersachsene-V/moocp'
+    runs-on: windows-2022
+    timeout-minutes: 45
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/flutter-setup
+      - name: Debug build with test mode
+        env:
+          OHNE_KLICKS: ${{ startsWith(github.ref_name, 'ci/debug-ohne-klicks-') }}
+          MOOCP_RELEASE_RUNTIME: 'true'
+        run: flutter build windows --debug --dart-define=MOOCP_TESTBETRIEB=true --dart-define=MOOCP_TESTBETRIEB_OHNE_KLICKS="$OHNE_KLICKS"
+      - name: Mark and check
+        run: |
+          bundle=build/windows/x64/runner/Debug
+          : > "$bundle/testbetrieb"
+          : > "$bundle/instanzfaehig"
+          echo "${GITHUB_SHA}" > "$bundle/build-commit.txt"
+          test -f "$bundle/moocp-bruecke.exe"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: moocp-windows-debug-testbetrieb
+          path: build/windows/x64/runner/Debug
           if-no-files-found: error
           retention-days: 3

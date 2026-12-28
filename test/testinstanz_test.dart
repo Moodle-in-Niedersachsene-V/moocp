@@ -39,7 +39,7 @@ void main() {
 
     test('ein ungültiger Name fällt nie auf die normale App zurück', () {
       for (final name in ['../x', 'A', 'a/b', '-a', 'a' * 17]) {
-        expect(() => instanzName({instanzVariable: name}, linux: true, macos: false), throwsStateError, reason: name);
+        expect(() => instanzName({instanzVariable: name}), throwsStateError, reason: name);
       }
     });
 
@@ -53,6 +53,13 @@ void main() {
       expect(orte, contains('/tmp/moocp-1000-test/kanal'));
       expect(orte.where((o) => o.contains('/moocp/') || o.contains('moocp-1000/')), isEmpty);
     }, skip: !Platform.isLinux);
+  });
+
+  test('under Windows settings lie next to those of the normal app', () {
+    const normal = {'APPDATA': r'C:\Users\e\AppData\Roaming'};
+    final second = einstellungenOrdnerFuer({...normal, instanzVariable: 'test'}, macos: false);
+    expect(p.basename(second), endsWith('moocp-test'));
+    expect(second, isNot(einstellungenOrdnerFuer(normal, macos: false)));
   });
 
   group('auf dem Mac', () {
@@ -150,5 +157,5 @@ void main() {
       await speicher.loeschen('x');
       await expectLater(speicher.schreiben('x', 'y'), throwsA(isA<SchluesselbundFehler>()));
     });
-  }, skip: !Platform.isLinux);
+  }, skip: Platform.isMacOS);
 }

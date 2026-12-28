@@ -161,6 +161,12 @@ Future<Aenderung?> ordnerVorbereiten(
       ordnerDateienGeaendert(quelle, stand)) {
     throw MoodleFehler('${typName(gespeicherteArt)}: Bilder und Dateien ändern wird nicht unterstützt. Nichts gespeichert.');
   }
+  if (ordnerKarteGeaendert(quelle, stand)) {
+    throw MoodleFehler(
+      'lernlandkarte.json weicht vom gelesenen Stand ab; aendern schreibt die Karte nicht. '
+      'Dafür lernlandkarte_aendern verwenden. Nichts gespeichert.',
+    );
+  }
   final lokal = felderIn(quelle);
   final alt = felderIn(stand);
   // Overall feedback: new ranges have no field yet, dropped ones lose their text.

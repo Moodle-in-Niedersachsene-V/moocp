@@ -17,6 +17,7 @@ import 'formular_lesen.dart';
 import 'formular_transport.dart';
 import 'image_size.dart';
 import 'kurs.dart';
+import 'lernlandkarte.dart' show mapTargetNames;
 import 'lernlandkarte_entwurf.dart';
 import 'moodle_zugang.dart';
 import 'overall_feedback.dart';
@@ -60,36 +61,6 @@ Future<(int, String)> _neueAktivitaet(
     );
   }
   return (neu.single.cmid, neu.single.name);
-}
-
-/// The names of the activities the map's places link to, as Moodle shows them.
-/// Each has to be an activity of course [kurs] with the stated name.
-Map<int, String> mapTargetNames(MapDraft draft, KursStruktur struktur, int kurs, {Set<int>? missing}) {
-  final names = <int, String>{};
-  for (final MapPlace(:id, :activity) in draft.places) {
-    if (activity == null) continue;
-    final found = struktur.nachCmid[activity.cmid];
-    if (found?.modul == 'learningmap') {
-      throw MoodleFehler(
-        'Ziel von $id: cmid ${activity.cmid} ist eine Lernlandkarte; eine Lernlandkarte kann kein Ziel sein',
-      );
-    }
-    if (found == null) {
-      // With [missing], a cmid without an activity is collected there instead.
-      if (missing != null) {
-        missing.add(activity.cmid);
-        continue;
-      }
-      throw MoodleFehler('Ziel von $id: cmid ${activity.cmid} ist keine vorhandene Aktivität in Kurs $kurs');
-    }
-    if (nameNormal(found.name) != nameNormal(activity.name)) {
-      throw MoodleFehler(
-        'Ziel von $id: cmid ${activity.cmid} heißt in Moodle „${found.name}", nicht „${activity.name}"',
-      );
-    }
-    names[activity.cmid] = found.name;
-  }
-  return names;
 }
 
 Future<String> aktivitaetAnlegen(
@@ -148,23 +119,28 @@ Future<(String, int?, bool)> aktivitaetAnlegenMitErgebnis(
   var activityNames = <int, String>{};
   if (typ == 'learningmap') {
     final datei = quelle == null ? null : File(p.join(quelle, 'lernlandkarte.json'));
-    if (datei != null && datei.existsSync()) {
-      final Object? json;
-      try {
-        json = jsonDecode(datei.readAsStringSync(encoding: utf8));
-      } on FormatException {
-        throw MoodleFehler('lernlandkarte.json ist ungültiges JSON; nichts angelegt.');
-      }
-      final images = inhalt.bereiche['backgroundfile'] ?? const {};
-      if (images.length != 1) {
-        throw MoodleFehler(
-          'Eine Lernlandkarte braucht genau ein Hintergrundbild in bereiche/backgroundfile/; nichts angelegt.',
-        );
-      }
-      // Format and image are checked before the approval.
-      final height = mapHeight(images.keys.single, images.values.single);
-      map = (draft: readMapDraft(json, height: height), height: height);
+    if (datei == null || !datei.existsSync()) {
+      // Without it Moodle would keep an empty map that reports as created.
+      throw MoodleFehler(
+        'Eine Lernlandkarte braucht die Datei lernlandkarte.json im Ordner (ordner), dazu das Hintergrundbild in '
+        'bereiche/backgroundfile/; nichts angelegt.',
+      );
     }
+    final Object? json;
+    try {
+      json = jsonDecode(datei.readAsStringSync(encoding: utf8));
+    } on FormatException {
+      throw MoodleFehler('lernlandkarte.json ist ungültiges JSON; nichts angelegt.');
+    }
+    final images = inhalt.bereiche['backgroundfile'] ?? const {};
+    if (images.length != 1) {
+      throw MoodleFehler(
+        'Eine Lernlandkarte braucht genau ein Hintergrundbild in bereiche/backgroundfile/; nichts angelegt.',
+      );
+    }
+    // Format and image are checked before the approval.
+    final height = mapHeight(images.keys.single, images.values.single);
+    map = (draft: readMapDraft(json, height: height), height: height);
   }
   if (typ == 'choice' && !einstellungen.containsKey(choiceOptionsKey)) {
     throw MoodleFehler('Eine Abstimmung braucht Antwortoptionen: einstellungen.antwortoptionen als Liste, '

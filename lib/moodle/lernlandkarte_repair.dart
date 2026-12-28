@@ -16,6 +16,8 @@ List<String> mapDefects(Object? svgcode, Object? placestore) {
   final store = placestore is Map ? placestore : const {};
   final image = _element(svg, 'image', 'learningmap-background-image');
   final paths = store['paths'] is List ? store['paths'] as List : const [];
+  // A map nobody has drawn on yet is the bare skeleton, not a faulty one.
+  if (paths.isEmpty && (store['places'] is! List || (store['places'] as List).isEmpty)) return const [];
   final old = paths.where((e) => e is Map && (e['fid'] == null || e['sid'] == null)).length;
   final size = _viewBox(svg);
   return [

@@ -49,6 +49,19 @@ bool ordnerDateienGeaendert(String quelle, String stand) {
       !b.containsKey(e.key) || !gleicheBytes(e.value, b[e.key]!));
 }
 
+/// Whether the learning map in the folder was edited. `aendern` does not write
+/// it and must not skip it silently.
+bool ordnerKarteGeaendert(String quelle, String stand) {
+  final lokal = File(p.join(quelle, 'lernlandkarte.json'));
+  final gelesen = File(p.join(stand, 'lernlandkarte.json'));
+  if (!lokal.existsSync() || !gelesen.existsSync()) return false;
+  try {
+    return jsonEncode(jsonDecode(lokal.readAsStringSync())) != jsonEncode(jsonDecode(gelesen.readAsStringSync()));
+  } on FormatException {
+    return true;
+  }
+}
+
 String? ordnerElementText(List<int>? bytes) => bytes == null ? null : utf8.decode(bytes, allowMalformed: true);
 
 /// Prüft ein frisch geholtes Formular gegen den Stand beim Lesen. Wirft,

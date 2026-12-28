@@ -1219,6 +1219,26 @@ void main() {
     });
   }
 
+  test('a map without lernlandkarte.json: nothing is uploaded or created', () async {
+    extern.lernlandkarteAnlegen = true;
+    freigaben.stufe = Bestaetigungen.keine;
+    await starten();
+    final image = await File('${ordner.path}/karte/bereiche/backgroundfile/bg.png').create(recursive: true);
+    await image.writeAsBytes(pngHeader(1600, 900));
+
+    final answer = await client.tool('aktivitaet_anlegen', {
+      'kurs': 12,
+      'abschnitt_id': 1,
+      'typ': 'learningmap',
+      'name': 'ZZ Karte',
+      'ordner': 'karte',
+    });
+
+    expect(answer, allOf(contains('lernlandkarte.json'), contains('nichts angelegt')), reason: answer);
+    expect(extern.lernlandkarteSpeicherungen, 0);
+    expect(extern.requests.join('\n'), isNot(contains('repository_ajax')));
+  });
+
   test('a hidden map is created with its targets in one job, without asking on "keine"', () async {
     extern
       ..ortsbeschriftungNeuSchreiben = true

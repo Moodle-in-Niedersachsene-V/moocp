@@ -193,8 +193,9 @@ void main() {
       File(p.join(arbeitsordner.path, 'cm-31', 'lernlandkarte.json'))
           .readAsStringSync(),
     ) as Map;
-    expect(karte['svgcode'], contains('<circle id="p1"/>'));
-    expect((karte['orte'] as List).single['linkedActivity'], 101);
+    // The file holds the map format; a circle without a position has no entry.
+    expect(karte['breite'], 800);
+    expect(karte['orte'], isEmpty);
   });
 
   test('Lernlandkarte: die Übersicht nennt den Verknüpfungsstatus je Ort', () {

@@ -247,6 +247,7 @@ class FormularGelesen implements GelesenerStand {
           '${zielText == null ? '' : ' · $zielText'}',
         );
       }
+      b.writeln('Der Stand im Kartenformat steht in lernlandkarte.json; ändern mit lernlandkarte_aendern.');
     }
     b.write(uebersichtText(auswertungen, dateiinfo));
     final zeigen = [...?artbeschreibung(modul)?.wichtig, gruppenauswahlSchluessel, gruppenlimitsSchluessel, ...gruppierungsSchluessel, ...immerZeigen];
@@ -888,7 +889,10 @@ Future<FormularGelesen> _formularInStandLesen(
   }
 
   if (karte != null) {
-    final json = const JsonEncoder.withIndent('  ').convert(karte);
+    final json = const JsonEncoder.withIndent('  ').convert(
+      mapFormat(karte['svgcode'], karte['placestore'],
+          activityNames: {for (final e in titel.entries) e.key: e.value.$1}, gaps: hinweise),
+    );
     await File(p.join(ziel0.path, 'lernlandkarte.json'))
         .writeAsString(json, encoding: utf8);
     await File(p.join(ziel0.path, '.stand', 'lernlandkarte.json'))

@@ -29,6 +29,7 @@ const _eingebaut = [
   'lernlandkarte_prototyp',
   'lernlandkarte_zielkontext',
   'lernlandkarte_verknuepfungen_setzen',
+  'lernlandkarte_aendern',
   'abschnitt_lesen',
   'aendern',
   'aendern_status',

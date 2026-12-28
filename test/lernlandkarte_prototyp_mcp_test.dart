@@ -124,6 +124,14 @@ void main() {
     expect(html, allOf(contains('"hidden":[999]'), contains('"cmid":999,"name":"(nicht im Kurs)"')));
   });
 
+  test('a long title of an existing map is a hint only', () async {
+    final answer = await build({
+      'a': chainMap(second: {'id': 'p2', 'x': 350, 'y': 200, 'titel': 'ZZ ${'lang ' * 20}'}),
+    });
+
+    expect(answer, allOf(contains('Kartenprototyp geschrieben'), contains('p2: Titel länger als 80')), reason: answer);
+  });
+
   test('errors of any variant keep the file from being written', () async {
     final answer = await build({
       'a': chainMap(),

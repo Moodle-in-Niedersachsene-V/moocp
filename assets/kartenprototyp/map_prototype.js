@@ -41,7 +41,7 @@
 
   function styles(l) {
     return ':host{display:block}p:empty{display:none}button{margin:0 .5em .5em 0}textarea{width:100%;height:12em}'
-      + 'svg{display:block;width:100%;height:auto}iframe{display:block;width:100%;border:0}'
+      + 'svg{display:block;width:100%;height:auto}iframe{display:block;width:100%;border:0}iframe[hidden]{display:none}'
       + '.place{fill:' + l.place + ';stroke:' + l.line + ';stroke-width:3px;stroke-opacity:' + (l.noOutline ? 0 : 1) + '}'
       + '.visited{fill:' + l.visited + '}'
       + '.reachable{cursor:pointer}'

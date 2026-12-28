@@ -197,7 +197,7 @@ _Variant _readVariant(dom.Element element, String id, String folder, String work
   final bytes = _imageBytes(imageName, folder, workFolder);
   final height = mapHeight(imageName, bytes.$1);
 
-  return (id: id, draft: readMapDraft(json, height: height), height: height, image: bytes.$2);
+  return (id: id, draft: readMapDraft(json, height: height, titleLimit: null), height: height, image: bytes.$2);
 }
 
 /// Place id -> linked activity; places without are planned ones.
@@ -282,6 +282,12 @@ Iterable<String> _hints(_Variant v, Set<int> hidden, Set<int> missing) sync* {
   final (:draft, :height, id: _, image: _) = v;
   final targets = _targets(draft);
   final places = draft.places;
+  for (final o in places) {
+    // An existing map may hold it; only creating refuses it.
+    if (o.title.runes.length > 80) {
+      yield '${o.id}: Titel länger als 80 Zeichen; so lässt sich keine neue Karte anlegen.';
+    }
+  }
   if (draft.look['showtext'] == true) {
     for (final o in places) {
       // FreeSans at 20 px: about half the size per character.

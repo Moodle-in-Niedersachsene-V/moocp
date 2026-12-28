@@ -69,15 +69,18 @@ Map<int, String> mapTargetNames(MapDraft draft, KursStruktur struktur, int kurs,
   for (final MapPlace(:id, :activity) in draft.places) {
     if (activity == null) continue;
     final found = struktur.nachCmid[activity.cmid];
-    // With [missing], a cmid without an activity is collected there instead.
-    if (found == null && missing != null) {
-      missing.add(activity.cmid);
-      continue;
-    }
-    if (found == null || found.modul == 'learningmap') {
+    if (found?.modul == 'learningmap') {
       throw MoodleFehler(
-        'Ziel von $id: cmid ${activity.cmid} ist keine vorhandene Aktivität in Kurs $kurs',
+        'Ziel von $id: cmid ${activity.cmid} ist eine Lernlandkarte; eine Lernlandkarte kann kein Ziel sein',
       );
+    }
+    if (found == null) {
+      // With [missing], a cmid without an activity is collected there instead.
+      if (missing != null) {
+        missing.add(activity.cmid);
+        continue;
+      }
+      throw MoodleFehler('Ziel von $id: cmid ${activity.cmid} ist keine vorhandene Aktivität in Kurs $kurs');
     }
     if (nameNormal(found.name) != nameNormal(activity.name)) {
       throw MoodleFehler(

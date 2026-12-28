@@ -87,7 +87,10 @@ function moocpEditorFrame() {
     var paths = el('g', { id: 'pathsGroup' }, svg), places = el('g', { id: 'placesGroup' }, svg);
     var byId = {}, noStartNamed = state.orte.every(function (o) { return o.startort === undefined || o.startort === null; });
     state.orte.forEach(function (o) { byId[o.id] = o; });
-    var store = { id: state.orte.length + 1, places: [], paths: [], startingplaces: [], targetplaces: [] };
+    // New places get numbers above the highest; the others keep theirs, also with
+    // gaps, so that a changed existing map stays the same places.
+    var next = Math.max.apply(null, state.orte.map(function (o) { return Number(o.id.slice(1)); })) + 1;
+    var store = { id: next, places: [], paths: [], startingplaces: [], targetplaces: [] };
     (state.wege || []).forEach(function (w) {
       var a = byId[w.von], b = byId[w.nach], bow = w.bogen;
       var id = 'p' + w.von.slice(1) + '_' + w.nach.slice(1);
@@ -130,24 +133,27 @@ function moocpEditorFrame() {
     return module.default || module;
   }
 
-  // The map format of what the editor holds now.
+  // The map format of what the editor holds now. What was not touched keeps its
+  // value from [before], however exact it was.
   function read(before, known, height) {
     var store = placestoreObject().getPlacestore();
     function node(id) { return document.getElementById(id); }
-    function round(n, max) { return Math.round(Math.min(Math.max(n, 0), max) * 10) / 10; }
-    var ids = {};
-    store.places.forEach(function (p, n) { ids[p.id] = 'p' + (n + 1); });
+    function value(n, old, min, max) {
+      if (old !== undefined && Math.abs(n - old) < 0.01) return old;
+      return Math.round(Math.min(Math.max(n, min), max) * 10) / 10;
+    }
     var places = store.places.map(function (p) {
-      var circle = node(p.id), text = node('text' + p.id);
-      var o = Object.assign({}, known[p.id], {
-        id: ids[p.id],
-        x: round(Number(circle.getAttribute('cx')), 800),
-        y: round(Number(circle.getAttribute('cy')), height)
+      var circle = node(p.id), text = node('text' + p.id), old = known[p.id] || {};
+      var o = Object.assign({}, old, {
+        id: p.id,
+        x: value(Number(circle.getAttribute('cx')), old.x, 0, 800),
+        y: value(Number(circle.getAttribute('cy')), old.y, 0, height)
       });
       if (text) {
+        var offset = old.beschriftung || {};
         o.beschriftung = {
-          dx: Math.round(Number(text.getAttribute('dx')) * 10) / 10,
-          dy: Math.round(Number(text.getAttribute('dy')) * 10) / 10
+          dx: value(Number(text.getAttribute('dx')), offset.dx, -800, 800),
+          dy: value(Number(text.getAttribute('dy')), offset.dy, -800, 800)
         };
         if (!o.ziel) o.titel = text.textContent;
       }
@@ -160,14 +166,18 @@ function moocpEditorFrame() {
       return o;
     });
     var paths = store.paths.map(function (w) {
-      var path = { von: ids[w.fid], nach: ids[w.sid] };
+      var path = { von: w.fid, nach: w.sid };
       var bent = /Q\s+(\S+)\s+([^\s,]+)/.exec(node(w.id).getAttribute('d'));
       if (bent) {
         // The form holds the control point, the format the point the curve runs through.
         var a = node(w.fid), b = node(w.sid);
+        var old = (before.wege || []).filter(function (x) { return x.von === w.fid && x.nach === w.sid; })[0];
+        var bow = old && old.bogen || {};
         path.bogen = {
-          x: round((Number(bent[1]) + (Number(a.getAttribute('cx')) + Number(b.getAttribute('cx'))) / 2) / 2, 800),
-          y: round((Number(bent[2]) + (Number(a.getAttribute('cy')) + Number(b.getAttribute('cy'))) / 2) / 2, height)
+          x: value((Number(bent[1]) + (Number(a.getAttribute('cx')) + Number(b.getAttribute('cx'))) / 2) / 2,
+            bow.x, 0, 800),
+          y: value((Number(bent[2]) + (Number(a.getAttribute('cy')) + Number(b.getAttribute('cy'))) / 2) / 2,
+            bow.y, 0, height)
         };
       }
       return path;

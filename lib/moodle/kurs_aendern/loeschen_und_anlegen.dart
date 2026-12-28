@@ -332,7 +332,7 @@ Future<String> abschnittAnlegen(MoodleZugang moodle, Freigaben freigaben,
   Object? folgeFehler;
   int? neueId;
   var verborgen = false;
-  (Map<String, String>, List<dynamic>)? gefuellt;
+  (Map<String, String>, List<dynamic>, Map<String, Map<String, String>>)? gefuellt;
   FormularGelesen? gelesen;
   KursAbschnitt? abschnittNachher;
 

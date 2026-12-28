@@ -230,28 +230,23 @@ Future<(String, int?, bool)> aktivitaetAnlegenMitErgebnis(
     // Before the first upload: an unknown skeleton stops without a trace.
     if (map != null) readMapSkeleton(wertIn(f.felder, 'svgcode'), wertIn(f.felder, 'placestore'));
     f = await withRepeatedFields(moodle, f, einstellungen, onUnclear: lockUnclear);
-    final (neuGeschrieben, neuGesetzt) = await formularFuellen(
+    final (neuGeschrieben, neuGesetzt, adressen) = await formularFuellen(
       moodle,
       f,
       felder: felder,
       dateien: inhalt.dateien,
-      // The map's background image is uploaded below, its address is needed.
-      bereiche: map == null ? inhalt.bereiche : ({...inhalt.bereiche}..remove('backgroundfile')),
+      bereiche: inhalt.bereiche,
       einstellungen: einstellungen,
       name: f.form.querySelector('input[name="name"]') != null ? name : null,
       was: 'einer ${typName(typ)}',
     );
     if (map case final upload?) {
-      final urls = await bereichSetzen(
-        moodle,
-        f,
-        BereichAenderung('backgroundfile', inhalt.bereiche['backgroundfile']!, const {}),
-      );
       erwarteteKarte = lernlandkarteEntwurfErzeugen(
         upload.draft,
         skeleton: wertIn(f.felder, 'svgcode')!,
         nativesPlacestore: wertIn(f.felder, 'placestore')!,
-        imageUrl: urls.values.single,
+        // Exactly one background image was required above.
+        imageUrl: adressen['backgroundfile']!.values.single,
         height: upload.height,
         activityNames: activityNames,
       );

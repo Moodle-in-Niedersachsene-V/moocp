@@ -57,6 +57,14 @@ final List<Erlaubt> aktivitaetRegeln = List.unmodifiable([
     parameter: (q) => q.length == 1 && istZahl(q['id']),
     lesend: true,
   ),
+  // The map editor for the map prototype (lernlandkarte_editor.dart): these two
+  // modules, each alone (revision -1), and no other script of the instance.
+  Erlaubt(
+    'GET',
+    r'^/lib/requirejs\.php/-1/mod_learningmap/(placestore|learningmap)\.js$',
+    'Module des Karteneditors laden',
+    parameter: (q) => q.isEmpty,
+  ),
   Erlaubt(
     'GET',
     r'^/course/modedit\.php$',

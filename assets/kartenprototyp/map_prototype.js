@@ -4,7 +4,8 @@
 // the appearance of the plugin's style sheet, and gives back the data block.
 //
 // window.moocpPrototype.variants[n] = {id, state, host, setState(state), show()}
-// is the seam for an editor: it changes the state and calls setState.
+// is the seam for an editor: it changes the state and calls setState. The built
+// in editor is the one of the plugin, in a frame per variant (map_editor.js).
 (function () {
   'use strict';
   var SVG = 'http://www.w3.org/2000/svg';
@@ -40,7 +41,7 @@
 
   function styles(l) {
     return ':host{display:block}p:empty{display:none}button{margin:0 .5em .5em 0}textarea{width:100%;height:12em}'
-      + 'svg{display:block;width:100%;height:auto}'
+      + 'svg{display:block;width:100%;height:auto}iframe{display:block;width:100%;border:0}iframe[hidden]{display:none}'
       + '.place{fill:' + l.place + ';stroke:' + l.line + ';stroke-width:3px;stroke-opacity:' + (l.noOutline ? 0 : 1) + '}'
       + '.visited{fill:' + l.visited + '}'
       + '.reachable{cursor:pointer}'
@@ -192,6 +193,42 @@
     }, group);
   }
 
+  // The plugin's editor for [v], in a frame that reaches neither this page nor
+  // the network. It reports every change; the learners' view takes it over when
+  // it is shown again.
+  function editor(v) {
+    var frame = document.createElement('iframe');
+    frame.setAttribute('sandbox', 'allow-scripts');
+    frame.srcdoc = '<!doctype html><meta charset="utf-8"><body><script>(' + moocpEditorFrame + ')()</' + 'script>';
+    window.addEventListener('message', function (e) {
+      if (e.source !== frame.contentWindow) return;
+      if (e.data.moocp === 'ready') {
+        frame.contentWindow.postMessage(
+          { moocp: 'start', modules: data.editor, state: v.state, image: v.image, height: v.height }, '*');
+      } else if (e.data.moocp === 'size') {
+        frame.style.height = e.data.height + 'px';
+        frame.setAttribute('data-ready', '');
+      } else if (e.data.moocp === 'state') {
+        v.state = e.data.state;
+      } else if (e.data.moocp === 'failed') {
+        if (v.editing) edit(v);
+        v.toggle.hidden = true;
+        v.note.textContent = 'Der Karteneditor passt nicht zur Plugin-Version (' + e.data.reason + '). Sag das der KI.';
+      }
+    });
+    return frame;
+  }
+
+  // Between moving things and playing through as a learner.
+  function edit(v) {
+    v.editing = !v.editing;
+    if (v.editing && !v.frame) v.map.after(v.frame = editor(v));
+    v.toggle.textContent = v.editing ? 'Als Lernende ansehen' : 'Karte bearbeiten';
+    v.map.hidden = v.cut.hidden = v.editing;
+    if (v.frame) v.frame.hidden = !v.editing;
+    if (!v.editing) draw(v);
+  }
+
   // The data block of the shown variant, on the clipboard or else in a field.
   function copy(v) {
     var text = JSON.stringify(v.state, null, 2);
@@ -228,14 +265,22 @@
       note: document.createElement('span'),
       cut: document.createElement('p'),
       field: document.createElement('textarea'),
-      setState: function (state) { v.state = state; draw(v); },
+      setState: function (state) {
+        v.state = state;
+        // The editor holds the old state.
+        if (v.frame) { v.frame.remove(); v.frame = null; }
+        if (v.editing) { v.editing = false; edit(v); } else draw(v);
+      },
       show: function () { show(v); }
     };
     v.field.hidden = true;
     v.field.readOnly = true;
+    v.toggle = button('Karte bearbeiten', function () { edit(v); });
+    v.toggle.hidden = !data.editor;
     root.append(
       v.style,
-      button('Von vorn', function () { v.done = []; draw(v); }),
+      v.toggle,
+      button('Von vorn', function () { v.done = []; if (v.editing) edit(v); else draw(v); }),
       button('Stand kopieren', function () { copy(v); }),
       v.note, v.map, v.cut, v.field
     );
@@ -261,7 +306,7 @@
       v.element.hidden = v !== shown;
       switches[n].setAttribute('aria-pressed', String(v === shown));
     });
-    draw(shown);
+    if (!shown.editing) draw(shown);
   }
 
   window.moocpPrototype = { variants: variants };

@@ -227,15 +227,15 @@ void setze(Felder f, String name, String wert) {
 /// Eine gesetzte Einstellung: was vorher dastand, was jetzt, und woran die
 /// Rückleseprobe erkennt, dass es angekommen ist.
 class Gesetzt {
-  Gesetzt(this.schluessel, this.label, this.vorher, this.nachher, this.erwartet,
-      {this.auswahlwert, this.klar, this.entfernt});
+  Gesetzt(this.schluessel, this.label, this.vorher, this.nachher,
+      {this.teile, this.auswahlwert, this.klar, this.entfernt});
   final String schluessel;
   final String label;
   final String vorher;
   final String nachher;
 
-  /// Teiltexte, die der zurückgelesene Wert enthalten muss.
-  final List<String> erwartet;
+  /// Bei einer Zeile mit mehreren Angaben die gesetzten, je Name ein Wert.
+  final Map<String, String>? teile;
   final String? auswahlwert;
 
   /// Vorher und nachher mit verborgenen Werten, nur für die Lehrkraft in der
@@ -256,6 +256,42 @@ class Gesetzt {
   String toString() => '$label: ${_zeige(vorher)} → ${_zeige(nachher)}';
 
   static String _zeige(String w) => w.trim().isEmpty ? '(leer)' : w;
+
+  /// Ob [gelesen], der zurückgelesene Wert der Zeile, zeigt, was gesetzt wurde.
+  /// Ohne [auswahlwert]: Den vergleicht der Aufrufer selbst.
+  bool angekommen(String gelesen) {
+    final t = teile;
+    if (t == null) return _gleich(nachher, gelesen);
+    final da = gelesen.split(' · ');
+    return t.entries.every(
+      (teil) => da.any((d) => d.startsWith('${teil.key}: ') && _gleich(teil.value, d.substring(teil.key.length + 2))),
+    );
+  }
+
+  /// Gleich bis auf Leerraum am Rand; Zahlen als Zahl („5" und „5,00").
+  /// Leer („–" beim Lesen) passt nur zu leer.
+  bool _gleich(String gesendet, String gelesen) {
+    String roh(String s) {
+      final t = s.replaceAll('\r\n', '\n').trim();
+      return t == '–' ? '' : t;
+    }
+
+    final a = roh(gesendet), b = roh(gelesen);
+    if (a == b) return true;
+    // Moodle schreibt Dateitypen um: „pdf" wird „.pdf".
+    if (schluessel.endsWith('filetypes')) return _dateitypen(a) == _dateitypen(b);
+    // Nur mit Komma oder Punkt: „007" bleibt von „7" verschieden.
+    final zahl = RegExp(r'^-?\d+([.,]\d+)?$');
+    return '$a$b'.contains(RegExp('[.,]')) &&
+        zahl.hasMatch(a) &&
+        zahl.hasMatch(b) &&
+        double.parse(a.replaceAll(',', '.')) == double.parse(b.replaceAll(',', '.'));
+  }
+
+  static String _dateitypen(String s) => [
+        for (final t in s.toLowerCase().split(RegExp(r'[,;\s]+')))
+          if (t.isNotEmpty) t.startsWith('.') ? t.substring(1) : t,
+      ].join(',');
 }
 
 class FormularZeile {

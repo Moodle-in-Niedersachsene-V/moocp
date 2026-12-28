@@ -77,7 +77,6 @@ void main() {
         expect(felder.where((e) => e.key == name).map((e) => e.value), [value]);
         final rueck = html_parser.parse(radios(name: name, selected: value)).querySelector('form')!;
         expect(einstellungenLesen(rueck).single.wert, gesetzt.nachher);
-        expect(gesetzt.erwartet, [gesetzt.nachher]);
       }
     }
     final form = html_parser.parse(radios(disabled: '2')).querySelector('form')!;

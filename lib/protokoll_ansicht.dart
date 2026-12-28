@@ -1,4 +1,5 @@
 import 'package:material_ui/material_ui.dart';
+import 'frame_safe_rebuild.dart';
 import 'protokoll.dart';
 
 /// Das Protokoll im Fenster, der neueste Eintrag unten. Steht die Liste ganz
@@ -12,7 +13,7 @@ class ProtokollAnsicht extends StatefulWidget {
   State<ProtokollAnsicht> createState() => _ProtokollAnsichtState();
 }
 
-class _ProtokollAnsichtState extends State<ProtokollAnsicht> {
+class _ProtokollAnsichtState extends State<ProtokollAnsicht> with FrameSafeRebuild {
   static const _symbole = {
     Art.werkzeug: (Icons.smart_toy_outlined, Colors.indigo),
     Art.moodle: (Icons.public, Colors.blueGrey),
@@ -41,10 +42,21 @@ class _ProtokollAnsichtState extends State<ProtokollAnsicht> {
   void initState() {
     super.initState();
     _scroll.addListener(() => _folgen = _unten);
+    widget.protokoll.addListener(scheduleSafeRebuild);
+  }
+
+  @override
+  void didUpdateWidget(ProtokollAnsicht oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.protokoll != widget.protokoll) {
+      oldWidget.protokoll.removeListener(scheduleSafeRebuild);
+      widget.protokoll.addListener(scheduleSafeRebuild);
+    }
   }
 
   @override
   void dispose() {
+    widget.protokoll.removeListener(scheduleSafeRebuild);
     _scroll.dispose();
     super.dispose();
   }
@@ -92,32 +104,26 @@ class _ProtokollAnsichtState extends State<ProtokollAnsicht> {
         Expanded(
           child: NotificationListener<ScrollMetricsNotification>(
             onNotification: _groesseGeaendert,
-            child: ListenableBuilder(
-              listenable: widget.protokoll,
-              builder: (context, _) {
-                final e = widget.protokoll.eintraege;
-                return ListView.builder(
-                  controller: _scroll,
-                  itemCount: e.length,
-                  itemBuilder: (context, i) {
-                    final x = e[i];
-                    final (symbol, farbe) = _symbole[x.art]!;
-                    return ListTile(
-                      dense: true,
-                      leading: Icon(symbol, color: farbe, size: 18),
-                      title: SelectableText(
-                        x.text,
-                        style: const TextStyle(
-                          fontFamily: 'Consolas',
-                          fontSize: 12.5,
-                        ),
-                      ),
-                      trailing: Text(
-                        _zeit(x.zeit),
-                        style: Theme.of(context).textTheme.bodySmall,
-                      ),
-                    );
-                  },
+            child: ListView.builder(
+              controller: _scroll,
+              itemCount: widget.protokoll.eintraege.length,
+              itemBuilder: (context, i) {
+                final x = widget.protokoll.eintraege[i];
+                final (symbol, farbe) = _symbole[x.art]!;
+                return ListTile(
+                  dense: true,
+                  leading: Icon(symbol, color: farbe, size: 18),
+                  title: SelectableText(
+                    x.text,
+                    style: const TextStyle(
+                      fontFamily: 'Consolas',
+                      fontSize: 12.5,
+                    ),
+                  ),
+                  trailing: Text(
+                    _zeit(x.zeit),
+                    style: Theme.of(context).textTheme.bodySmall,
+                  ),
                 );
               },
             ),

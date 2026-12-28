@@ -13,8 +13,9 @@ import 'moodle_antwort.dart';
 /// The plugin's unit: fixed width, the height follows the image.
 const mapWidth = 800;
 
-/// [dx] and [dy] put the label relative to the centre of its place.
-typedef MapPlace = ({String id, num x, num y, String title, num dx, num dy, bool start, bool target});
+/// [dx] and [dy] put the label relative to the centre of its place. [start] is
+/// null if the file says nothing about it.
+typedef MapPlace = ({String id, num x, num y, String title, num dx, num dy, bool? start, bool target});
 
 /// [bow] is the point the curve of a bent path runs through at its middle.
 typedef MapPath = ({String from, String to, ({num x, num y})? bow});
@@ -81,11 +82,15 @@ Map _object(Object? value, Set<String> allowed, String where) {
   return value;
 }
 
-/// An optional text of the file, "" if it is missing.
-String _text(Object? value, int max, String what) {
+/// An optional text of the file, "" if it is missing. [lines]: line breaks and
+/// tabs are allowed.
+String _text(Object? value, int max, String what, {bool lines = false}) {
   value ??= '';
-  if (value is! String || value.runes.length > max || value.runes.any((r) => r < 32 && r != 9 && r != 10)) {
-    throw MoodleFehler('$what ist kein druckbarer Text von höchstens $max Zeichen.');
+  if (value is! String ||
+      value.runes.length > max ||
+      value.runes.any((r) => r < 32 && !(lines && (r == 9 || r == 10)))) {
+    final kind = lines ? 'druckbarer Text' : 'einzeiliger Text';
+    throw MoodleFehler('$what ist kein $kind von höchstens $max Zeichen.');
   }
   return value;
 }
@@ -185,7 +190,7 @@ MapDraft readMapDraft(Object? template, {int? height}) {
       title: _text(place['titel'], 80, 'Der Titel von p$number'),
       dx: dx,
       dy: dy,
-      start: _flag(place['startort'], '"startort" von p$number'),
+      start: place['startort'] == null ? null : _flag(place['startort'], '"startort" von p$number'),
       target: _flag(place['zielort'], '"zielort" von p$number'),
     ));
   }
@@ -218,7 +223,7 @@ MapDraft readMapDraft(Object? template, {int? height}) {
     paths: paths,
     look: _look(template['farben'], template['anzeige']),
     altTitle: _text(alt['titel'], 200, 'Der Titel des Alternativtexts'),
-    altDescription: _text(alt['beschreibung'], 1000, 'Die Beschreibung des Alternativtexts'),
+    altDescription: _text(alt['beschreibung'], 1000, 'Die Beschreibung des Alternativtexts', lines: true),
   );
 }
 
@@ -364,11 +369,12 @@ XmlElement? _element(XmlDocument svg, String tag, String id) =>
       for (final w in draft.paths)
         {'id': pathId(w), 'fid': w.from, 'sid': w.to, 'strokecolor': null, 'strokedasharray': null, 'hidepath': null},
     ],
-    // Without a named start the first place is it, like in the editor.
+    // If the file says nothing about starting, the first place is it, like in
+    // the editor. A map without any start is possible there, too.
     'startingplaces': [
       for (final o in draft.places)
-        if (o.start) o.id,
-      if (!draft.places.any((o) => o.start)) draft.places.first.id,
+        if (o.start == true) o.id,
+      if (draft.places.every((o) => o.start == null)) draft.places.first.id,
     ],
     'targetplaces': [
       for (final o in draft.places)
@@ -440,6 +446,7 @@ Map<String, bool> checkMapReadback(
         ]) &&
         colour('.learningmap-place', 'fill', 'placecolor') &&
         colour('.learningmap-place', 'stroke', 'strokecolor') &&
+        colour('.learningmap-place', 'stroke-opacity', 'strokeopacity') &&
         colour('.learningmap-place.learningmap-visited', 'fill', 'visitedcolor') &&
         colour('.learningmap-path', 'stroke', 'strokecolor') &&
         colour('text', 'fill', 'textcolor') &&

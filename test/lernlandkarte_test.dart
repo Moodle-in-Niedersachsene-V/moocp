@@ -431,6 +431,30 @@ void main() {
     expect(byId('desc-native-id').innerText, 'Eine Insel');
   });
 
+  test('create: p1 is the start only if no place says anything about starting', () {
+    final k = lernlandkarteEntwurfErzeugen(
+      readMapDraft({
+        ...template,
+        'orte': [for (final o in template['orte'] as List) {...o as Map, 'startort': false}],
+      }, height: 450),
+      skeleton: mapSkeleton(),
+      nativesPlacestore: native,
+      imageUrl: uploadUrl,
+      height: 450,
+    );
+    expect((jsonDecode(k.placestore) as Map)['startingplaces'], isEmpty);
+  });
+
+  test('titles are a single line', () {
+    final place = (styled['orte'] as List).first as Map;
+    for (final wrong in [
+      {...styled, 'orte': [{...place, 'titel': 'zwei\nZeilen'}], 'wege': <Object>[]},
+      {...styled, 'alternativtext': {'titel': 'mit\tTab'}},
+    ]) {
+      expect(() => readMapDraft(wrong, height: 450), throwsA(isA<MoodleFehler>()));
+    }
+  });
+
   test('the map file names the limit for what the plugin cannot do', () {
     final place = (styled['orte'] as List).first as Map;
     final path = (styled['wege'] as List).first as Map;
@@ -536,6 +560,12 @@ void main() {
       Map<String, bool> styledCheck(String svg, Map<String, dynamic> s) => checkMapReadback(k, svg, s, draft: '4711');
       final svg = fromMoodle(k);
       expect(styledCheck(svg.replaceAll('Eine Insel', ''), store)['Aussehen der Karte'], false);
+      // The hidden outline is in the style block, too: wrong or missing opacity.
+      for (final opacity in ['stroke-opacity: 1;', '']) {
+        final wrong = svg.replaceAll('stroke-opacity: 0;', opacity);
+        expect(wrong, isNot(svg));
+        expect(styledCheck(wrong, store)['Aussehen der Karte'], false);
+      }
       expect(styledCheck(svg, {...store, 'slicemode': false})['Aussehen der Karte'], false);
       expect(
         styledCheck(svg, {

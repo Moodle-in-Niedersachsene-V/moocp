@@ -17,7 +17,7 @@ String restyleLikeMoodle(String svg, Map<String, dynamic> s) => svg.replaceAll(
   RegExp(r'<style[\s\S]*style>'),
   '<style id="learningmap-svgstyle" type="text/css">\n'
   '#learningmap-svgmap-${s['mapid']} .learningmap-place {\n    fill: ${s['placecolor']};\n'
-  '    stroke: ${s['strokecolor']};\n}\n'
+  '    stroke: ${s['strokecolor']};\n    stroke-opacity: ${s['strokeopacity']};\n}\n'
   '#learningmap-svgmap-${s['mapid']} .learningmap-place.learningmap-visited { fill: ${s['visitedcolor']}; }\n'
   '#learningmap-svgmap-${s['mapid']} .learningmap-path {\n    stroke: ${s['strokecolor']};\n    fill: none;\n}\n'
   '#learningmap-svgmap-${s['mapid']} text { fill: ${s['textcolor']}; '

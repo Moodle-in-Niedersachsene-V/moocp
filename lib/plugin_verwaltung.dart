@@ -170,8 +170,7 @@ class _PluginsBereichState extends State<PluginsBereich> {
   /// Ansicht.
   String? _zielgruppeOhneEinstellungen;
 
-  /// Gefundene Updates je Plugin-Ordner.
-  final _updates = <String, PluginUpdatePruefung>{};
+  Map<String, PluginUpdatePruefung> get _updates => widget.plugins.foundUpdates;
   bool _sucht = false;
 
   /// Zeilen, für die gerade geladen und installiert wird.

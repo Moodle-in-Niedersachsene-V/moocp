@@ -275,8 +275,8 @@ void _weitere(String ordner, List<_Weitere> eintraege) {
 const _intro = {'introeditor.html': '<p>Für die Reflexion.</p>\n'};
 const _karteOrte = [
   {'id': 'p1', 'x': 120, 'y': 280, 'titel': 'Grundlagen'},
-  {'id': 'p2', 'x': 500, 'y': 180, 'titel': 'Aufteilung'},
-  {'id': 'p3', 'x': 880, 'y': 280, 'titel': 'Umsetzung'},
+  {'id': 'p2', 'x': 400, 'y': 180, 'titel': 'Aufteilung'},
+  {'id': 'p3', 'x': 680, 'y': 280, 'titel': 'Umsetzung'},
 ];
 const _karteWege = [
   {'von': 'p1', 'nach': 'p2'},
@@ -292,7 +292,7 @@ const _karteZiele = {
 };
 
 String _karteJson({List<Map<String, Object?>>? orte, List<Map<String, Object?>>? wege}) =>
-    jsonEncode({'orte': orte ?? _karteOrte, 'wege': wege ?? _karteWege});
+    jsonEncode({'breite': 800, 'orte': orte ?? _karteOrte, 'wege': wege ?? _karteWege});
 
 final List<_Weitere> _alleWeiteren = [
   (
@@ -1030,7 +1030,12 @@ final List<_Fall> _faelle = [
         ),
       },
     ),
-    r'p1 braucht x von 0 bis 1000',
+    r'p1 braucht x von 0 bis 800 und y von 0 bis 448',
+  ),
+  (
+    'learning map: former 1000 × 560 format',
+    _eineWeitere(7, dateien: {'lernlandkarte.json': jsonEncode({'orte': _karteOrte, 'wege': _karteWege})}),
+    r'bisherige Format \(1000 × 560\)',
   ),
   (
     'Lernlandkarte ohne Hintergrundbild',
@@ -1039,6 +1044,14 @@ final List<_Fall> _faelle = [
       File(p.join(o, 'lernweg', 'bereiche', 'backgroundfile', 'hintergrund.svg')).deleteSync();
     },
     r'Lernlandkarte ohne Hintergrundbild',
+  ),
+  (
+    'Lernlandkarte mit zwei Hintergrundbildern',
+    (o) {
+      _eineWeitere(7)(o);
+      File(p.join(o, 'lernweg', 'bereiche', 'backgroundfile', 'zweites.svg')).writeAsStringSync(_karteBild);
+    },
+    r'genau ein Hintergrundbild',
   ),
   ('Lernlandkarte ohne Ziele', _eineWeitere(7, extra: {'ziele': 'p1'}), r'Lernlandkarte ohne Ziele'),
   (

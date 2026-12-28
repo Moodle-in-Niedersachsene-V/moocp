@@ -33,6 +33,7 @@ import 'package:path/path.dart' as p;
 
 import 'hilfen/basispfad.dart';
 import 'hilfen/fake_anmelde_browser.dart';
+import 'hilfen/map_skeleton.dart';
 import 'hilfen/notbremse.dart';
 import 'mcp_client.dart';
 
@@ -89,6 +90,7 @@ class _Moodle {
   int naechste = 1000;
   int restoreZiel = 0;
   bool nativeZielverweise = false;
+  List<int> background = [1, 2, 3, 4];
   int erinnerungMinute = 23;
   bool erinnerungAktiv = false;
   String dateiInhalt = 'Eigene Dateiprobe';
@@ -293,7 +295,7 @@ class _Moodle {
     entwurf++;
     if (x.modul == 'learningmap') {
       final dateiliste = x.backgroundImage
-          ? '"list":[{"type":"file","filepath":"/","filename":"background.png","size":4,"datemodified":1,"url":"$basis/draftfile.php/55/user/draft/9/background.png"}]'
+          ? '"list":[{"type":"file","filepath":"/","filename":"background.png","size":${background.length},"datemodified":1,"url":"$basis/draftfile.php/55/user/draft/9/background.png"}]'
           : '"list":[]';
       return seite(
         '''<form class="mform" action="$basispfad/course/modedit.php" method="post">
@@ -303,7 +305,7 @@ class _Moodle {
         <select name="visible"><option value="0" ${x.sichtbar ? '' : 'selected'}>Verborgen</option><option value="1" ${x.sichtbar ? 'selected' : ''}>Sichtbar</option></select>
         <textarea name="introeditor[text]">${const HtmlEscape().convert(x.intro)}</textarea><input name="introeditor[itemid]" value="$entwurf">
         <input type="hidden" name="backgroundfile" value="${entwurf + 1000}">
-        <textarea name="svgcode">${const HtmlEscape().convert(svgFuer(x).replaceAll("ENTWURF", "$entwurf"))}</textarea>
+        <textarea name="svgcode">${const HtmlEscape().convert(svgFuer(x).replaceAll("ENTWURF", "$entwurf").replaceAll('/user/draft/9/', '/user/draft/${entwurf + 1000}/'))}</textarea>
         <input type="hidden" name="placestore" value='${const HtmlEscape().convert(x.placestore!)}'>
         <div class="fitem row" id="fitem_id_completionexpected"><div class="col-form-label">Erwarteter Abschluss</div><div class="felement" data-fieldtype="date_time_selector">
         <select name="completionexpected[year]"><option value="2026" selected>2026</option></select>
@@ -547,7 +549,7 @@ class _Moodle {
         return;
       } else if (path == '/draftfile.php/55/user/draft/9/background.png') {
         r.response.headers.contentType = ContentType.binary;
-        r.response.add([1, 2, 3, 4]);
+        r.response.add(background);
         await r.response.close();
         return;
       } else if (RegExp(r'^/draftfile\.php/55/user/draft/\d+/zz-bild\.png$').hasMatch(path)) {
@@ -626,8 +628,9 @@ class _Moodle {
                 (ort as Map)['id']: (ort['linkedActivity'] as num?)?.toInt(),
             };
             x.placestore = f['placestore'];
-            x.svgcode = f['svgcode']!;
-            final karte = jsonDecode(x.placestore!) as Map;
+            final karte = jsonDecode(x.placestore!) as Map<String, dynamic>;
+            x.svgcode = restyleLikeMoodle(f['svgcode']!, karte);
+            if (f['update'] == null) x.backgroundImage = true;
             for (final ort in karte['places'] as List) {
               if (vorherLinks[ort['id']] ==
                   (ort['linkedActivity'] as num?)?.toInt()) {
@@ -666,6 +669,7 @@ class _Moodle {
             '',
             placestore: '{"mapid":"native-test","editmode":true,"places":[],"paths":[],"startingplaces":[],"targetplaces":[]}',
           );
+          if (typ == 'learningmap') neuForm.svgcode = mapSkeleton('native-test');
           antwort = formFuer(neuForm).replaceAll(
             '<input name="update" value="0">',
             '<input name="section" value="${r.uri.queryParameters['section']}">'
@@ -1594,11 +1598,16 @@ void _tests(String basispfad) {
     }
     final karteOrdner = Directory(p.join(ordner.path, 'eigene-karte'))
       ..createSync();
+    moodle.background = pngHeader(1600, 900);
+    File(p.join(karteOrdner.path, 'bereiche', 'backgroundfile', 'background.png'))
+      ..createSync(recursive: true)
+      ..writeAsBytesSync(moodle.background);
     File(p.join(karteOrdner.path, 'lernlandkarte.json')).writeAsStringSync(
       jsonEncode({
+        'breite': 800,
         'orte': [
           {'id': 'p1', 'x': 120, 'y': 200},
-          {'id': 'p2', 'x': 800, 'y': 200},
+          {'id': 'p2', 'x': 700, 'y': 200},
         ],
         'wege': [
           {'von': 'p1', 'nach': 'p2'},
@@ -1678,11 +1687,11 @@ void _tests(String basispfad) {
     });
     expect(
       kopieLink,
-      contains('verified: false'),
-      reason: 'Nach dem Entkoppeln gibt es keinen belegten Zielnamen.',
+      contains('verified: true'),
+      reason: 'An unlinked place keeps its old label: $kopieLink',
     );
     expect(kopieLink, contains('Rückleseprüfung:'));
-    expect(kopieLink, contains('Kartenzeichnung (SVG) abweichend'));
+    expect(kopieLink, contains('Kartenzeichnung (SVG) ok'));
     expect(kopieLink, contains('Formularfelder ok'));
     final kopierterStore =
         jsonDecode(kartenKopie.placestore!) as Map<String, dynamic>;

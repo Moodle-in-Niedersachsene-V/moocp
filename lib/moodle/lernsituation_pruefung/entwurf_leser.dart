@@ -5,6 +5,7 @@ import 'package:xml/xml.dart';
 import '../lernsituation_pruefung.dart';
 import '../befragung.dart' show checkQuestionnaireDraft;
 import '../kurshinweise.dart';
+import '../lernlandkarte_entwurf.dart';
 import '../lernsituation_html.dart';
 import '../moodle_antwort.dart' show MoodleFehler;
 import 'schucu_leser.dart';
@@ -108,68 +109,7 @@ class PruefEntwurfLeser {
   /// denn dort weist die App sie ab; gesetzt werden sie erst nach dem
   /// Anlegen aller Aktivitäten.
   void karte(String d, Map e, String wo) {
-    bool zahl(Object? x, num bis) => x is num && x >= 0 && x <= bis;
-
     final j = jsonIn(d, 'lernlandkarte.json', wo);
-    final ids = <String>[];
-    if (j is Map) {
-      if (j.keys.any((k) => k != 'orte' && k != 'wege')) {
-        befund(wo, 'lernlandkarte.json: erlaubt sind nur "orte" und "wege"');
-      }
-      var orte = j['orte'], wege = j['wege'];
-      if (orte is! List || orte.isEmpty || orte.length > 64) {
-        befund(wo, 'lernlandkarte.json braucht "orte", eine Liste von 1 bis 64 Orten');
-        orte = <Object?>[];
-      }
-      if (wege is! List || wege.length > 128) {
-        befund(wo, 'lernlandkarte.json braucht "wege", eine Liste von höchstens 128 Wegen (auch leer)');
-        wege = <Object?>[];
-      }
-      var i = 0;
-      for (final o in orte) {
-        i++;
-        final titel = o is Map ? (o.containsKey('titel') ? o['titel'] : '') : null;
-        if (o is! Map || o.keys.any((k) => !const ['id', 'x', 'y', 'titel'].contains(k))) {
-          befund(
-            wo,
-            'lernlandkarte.json: Ort $i darf nur id, x, y und titel enthalten -- ein Ziel steht '
-            'im Eintrag unter "ziele"',
-          );
-        } else if (o['id'] != 'p$i') {
-          befund(
-            wo,
-            'lernlandkarte.json: Ort $i muss "p$i" heißen -- die Kennungen laufen von p1 an '
-            'ohne Lücke',
-          );
-        } else if (!zahl(o['x'], 1000) || !zahl(o['y'], 560)) {
-          befund(wo, 'lernlandkarte.json: ${o['id']} braucht x von 0 bis 1000 und y von 0 bis 560');
-        } else if (titel is! String || pyLen(titel) > 80) {
-          befund(wo, 'lernlandkarte.json: der Titel von ${o['id']} ist kein Text von höchstens 80 Zeichen');
-        } else {
-          ids.add(o['id'] as String);
-        }
-      }
-      final gesehen = <(Object?, Object?)>{};
-      i = 0;
-      for (final w in wege) {
-        i++;
-        if (w is! Map || w.keys.any((k) => k != 'von' && k != 'nach')) {
-          befund(wo, 'lernlandkarte.json: Weg $i darf nur von und nach enthalten');
-        } else if (!ids.contains(w['von']) ||
-            !ids.contains(w['nach']) ||
-            ids.indexOf(w['von'] as String) >= ids.indexOf(w['nach'] as String)) {
-          befund(
-            wo,
-            'lernlandkarte.json: Weg $i (${pyStr(w['von'])} nach ${pyStr(w['nach'])}) verbindet keine zwei Orte der '
-            'Karte, und "von" hat die kleinere Nummer',
-          );
-        } else if (gesehen.contains((w['von'], w['nach']))) {
-          befund(wo, 'lernlandkarte.json: der Weg von ${w['von']} nach ${w['nach']} steht zweimal');
-        } else {
-          gesehen.add((w['von'], w['nach']));
-        }
-      }
-    }
     // Das Hintergrundbild ist ein Pflichtfeld des Formulars (Moodle speichert die Karte sonst nicht).
     final b = p.join(d, 'bereiche', 'backgroundfile');
     final bilder = fs.ordner(b) ? fs.walk(b).toList() : <(String, String)>[];
@@ -179,6 +119,23 @@ class PruefEntwurfLeser {
         'Lernlandkarte ohne Hintergrundbild -- es liegt in ${rel(d)}/bereiche/backgroundfile/, sonst '
         'speichert Moodle die Karte nicht',
       );
+    } else if (bilder.length > 1) {
+      befund(
+        wo,
+        'Lernlandkarte braucht genau ein Hintergrundbild in ${rel(d)}/bereiche/backgroundfile/ '
+        '(gefunden: ${bilder.length})',
+      );
+    }
+    var ids = <String>[];
+    if (j != null) {
+      try {
+        final height = bilder.length == 1
+            ? mapHeight(bilder.single.$2, fs.bytes(p.join(bilder.single.$1, bilder.single.$2)))
+            : null;
+        ids = [for (final o in readMapDraft(j, height: height).places) o.id];
+      } on MoodleFehler catch (x) {
+        befund(wo, 'lernlandkarte.json: ${x.meldung}');
+      }
     }
     for (final (w, f) in bilder) {
       final stellen = pruefCodeInDatei(f, fs.bytes(p.join(w, f)));

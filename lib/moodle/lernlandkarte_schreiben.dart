@@ -282,7 +282,10 @@ Future<String> lernlandkarteVerknuepfungenSetzen(
         var beschriftungenBekannt = true;
         for (final a in zuordnungen) {
           final z = zielVon(a);
-          final aktivitaet = z == null ? null : s.struktur.nachCmid[z];
+          // An unlinked place keeps its old label in the plugin, so it has to
+          // be unchanged like every other place without a new target.
+          if (z == null) continue;
+          final aktivitaet = s.struktur.nachCmid[z];
           if (aktivitaet == null) {
             beschriftungenBekannt = false;
           } else {

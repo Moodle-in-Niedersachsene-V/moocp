@@ -1,9 +1,11 @@
 // The map prototype (lernlandkarte_prototyp): the AI writes the HTML freely and
 // puts one data block per variant into it, in the map format
 // (lernlandkarte_entwurf.dart). The app checks the blocks like the creation of
-// a map, and builds its own code (assets/kartenprototyp/map_prototype.js) and
-// the images into one file that runs without a network. Nothing is written to
-// Moodle, and the code never reaches the AI.
+// a map, and builds its own code (assets/kartenprototyp/), the plugin's editor
+// from the instance (lernlandkarte_editor.dart) and the images into one file
+// that runs without a network. Nothing is written to Moodle, and the code never
+// reaches the AI. Without a fitting editor the file is built all the same, and
+// the answer says so.
 //
 // The contract between the free HTML and the code:
 //   <any data-moocp-variante="id" data-moocp-titel="…">
@@ -23,12 +25,14 @@ import 'package:path/path.dart' as p;
 import 'aktivitaet_anlegen.dart' show mapTargetNames;
 import 'formular_transport.dart';
 import 'kurs.dart';
+import 'lernlandkarte_editor.dart';
 import 'lernlandkarte_entwurf.dart';
 import 'lokale_datei.dart';
 import 'moodle_zugang.dart';
 import 'schreibdatensatz.dart';
 
-const mapPrototypeAsset = 'assets/kartenprototyp/map_prototype.js';
+/// The app's own code in a prototype, in this order.
+const mapPrototypeAssets = ['assets/kartenprototyp/map_editor.js', 'assets/kartenprototyp/map_prototype.js'];
 
 const _begin = '<!-- moocp:prototyp -->';
 const _end = '<!-- /moocp:prototyp -->';
@@ -82,6 +86,9 @@ Future<String> buildMapPrototype(
 
   // Targets against the course like on creation, the course read once.
   final activities = <int, KursAktivitaet>{};
+  // Targets that are no activity of the course: an existing map read back may
+  // name deleted or foreign ones. Learners do not see such a place.
+  final missing = <int>{};
   if (variants.any((v) => _targets(v.draft).isNotEmpty)) {
     if (course == null) {
       errors.add('Die Variante(n) nennen Ziele: kurs angeben.');
@@ -90,7 +97,7 @@ Future<String> buildMapPrototype(
       activities.addAll(structure.nachCmid);
       for (final v in variants) {
         try {
-          mapTargetNames(v.draft, structure, course);
+          mapTargetNames(v.draft, structure, course, missing: missing);
         } on MoodleFehler catch (x) {
           errors.add('Variante ${v.id}: ${x.meldung}');
         }
@@ -104,17 +111,27 @@ Future<String> buildMapPrototype(
   final hidden = {
     for (final a in activities.values)
       if (!a.sichtbarkeit.erreichbar) a.cmid,
+    ...missing,
   };
-  final hints = [for (final v in variants) ..._hints(v, hidden).map((h) => '${v.id}: $h')];
+  final hints = [for (final v in variants) ..._hints(v, hidden, missing).map((h) => '${v.id}: $h')];
   final untracked = <String>[];
-  for (final cmid in {for (final v in variants) ..._targets(v.draft).values.map((t) => t.cmid)}) {
+  for (final cmid in {for (final v in variants) ..._targets(v.draft).values.map((t) => t.cmid)}.difference(missing)) {
     if (!await _completionTracked(moodle, cmid)) untracked.add('„${activities[cmid]!.name}“');
   }
   if (untracked.isNotEmpty) {
     hints.add('Ohne Abschlussverfolgung, dort kommen Lernende nicht weiter: ${untracked.join(', ')}');
   }
 
+  List<String>? editor;
+  String? unfit;
+  try {
+    editor = await loadMapEditor(moodle);
+  } on MapEditorUnfit catch (x) {
+    unfit = x.message;
+  }
+
   final data = jsonEncode({
+    'editor': editor,
     'variants': {
       for (final v in variants) v.id: {'image': v.image, 'height': v.height, 'hidden': hidden.toList()},
     },
@@ -141,10 +158,23 @@ Future<String> buildMapPrototype(
   return [
     'Kartenprototyp geschrieben: $target',
     'Varianten: ${variants.map((v) => v.id).join(', ')}',
+    if (unfit != null) _withoutEditor(unfit),
     if (hints.isNotEmpty) 'Hinweise:\n- ${hints.join('\n- ')}',
     'Nicht geprüft: ob die übrige Darstellung der Datei zu den Datenblöcken passt.',
   ].join('\n');
 }
+
+/// What the AI does when the plugin's editor cannot be built in.
+String _withoutEditor(String reason) =>
+    'Ohne eingebauten Karteneditor: $reason Durchspielen und „Stand kopieren“ gehen, Verschieben nicht. '
+    'Bau das Ziehen selbst einfach nach: ein eigenes Skript in deiner HTML-Datei, nach dem load-Ereignis über '
+    'window.moocpPrototype.variants[n] (state, host, setState(state)), und dann neu bauen. Gib der Lehrkraft '
+    'außerdem diesen Befundblock für ein Issue:\n'
+    '```\n'
+    'Kartenprototyp: Karteneditor nicht eingebaut\n'
+    'Befund: $reason\n'
+    'Version von mod_learningmap und von moocp: (bitte ergänzen)\n'
+    '```';
 
 _Variant _readVariant(dom.Element element, String id, String folder, String workFolder) {
   final blocks = element.querySelectorAll('script[type="application/json"]');
@@ -167,7 +197,7 @@ _Variant _readVariant(dom.Element element, String id, String folder, String work
   final bytes = _imageBytes(imageName, folder, workFolder);
   final height = mapHeight(imageName, bytes.$1);
 
-  return (id: id, draft: readMapDraft(json, height: height), height: height, image: bytes.$2);
+  return (id: id, draft: readMapDraft(json, height: height, titleLimit: null), height: height, image: bytes.$2);
 }
 
 /// Place id -> linked activity; places without are planned ones.
@@ -248,10 +278,16 @@ Future<bool> _completionTracked(MoodleZugang moodle, int cmid) async {
 }
 
 /// What works but is unfavourable, for the teacher to decide.
-Iterable<String> _hints(_Variant v, Set<int> hidden) sync* {
+Iterable<String> _hints(_Variant v, Set<int> hidden, Set<int> missing) sync* {
   final (:draft, :height, id: _, image: _) = v;
   final targets = _targets(draft);
   final places = draft.places;
+  for (final o in places) {
+    // An existing map may hold it; only creating refuses it.
+    if (o.title.runes.length > 80) {
+      yield '${o.id}: Titel länger als 80 Zeichen; so lässt sich keine neue Karte anlegen.';
+    }
+  }
   if (draft.look['showtext'] == true) {
     for (final o in places) {
       // FreeSans at 20 px: about half the size per character.
@@ -268,7 +304,12 @@ Iterable<String> _hints(_Variant v, Set<int> hidden) sync* {
   ];
   if (planned.isNotEmpty) yield 'Orte ohne Ziel (geplant): ${planned.join(', ')} – Lernende sehen sie nicht.';
   for (final MapEntry(key: place, value: target) in targets.entries) {
-    if (hidden.contains(target.cmid)) yield '$place: Ziel ist verborgen – Lernende sehen den Ort samt Wegen nicht.';
+    if (hidden.contains(target.cmid)) {
+      final why = missing.contains(target.cmid)
+          ? 'cmid ${target.cmid} ist keine Aktivität des Kurses'
+          : 'ist verborgen';
+      yield '$place: Ziel $why – Lernende sehen den Ort samt Wegen nicht.';
+    }
   }
 
   final starts = [

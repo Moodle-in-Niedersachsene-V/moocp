@@ -45,7 +45,8 @@ void lernlandkartenRegistrieren(
     titel: 'Kartenprototyp bauen',
     beschreibung:
         'Prüft die Varianten einer Lernlandkarte und baut daraus eine HTML-Datei im Arbeitsordner, in der die '
-        'Lehrkraft sie vergleicht, als Lernende durchspielt und ihren Stand kopiert. Ändert nichts in Moodle. '
+        'Lehrkraft sie vergleicht, als Lernende durchspielt, Orte, Beschriftungen und Wege selbst verschiebt (mit '
+        'dem Karteneditor der Instanz, den die App einbaut) und ihren Stand kopiert. Ändert nichts in Moodle. '
         'Du schreibst das HTML frei (Aufbau, Text, Gestaltung; ohne Netz: keine fremden Skripte, Bilder neben '
         'der Datei). Je Variante ein Element mit data-moocp-variante="<id>" (optional data-moocp-titel), darin '
         'genau ein <script type="application/json" data-moocp-bild="<Bild neben der Datei>"> mit der Karte im '

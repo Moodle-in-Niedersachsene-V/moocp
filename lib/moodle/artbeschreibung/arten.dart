@@ -74,6 +74,9 @@ Set<String> offeneInhaltsfelder(Artbeschreibung b) => {'introeditor', ...b.inhal
 Set<String> artenMit(Aendern aendern) =>
     {for (final b in artbeschreibungen) if (b.aendern == aendern) b.modul};
 
+/// Types where `aendern` writes description and options, never files.
+final optionsOnlyTypes = {...artenMit(Aendern.nurOptionen), ...artenMit(Aendern.eigenesWerkzeug)};
+
 /// Die Arten, die ein Werkzeug anlegen kann.
 final Set<String> anlegbareArten = Set.unmodifiable(
     [for (final b in artbeschreibungen) if (b.anlegen != Anlegen.nein) b.modul]);

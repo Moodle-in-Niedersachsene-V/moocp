@@ -13,9 +13,7 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:html/parser.dart' as html_parser;
-import 'package:moocp/freigabe.dart';
 import 'package:moocp/moodle/formular_lesen.dart';
-import 'package:moocp/moodle/ordner_aendern.dart';
 import 'package:moocp/moodle/lernlandkarte.dart';
 import 'package:moocp/moodle/lernlandkarte_entwurf.dart';
 import 'package:moocp/moodle/lernlandkarte_verteilen.dart';
@@ -496,32 +494,5 @@ void main() {
             ),
       ),
     );
-  });
-
-  test('Ändern eines nicht schreibbaren Typs: nichts wird an Moodle geschickt, der Typ wird genannt', () async {
-    await formularLesen(
-      zugang,
-      Formularziel.aktivitaet(31),
-      arbeitsordner.path,
-    );
-    final datei = File(p.join(arbeitsordner.path, 'cm-31', 'introeditor.html'));
-    datei.writeAsStringSync('${datei.readAsStringSync()}<p>ZZ Zusatz</p>');
-
-    await expectLater(
-      aendern(
-        zugang,
-        Freigaben(Protokoll()),
-        ordner: 'cm-31',
-        arbeitsordner: arbeitsordner.path,
-      ),
-      throwsA(
-        isA<MoodleFehler>().having(
-          (e) => e.meldung,
-          'Meldung',
-          contains('Lernlandkarte'),
-        ),
-      ),
-    );
-    expect(doppel.speichern, isEmpty);
   });
 }

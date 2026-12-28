@@ -1629,19 +1629,11 @@ void _tests(String basispfad) {
       p.join(ordner.path, 'cm-${quellKarte.cmid}', 'introeditor.html'),
     );
     kartenEntwurf.writeAsStringSync('<p>ZZ unverlorener Entwurf</p>');
+    // Editing the description of the own ZZ map is a follow-up action too.
     final entwurfGespeichert = await client.tool('aendern', {
       'ordner': 'cm-${quellKarte.cmid}',
     });
-    expect(
-      entwurfGespeichert,
-      contains('ist Lernlandkarte'),
-      reason: entwurfGespeichert,
-    );
-    expect(
-      kartenEntwurf.readAsStringSync(),
-      '<p>ZZ unverlorener Entwurf</p>',
-      reason: 'Besitzprobe überschreibt keinen Benutzerentwurf',
-    );
+    expect(entwurfGespeichert, contains('verified: true'), reason: entwurfGespeichert);
     // Die eigene Karte zu verknüpfen ist Ändern wie jedes andere.
     final automatischVorKarte = freigaben.testfreigaben;
     final verknuepft = await client.tool(

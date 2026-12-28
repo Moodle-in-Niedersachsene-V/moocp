@@ -434,7 +434,7 @@ Future<String> lernlandkarteAendern(
           if (checks != null) 'Rückleseprüfung: $checks.',
           reparieren
               ? 'Der alte Stand samt Bild, svgcode.svg und placestore.json (bis zum Beenden der App) liegt in $backup .'
-              : (s.map['placestore'] as Map)['places'].isEmpty
+              : ((s.map['placestore'] as Map)['places'] as List).isEmpty
               ? 'Die Karte war vorher leer; zu einer leeren Karte führt die App nicht zurück.'
               : 'Alter Stand samt Hintergrundbild (bis zum Beenden der App): $backup — zurück mit '
                     'lernlandkarte_aendern(ordner, vollstaendig: true).',

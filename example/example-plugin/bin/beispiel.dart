@@ -113,7 +113,7 @@ Future<void> main(List<String> argumente) async {
     enableJsonResponse: true,
     allowedHosts: const {'127.0.0.1', 'localhost'},
     authenticator: (anfrage) => gleichInKonstanterZeit(
-      anfrage.headers.value(HttpHeaders.authorizationHeader),
+      anfrage.headers.value(HttpHeaders.authorizationHeader) as String?,
       'Bearer $schluessel',
     ),
   );

@@ -417,7 +417,7 @@ class _Moodle {
           'core_course_get_course_content_items' => {'content_items': []},
           _ => throw StateError('Unerwarteter Dienst: ${call['methodname']}'),
         };
-        final Object result = data is Future ? await data : data as Object;
+        final result = (data is Future ? await data : data) as Object;
         antwort = jsonEncode([
           {'error': false, 'data': result},
         ]);

@@ -395,7 +395,7 @@ class AufrufZaehler {
 
 class _AbbruchStand {
   _AbbruchStand(this.signal, this.zaehler, this.aufrufer) {
-    signal.then((_) => abgebrochen = true);
+    unawaited(signal.then((_) => abgebrochen = true));
   }
   final Future<void> signal;
   final AufrufZaehler? zaehler;

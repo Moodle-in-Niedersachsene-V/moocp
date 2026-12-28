@@ -357,7 +357,7 @@ class Bruecke {
       return;
     }
     if (n is! Map) return;
-    final id = n['id'];
+    final Object? id = n['id'];
     final methode = n['method'];
     switch (methode) {
       case 'initialize':
@@ -381,7 +381,7 @@ class Bruecke {
           return _aufruf(zeile, id, werkzeug: methode == 'tools/call', status: status);
         }
         if (methode == 'notifications/cancelled') {
-          final r = (n['params'] as Map?)?['requestId'];
+          final Object? r = (n['params'] as Map?)?['requestId'];
           if (r != null && _offen.contains(r)) _abgebrochen.add(r);
         }
         // Andere Benachrichtigungen (auch der Abbruch einer Anfrage, die schon

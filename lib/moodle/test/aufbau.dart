@@ -279,7 +279,7 @@ TestAufbau testAuswerten(int cmid, String seite) {
         : kopf.text;
     abschnitte.add(TestAbschnitt(id, testGlatt(name), k.attributes.containsKey('checked'), [
       for (final p in li?.querySelectorAll('li.slot') ?? const [])
-        ?int.tryParse(p.id.replaceFirst('slot-', '')),
+        ?int.tryParse((p.id as String).replaceFirst('slot-', '')),
     ]));
   }
   return TestAufbau(cmid, quizid, Seitenangaben.aus(seite).kurs, plaetze, hoechste == 0 ? 1 : hoechste, summe, beste,

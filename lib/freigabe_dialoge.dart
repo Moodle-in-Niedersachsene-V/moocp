@@ -563,7 +563,7 @@ class _FreigabeDialogState extends State<FreigabeDialog> {
                                 icon: const Icon(Icons.open_in_new, size: 18),
                                 label: const Text('Formular in Moodle öffnen'),
                                 onPressed: () {
-                                  widget.browser(anfrage.oeffnen!);
+                                  unawaited(widget.browser(anfrage.oeffnen!));
                                   setState(() => _geoeffnet = true);
                                 },
                               ),
@@ -586,7 +586,7 @@ class _FreigabeDialogState extends State<FreigabeDialog> {
                                 onPressed: !_ordnerFrei
                                     ? null
                                     : () {
-                                        widget.dateimanager(anfrage.ordner!);
+                                        unawaited(widget.dateimanager(anfrage.ordner!));
                                         setState(() => _ordnerOffen = true);
                                       },
                               ),

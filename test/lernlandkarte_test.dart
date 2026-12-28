@@ -13,9 +13,7 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:html/parser.dart' as html_parser;
-import 'package:moocp/freigabe.dart';
 import 'package:moocp/moodle/formular_lesen.dart';
-import 'package:moocp/moodle/ordner_aendern.dart';
 import 'package:moocp/moodle/lernlandkarte.dart';
 import 'package:moocp/moodle/lernlandkarte_entwurf.dart';
 import 'package:moocp/moodle/lernlandkarte_verteilen.dart';
@@ -23,6 +21,9 @@ import 'package:moocp/moodle/moodle_zugang.dart';
 import 'package:moocp/protokoll.dart';
 import 'package:path/path.dart' as p;
 import 'package:moocp/moodle/schreibdatensatz.dart';
+import 'package:xml/xml.dart';
+
+import 'hilfen/map_skeleton.dart';
 
 /// Ein Moodle-Doppel: Anmeldung, zwei Bearbeitungsformulare (ein nicht
 /// schreibbarer Typ mit Verknüpfungen, eine Textseite) und 404 für alles
@@ -192,8 +193,9 @@ void main() {
       File(p.join(arbeitsordner.path, 'cm-31', 'lernlandkarte.json'))
           .readAsStringSync(),
     ) as Map;
-    expect(karte['svgcode'], contains('<circle id="p1"/>'));
-    expect((karte['orte'] as List).single['linkedActivity'], 101);
+    // The file holds the map format; a circle without a position has no entry.
+    expect(karte['breite'], 800);
+    expect(karte['orte'], isEmpty);
   });
 
   test('Lernlandkarte: die Übersicht nennt den Verknüpfungsstatus je Ort', () {
@@ -281,99 +283,333 @@ void main() {
     expect(karte['svgcode'], '<svg/>');
   });
 
-  test('native Kartenvorlage erzeugt sichere Orte, Wege und SVG', () {
-    final entwurf = lernlandkarteEntwurfErzeugen(
-      {
-        'orte': [
-          {'id': 'p1', 'x': 120, 'y': 280, 'titel': 'Start <eins>'},
-          {'id': 'p2', 'x': 880, 'y': 280, 'titel': 'Ziel & Rückblick'},
-        ],
-        'wege': [
-          {'von': 'p1', 'nach': 'p2'},
-        ],
-      },
-      '{"editmode":true,"mapid":"native-id","hidepaths":false}',
-    );
+  const template = {
+    'breite': 800,
+    'orte': [
+      {'id': 'p1', 'x': 120, 'y': 280, 'titel': 'Start <eins>'},
+      {'id': 'p2', 'x': 680, 'y': 280, 'titel': 'Ziel & Rückblick'},
+    ],
+    'wege': [
+      {'von': 'p1', 'nach': 'p2'},
+    ],
+  };
+  const native = '{"editmode":true,"mapid":"native-id"}';
+  const uploadUrl = 'https://moodle.schule.example/draftfile.php/5/user/draft/9/karte.png';
 
-    final store = jsonDecode(entwurf.placestore) as Map<String, dynamic>;
-    expect(store['mapid'], 'native-id');
-    expect(store['editmode'], true);
-    expect(store['hidepaths'], false);
+  ({String svgcode, String placestore}) build({String skeleton = '', String mapid = 'native-id'}) =>
+      lernlandkarteEntwurfErzeugen(
+        readMapDraft(template, height: 450),
+        skeleton: skeleton.isEmpty ? mapSkeleton(mapid) : skeleton,
+        nativesPlacestore: native.replaceAll('native-id', mapid),
+        imageUrl: uploadUrl,
+        height: 450,
+      );
+
+  test('create: the image becomes the background of the skeleton, width 800', () {
+    final svg = XmlDocument.parse(build().svgcode);
+    final image = svg.rootElement.findAllElements('image').single;
+    expect(image.getAttribute('xlink:href'), uploadUrl);
+    expect(image.getAttribute('width'), '800');
+    expect(image.getAttribute('height'), '450');
+    expect(svg.rootElement.getAttribute('viewBox'), '0 0 800 450');
+    expect(svg.rootElement.findAllElements('rect'), isEmpty);
+    expect(svg.rootElement.findAllElements('title').map((t) => t.innerText), contains('Start <eins>'));
+  });
+
+  test('create: paths are stored with fid and sid', () {
+    final k = build();
+    final store = jsonDecode(k.placestore) as Map<String, dynamic>;
+    expect((store['paths'] as List).single, containsPair('fid', 'p1'));
+    expect((store['paths'] as List).single, containsPair('sid', 'p2'));
+    expect((store['paths'] as List).single, isNot(contains('from')));
     expect(store['startingplaces'], ['p1']);
-    expect(store['targetplaces'], isEmpty);
-    expect(store['places'], [
-      {
-        'id': 'p1',
-        'linkId': 'a1',
-        'linkedActivity': null,
-        'placecolor': null,
-        'visitedcolor': null,
-      },
-      {
-        'id': 'p2',
-        'linkId': 'a2',
-        'linkedActivity': null,
-        'placecolor': null,
-        'visitedcolor': null,
-      },
-    ]);
-    expect(store['paths'], [
-      {'id': 'p1_2', 'from': 'p1', 'to': 'p2'},
-    ]);
-    expect(entwurf.svgcode, contains('id="pathsGroup"'));
-    expect(entwurf.svgcode, contains('id="placesGroup"'));
-    expect(entwurf.svgcode, contains('Start &lt;eins&gt;'));
-    expect(entwurf.svgcode, contains('Ziel &amp; Rückblick'));
-    expect(entwurf.svgcode, isNot(contains('<script')));
+    expect(k.svgcode, contains('d="M 120 280 L 680 280"'));
+  });
+
+  test('create: the style block stays and every display switch is set', () {
+    final k = build();
+    final store = jsonDecode(k.placestore) as Map<String, dynamic>;
+    expect(k.svgcode, contains('id="learningmap-svgstyle"'));
+    for (final flag in [
+      'hidepaths', 'usecheckmark', 'pulse', 'hover', 'showall', 'showtext', 'slicemode', 'showwaygone', //
+    ]) {
+      expect(store[flag], isA<bool>(), reason: flag);
+    }
+    for (final colour in ['placecolor', 'strokecolor', 'textcolor', 'visitedcolor']) {
+      expect(store[colour], startsWith('#'), reason: colour);
+    }
+    expect(store['showtext'], true);
+    expect(store['height'], 450);
+    expect(store['width'], 800);
+    expect(store['mapid'], 'native-id');
+  });
+
+  test('create: an unknown skeleton is rejected with the reason', () {
     expect(
-      lernlandkarteSvgVergleichswert(
-        '<svg>\n  <g>\n    <circle/>\n  </g>\n</svg>',
-      ),
-      '<svg><g><circle/></g></svg>',
+      () => build(skeleton: mapSkeleton().replaceAll('pathsGroup', 'wege')),
+      throwsA(isA<MoodleFehler>().having((e) => e.meldung, 'Meldung', contains('pathsGroup'))),
     );
     expect(
-      lernlandkarteSvgVergleichswert('<svg><g id="a"></g><g></g></svg>'),
-      lernlandkarteSvgVergleichswert('<svg><g id="a"/><g/></svg>'),
-    );
-    expect(
-      lernlandkarteSvgVergleichswert('<svg><text>a</text></svg>'),
-      '<svg><text>a</text></svg>',
+      () => build(skeleton: mapSkeleton('fremd')),
+      throwsA(isA<MoodleFehler>().having((e) => e.meldung, 'Meldung', contains('nichts angelegt'))),
     );
   });
 
-  test('Kartenvorlage lehnt fremde IDs und ungültige Wege vor dem Schreiben ab', () {
+  test('the former 1000 × 560 format is rejected with an explanation', () {
     expect(
-      () => lernlandkarteEntwurfErzeugen(
-        {
-          'orte': [
-            {'id': 'p1', 'x': 100, 'y': 100},
-            {'id': 'p2', 'x': 900, 'y': 100},
-          ],
-          'wege': [
-            {'von': 'p1', 'nach': 'other'},
-          ],
-        },
-        '{"editmode":true,"mapid":"native-id"}',
-      ),
-      throwsA(isA<MoodleFehler>()),
+      () => readMapDraft({'orte': template['orte'], 'wege': template['wege']}),
+      throwsA(isA<MoodleFehler>().having((e) => e.meldung, 'Meldung', allOf(contains('1000'), contains('800')))),
     );
-    expect(
-      () => lernlandkarteEntwurfErzeugen(
-        {
-          'orte': [
-            {
-              'id': 'p1',
-              'x': 100,
-              'y': 100,
-              'linkedActivity': 99,
-            },
-          ],
-          'wege': [],
-        },
-        '{"editmode":true,"mapid":"native-id"}',
-      ),
-      throwsA(isA<MoodleFehler>()),
+  });
+
+  test('the map file rejects unknown fields, invalid paths and places below the image', () {
+    for (final wrong in [
+      {...template, 'wege': [{'von': 'p1', 'nach': 'other'}]},
+      {...template, 'orte': [{'id': 'p1', 'x': 100, 'y': 100, 'linkedActivity': 99}], 'wege': <Object?>[]},
+      {...template, 'orte': [{'id': 'p1', 'x': 100, 'y': 500}], 'wege': <Object?>[]},
+      {...template, 'orte': [{'id': 'p1', 'x': 100, 'y': 100, 'ziel': 99}], 'wege': <Object?>[]},
+    ]) {
+      expect(() => readMapDraft(wrong, height: 450), throwsA(isA<MoodleFehler>()));
+    }
+  });
+
+  const styled = {
+    'breite': 800,
+    'farben': {'ort': '#112233', 'besucht': '#445566', 'linie': '#000000'},
+    'anzeige': {'nebel': true, 'beschriftung': false, 'umrandung_verbergen': true},
+    'alternativtext': {'titel': 'Weg & Ziel', 'beschreibung': 'Eine Insel'},
+    'orte': [
+      {
+        'id': 'p1',
+        'x': 100,
+        'y': 200,
+        'titel': 'Los',
+        'startort': true,
+        'beschriftung': {'dx': -40, 'dy': 30},
+      },
+      {'id': 'p2', 'x': 300, 'y': 200, 'titel': 'Auch los', 'startort': true},
+      {'id': 'p3', 'x': 500, 'y': 200, 'titel': 'Ende', 'zielort': true},
+    ],
+    'wege': [
+      {
+        'von': 'p1',
+        'nach': 'p3',
+        'bogen': {'x': 300, 'y': 90},
+      },
+      {'von': 'p2', 'nach': 'p3'},
+    ],
+  };
+
+  ({String svgcode, String placestore}) buildStyled() => lernlandkarteEntwurfErzeugen(
+    readMapDraft(styled, height: 450),
+    skeleton: mapSkeleton(),
+    nativesPlacestore: native,
+    imageUrl: uploadUrl,
+    height: 450,
+  );
+
+  test('create: colours, switches, roles, bow, label offset and alternative text are written', () {
+    final k = buildStyled();
+    final store = jsonDecode(k.placestore) as Map<String, dynamic>;
+    expect(store, containsPair('placecolor', '#112233'));
+    expect(store, containsPair('visitedcolor', '#445566'));
+    expect(store, containsPair('strokecolor', '#000000'));
+    // Without its own value the text follows the line, like in the plugin.
+    expect(store, containsPair('textcolor', '#000000'));
+    expect(store, containsPair('slicemode', true));
+    expect(store, containsPair('showtext', false));
+    expect(store, containsPair('strokeopacity', 0));
+    expect(store['startingplaces'], ['p1', 'p2']);
+    expect(store['targetplaces'], ['p3']);
+    // The bow runs through (300, 90); the editor stores the control point, comma included.
+    expect(k.svgcode, contains('d="M 100 200 Q 300 -20, 500 200"'));
+    final svg = XmlDocument.parse(k.svgcode).rootElement;
+    XmlElement byId(String id) => svg.descendants.whereType<XmlElement>().firstWhere((e) => e.getAttribute('id') == id);
+    expect(byId('textp1').getAttribute('dx'), '-40');
+    expect(byId('textp1').getAttribute('dy'), '30');
+    expect(byId('textp2').getAttribute('dx'), '15');
+    expect(byId('p3').getAttribute('class'), contains('learningmap-targetplace'));
+    expect(byId('title-native-id').innerText, 'Weg & Ziel');
+    expect(byId('desc-native-id').innerText, 'Eine Insel');
+  });
+
+  test('create: p1 is the start only if no place says anything about starting', () {
+    final k = lernlandkarteEntwurfErzeugen(
+      readMapDraft({
+        ...template,
+        'orte': [for (final o in template['orte'] as List) {...o as Map, 'startort': false}],
+      }, height: 450),
+      skeleton: mapSkeleton(),
+      nativesPlacestore: native,
+      imageUrl: uploadUrl,
+      height: 450,
     );
+    expect((jsonDecode(k.placestore) as Map)['startingplaces'], isEmpty);
+  });
+
+  test('titles are a single line', () {
+    final place = (styled['orte'] as List).first as Map;
+    for (final wrong in [
+      {...styled, 'orte': [{...place, 'titel': 'zwei\nZeilen'}], 'wege': <Object>[]},
+      {...styled, 'alternativtext': {'titel': 'mit\tTab'}},
+    ]) {
+      expect(() => readMapDraft(wrong, height: 450), throwsA(isA<MoodleFehler>()));
+    }
+  });
+
+  test('the map file names the limit for what the plugin cannot do', () {
+    final place = (styled['orte'] as List).first as Map;
+    final path = (styled['wege'] as List).first as Map;
+    Object withPlace(Map<String, Object> extra) => {
+      ...styled,
+      'orte': [
+        {...place, ...extra},
+      ],
+      'wege': <Object>[],
+    };
+    Object withPath(Map<String, Object> extra) => {
+      ...styled,
+      'wege': [
+        {...path, ...extra},
+      ],
+    };
+    for (final (wrong, limit) in [
+      (withPlace({'form': 'stern'}), 'Kreise'),
+      (withPlace({'farbe': '#ff0000'}), 'ganze Karte'),
+      (withPath({'farbe': '#ff0000'}), 'ganze Karte'),
+      (
+        withPath({
+          'bogen': [
+            {'x': 1, 'y': 1},
+            {'x': 2, 'y': 2},
+          ],
+        }),
+        'höchstens einen Bogen',
+      ),
+      ({...styled, 'schrift': 'Arial'}, 'Schrift'),
+      (withPlace({'wackeln': true}), 'wackeln'),
+      (
+        {
+          ...styled,
+          'farben': {'ort': 'rot'},
+        },
+        '#rrggbb',
+      ),
+      (
+        {
+          ...styled,
+          'anzeige': {'nebel': 'ja'},
+        },
+        'true oder false',
+      ),
+    ]) {
+      expect(
+        () => readMapDraft(wrong, height: 450),
+        throwsA(isA<MoodleFehler>().having((e) => e.meldung, 'Meldung', contains(limit))),
+        reason: limit,
+      );
+    }
+  });
+
+  test('create: a place with a target is written as the editor leaves it', () {
+    final k = lernlandkarteEntwurfErzeugen(
+      readMapDraft({
+        'breite': 800,
+        'orte': [
+          {
+            'id': 'p1',
+            'x': 120,
+            'y': 280,
+            'titel': 'Entwurf',
+            'zielort': true,
+            'ziel': {'cmid': 70, 'name': 'ZZ Ziel'},
+          },
+          {'id': 'p2', 'x': 680, 'y': 280, 'titel': 'Später'},
+        ],
+        'wege': <Object?>[],
+      }, height: 450),
+      skeleton: mapSkeleton(),
+      nativesPlacestore: '{"editmode":true,"mapid":"native-id"}',
+      imageUrl: 'http://moodle.invalid/draftfile.php/5/user/draft/9/karte.png',
+      height: 450,
+    );
+    final store = jsonDecode(k.placestore) as Map<String, dynamic>;
+    expect([for (final o in store['places'] as List) (o as Map)['linkedActivity']], [70, null]);
+    XmlElement byId(String id) =>
+        XmlDocument.parse(k.svgcode).descendants.whereType<XmlElement>().firstWhere((e) => e.getAttribute('id') == id);
+    expect(byId('p1').getAttribute('class'), isNot(contains('learningmap-emptyplace')));
+    expect(byId('p2').getAttribute('class'), contains('learningmap-emptyplace'));
+    expect([byId('titlep1').innerText, byId('textp1').innerText], ['ZZ Ziel', 'ZZ Ziel']);
+
+    Map<String, bool> check(String svg, [Map<String, dynamic>? read]) =>
+        checkMapReadback(k, svg, read ?? store, draft: '4711');
+    // On reload the plugin appends its suffix to the title of a target place.
+    final moodle = restyleLikeMoodle(k.svgcode, store)
+        .replaceAll('/user/draft/9/', '/user/draft/4711/')
+        .replaceAll('>ZZ Ziel</title>', '>ZZ Ziel (Zielort)</title>');
+    expect(check(moodle).values, everyElement(isTrue));
+    expect(check(moodle.replaceAll('ZZ Ziel (Zielort)', 'ZZ Anderes'))['Orte der Karte'], false);
+    final lost = jsonDecode(k.placestore) as Map<String, dynamic>;
+    (lost['places'] as List).first['linkedActivity'] = null;
+    expect(check(moodle, lost)['Orte der Karte'], false);
+  });
+
+  test('reading names a place with a name but no target as planned', () {
+    final k = buildStyled();
+    final g = FormularGelesen(
+      Formularziel.aktivitaet(31),
+      12,
+      'ZZ Karte',
+      'learningmap',
+      arbeitsordner.path,
+      const [],
+      const [],
+      const [],
+      const [],
+      const {},
+      const [],
+      lernlandkarte: {
+        'svgcode': k.svgcode,
+        'orte': (jsonDecode(k.placestore) as Map)['places'],
+        'wege': <Object?>[],
+        'placestore': jsonDecode(k.placestore),
+      },
+    );
+    expect(g.zusammenfassung(), contains('Ort p2 · Startort · Verknüpfung: geplant „Auch los"'));
+  });
+
+  group('read-back check', () {
+    // What Moodle reshapes on save and reload: style block, image address, indentation.
+    String fromMoodle(({String svgcode, String placestore}) k) => restyleLikeMoodle(
+      k.svgcode,
+      jsonDecode(k.placestore) as Map<String, dynamic>,
+    ).replaceAll('/user/draft/9/', '/user/draft/4711/').replaceAll('><', '>\n  <');
+
+    // What the read back notices: read_back_tampering_mcp_test.dart.
+    test('reshaping by Moodle does not count', () {
+      for (final k in [build(), buildStyled()]) {
+        final store = jsonDecode(k.placestore) as Map<String, dynamic>;
+        expect(checkMapReadback(k, fromMoodle(k), store, draft: '4711').values, everyElement(isTrue));
+      }
+    });
+  });
+
+  test('a title may carry an added suffix only on a target place', () {
+    expect(titleNamesPlace('A (Zielort)', 'A', target: true), isTrue);
+    expect(titleNamesPlace('A (Zielort)', 'A', target: false), isFalse);
+    expect(titleNamesPlace('A B', 'A', target: true), isFalse);
+  });
+
+  test('image size of PNG, rotated JPEG and SVG', () {
+    expect(mapHeight('a.png', pngHeader(1600, 900)), 450);
+    // Portrait photo: EXIF orientation 6 swaps the dimensions.
+    final jpeg = jpegHeader(1600, 1200, orientation: 6);
+    expect(mapHeight('a.jpg', jpeg), 1066);
+    expect(mapHeight('a.svg', utf8.encode('<svg viewBox="0 0 1000 560"/>')), 448);
+    expect(mapHeight('a.svg', utf8.encode('<svg width="400px" height="300px"/>')), 600);
+    expect(() => mapHeight('a.png', [1, 2, 3]), throwsA(isA<MoodleFehler>()));
+    // A frame segment too short to carry a size.
+    expect(() => mapHeight('a.jpg', [0xff, 0xd8, 0xff, 0xc0, 0, 2]), throwsA(isA<MoodleFehler>()));
   });
 
   group('Kartenkopie: nur Neubeschriftung verknüpfter Orte wird toleriert', () {
@@ -413,6 +649,18 @@ void main() {
       );
     });
 
+    test('a new map id and draft area of the copy change nothing', () {
+      Map<String, Object?> asRead(({String svgcode, String placestore}) k) {
+        final store = jsonDecode(k.placestore) as Map<String, dynamic>;
+        return {'svgcode': k.svgcode, 'orte': store['places'], 'placestore': store};
+      }
+
+      final source = asRead(build());
+      final copy = asRead(build(mapid: '67abc12def345'));
+      copy['svgcode'] = (copy['svgcode'] as String).replaceAll('/user/draft/9/', '/user/draft/12/');
+      expect(gleicherKartenInhaltFuerTest(source, copy), isTrue);
+    });
+
     test('verschobener Ort oder geänderte Form werden erkannt', () {
       expect(
         gleicherKartenInhaltFuerTest(karte(svg()), karte(svg(cx: '300'))),
@@ -443,32 +691,5 @@ void main() {
             ),
       ),
     );
-  });
-
-  test('Ändern eines nicht schreibbaren Typs: nichts wird an Moodle geschickt, der Typ wird genannt', () async {
-    await formularLesen(
-      zugang,
-      Formularziel.aktivitaet(31),
-      arbeitsordner.path,
-    );
-    final datei = File(p.join(arbeitsordner.path, 'cm-31', 'introeditor.html'));
-    datei.writeAsStringSync('${datei.readAsStringSync()}<p>ZZ Zusatz</p>');
-
-    await expectLater(
-      aendern(
-        zugang,
-        Freigaben(Protokoll()),
-        ordner: 'cm-31',
-        arbeitsordner: arbeitsordner.path,
-      ),
-      throwsA(
-        isA<MoodleFehler>().having(
-          (e) => e.meldung,
-          'Meldung',
-          contains('Lernlandkarte'),
-        ),
-      ),
-    );
-    expect(doppel.speichern, isEmpty);
   });
 }

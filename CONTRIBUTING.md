@@ -72,7 +72,7 @@ Create a branch from an up-to-date `main`, named `<kind>/<issue-number>-<short-s
 - The description says what and why, links the issue (`Closes #42`) and names what you tested and on which system.
 - If a conversation would be easier than comments, say so in the PR ("a call might help").
 - User-visible changes get one line under the upcoming version in `CHANGELOG.md` (German, see [docs/agents/documentation.md](docs/agents/documentation.md)).
-- Run `flutter analyze` and `flutter test` before opening the PR.
+- Run `flutter analyze` and the test files your change affects before opening the PR. The full `flutter test` runs in the `Checks` workflow on the PR; both checks must be green before the merge.
 
 ## Review and merge
 

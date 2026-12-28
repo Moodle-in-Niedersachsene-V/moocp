@@ -15,7 +15,9 @@ import 'elemente.dart';
 import 'formular.dart';
 import 'formular_lesen.dart';
 import 'formular_transport.dart';
+import 'image_size.dart';
 import 'kurs.dart';
+import 'lernlandkarte.dart' show mapImageKept, mapTargetNames;
 import 'lernlandkarte_entwurf.dart';
 import 'moodle_zugang.dart';
 import 'overall_feedback.dart';
@@ -111,29 +113,34 @@ Future<(String, int?, bool)> aktivitaetAnlegenMitErgebnis(
   final quelle = ordner == null ? null : imArbeitsordner(ordner, arbeitsordner);
   if (typ == 'scorm') scormAnlegenPruefen(einstellungen);
   final inhalt = await quelleLesen(quelle, kopf: elementKopfFuer(moodle), modul: typ);
-  Map<String, dynamic>? kartenVorlage;
+  ({MapDraft draft, int height})? map;
   ({String svgcode, String placestore})? erwarteteKarte;
+  // The names of the linked activities as Moodle shows them.
+  var activityNames = <int, String>{};
   if (typ == 'learningmap') {
     final datei = quelle == null ? null : File(p.join(quelle, 'lernlandkarte.json'));
-    if (datei != null && datei.existsSync()) {
-      final Object? json;
-      try {
-        json = jsonDecode(datei.readAsStringSync(encoding: utf8));
-      } on FormatException {
-        throw MoodleFehler('lernlandkarte.json ist ungültiges JSON; nichts angelegt.');
-      }
-      if (json is! Map<String, dynamic>) {
-        throw MoodleFehler('lernlandkarte.json muss ein JSON-Objekt sein; nichts angelegt.');
-      }
-      kartenVorlage = json;
-      // Die gleiche Validierung läuft vor der Freigabe mit einer neutralen
-      // nativen Kennung; nach dem Laden des Formulars bleibt dessen mapid
-      // erhalten.
-      erwarteteKarte = lernlandkarteEntwurfErzeugen(
-        kartenVorlage,
-        '{"editmode":true,"mapid":"vorpruefung"}',
+    if (datei == null || !datei.existsSync()) {
+      // Without it Moodle would keep an empty map that reports as created.
+      throw MoodleFehler(
+        'Eine Lernlandkarte braucht die Datei lernlandkarte.json im Ordner (ordner), dazu das Hintergrundbild in '
+        'bereiche/backgroundfile/; nichts angelegt.',
       );
     }
+    final Object? json;
+    try {
+      json = jsonDecode(datei.readAsStringSync(encoding: utf8));
+    } on FormatException {
+      throw MoodleFehler('lernlandkarte.json ist ungültiges JSON; nichts angelegt.');
+    }
+    final images = inhalt.bereiche['backgroundfile'] ?? const {};
+    if (images.length != 1) {
+      throw MoodleFehler(
+        'Eine Lernlandkarte braucht genau ein Hintergrundbild in bereiche/backgroundfile/; nichts angelegt.',
+      );
+    }
+    // Format and image are checked before the approval.
+    final height = mapHeight(images.keys.single, images.values.single);
+    map = (draft: readMapDraft(json, height: height), height: height);
   }
   if (typ == 'choice' && !einstellungen.containsKey(choiceOptionsKey)) {
     throw MoodleFehler('Eine Abstimmung braucht Antwortoptionen: einstellungen.antwortoptionen als Liste, '
@@ -172,6 +179,7 @@ Future<(String, int?, bool)> aktivitaetAnlegenMitErgebnis(
   String gleich = '';
   int? einzugVorher;
   String? einrText;
+  String? imageNote;
 
   Future<({KursStruktur struktur, KursAbschnitt abschnitt, Set<int> vorher})> lesen() async {
     final struktur = await kursLesen(moodle, kurs);
@@ -219,8 +227,10 @@ Future<(String, int?, bool)> aktivitaetAnlegenMitErgebnis(
         'ihrem Kursabschnitt, Sichtbarkeit oder Hintergrundbild; nichts angelegt.',
       );
     }
+    // Before the first upload: an unknown skeleton stops without a trace.
+    if (map != null) readMapSkeleton(wertIn(f.felder, 'svgcode'), wertIn(f.felder, 'placestore'));
     f = await withRepeatedFields(moodle, f, einstellungen, onUnclear: lockUnclear);
-    final (neuGeschrieben, neuGesetzt) = await formularFuellen(
+    final (neuGeschrieben, neuGesetzt, adressen) = await formularFuellen(
       moodle,
       f,
       felder: felder,
@@ -230,10 +240,15 @@ Future<(String, int?, bool)> aktivitaetAnlegenMitErgebnis(
       name: f.form.querySelector('input[name="name"]') != null ? name : null,
       was: 'einer ${typName(typ)}',
     );
-    if (typ == 'learningmap' && kartenVorlage != null) {
+    if (map case final upload?) {
       erwarteteKarte = lernlandkarteEntwurfErzeugen(
-        kartenVorlage,
-        wertIn(f.felder, 'placestore')!,
+        upload.draft,
+        skeleton: wertIn(f.felder, 'svgcode')!,
+        nativesPlacestore: wertIn(f.felder, 'placestore')!,
+        // Exactly one background image was required above.
+        imageUrl: adressen['backgroundfile']!.values.single,
+        height: upload.height,
+        activityNames: activityNames,
       );
       setze(f.felder, 'svgcode', erwarteteKarte!.svgcode);
       setze(f.felder, 'placestore', erwarteteKarte!.placestore);
@@ -271,6 +286,10 @@ Future<(String, int?, bool)> aktivitaetAnlegenMitErgebnis(
       stand: (s) => {
         'abschnitt': '${s.abschnitt.nummer}|${s.abschnitt.titel}|${s.abschnitt.sichtbar}',
         'vorher': ([...s.vorher]..sort()).join(','),
+        // What the approval shows of the linked activities (map targets).
+        for (final place in map?.draft.places ?? const <MapPlace>[])
+          if (place.activity case final link?)
+            'ziel ${link.cmid}': '${s.struktur.nachCmid[link.cmid]?.modul}|${s.struktur.nachCmid[link.cmid]?.name}',
       },
       zielstand: (s) => {
         'abschnitt': '${s.abschnitt.nummer}|${s.abschnitt.titel}|${s.abschnitt.sichtbar}',
@@ -279,6 +298,14 @@ Future<(String, int?, bool)> aktivitaetAnlegenMitErgebnis(
         for (final e in einstellungen.entries) 'einstellung:${e.key}': '${e.value}',
       },
       anfrage: (s) async {
+        // Every target is checked before anything is uploaded or created.
+        if (map != null) {
+          try {
+            activityNames = mapTargetNames(map.draft.places, s.struktur, kurs);
+          } on MoodleFehler catch (x) {
+            throw MoodleFehler('${x.meldung}; nichts angelegt.');
+          }
+        }
         // Eine Fragensammlung ist eine Aktivität, aber keine Kursseite: Moodle nimmt
         // sie nur im allgemeinen Abschnitt an (gemessen: add=qbank&section=0 -> 200,
         // jeder andere Abschnitt -> 404), und sie steht nicht in der Kursstruktur.
@@ -340,9 +367,14 @@ Future<(String, int?, bool)> aktivitaetAnlegenMitErgebnis(
             ?subscribes,
             ?paket?.hinweis,
             if (einrueckung != null) 'Einrückung: Stufe $einrueckung (gehört zum Anlegen)',
-            if (kartenVorlage != null)
-              'Kartenvorlage: ${(kartenVorlage['orte'] as List).length} Orte, '
-                  '${(kartenVorlage['wege'] as List).length} Wege; Ziele bleiben zunächst leer.',
+            if (map != null) ...[
+              'Kartenvorlage: ${map.draft.places.length} Orte, ${map.draft.paths.length} Wege.',
+              for (final place in map.draft.places)
+                switch (place.activity) {
+                  final link? => 'Ziel von ${place.id} → „${activityNames[link.cmid]}" (cmid ${link.cmid})',
+                  null => '${place.id} ohne Ziel${place.title.isEmpty ? '' : ' (geplant: „${place.title}")'}',
+                },
+            ],
           ],
           vergleich: const [],
           knopf: sichtbar ? 'Sichtbar anlegen' : 'Anlegen',
@@ -473,11 +505,30 @@ Future<(String, int?, bool)> aktivitaetAnlegenMitErgebnis(
         final cmid = neueCmid!;
         final g = await formularLesen(moodle, Formularziel.aktivitaet(cmid), arbeitsordner);
         gelesen = g;
+        var expectedAreas = inhalt.bereiche;
+        if (map != null) {
+          final source = inhalt.bereiche['backgroundfile']!.entries.single;
+          final file = File(p.joinAll([g.ordner, 'bereiche', 'backgroundfile', ...source.key.split('/')]));
+          final stored = await file.exists() ? await file.readAsBytes() : null;
+          if (stored != null && !gleicheBytes(stored, source.value)) {
+            if (mapImageKept(source.value, stored)) {
+              expectedAreas = {
+                ...inhalt.bereiche,
+                'backgroundfile': {source.key: stored},
+              };
+              imageNote = 'Moodle hat das gedrehte Hintergrundbild beim Hochladen aufrecht neu gespeichert.';
+            } else if (const {2, 3, 4}.contains(exifOrientation(source.value))) {
+              imageNote =
+                  'Das Hintergrundbild hat eine EXIF-Drehung, deren Umsetzung sich nicht prüfen lässt: '
+                  'das Bild in der Karte ansehen.';
+            }
+          }
+        }
         final probe = await zuruecklesen(
           g,
           felder: geschrieben,
           dateien: inhalt.dateien,
-          bereiche: inhalt.bereiche,
+          bereiche: expectedAreas,
           einstellungen: gesetzt,
           // Der Name immer, sonst prüfte die Probe bei einer Aktivität ohne Text und
           // Einstellungen nichts, und „verified: true" hieße 0 von 0. Ein Textfeld
@@ -522,20 +573,15 @@ Future<(String, int?, bool)> aktivitaetAnlegenMitErgebnis(
             'native svgcode-/placestore-Felder zurückgelesen',
           );
           if (erwarteteKarte != null) {
-            probe.pruefe(
-              lernlandkarteSvgVergleichswert(
-                    '${g.lernlandkarte?['svgcode'] ?? ''}',
-                  ) ==
-                  lernlandkarteSvgVergleichswert(erwarteteKarte!.svgcode),
-              'Kartengrafik zurückgelesen',
+            final parts = checkMapReadback(
+              erwarteteKarte!,
+              g.lernlandkarte?['svgcode'] as String?,
+              g.lernlandkarte?['placestore'],
+              draft: wertIn(g.werte, 'backgroundfile'),
             );
-            probe.pruefe(
-              const JsonEncoder().convert(g.lernlandkarte?['placestore']) ==
-                  const JsonEncoder().convert(
-                    jsonDecode(erwarteteKarte!.placestore),
-                  ),
-              'Orte und Wege zurückgelesen',
-            );
+            for (final part in parts.entries) {
+              probe.pruefe(part.value, part.key);
+            }
           }
         }
         gleich = '${probe.gleich} von ${probe.gesamt} Prüfungen gleich.';
@@ -574,6 +620,7 @@ Future<(String, int?, bool)> aktivitaetAnlegenMitErgebnis(
           ?limitHinweis,
           ?subscriptionNote,
           ?paket?.nichtGeprueft,
+          ?imageNote,
           if (einrText != null) '$einrText.',
           'Einstellungen jetzt:',
           wichtigeText(gelesen!),

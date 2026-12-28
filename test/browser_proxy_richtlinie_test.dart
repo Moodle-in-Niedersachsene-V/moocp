@@ -59,7 +59,7 @@ void main() {
 
     test('findet jede Richtlinie in den verwalteten Einstellungen', () async {
       for (final name in proxyRichtlinien) {
-        expect(await frage({'/Library/Managed Preferences/com.google.Chrome': '{\n    $name = direct;\n}\n'}), name);
+        expect(await frage({p.join('/Library/Managed Preferences', 'com.google.Chrome'): '{\n    $name = direct;\n}\n'}), name);
       }
     });
 
@@ -68,7 +68,7 @@ void main() {
       if (benutzer == null || benutzer.isEmpty) return;
       expect(
         await frage({
-          '/Library/Managed Preferences/$benutzer/org.chromium.Chromium': '{\n    "ProxyMode" = system;\n}',
+          p.join('/Library/Managed Preferences', benutzer, 'org.chromium.Chromium'): '{\n    "ProxyMode" = system;\n}',
         }, art: BrowserArt.chromium),
         'ProxyMode',
       );

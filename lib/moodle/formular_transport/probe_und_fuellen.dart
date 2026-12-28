@@ -116,11 +116,9 @@ Future<Probe> zuruecklesen(
     final gelesen = g.einstellungen.where((e) => e.schluessel == s.schluessel).firstOrNull;
     final w = gelesen?.wert ?? '';
     probe.pruefe(
-      s.auswahlwert != null
-          ? gelesen?.auswahlwert == s.auswahlwert
-          : gelesen?.optionen != null ? w == s.nachher
-          : s.erwartet.every((t) => w.toLowerCase().contains(t.toLowerCase())),
-      'Einstellung ${s.label} (erwartet ${s.nachher}, gelesen $w)',
+      gelesen != null &&
+          (s.auswahlwert != null ? gelesen.auswahlwert == s.auswahlwert : s.angekommen(w)),
+      'Einstellung ${s.label} (erwartet ${s.nachher.isEmpty ? '(leer)' : s.nachher}, gelesen $w)',
     );
   }
   return probe;
@@ -199,8 +197,10 @@ quelleLesen(String? quelle, {required String kopf, String? modul}) async {
 
 /// Füllt ein frisch geholtes Formular mit Einstellungen, Name, Editorfeldern
 /// und Dateibereichen aus einem Quellordner. Einstellungen zuerst: Unbekanntes
-/// bricht ab, bevor etwas hochgeladen ist.
-Future<(Map<String, String>, List<Gesetzt>)> formularFuellen(
+/// bricht ab, bevor etwas hochgeladen ist. Liefert die geschriebenen Felder,
+/// die gesetzten Einstellungen und je Dateibereich die Adressen im
+/// Entwurfsbereich ([bereichSetzen]).
+Future<(Map<String, String>, List<Gesetzt>, Map<String, Map<String, String>>)> formularFuellen(
   MoodleZugang moodle,
   Formular f, {
   Map<String, String> felder = const {},
@@ -232,8 +232,9 @@ Future<(Map<String, String>, List<Gesetzt>)> formularFuellen(
       leer: true,
     );
   }
+  final adressen = <String, Map<String, String>>{};
   for (final b in bereiche.entries) {
-    await bereichSetzen(moodle, f, BereichAenderung(b.key, b.value, const {}));
+    adressen[b.key] = await bereichSetzen(moodle, f, BereichAenderung(b.key, b.value, const {}));
   }
-  return (geschrieben, gesetzt);
+  return (geschrieben, gesetzt, adressen);
 }

@@ -13,12 +13,12 @@ import 'package:moocp/moodle/moodle_zugang.dart';
 import 'package:moocp/protokoll.dart';
 
 void main() {
-  late HttpServer server;
   late Uri basis;
 
   /// [pruefungBei]: bei welcher Methode die Prüfung des Schutzdienstes kommt.
   Future<void> starten(String pruefungBei) async {
-    server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+    final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+    addTearDown(() => server.close(force: true));
     basis = Uri.parse('http://127.0.0.1:${server.port}');
     server.listen((req) async {
       await req.drain<void>();
@@ -37,8 +37,6 @@ void main() {
       await req.response.close();
     });
   }
-
-  tearDown(() => server.close(force: true));
 
   for (final bei in ['GET', 'POST']) {
     test('Prüfung des Schutzdienstes bei $bei der Anmeldung: nicht erreichbar, nicht „falsches Passwort"', () async {

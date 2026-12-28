@@ -10,6 +10,8 @@
 include: package:flutter_lints/flutter.yaml
 
 analyzer:
+  language:
+    strict-casts: true
   exclude:
     - build/**
     - windows/**
@@ -29,6 +31,7 @@ linter:
   # producing the lint.
   rules:
     unawaited_futures: true
+    discarded_futures: true
     cancel_subscriptions: true
     close_sinks: true
     prefer_const_constructors: true

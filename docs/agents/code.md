@@ -16,7 +16,7 @@ Regeln für Dart, Flutter und die Struktur dieser App. Sie gelten für neue und 
 ## Dart
 
 - **Kein `!`**, außer die Invariante ist an derselben Stelle offensichtlich (gerade geprüft, gerade gesetzt).
-- **Auch in gewöhnlichen Funktionen keine Future stillschweigend verwerfen** (etwa in `onPressed`; dort meldet der Analyzer es nicht): die Funktion `async` machen und abwarten oder ausdrücklich `unawaited()`.
+- **Auch in gewöhnlichen Funktionen keine Future stillschweigend verwerfen** (etwa in `onPressed`; der Analyzer meldet es, `discarded_futures`): die Funktion `async` machen und abwarten oder ausdrücklich `unawaited()`.
 - **Unveränderliche Modelle:** Felder `final`, Änderungen über eine neue Instanz. Zustände und Ergebnisse als `sealed`-Klassen, ausgewertet mit `switch`, damit der Analyzer einen vergessenen Fall meldet.
 
 ## Flutter

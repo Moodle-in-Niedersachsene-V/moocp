@@ -54,7 +54,7 @@ void kursAenderungenRegistrieren(
       : 'Datenbank (data): die Aktivität und ihre Einstellungen; Felder und Vorlagen danach mit datenbank_aendern. ';
   final learningmapHint = missing.contains('learningmap')
       ? ''
-      : 'Lernlandkarten werden aus dem nativen Formular angelegt. Ein Ordner kann dafür zusätzlich lernlandkarte.json mit orte (id p1–p64, x 0–1000, y 0–560, optional titel) und wege (von/nach) enthalten; SVG und placestore erzeugt die App, Ziele bleiben leer. Das Hintergrundbild liegt in bereiche/backgroundfile/. Ortsziele ändert lernlandkarte_verknuepfungen_setzen nach Freigabe. ';
+      : 'Lernlandkarten werden aus dem nativen Formular angelegt. Der Ordner braucht dafür lernlandkarte.json (ohne sie wird nichts angelegt): breite 800, orte (1–64, id p<Nummer>, x 0–800, y 0 bis zur Höhe des Bilds bei Breite 800, optional titel, beschriftung {dx, dy}, startort, zielort, ziel {cmid, name}: eine Aktivität desselben Kurses mit ihrem Namen wie in Moodle) und wege (von/nach, optional bogen {x, y}), dazu optional farben, anzeige und alternativtext (Einzelheiten: Skill moodle, references/lernlandkarte.md); SVG und placestore erzeugt die App; die Karte entsteht gleich mit den genannten Zielen (verborgen, Freigabe nur bei „alle“). Das Hintergrundbild (PNG, JPG oder SVG) liegt dann in bereiche/backgroundfile/. Eine vorhandene Karte ändert lernlandkarte_aendern, einzelne Ortsziele auch lernlandkarte_verknuepfungen_setzen. ';
 
   aufrufe.registrieren(
     server,
@@ -105,7 +105,10 @@ void kursAenderungenRegistrieren(
         'mit der Vorgangsnummer aufrufen. Sichtbarkeit: sichtbarkeit_setzen. '
         'Gruppenwahl und Bildergalerie: nur Beschreibungstext, gemessene normale Optionen und Voraussetzungen '
         '(availabilityconditionsjson) bestehender Aktivitäten; '
-        'keine Bilder oder Dateien ändern, kein Anlegen. Gruppenwahl, nur auf ausdrücklichen Wunsch: einstellungen '
+        'keine Bilder oder Dateien ändern, kein Anlegen. '
+        '${missing.contains('learningmap') ? '' : 'Lernlandkarte: nur Name, Beschreibung und Einstellungen, die Abschlussregel '
+            'über completion und completiontype (Werte aus einstellungen.json); Bild, Orte und Wege bleiben. '}'
+        'Gruppenwahl, nur auf ausdrücklichen Wunsch: einstellungen '
         '{"gruppenauswahl": ["<Gruppenname>", …]} setzt genau diese Gruppen (nur vorhandene; fehlt eine, wird nichts '
         'gespeichert), {"gruppenlimits": {"<Gruppenname>": 2}} oder {"gruppenlimits": 2} für alle ausgewählten setzt '
         'die Obergrenzen; 0 sperrt die Gruppe, wirksam mit limitanswers. '

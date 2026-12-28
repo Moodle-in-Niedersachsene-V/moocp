@@ -10,13 +10,37 @@ import 'hilfen/feedback_doppel.dart';
 import 'hilfen/lesson_doppel.dart';
 import 'hilfen/fortschrittsliste_doppel.dart';
 import 'hilfen/glossar_doppel.dart';
+import 'hilfen/karten_doppel.dart';
 import 'hilfen/schreib_vertrag.dart';
 
 void main() {
-  for (final v in [_board, _kanban, _befragung, _fortschrittsliste, _feedback, _lektion, _datenbank, _glossar]) {
+  for (final v in [_board, _kanban, _befragung, _fortschrittsliste, _feedback, _lektion, _datenbank, _glossar, _karte]) {
     pruefeVertrag(v);
   }
 }
+
+final _karte = Vertrag(
+  werkzeug: 'lernlandkarte_aendern',
+  cmid: mapCmid,
+  name: mapName,
+  aufbau: () {
+    final d = KartenDoppel();
+    return (
+      doppel: d,
+      vonHand: () => d.svg = d.svg.replaceFirst('cx="100"', 'cx="110"'),
+      mehrfachStand: () {},
+    );
+  },
+  // Each entry is a changed place; the tool writes the map in one request.
+  auftrag: (orte) => {'cmid': mapCmid, 'name': mapName, 'karte': {'orte': orte}},
+  wege: {'Formular': {'id': 'p0', 'x': 200}},
+  zwei: [{'id': 'p0', 'x': 200}, {'id': 'p2', 'x': 350}],
+  mehrfach: [{'id': 'p0', 'x': 200}],
+  ohne: {
+    Fall.teilausfall: 'ein Auftrag speichert die Karte in einer Anfrage',
+    Fall.mehrereAmSelbenObjekt: 'ein Auftrag speichert die Karte in einer Anfrage',
+  },
+);
 
 final _board = Vertrag(
   werkzeug: 'board_aendern',

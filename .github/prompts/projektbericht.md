@@ -26,4 +26,4 @@ Du schreibst den regelmäßigen, öffentlichen Projektbericht für das Repositor
 4. **## 4. Backlog-Hygiene**
    - Gesamtzahl offener Issues, `needs-triage`, verwaiste Zuweisungen (> 14 Tage inaktiv) und freie `ready-for-agent`-Issues als kompakte Übersicht.
 
-Beginne den Bericht mit einer Überschrift `# moocp – Projektbericht (<Startdatum> bis <Enddatum>)`.
+Beginne den Bericht mit einer Überschrift `# moocp – Projektbericht (<Startdatum> bis <Enddatum>)`. Direkt darunter, als Cockpit vor dem ersten Abschnitt, steht `file_sizes.line` unverändert als eigene Zeile (Größe der Dateien, die KI-Sitzungen lesen): rein informativ, kein Handlungsbedarf und keine Sperre.

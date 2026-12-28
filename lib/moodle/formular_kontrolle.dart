@@ -133,12 +133,14 @@ String abweichungsText(dom.Element form, List<String> felder, {List<Einstellung>
 
 /// Die letzte Kontrolle: Lädt das Formular, das [formular] speichern will,
 /// frisch und bricht ab, wenn mehr abweicht als [aendert]. Alles, was hier
-/// wirft, heißt: nichts gesendet.
+/// wirft, heißt: nichts gesendet. [ausgang]: Felder aus [aendert], die in
+/// Moodle noch diesen Wert vor der Änderung haben müssen.
 Future<void> letzteKontrolle(
   Future<Antwort> Function(String pfad) lesen,
   Felder formular,
-  Set<String>? aendert,
-) async {
+  Set<String>? aendert, {
+  Map<String, String> ausgang = const {},
+}) async {
   Never ablehnen(String grund) => throw FormularAbgelehnt('Nichts gesendet: $grund');
   if (aendert == null) ablehnen('Für dieses Speichern fehlt die Angabe, welche Einstellungen sich ändern sollen.');
   final w = {for (final e in formular) e.key: e.value};
@@ -180,6 +182,11 @@ Future<void> letzteKontrolle(
     bereiche: {for (final b in dateibereiche(r.text)) '${b['target'] ?? ''}'.replaceFirst('id_', '')},
     gespeichert: false,
   );
+  final jetzt = {for (final e in frisch) e.key: e.value};
+  abweichend.addAll([
+    for (final e in ausgang.entries)
+      if (_wert(e.key, jetzt[e.key] ?? '') != _wert(e.key, e.value)) e.key,
+  ]);
   if (abweichend.isNotEmpty) {
     ablehnen('Außer den gewollten Einstellungen weichen weitere vom Formular in Moodle ab: '
         '${abweichungsText(form, abweichend)}. Neu lesen und neu planen.');

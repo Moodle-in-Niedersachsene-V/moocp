@@ -21,6 +21,7 @@ import '../mcp/werkzeugquelle.dart';
 import '../protokoll.dart';
 import 'beschreibung.dart';
 import 'entscheidung.dart';
+import 'plugin_update.dart' show PluginUpdatePruefung;
 import 'pruefsumme.dart';
 import 'schnittstelle.dart';
 
@@ -302,6 +303,10 @@ class Plugins {
   /// Alles, was gefunden wurde, auch was nicht lädt, nach Ordnernamen
   /// geordnet.
   final List<PluginEintrag> eintraege;
+
+  /// Updates found, by plugin folder. Kept here rather than in the view, so
+  /// they last as long as the app runs.
+  final foundUpdates = <String, PluginUpdatePruefung>{};
 
   PluginVermerke? _vermerke;
 

@@ -181,7 +181,7 @@ Gesetzt setChoiceOptions(dom.Element form, Felder fields, Object? value) {
     setze(fields, 'optionid[$i]', '${o.id}');
   }
   final after = _shown(plan.slots);
-  return Gesetzt(choiceOptionsKey, _label, before, after, const [], auswahlwert: after, entfernt: plan.removed);
+  return Gesetzt(choiceOptionsKey, _label, before, after, auswahlwert: after, entfernt: plan.removed);
 }
 
 /// What is not obvious about the limits after a change of options or limits.

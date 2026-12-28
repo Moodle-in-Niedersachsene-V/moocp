@@ -408,7 +408,7 @@ class _EinstellungenDialogState extends State<EinstellungenDialog> {
       setState(() => _detailOffen = false);
       return;
     }
-    _schliessen(EinstellungenErgebnis.fertig);
+    unawaited(_schliessen(EinstellungenErgebnis.fertig));
   }
 
   /// Closes the settings. A check still running in „KI-Werkzeuge“ is awaited

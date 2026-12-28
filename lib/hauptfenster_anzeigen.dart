@@ -227,7 +227,7 @@ class BestaetigungenFeld extends StatelessWidget {
                   ),
               ],
               onChanged: (x) {
-                if (x != null) aendern(x);
+                if (x != null) unawaited(aendern(x));
               },
             ),
           ),
@@ -305,9 +305,8 @@ Future<void> bestaetigungenHilfe(
               stufe(
                 'keine',
                 farbe.error,
-                'Schreibfreigaben entfallen, auch beim Löschen einzelner Objekte. Fachliche Karten-Zuordnungen und '
-                    'das Ersetzen eines Kurses durch eine Wiederherstellung (es löscht alle Inhalte) brauchen '
-                    'weiterhin Ihre Entscheidung.',
+                'Schreibfreigaben entfallen, auch beim Löschen einzelner Objekte. Das Ersetzen eines Kurses '
+                    'durch eine Wiederherstellung (es löscht alle Inhalte) braucht weiterhin Ihre Entscheidung.',
                 'Nur für den Fall, dass Sie sich sicher sind und zügig arbeiten wollen. Das Feld ist '
                     'dann rot. Was bleibt: Die KI kommt an keine Daten von Lernenden, nennt vor jedem '
                     'Verschieben, Verbergen und Löschen den Namen, wie er jetzt in Moodle steht, und '

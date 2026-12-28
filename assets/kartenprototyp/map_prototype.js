@@ -39,7 +39,7 @@
   }
 
   function styles(l) {
-    return ':host{display:block}button{margin:0 .5em .5em 0}textarea{width:100%;height:12em}'
+    return ':host{display:block}p:empty{display:none}button{margin:0 .5em .5em 0}textarea{width:100%;height:12em}'
       + 'svg{display:block;width:100%;height:auto}'
       + '.place{fill:' + l.place + ';stroke:' + l.line + ';stroke-width:3px;stroke-opacity:' + (l.noOutline ? 0 : 1) + '}'
       + '.visited{fill:' + l.visited + '}'
@@ -161,6 +161,12 @@
       }
     });
     v.map.replaceChildren(svg);
+    // Moodle cuts off at the edge of the map what runs beyond it.
+    v.cut.textContent = labels.filter(function (t) {
+      var box = l.labels ? t.getBBox() : null;
+      return box && (box.x < 0 || box.y < 0 || box.x + box.width > 800 || box.y + box.height > v.height);
+    }).map(function (t) { return 'Beschriftung „' + t.textContent + '“ läuft über den Kartenrand und wird abgeschnitten.'; })
+      .join(' ');
     if (l.fog && seen.incomplete && corners.length) fog(svg, places, corners, l.labels ? labels : [], v.height);
   }
 
@@ -220,6 +226,7 @@
       style: document.createElement('style'),
       map: document.createElement('div'),
       note: document.createElement('span'),
+      cut: document.createElement('p'),
       field: document.createElement('textarea'),
       setState: function (state) { v.state = state; draw(v); },
       show: function () { show(v); }
@@ -230,7 +237,7 @@
       v.style,
       button('Von vorn', function () { v.done = []; draw(v); }),
       button('Stand kopieren', function () { copy(v); }),
-      v.note, v.map, v.field
+      v.note, v.map, v.cut, v.field
     );
     return v;
   });

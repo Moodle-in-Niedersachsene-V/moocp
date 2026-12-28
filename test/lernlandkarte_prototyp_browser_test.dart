@@ -150,6 +150,24 @@ void main() {
     expect(await page.value('$_root.querySelector(".fog") !== null'), true);
   }, skip: skip);
 
+  test('says which label runs over the edge of the map', () async {
+    final map = chainMap(
+      second: {
+        'id': 'p2',
+        'x': 790,
+        'y': 200,
+        'ziel': {'cmid': 102, 'name': 'ZZ Zwei'},
+      },
+      look: {
+        'anzeige': {'alles_zeigen': true},
+      },
+    );
+    await openBuilt({'a': map});
+
+    final note = await page.value('$_root.querySelector("p").textContent');
+    expect(note, allOf(contains('ZZ Zwei'), isNot(contains('ZZ Eins'))));
+  }, skip: skip);
+
   test('copy gives the data block of the shown variant; without the clipboard in a text field', () async {
     final map = chainMap(second: {'id': 'p2', 'x': 350, 'y': 200, 'titel': 'ZZ Später'});
     await openBuilt({'a': map});

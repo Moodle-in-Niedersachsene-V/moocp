@@ -17,6 +17,7 @@ typedef _Entwurf = ({
   List<PruefSeite> seiten,
   List<String> ohneInhalt,
   List<(String, String)> vorab,
+  List<String> hinweise,
   Set<String> verboten,
   Map<String, String> weitere,
 });
@@ -39,6 +40,8 @@ class PruefEntwurfLeser {
   final genutzt = <String>{};
   final weitere = <String, String>{}; // Name -> wie ein Befund sie nennt
   List<Object?> liste = const [];
+
+  final hinweise = <String>[];
 
   void befund(String wo, String text) => vorab.add((wo, text));
 
@@ -105,9 +108,9 @@ class PruefEntwurfLeser {
   /// im Entwurf"). Die Regeln der Datei sind die der App
   /// (lernlandkarte_entwurf.dart): Sie weist alles andere beim Anlegen ab,
   /// und dann stünde der Entwurf schon halb im Kurs. Die Ziele stehen im
-  /// Eintrag (`"ziele": {"p1": "<Name einer Aktivität>"}`), nicht in der Datei,
-  /// denn dort weist die App sie ab; gesetzt werden sie erst nach dem
-  /// Anlegen aller Aktivitäten.
+  /// Eintrag (`"ziele": {"p1": "<Name einer Aktivität>"}`). A draft has no
+  /// cmids yet; on transfer they become "ziel" at the place in the file, and
+  /// the map is created last, with its targets.
   void karte(String d, Map e, String wo) {
     final j = jsonIn(d, 'lernlandkarte.json', wo);
     // Das Hintergrundbild ist ein Pflichtfeld des Formulars (Moodle speichert die Karte sonst nicht).
@@ -126,13 +129,13 @@ class PruefEntwurfLeser {
         '(gefunden: ${bilder.length})',
       );
     }
-    var ids = <String>[];
+    var places = <MapPlace>[];
     if (j != null) {
       try {
         final height = bilder.length == 1
             ? mapHeight(bilder.single.$2, fs.bytes(p.join(bilder.single.$1, bilder.single.$2)))
             : null;
-        ids = [for (final o in readMapDraft(j, height: height).places) o.id];
+        places = readMapDraft(j, height: height).places;
       } on MoodleFehler catch (x) {
         befund(wo, 'lernlandkarte.json: ${x.meldung}');
       }
@@ -146,16 +149,13 @@ class PruefEntwurfLeser {
         );
       }
     }
-    // Jeder Ort braucht ein Ziel: Ohne erscheint er nicht in der Karte.
-    final ziele = e['ziele'];
-    if (ziele is! Map) {
-      befund(
-        wo,
-        'Lernlandkarte ohne Ziele: "ziele": {"p1": "<Name einer Aktivität dieser Lernsituation>"} im '
-        'Eintrag -- ein Ort ohne Ziel erscheint nicht in der Karte',
-      );
+    final ids = [for (final o in places) o.id];
+    final raw = e['ziele'];
+    if (raw != null && raw is! Map) {
+      befund(wo, 'ziele ist kein Objekt: {"p1": "<Name einer Aktivität dieser Lernsituation>"}');
       return;
     }
+    final ziele = raw is Map ? raw : const {};
     final namen = {
       for (final x in liste)
         if (x is Map) textNorm(pruefStr(x['name'])),
@@ -181,9 +181,18 @@ class PruefEntwurfLeser {
         );
       }
     }
-    for (final k in ids) {
-      if (!ziele.containsKey(k)) {
-        befund(wo, '$k hat kein Ziel in "ziele" -- ein Ort ohne Ziel erscheint nicht in der Karte');
+    // Learners do not see a place without a target. With a title it is
+    // planned, without one it was forgotten.
+    for (final o in places) {
+      if (o.activity != null || ziele.containsKey(o.id)) continue;
+      if (o.title.isEmpty) {
+        befund(
+          wo,
+          '${o.id} hat kein Ziel: "ziele": {"${o.id}": "<Name einer Aktivität dieser Lernsituation>"} im '
+          'Eintrag, oder ein "titel" für einen geplanten Ort',
+        );
+      } else {
+        hinweise.add('$wo: ${o.id} ist ein geplanter Ort („${o.title}"), Lernende sehen ihn nicht');
       }
     }
   }
@@ -534,6 +543,7 @@ class PruefEntwurfLeser {
       seiten: seiten,
       ohneInhalt: ohneInhalt,
       vorab: vorab,
+      hinweise: hinweise,
       verboten: verboten,
       weitere: weitere,
     );
@@ -643,6 +653,7 @@ int _pruefe(
   List<PruefSeite> seiten,
   List<String> ohneInhalt, {
   List<(String, String)> vorab = const [],
+  List<String> hinweise = const [],
   Set<String> verboten = const {},
   Map<int, String>? ziele,
   Map<String, String> weitere = const {},
@@ -684,6 +695,7 @@ int _pruefe(
   for (final (wo, text) in vorab) {
     pr.befund(wo, text);
   }
+  hinweise.forEach(pr.hinweis);
   if (belegt[pruefHand]!.h.contains('<table class="lernsituation"')) {
     pr.befund(pruefHand, 'SchuCu-Tabelle steht in der Handreichung -- sie gehört allein auf die Seite „$pruefNameSchucu"');
   }
@@ -825,6 +837,7 @@ LernsituationErgebnis entwurfPruefen(
     e.seiten,
     e.ohneInhalt,
     vorab: e.vorab,
+    hinweise: e.hinweise,
     verboten: e.verboten,
     weitere: e.weitere,
   );

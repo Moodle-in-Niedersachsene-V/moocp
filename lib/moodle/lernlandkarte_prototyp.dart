@@ -20,6 +20,7 @@ import 'package:html/dom.dart' as dom;
 import 'package:html/parser.dart' as html_parser;
 import 'package:path/path.dart' as p;
 
+import 'aktivitaet_anlegen.dart' show mapTargetNames;
 import 'formular_transport.dart';
 import 'kurs.dart';
 import 'lernlandkarte_entwurf.dart';
@@ -31,8 +32,7 @@ const mapPrototypeAsset = 'assets/kartenprototyp/map_prototype.js';
 const _begin = '<!-- moocp:prototyp -->';
 const _end = '<!-- /moocp:prototyp -->';
 
-typedef _Target = ({int cmid, String name});
-typedef _Variant = ({String id, MapDraft draft, int height, Map<String, _Target> targets, String image});
+typedef _Variant = ({String id, MapDraft draft, int height, String image});
 
 /// Checks the variants of [file] and writes the finished prototype next to it.
 /// [course] is needed if a place has a target. Errors keep the file from being
@@ -71,23 +71,19 @@ Future<String> buildMapPrototype(
     }
   }
 
-  // Targets against the course, once for all variants.
+  // Targets against the course like on creation, the course read once.
   final activities = <int, KursAktivitaet>{};
-  if (variants.any((v) => v.targets.isNotEmpty)) {
+  if (variants.any((v) => _targets(v.draft).isNotEmpty)) {
     if (course == null) {
       errors.add('Die Variante(n) nennen Ziele: kurs angeben.');
     } else {
-      activities.addAll((await kursLesen(moodle, course)).nachCmid);
+      final structure = await kursLesen(moodle, course);
+      activities.addAll(structure.nachCmid);
       for (final v in variants) {
-        for (final MapEntry(key: place, value: target) in v.targets.entries) {
-          final activity = activities[target.cmid];
-          if (activity == null || activity.modul == 'learningmap') {
-            errors.add('Variante ${v.id}: $place: cmid ${target.cmid} ist keine vorhandene Aktivität in Kurs $course.');
-          } else if (nameNormal(activity.name) != nameNormal(target.name)) {
-            errors.add(
-              'Variante ${v.id}: $place: cmid ${target.cmid} heißt „${activity.name}“, nicht „${target.name}“.',
-            );
-          }
+        try {
+          mapTargetNames(v.draft, structure, course);
+        } on MoodleFehler catch (x) {
+          errors.add('Variante ${v.id}: ${x.meldung}');
         }
       }
     }
@@ -102,7 +98,7 @@ Future<String> buildMapPrototype(
   };
   final hints = [for (final v in variants) ..._hints(v, hidden).map((h) => '${v.id}: $h')];
   final untracked = <String>[];
-  for (final cmid in {for (final v in variants) ...v.targets.values.map((t) => t.cmid)}) {
+  for (final cmid in {for (final v in variants) ..._targets(v.draft).values.map((t) => t.cmid)}) {
     if (!await _completionTracked(moodle, cmid)) untracked.add('„${activities[cmid]!.name}“');
   }
   if (untracked.isNotEmpty) {
@@ -155,33 +151,14 @@ _Variant _readVariant(dom.Element element, String id, String folder, String work
   final bytes = _imageBytes(imageName, folder, workFolder);
   final height = mapHeight(imageName, bytes.$1);
 
-  // `ziel` is checked here and against the course, the format check gets the
-  // rest. Once readMapDraft takes `ziel` itself (#803), its places carry it.
-  final targets = <String, _Target>{};
-  Object? plain = json;
-  if (json is Map && json['orte'] is List) {
-    plain = {
-      ...json,
-      'orte': [
-        for (final place in json['orte'] as List)
-          if (place is Map && place['ziel'] != null) ...[
-            {...place}..remove('ziel'),
-          ] else
-            place,
-      ],
-    };
-    for (final place in (json['orte'] as List).whereType<Map>()) {
-      final target = place['ziel'];
-      if (target == null) continue;
-      if (target case {'cmid': final int cmid, 'name': final String name} when cmid > 0 && target.length == 2) {
-        targets['${place['id']}'] = (cmid: cmid, name: name);
-      } else {
-        throw MoodleFehler('Das Ziel von ${place['id']} steht als {"cmid": …, "name": "…"} da.');
-      }
-    }
-  }
-  return (id: id, draft: readMapDraft(plain, height: height), height: height, targets: targets, image: bytes.$2);
+  return (id: id, draft: readMapDraft(json, height: height), height: height, image: bytes.$2);
 }
+
+/// Place id -> linked activity; places without are planned ones.
+Map<String, MapActivity> _targets(MapDraft draft) => {
+  for (final o in draft.places)
+    if (o.activity != null) o.id: o.activity!,
+};
 
 /// Bytes and data address of an image of the work folder.
 (List<int>, String) _imageBytes(String name, String folder, String workFolder) {
@@ -225,7 +202,8 @@ Future<bool> _completionTracked(MoodleZugang moodle, int cmid) async {
 
 /// What works but is unfavourable, for the teacher to decide.
 Iterable<String> _hints(_Variant v, Set<int> hidden) sync* {
-  final (:draft, :height, :targets, id: _, image: _) = v;
+  final (:draft, :height, id: _, image: _) = v;
+  final targets = _targets(draft);
   final places = draft.places;
   if (draft.look['showtext'] == true) {
     for (final o in places) {

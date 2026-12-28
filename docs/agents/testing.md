@@ -87,7 +87,7 @@ Ohne Lehrkraft-Konto, etwa auf einem Rechner ohne die Testumgebung, lässt sich 
 
 ## Marketplace ohne GitHub durchspielen
 
-Update, Rückruf und „eingestellt“ lassen sich prüfen, ohne im echten Marketplace etwas anzulegen: `tool/test_marketplace.py` baut aus den beiden Beispiel-Plugins einen erfundenen in einem Ordner, und die App liest ihn statt GitHub (`lib/update/test_source.dart`). Das wirkt nur im Debug-Bau mit Testbetrieb **und** in einer zweiten Instanz (`MOOCP_INSTANZ`, also Linux und Mac); das Update von moocp selbst bleibt unberührt.
+Update, Rückruf und „eingestellt“ lassen sich prüfen, ohne im echten Marketplace etwas anzulegen: `tool/test_marketplace.py` baut aus den beiden Beispiel-Plugins einen erfundenen in einem Ordner, und die App liest ihn statt GitHub (`lib/update/test_source.dart`). Das wirkt nur im Debug-Bau mit Testbetrieb **und** in einer zweiten Instanz (`MOOCP_INSTANZ`, siehe auch „Windows: zweite Instanz“); das Update von moocp selbst bleibt unberührt.
 
 ```bash
 M=~/.cache/moocp-testmarktplatz
@@ -100,6 +100,17 @@ python3 tool/test_marketplace.py $M restore beispiel        # hebt beides auf
 ```
 
 Die App direkt starten, nicht über `tool/linux_start.sh`: Das Skript startet mit `--kein-update`, und damit sucht die App weder beim Start noch auf Klick nach Updates von Plugins. Den Ordner liest sie, wann sie sonst GitHub fragte: beim Öffnen des Marketplace, bei der Suche nach Updates und beim Start höchstens einmal am Tag. Die Archive unter `$M/files` sind für „Plugin aus Datei installieren“.
+
+## Windows: zweite Instanz
+
+`MOOCP_INSTANZ` wirkt auch unter Windows ([E27](../adr/0027-einzelstart-mac.md)): Einstellungen, Protokoll und Plugins liegen in `%APPDATA%\moocp-<name>`, das Fenster heißt „moocp – TESTINSTANZ <name>“, die Brücke mit derselben Variable erreicht nur diese Instanz. Wie unter Linux richtet sie nichts ein, speichert keine Anmeldung und fasst den sicheren Speicher für Geheimnisse von Plugins nicht an. Startskripte wie `tool/linux_start.sh` gibt es für Windows nicht. Für den Testmarktplatz braucht der Rechner Python und Dart (Variable `DART`, wenn `dart` nicht im Suchpfad liegt); `MOOCP_TEST_GITHUB` wird wie `MOOCP_INSTANZ` vor dem Start gesetzt.
+
+Den Debug-Bau mit Testbetrieb baut GitHub (`.github/workflows/debug-build.yml`, Zweig `ci/debug-*`, Artefakt `moocp-windows-debug-testbetrieb`). Er läuft auf einem Windows ohne Visual Studio, weil er die Release-Laufzeit von Visual C++ benutzt (`MOOCP_RELEASE_RUNTIME`); die Debug-Laufzeit darf nicht mitgeliefert werden. Entpackt liegt er neben der installierten App:
+
+```powershell
+$env:MOOCP_INSTANZ = 'test'
+& '<Ordner>\moocp.exe'
+```
 
 ## Wiederholbarer Testplan für beide Instanzen
 

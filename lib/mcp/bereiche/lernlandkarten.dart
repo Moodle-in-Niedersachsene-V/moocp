@@ -180,7 +180,8 @@ void lernlandkartenRegistrieren(
         '"bogen": null macht den Weg gerade. Entfernen nur mit vollstaendig: true: Dann sind orte und wege die '
         'ganzen Listen, was fehlt, wird entfernt (die Wege eines entfernten Orts mit entfernen). Vor dem '
         'Schreiben legt die App den alten Stand samt Bild im Arbeitsordner ab und nennt den Ordner; '
-        'zurück mit ordner und vollstaendig: true. Nennt jede Änderung in der Freigabe und liest zurück. '
+        'zurück mit ordner und vollstaendig: true. vollstaendig: true setzt aktivitaet_lesen voraus; zeigt Moodle '
+        'nicht mehr den zuletzt gelesenen Stand, ändert das Werkzeug nichts (neu lesen). Nennt jede Änderung in der Freigabe und liest zurück. '
         'Name, Beschreibung und Abschlussregel: aendern.',
     parameter: {
       'cmid': cmidSchema,

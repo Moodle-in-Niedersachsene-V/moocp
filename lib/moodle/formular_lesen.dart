@@ -891,7 +891,7 @@ Future<FormularGelesen> _formularInStandLesen(
   if (karte != null) {
     final json = const JsonEncoder.withIndent('  ').convert(
       mapFormat(karte['svgcode'], karte['placestore'],
-          activityNames: {for (final e in titel.entries) e.key: e.value.$1}),
+          activityNames: {for (final e in titel.entries) e.key: e.value.$1}, gaps: hinweise),
     );
     await File(p.join(ziel0.path, 'lernlandkarte.json'))
         .writeAsString(json, encoding: utf8);

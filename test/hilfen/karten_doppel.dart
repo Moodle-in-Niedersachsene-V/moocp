@@ -21,7 +21,10 @@ class KartenDoppel extends MoodleDoppel {
       final next = jsonDecode(f['placestore']!.single) as Map<String, dynamic>;
       store = next;
       image = {..._drafts[f['backgroundfile']!.single]!};
-      svg = restyleLikeMoodle(f['svgcode']!.single.replaceAll(RegExp(r'[^"]*/user/draft/\d+/'), '@@PLUGINFILE@@/'), next);
+      svg = restyleLikeMoodle(
+        f['svgcode']!.single.replaceAll(RegExp(r'[^"]*/user/draft/\d+/'), '@@PLUGINFILE@@/'),
+        next,
+      );
     }, ziel: (_) => '/course/view.php?id=${MoodleDoppel.kurs}');
     svg = restyleLikeMoodle(svg, store);
   }
@@ -55,17 +58,29 @@ class KartenDoppel extends MoodleDoppel {
       .replaceFirst('<svg ', '<svg viewBox="0 0 800 600" ')
       .replaceFirst('height="600" class', 'height="600" data-zz="1" class')
       .replaceFirst('xlink:href=""', 'xlink:href="@@PLUGINFILE@@/karte.png"')
-      .replaceFirst('<g id="pathsGroup">\n', '<rect id="zzDeko" x="1" y="1"/>\n<g id="pathsGroup">\n'
-          '<path class="learningmap-path" id="p0_2" d="M 100 100 Q 200 50, 300 100"/>'
-          '<path class="learningmap-path" id="p2_3" d="M 300 100 L 500 100"/>')
-      .replaceFirst('<g id="placesGroup">\n', '<g id="placesGroup">\n'
-          '${_place('0', 100, 'ZZ Seite', '')}${_place('2', 300, 'ZZ Geplant', ' learningmap-emptyplace')}'
-          '${_place('3', 500, '', ' learningmap-emptyplace learningmap-targetplace')}');
+      .replaceFirst(
+        '<g id="pathsGroup">\n',
+        '<rect id="zzDeko" x="1" y="1"/>\n<g id="pathsGroup">\n'
+            '<path class="learningmap-path" id="p0_2" d="M 100 100 Q 200 50, 300 100"/>'
+            '<path class="learningmap-path" id="p2_3" d="M 300 100 L 500 100"/>',
+      )
+      .replaceFirst(
+        '<g id="placesGroup">\n',
+        '<g id="placesGroup">\n'
+            '${_place('0', 100, 'ZZ Seite', '')}${_place('2', 300, 'ZZ Geplant', ' learningmap-emptyplace')}'
+            '${_place('3', 500, '', ' learningmap-emptyplace learningmap-targetplace')}',
+      );
 
   static String _place(String n, int x, String label, String classes) =>
       '<a id="a$n" xlink:href="" tabindex="0"><circle class="learningmap-place learningmap-draggable$classes" '
       'id="p$n" cx="$x" cy="100" r="10"/><title id="titlep$n">$label</title>'
       '<text id="textp$n" x="$x" y="100" dx="15" dy="15">$label</text></a>';
+
+  /// Moodle's completion tracking: 2 is automatic.
+  var completion = '2';
+
+  /// Runs while the app uploads the new background image.
+  void Function()? onUpload;
 
   Map<String, List<int>> image = {'karte.png': pngHeader(1600, 1200)};
   final _drafts = <String, Map<String, List<int>>>{};
@@ -96,18 +111,14 @@ class KartenDoppel extends MoodleDoppel {
         '<input type="hidden" name="update" value="$mapCmid">'
         '<input type="text" name="name" value="${aktivitaeten[mapCmid]!.name}">'
         '<textarea name="introeditor[text]"></textarea>'
+        '<input type="hidden" name="completion" value="$completion">'
         '<input type="hidden" name="completiontype" value="1">'
         '<input type="hidden" name="backgroundfile" value="$draft">'
         '<textarea name="svgcode">'
         '${const HtmlEscape().convert(svg.replaceAll('@@PLUGINFILE@@/', '$basis/draftfile.php/5/user/draft/$draft/'))}'
         '</textarea>'
         '<input type="hidden" name="placestore" value="${escape.convert(jsonEncode(store))}">'
-        '<script>M.form_filemanager.init(Y, ${jsonEncode({
-              'target': 'id_backgroundfile',
-              'itemid': int.parse(draft),
-              'client_id': 'c',
-              'list': files,
-            })});</script></form>';
+        '<script>M.form_filemanager.init(Y, ${jsonEncode({'target': 'id_backgroundfile', 'itemid': int.parse(draft), 'client_id': 'c', 'list': files})});</script></form>';
   }
 
   @override
@@ -129,6 +140,7 @@ class KartenDoppel extends MoodleDoppel {
       final draft = RegExp(r'name="itemid"\r\n(?:[^\r\n]+\r\n)*\r\n(\d+)').firstMatch(body)![1]!;
       final file = RegExp(r'filename="([^"]+)"\r\n(?:[^\r\n]+\r\n)*\r\n').firstMatch(body)!;
       final end = body.indexOf('\r\n--', file.end);
+      onUpload?.call();
       _drafts[draft]![file[1]!] = latin1.encode(body.substring(file.end, end));
       r.response.write(jsonEncode({'url': '$basis/draftfile.php/5/user/draft/$draft/${file[1]}'}));
     } else {

@@ -8,7 +8,7 @@ class _NothingToChange implements Exception {}
 typedef _MapRequest = ({Map state, (String, List<int>)? image, Map? readState, List<int>? readImage});
 
 class _MapState {
-  _MapState(this.form, this.course, this.courseText, this.structure, this.read, this.map, this.images);
+  _MapState(this.form, this.course, this.courseText, this.structure, this.read, this.map, this.images, this.written);
   final Formular form;
   final int course;
   final String courseText;
@@ -20,6 +20,9 @@ class _MapState {
 
   /// The background image files of the map now.
   final Map<String, List<int>> images;
+
+  /// The read state as aendern_status compares it.
+  final Map<String, String> written;
 }
 
 Map<String, List<int>> _imagesIn(String folder) {
@@ -31,16 +34,11 @@ Map<String, List<int>> _imagesIn(String folder) {
   };
 }
 
-_MapRequest _mapRequest(Object? karte, String? ordner, String arbeitsordner) {
+_MapRequest _mapRequest(int cmid, Object? karte, String? ordner, String arbeitsordner, bool complete) {
   if ((karte == null) == (ordner == null)) {
     throw MoodleFehler('Entweder karte oder ordner angeben.');
   }
-  if (karte != null) {
-    if (karte is! Map) throw MoodleFehler('karte ist ein JSON-Objekt im Kartenformat.');
-    return (state: karte, image: null, readState: null, readImage: null);
-  }
-  final folder = imArbeitsordner(ordner!, arbeitsordner);
-  Map? json(String path) {
+  Map? json(String folder, String path) {
     final file = File(p.join(folder, path));
     if (!file.existsSync()) return null;
     try {
@@ -50,7 +48,29 @@ _MapRequest _mapRequest(Object? karte, String? ordner, String arbeitsordner) {
     }
   }
 
-  final state = json('lernlandkarte.json');
+  // The state last read: of the folder given, otherwise of the last
+  // aktivitaet_lesen. A successful write reads the map there again.
+  ({Map? state, List<int>? image}) read(String? folder) {
+    for (final stand in [
+      if (folder != null) p.join(folder, '.stand'),
+      p.join(arbeitsordner, 'cm-$cmid', '.stand'),
+    ]) {
+      final state = json(stand, 'lernlandkarte.json');
+      if (state != null) return (state: state, image: _imagesIn(stand).values.firstOrNull);
+    }
+    if (complete) {
+      throw MoodleFehler('Vor vollstaendig: true die Karte mit aktivitaet_lesen lesen; nichts geändert.');
+    }
+    return (state: null, image: null);
+  }
+
+  if (karte != null) {
+    if (karte is! Map) throw MoodleFehler('karte ist ein JSON-Objekt im Kartenformat.');
+    final last = read(null);
+    return (state: karte, image: null, readState: last.state, readImage: last.image);
+  }
+  final folder = imArbeitsordner(ordner!, arbeitsordner);
+  final state = json(folder, 'lernlandkarte.json');
   final images = _imagesIn(folder);
   if (images.length > 1) {
     throw MoodleFehler('In bereiche/backgroundfile/ liegt mehr als ein Bild; nichts geändert.');
@@ -58,11 +78,12 @@ _MapRequest _mapRequest(Object? karte, String? ordner, String arbeitsordner) {
   if (state == null && images.isEmpty) {
     throw MoodleFehler('Im Ordner fehlen lernlandkarte.json und das Hintergrundbild; nichts geändert.');
   }
+  final last = read(folder);
   return (
     state: state ?? const {},
     image: images.isEmpty ? null : (images.keys.single, images.values.single),
-    readState: json('.stand/lernlandkarte.json'),
-    readImage: _imagesIn(p.join(folder, '.stand')).values.firstOrNull,
+    readState: last.state,
+    readImage: last.image,
   );
 }
 
@@ -82,7 +103,7 @@ Future<String> lernlandkarteAendern(
   bool vollstaendig = false,
   void Function()? pruefeBindung,
 }) async {
-  final request = _mapRequest(karte, ordner, arbeitsordner);
+  final request = _mapRequest(cmid, karte, ordner, arbeitsordner, vollstaendig);
   final ziel = Formularziel.aktivitaet(cmid);
   final backupRoot = p.join(arbeitsordner, 'karte-vorher-$cmid-${DateTime.now().microsecondsSinceEpoch}');
   var backup = '';
@@ -99,6 +120,7 @@ Future<String> lernlandkarteAendern(
     }
     final read = await formularLesenOhneSperre(moodle, ziel, backupRoot);
     backup = read.ordner;
+    final written = schreibStand(p.join(read.ordner, '.stand'));
     // Without the read state the backup is taken back as it is, older or not.
     final marker = File(p.join(read.ordner, '.stand', 'lernlandkarte.json'));
     if (marker.existsSync()) marker.deleteSync();
@@ -108,7 +130,8 @@ Future<String> lernlandkarteAendern(
         'Das Hintergrundbild der Karte ließ sich nicht sichern (${images.length} Dateien gelesen); nichts geändert.',
       );
     }
-    return _MapState(form, course, await kursBezeichnung(moodle, course), await kursLesen(moodle, course), read, map, images);
+    final title = await kursBezeichnung(moodle, course);
+    return _MapState(form, course, title, await kursLesen(moodle, course), read, map, images, written);
   }
 
   Map<String, Object?> current(_MapState s) => mapFormat(
@@ -138,11 +161,11 @@ Future<String> lernlandkarteAendern(
     final height = replaces ? mapHeight(image.$1, image.$2) : null;
     final MapDraft old;
     try {
-      old = readMapDraft(before);
+      old = readMapDraft(before, titleLimit: null);
     } on MoodleFehler catch (x) {
       throw MoodleFehler('Diese Karte lässt sich im Kartenformat nicht ändern: ${x.meldung} Nichts geändert.');
     }
-    final draft = readMapDraft(wanted, height: height);
+    final draft = readMapDraft(wanted, height: height, titleLimit: null);
     // With the image unchanged, places set by hand may lie below it and stay.
     final store = s.map['placestore'] as Map<String, dynamic>;
     final limit = store['height'];
@@ -197,27 +220,46 @@ Future<String> lernlandkarteAendern(
         ordnerSperrpfad: ordnerSchluessel(ziel, arbeitsordner),
         name: NameGeprueft<_MapState>(genannt: name, inMoodle: (s) => s.form.name, was: 'Lernlandkarte'),
         lesen: lesen,
+        fertigePruefsummen: true,
         stand: (s) => {
-          'name': s.form.name,
-          'kurs': '${s.course} ${s.courseText}',
-          'formular': _formularFelderStand(s.form),
-          'bild': _hintergrundHashes(s.read) ?? '?',
-          'aktivitaeten': [
-            for (final a in s.structure.nachCmid.values) '${a.cmid} ${a.modul} ${a.name}',
-          ].join('|'),
+          for (final e in {
+            'name': s.form.name,
+            'kurs': '${s.course} ${s.courseText}',
+            'formular': _formularFelderStand(s.form),
+            'bild': _hintergrundHashes(s.read) ?? '?',
+            'aktivitaeten': [
+              for (final a in s.structure.nachCmid.values) '${a.cmid} ${a.modul} ${a.name}',
+            ].join('|'),
+          }.entries)
+            e.key: schreibPruefsumme(e.value),
         },
-        zielstand: (s) => {'placestore': (sent ?? plan(s)).placestore},
+        ausgangsstand: (s) => s.written,
+        zielstand: (s) {
+          final change = sent ?? plan(s);
+          return {
+            for (final e in s.written.entries)
+              if (!replacesImage(s) || !e.key.startsWith('datei:bereiche/backgroundfile/')) e.key: e.value,
+            if (replacesImage(s))
+              'datei:bereiche/backgroundfile/${request.image!.$1}': sha256.convert(request.image!.$2).toString(),
+            'karte': kartenPruefsumme(mapFormat(change.svgcode, jsonDecode(change.placestore))),
+          };
+        },
         anfrage: (s) async {
           final planned = plan(s);
           if (planned.points.isEmpty) throw _NothingToChange();
-          final rule = wertIn(s.form.felder, 'completiontype') ?? '0';
+          // Moodle applies the rule of the map only with automatic completion;
+          // a frozen completion setting is not among the fields.
+          final completion = wertIn(s.form.felder, 'completion');
+          final rule = (wertIn(s.form.felder, 'completiontype') ?? '0') != '0' &&
+              (completion == '2' ||
+                  completion == null && s.form.form.querySelector('[name="unlockcompletion"]') != null);
           return FreigabeAnfrage(
             testziel: Testziel(cmids: [cmid]),
             titel: 'Lernlandkarte ändern?',
             ab: fuellenAbIn(s.structure, moodle.selbstAngelegt, [cmid]),
             punkte: [
               'Lernlandkarte „${s.form.name}" (cmid $cmid, ${s.courseText})'
-                  '${planned.placesChanged && rule != '0' ? ' – hat eine eigene Abschlussregel, ihr Abschluss kann sich ändern' : ''}',
+                  '${planned.placesChanged && rule ? ' – hat eine eigene Abschlussregel, ihr Abschluss kann sich ändern' : ''}',
               ...planned.points,
             ],
             vergleich: const [],
@@ -235,12 +277,20 @@ Future<String> lernlandkarteAendern(
               );
               url = urls.values.single;
             }
+            final before = {
+              for (final field in const ['svgcode', 'placestore']) field: wertIn(s.form.felder, field) ?? '',
+            };
             final change = sent = plan(s, imageUrl: url);
             setze(s.form.felder, 'svgcode', change.svgcode);
             setze(s.form.felder, 'placestore', change.placestore);
             pruefeBindung?.call();
             return () async {
-              await absenden(moodle, s.form, aendert: const {'svgcode', 'placestore'});
+              await absenden(
+                moodle,
+                s.form,
+                aendert: const {'svgcode', 'placestore'},
+                senden: (pfad, felder, {aendert}) => moodle.senden(pfad, felder, aendert: aendert, ausgang: before),
+              );
             };
           }),
         ],

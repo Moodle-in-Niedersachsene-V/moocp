@@ -94,13 +94,13 @@ Map _object(Object? value, Set<String> allowed, String where) {
 
 /// An optional text of the file, "" if it is missing. [lines]: line breaks and
 /// tabs are allowed.
-String _text(Object? value, int max, String what, {bool lines = false}) {
+String _text(Object? value, int? max, String what, {bool lines = false}) {
   value ??= '';
   if (value is! String ||
-      value.runes.length > max ||
+      (max != null && value.runes.length > max) ||
       value.runes.any((r) => r < 32 && !(lines && (r == 9 || r == 10)))) {
     final kind = lines ? 'druckbarer Text' : 'einzeiliger Text';
-    throw MoodleFehler('$what ist kein $kind von höchstens $max Zeichen.');
+    throw MoodleFehler('$what ist kein $kind${max == null ? '' : ' von höchstens $max Zeichen'}.');
   }
   return value;
 }
@@ -150,7 +150,8 @@ int mapHeight(String name, List<int> bytes) {
 
 /// Reads and checks lernlandkarte.json. [height] null: the image is missing, so
 /// the vertical position of places stays unchecked.
-MapDraft readMapDraft(Object? template, {int? height}) {
+/// [titleLimit] null: an existing map, whose titles are kept however long they are.
+MapDraft readMapDraft(Object? template, {int? height, int? titleLimit = _titleLimit}) {
   if (template is! Map) {
     throw MoodleFehler('lernlandkarte.json muss ein JSON-Objekt sein.');
   }
@@ -210,7 +211,7 @@ MapDraft readMapDraft(Object? template, {int? height}) {
       id: id,
       x: at.x,
       y: at.y,
-      title: _text(place['titel'], _titleLimit, 'Der Titel von $id'),
+      title: _text(place['titel'], titleLimit, 'Der Titel von $id'),
       dx: dx,
       dy: dy,
       start: place['startort'] == null ? null : _flag(place['startort'], '"startort" von $id'),
@@ -540,7 +541,14 @@ String _fileName(String address) =>
 /// The current state of an existing map in the map format, as far as the format
 /// can express it. Never fails: a map built differently (or broken) yields what
 /// can be read. [activityNames] are the names of the linked activities.
-Map<String, Object?> mapFormat(Object? svgcode, Object? placestore, {Map<int, String> activityNames = const {}}) {
+/// [gaps] collects what of the map the format cannot show (#805): nothing is
+/// left out silently.
+Map<String, Object?> mapFormat(
+  Object? svgcode,
+  Object? placestore, {
+  Map<int, String> activityNames = const {},
+  List<String>? gaps,
+}) {
   XmlDocument? svg;
   try {
     svg = XmlDocument.parse('$svgcode'.trim());
@@ -565,16 +573,23 @@ Map<String, Object?> mapFormat(Object? svgcode, Object? placestore, {Map<int, St
     final id = '${entry['id']}';
     final circle = find('circle', id);
     final x = number(circle, 'cx'), y = number(circle, 'cy');
-    if (x == null || y == null) continue;
+    if (x == null || y == null) {
+      gaps?.add('Der Ort $id hat keine lesbare Position und fehlt im Kartenformat.');
+      continue;
+    }
     final label = find('text', 'text$id');
     final cmid = ortsziel(entry['linkedActivity']) ?? 0;
     final title = mapPlaceName(svgcode, id);
+    final linked = entry['linkedActivity'];
+    if (cmid == 0 && linked != null && '$linked'.trim().isNotEmpty && ortsziel(linked) != 0) {
+      gaps?.add('Die Verknüpfung von $id ist nicht lesbar und fehlt im Kartenformat.');
+    }
     places.add({
       'id': id,
       'x': x,
       'y': y,
       // A linked place carries the name of its activity, no title of its own.
-      if (cmid == 0 && title.isNotEmpty && title.runes.length <= _titleLimit) 'titel': title,
+      if (cmid == 0 && title.isNotEmpty) 'titel': title,
       'beschriftung': {'dx': number(label, 'dx') ?? 15, 'dy': number(label, 'dy') ?? 15},
       'startort': starting.contains(id),
       'zielort': targets.contains(id),
@@ -583,6 +598,15 @@ Map<String, Object?> mapFormat(Object? svgcode, Object? placestore, {Map<int, St
   }
   String colour(String key, String fallback) => store[key] is String ? store[key] as String : fallback;
   final line = colour('strokecolor', '#ffffff');
+  for (final path in list('paths')) {
+    final from = path['fid'], to = path['sid'];
+    final d = find('path', '${path['id']}')?.getAttribute('d');
+    if (from is! String || to is! String) {
+      gaps?.add('Ein Weg ohne Anfang oder Ende fehlt im Kartenformat.');
+    } else if (d != null && !_pathShape.hasMatch(d)) {
+      gaps?.add('Die Form des Wegs $from–$to kennt das Kartenformat nicht; sie geht verloren, wenn der Weg entfällt.');
+    }
+  }
   return {
     'breite': width == null || width == mapWidth ? mapWidth : width,
     'alternativtext': {

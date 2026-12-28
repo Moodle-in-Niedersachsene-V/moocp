@@ -17,6 +17,9 @@ class _Moodle extends MoodleDoppel {
   /// cmid -> completion tracking of its form ('0' none, '2' automatic).
   final completion = <int, String>{101: '2', 102: '2', 103: '2'};
 
+  /// Activities whose form Moodle does not deliver.
+  final unreadable = <int>{};
+
   /// The editor's modules; a test changes it to another plugin version.
   String Function(String module) editor = mapEditorSource;
 
@@ -25,6 +28,11 @@ class _Moodle extends MoodleDoppel {
     if (await serveMapEditor(r, path, editor)) return true;
     final cmid = int.tryParse(query['update'] ?? '');
     if (r.method != 'GET' || path != '/course/modedit.php' || cmid == null) return false;
+    if (unreadable.contains(cmid)) {
+      r.response.statusCode = HttpStatus.notFound;
+      await r.response.close();
+      return true;
+    }
     r.response
       ..headers.contentType = ContentType.html
       ..write(
@@ -122,6 +130,18 @@ void main() {
     expect(answer, allOf(contains('Kartenprototyp geschrieben'), contains('999 ist keine Aktivität')), reason: answer);
     final html = built().readAsStringSync();
     expect(html, allOf(contains('"hidden":[999]'), contains('"cmid":999,"name":"(nicht im Kurs)"')));
+  });
+
+  test('a target whose form cannot be read is a hint only', () async {
+    moodle.unreadable.add(102);
+
+    final answer = await build({'a': chainMap()});
+
+    expect(
+      answer,
+      allOf(contains('Kartenprototyp geschrieben'), contains('Abschlussverfolgung nicht geprüft: „ZZ Zwei“')),
+      reason: answer,
+    );
   });
 
   test('a long title of an existing map is a hint only', () async {

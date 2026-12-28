@@ -305,4 +305,74 @@ void main() {
 
     expect(answer, contains('verified: true'), reason: answer);
   });
+
+  // Added in Moodle by name and image only: the skeleton of the plugin, no places.
+  test('an empty map from Moodle is filled, and no places cannot be wanted', () async {
+    moodle
+      ..store = {'mapid': 'm1', 'editmode': true}
+      ..svg = mapSkeleton('m1');
+    final reading = await app.ohneFreigabe('aktivitaet_lesen', {'cmid': mapCmid});
+    expect(reading, allOf(contains('0 Orte'), isNot(contains('Fehlerhaft angelegt'))));
+
+    final none = await app.ohneFreigabe('lernlandkarte_aendern', call({'karte': {'orte': <Object>[]}}));
+    expect(none, contains('mindestens einen Ort'));
+    expect(moodle.schreibversuche, isEmpty);
+
+    final result = await app.mitFreigabe(
+      'lernlandkarte_aendern',
+      call({
+        'karte': {
+          'orte': [
+            {'id': 'p1', 'x': 100, 'y': 500},
+            {'id': 'p2', 'x': 700, 'y': 100, 'ziel': {'cmid': 103, 'name': 'ZZ Zweite Seite'}},
+          ],
+          'wege': [
+            {'von': 'p1', 'nach': 'p2'},
+          ],
+        },
+      }),
+      ja: true,
+    );
+
+    expect(result.antwort, contains('verified: true'), reason: result.antwort);
+    expect(moodle.store, containsPair('startingplaces', ['p1']));
+    expect(moodle.store, containsPair('height', 600));
+    expect(moodle.store.keys, containsAll(['hidepaths', 'usecheckmark']));
+    expect(moodle.svg, allOf(contains('viewBox="0 0 800 600"'), contains('@@PLUGINFILE@@/karte.png')));
+    expect(await app.ohneFreigabe('aktivitaet_lesen', {'cmid': mapCmid}), isNot(contains('Fehlerhaft angelegt')));
+  });
+
+  test('aendern_status confirms new place links whose answer was lost', () async {
+    moodle
+      ..ohneAntwortAb = 1
+      ..ohneAntwortWendetAn = true;
+
+    final lost = await app.mitFreigabe(
+      'lernlandkarte_verknuepfungen_setzen',
+      call({
+        'zuordnungen': [
+          {'ort': 'p0', 'aktuell': 102, 'ziel': 0},
+          {'ort': 'p2', 'aktuell': 0, 'ziel': 103},
+        ],
+      }),
+      ja: true,
+    );
+    final number = RegExp(r'[a-f0-9]{64}').firstMatch(lost.antwort)![0]!;
+    moodle.ohneAntwortAb = null;
+    final status = await app.ohneFreigabe('aendern_status', {'vorgang': number});
+
+    expect(status, contains('Zielstand bestätigt'), reason: '${lost.antwort}\n$status');
+  });
+
+  // Silently skipping the edited file would look like a saved change.
+  test('aendern refuses an edited lernlandkarte.json', () async {
+    final state = read();
+    (state['orte'] as List).first['x'] = 150;
+    write(state);
+
+    final answer = await app.ohneFreigabe('aendern', {'ordner': folder()});
+
+    expect(answer, allOf(contains('lernlandkarte_aendern'), contains('Nichts gespeichert')));
+    expect(moodle.schreibversuche, isEmpty);
+  });
 }

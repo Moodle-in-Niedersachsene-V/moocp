@@ -7,7 +7,6 @@ import 'package:path/path.dart' as p;
 import 'package:xml/xml.dart';
 
 import '../freigabe.dart';
-import 'aktivitaet_anlegen.dart' show mapTargetNames;
 import 'formular.dart';
 import 'formular_kontrolle.dart';
 import 'formular_lesen.dart';
@@ -21,6 +20,36 @@ import 'schreibdatensatz.dart';
 
 part 'lernlandkarte_aendern.dart';
 part 'lernlandkarte_schreiben.dart';
+
+/// The names of the activities the map's places link to, as Moodle shows them.
+/// Each has to be an activity of course [kurs] with the stated name.
+Map<int, String> mapTargetNames(MapDraft draft, KursStruktur struktur, int kurs, {Set<int>? missing}) {
+  final names = <int, String>{};
+  for (final MapPlace(:id, :activity) in draft.places) {
+    if (activity == null) continue;
+    final found = struktur.nachCmid[activity.cmid];
+    if (found?.modul == 'learningmap') {
+      throw MoodleFehler(
+        'Ziel von $id: cmid ${activity.cmid} ist eine Lernlandkarte; eine Lernlandkarte kann kein Ziel sein',
+      );
+    }
+    if (found == null) {
+      // With [missing], a cmid without an activity is collected there instead.
+      if (missing != null) {
+        missing.add(activity.cmid);
+        continue;
+      }
+      throw MoodleFehler('Ziel von $id: cmid ${activity.cmid} ist keine vorhandene Aktivität in Kurs $kurs');
+    }
+    if (nameNormal(found.name) != nameNormal(activity.name)) {
+      throw MoodleFehler(
+        'Ziel von $id: cmid ${activity.cmid} heißt in Moodle „${found.name}", nicht „${activity.name}"',
+      );
+    }
+    names[activity.cmid] = found.name;
+  }
+  return names;
+}
 
 String _placestoreStruktur(Object? daten) {
   if (daten is Map) {

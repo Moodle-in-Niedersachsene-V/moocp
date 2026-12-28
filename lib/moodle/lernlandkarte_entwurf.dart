@@ -153,7 +153,8 @@ int mapHeight(String name, List<int> bytes) {
 /// Reads and checks lernlandkarte.json. [height] null: the image is missing, so
 /// the vertical position of places stays unchecked.
 /// [titleLimit] null: an existing map, whose titles are kept however long they are.
-MapDraft readMapDraft(Object? template, {int? height, int? titleLimit = _titleLimit}) {
+/// [allowEmpty]: the state of a map added in Moodle that has no places yet.
+MapDraft readMapDraft(Object? template, {int? height, int? titleLimit = _titleLimit, bool allowEmpty = false}) {
   if (template is! Map) {
     throw MoodleFehler('lernlandkarte.json muss ein JSON-Objekt sein.');
   }
@@ -167,7 +168,7 @@ MapDraft readMapDraft(Object? template, {int? height, int? titleLimit = _titleLi
   _object(template, const {'breite', 'orte', 'wege', 'farben', 'anzeige', 'alternativtext'}, 'lernlandkarte.json');
   final rawPlaces = template['orte'];
   final rawPaths = template['wege'];
-  if (rawPlaces is! List || rawPlaces.isEmpty || rawPlaces.length > 64 || rawPaths is! List || rawPaths.length > 128) {
+  if (rawPlaces is! List || (rawPlaces.isEmpty && !allowEmpty) || rawPlaces.length > 64 || rawPaths is! List || rawPaths.length > 128) {
     throw MoodleFehler('Die Kartenvorlage braucht 1–64 Orte und höchstens 128 Wege.');
   }
   final alt = _object(template['alternativtext'] ?? const {}, const {'titel', 'beschreibung'}, '"alternativtext"');

@@ -13,14 +13,8 @@
 - Plugins: Neue Plugins werden nach der Zustimmung ohne App-Neustart aktiv. Ein Update ersetzt das laufende Plugin sofort und startet es wieder; andere Plugins und die Moodle-Anmeldung bleiben bestehen. Gelingt das nicht, sagt ein Fenster warum, und das Update bleibt als ausstehend stehen. Gewählte Plugin-Skills werden synchronisiert.
 - Einstellungen: Plugins stehen im Menü vor den KI-Werkzeugen; die zuletzt gewählte Kategorie bleibt erhalten.
 - Konten mit Rechten für die ganze Moodle-Instanz: Meldet sich ein Website-Administrationskonto an, warnt moocp einmal und kennzeichnet das Profil violett; bei Konten, die Kursbereiche auf Systemebene verwalten dürfen, steht ein Hinweis beim Profil. Gesperrt wird nichts.
-- Lernlandkarten: Beim Anlegen bestimmen Sie das Aussehen: Farben, Anzeigeschalter, gebogene Wege, Lage der Beschriftungen, mehrere Start- und Zielorte, Alternativtext und geplante Orte ohne Ziel.
-- Lernlandkarten: Die KI legt eine Karte samt den Zielen ihrer Orte in einem Auftrag an. Beim Übertragen einer Lernsituation entsteht die Karte zuletzt, gleich verknüpft.
-- Lernlandkarten: Vor dem Anlegen vergleichen Sie mehrere Varianten in einer HTML-Datei, spielen sie als Lernende durch und geben den gewählten Stand mit einem Klick an die KI zurück.
-- Lernlandkarten: Im Kartenprototyp verschieben Sie Orte, Beschriftungen und Wege selbst und fügen welche hinzu oder löschen sie, mit dem Karteneditor Ihrer Moodle-Instanz.
-- Lernlandkarten: Die KI ändert Name, Beschreibung und Abschlussregel einer vorhandenen Karte. Bild, Orte, Wege und Ziele bleiben dabei unverändert.
-- Lernlandkarten: Die KI gestaltet eine vorhandene Karte um – Bild, Orte, Wege, Beschriftungen, Farben, Anzeige und Ziele –, auch eine in Moodle von Hand gebaute. Die Karte behält ihre Adresse, die Freigabe nennt jede Änderung, und der alte Stand lässt sich zurückschreiben.
-- Lernlandkarten: Karten, die frühere Versionen fehlerhaft angelegt haben (ohne Bild, ohne nächsten Ort), erkennt die KI und repariert sie an Ort und Stelle; Adresse, Orte und Ziele bleiben.
-- Lernlandkarten: Die KI führt Sie im Gespräch von der Idee bis zur fertigen Karte, mit Varianten zum Ausprobieren, geplanten Orten und Abschlussbedingungen. Nach dem Update „KI-Werkzeuge einrichten“ bestätigen.
+- Lernlandkarten: Die KI führt Sie im Gespräch von der Idee bis zur fertigen Karte. Sie probieren Varianten im Browser aus, verschieben dort Orte und Wege mit dem Karteneditor Ihrer Moodle-Instanz und wählen Aussehen, geplante Orte und Ziele; die Karte entsteht dann in einem Auftrag, beim Übertragen einer Lernsituation gleich verknüpft. Nach dem Update „KI-Werkzeuge einrichten“ bestätigen.
+- Lernlandkarten: Die KI ändert vorhandene Karten, auch in Moodle von Hand gebaute oder noch leere (Name, Bild, Orte, Wege, Aussehen, Ziele), und repariert Karten, die frühere Versionen fehlerhaft angelegt haben. Die Karte behält ihre Adresse, die Freigabe nennt jede Änderung.
 - Abstimmungen: Die KI legt sie an und ändert sie, mit Antwortoptionen, Obergrenzen und Zeitraum. Antworten liest moocp nie; sobald jemand abgestimmt hat, entfernt oder leert es keine Option mehr.
 - Feedback (die Moodle-Aktivität): Die KI legt es an und ändert seine Einstellungen, auch die Seite nach der Abgabe. Sie liest die Fragen, legt neue an, ändert, ordnet und löscht sie. Eine Frage löschen oder ihre Auswahl ändern geht nur ohne Abgabe und ohne Seitenumbruch; sonst tun Sie das in Moodle. Antworten liest moocp nie.
 - Foren: Die KI legt sie an und ändert ihre Einstellungen. Bei verbindlichem oder automatischem Abonnement sagt moocp, dass Moodle die Teilnehmenden abonniert; Beiträge liest es dabei nicht.
@@ -76,7 +70,7 @@
 - Abgeben aus Elementen: Die KI prüft und erneuert auf Wunsch alle Abgabebausteine eines Kurses, sagt, wo einer fehlt, und wenn Ihr Moodle damit nicht erprobt ist.
 
 ### 🐛 Fehlerbehebungen
-- Lernlandkarte: Eine neu angelegte Karte zeigt jetzt ihr Hintergrundbild, ihre Farben und nach jedem Abschluss den Weg und den nächsten Ort (bisher nur ein Rechteck, und alle Wege waren von Anfang an sichtbar). Die Karte ist jetzt 800 breit und so hoch wie das Bild es vorgibt; Entwürfe im alten Format 1000 × 560 weist moocp ab. Früher angelegte Karten ändert das nicht.
+- Lernlandkarte: Eine neu angelegte Karte zeigt jetzt ihr Hintergrundbild, ihre Farben und nach jedem Abschluss den Weg und den nächsten Ort (bisher nur ein Rechteck, und alle Wege waren von Anfang an sichtbar). Die Karte ist jetzt 800 breit und so hoch wie das Bild es vorgibt; Entwürfe im alten Format 1000 × 560 weist moocp ab. Früher angelegte Karten repariert die KI auf Wunsch.
 - Windows: Auf einem frisch eingerichteten Rechner scheiterten die Update-Suche und gegebenenfalls die Anmeldung bei Moodle, weil ein Stammzertifikat noch fehlte. moocp lässt Windows es jetzt nachladen und versucht es einmal neu.
 - Der Update-Dialog zeigte die Neuerungen mit den Zeichen der Markdown-Auszeichnung. Überschriften stehen jetzt fett da.
 - Sammelfreigaben: „Freigeben“ ist auch bei langen Zeilen, kleinem Fenster und großer Schrift erreichbar.

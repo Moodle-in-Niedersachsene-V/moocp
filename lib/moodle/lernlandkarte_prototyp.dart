@@ -22,7 +22,7 @@ import 'package:html/dom.dart' as dom;
 import 'package:html/parser.dart' as html_parser;
 import 'package:path/path.dart' as p;
 
-import 'aktivitaet_anlegen.dart' show mapTargetNames;
+import 'lernlandkarte.dart' show mapTargetNames;
 import 'formular_transport.dart';
 import 'kurs.dart';
 import 'lernlandkarte_editor.dart';
@@ -114,10 +114,21 @@ Future<String> buildMapPrototype(
     ...missing,
   };
   final hints = [for (final v in variants) ..._hints(v, hidden, missing).map((h) => '${v.id}: $h')];
-  final untracked = <String>[];
+  final untracked = <String>[], unchecked = <String>[];
   for (final cmid in {for (final v in variants) ..._targets(v.draft).values.map((t) => t.cmid)}.difference(missing)) {
-    if (!await _completionTracked(moodle, cmid)) untracked.add('„${activities[cmid]!.name}“');
+    final name = '„${activities[cmid]!.name}“';
+    try {
+      if (!await _completionTracked(moodle, cmid)) untracked.add(name);
+    } on MoodleAbgebrochen {
+      rethrow;
+    } on SitzungAbgelaufen {
+      rethrow;
+    } on MoodleFehler {
+      // Only a hint depends on this form; the file does not.
+      unchecked.add(name);
+    }
   }
+  if (unchecked.isNotEmpty) hints.add('Abschlussverfolgung nicht geprüft: ${unchecked.join(', ')}');
   if (untracked.isNotEmpty) {
     hints.add('Ohne Abschlussverfolgung, dort kommen Lernende nicht weiter: ${untracked.join(', ')}');
   }

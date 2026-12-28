@@ -38,6 +38,21 @@ class _MapState {
   final Formular? skeleton;
 }
 
+/// The address of the background image in the draft area of the form, which
+/// holds the image the map already has.
+String _imageUrl(Formular form) {
+  final files = (form.bereiche['backgroundfile']?['list'] as List? ?? const []).whereType<Map>();
+  final url = files.map((f) => '${f['url']}'.split('?').first).singleOrNull;
+  if (url == null) throw MoodleFehler('Die Adresse des Hintergrundbilds ist nicht zu lesen; nichts geändert.');
+  return url;
+}
+
+/// The planned state as aendern_status compares it.
+Map<String, String> _mapTarget(Map<String, String> written, String svgcode, String placestore) => {
+  ...written,
+  'karte': kartenPruefsumme(mapFormat(svgcode, jsonDecode(placestore))),
+};
+
 Map<String, List<int>> _imagesIn(String folder) {
   final directory = Directory(p.join(folder, 'bereiche', 'backgroundfile'));
   if (!directory.existsSync()) return {};
@@ -180,10 +195,7 @@ Future<String> lernlandkarteAendern(
     if (defects.isEmpty) throw _NothingToChange();
     final image = s.images.entries.single;
     final height = mapHeight(image.key, image.value);
-    // The draft area of this form holds the image the map already has.
-    final files = (s.form.bereiche['backgroundfile']?['list'] as List? ?? const []).whereType<Map>();
-    final url = files.map((f) => '${f['url']}'.split('?').first).singleOrNull;
-    if (url == null) throw MoodleFehler('Die Adresse des Hintergrundbilds ist nicht zu lesen; nichts geändert.');
+    final url = _imageUrl(s.form);
     final skeleton = s.skeleton!;
     final changed = repairMap(
       s.map['svgcode'] as String,
@@ -232,12 +244,20 @@ Future<String> lernlandkarteAendern(
     final wanted = mergeMapFormat(before, request.state, complete: vollstaendig);
     final image = request.image;
     final replaces = image != null && !gleicheBytes(image.$2, s.images.values.single);
-    final height = replaces ? mapHeight(image.$1, image.$2) : null;
+    var height = replaces ? mapHeight(image.$1, image.$2) : null;
     final MapDraft old;
     try {
-      old = readMapDraft(before, titleLimit: null);
+      old = readMapDraft(before, titleLimit: null, allowEmpty: true);
     } on MoodleFehler catch (x) {
       throw MoodleFehler('Diese Karte lässt sich im Kartenformat nicht ändern: ${x.meldung} Nichts geändert.');
+    }
+    // The bare skeleton of an empty map knows nothing of its image yet.
+    final empty = old.places.isEmpty;
+    if (empty) height ??= mapHeight(s.images.keys.single, s.images.values.single);
+    if ((wanted['orte'] as List).isEmpty) {
+      throw MoodleFehler(
+        'Das Kartenformat schreibt mindestens einen Ort; eine leere Karte stellt die App nicht her. Nichts geändert.',
+      );
     }
     final draft = readMapDraft(wanted, height: height, titleLimit: null);
     // With the image unchanged, places set by hand may lie below it and stay.
@@ -270,7 +290,7 @@ Future<String> lernlandkarteAendern(
     } on MoodleFehler catch (x) {
       throw MoodleFehler('${x.meldung}; nichts geändert.');
     }
-    return changeMap(
+    final changed = changeMap(
       old,
       draft,
       svgcode: s.map['svgcode'] as String,
@@ -278,6 +298,22 @@ Future<String> lernlandkarteAendern(
       complete: vollstaendig,
       activityNames: targetNames,
       image: replaces ? (name: image.$1, height: height!, url: imageUrl ?? '') : null,
+    );
+    if (!empty) return changed;
+    // Filled like a new map: image, size and every switch belong to it.
+    final filled = lernlandkarteEntwurfErzeugen(
+      draft,
+      skeleton: s.map['svgcode'] as String,
+      nativesPlacestore: jsonEncode(store),
+      imageUrl: imageUrl ?? _imageUrl(s.form),
+      height: height!,
+      activityNames: targetNames,
+    );
+    return (
+      svgcode: filled.svgcode,
+      placestore: filled.placestore,
+      points: changed.points,
+      placesChanged: changed.placesChanged,
     );
   }
 
@@ -310,13 +346,16 @@ Future<String> lernlandkarteAendern(
         ausgangsstand: (s) => s.written,
         zielstand: (s) {
           final change = sent ?? plan(s);
-          return {
-            for (final e in s.written.entries)
-              if (!replacesImage(s) || !e.key.startsWith('datei:bereiche/backgroundfile/')) e.key: e.value,
-            if (replacesImage(s))
-              'datei:bereiche/backgroundfile/${request.image!.$1}': sha256.convert(request.image!.$2).toString(),
-            'karte': kartenPruefsumme(mapFormat(change.svgcode, jsonDecode(change.placestore))),
-          };
+          return _mapTarget(
+            {
+              for (final e in s.written.entries)
+                if (!replacesImage(s) || !e.key.startsWith('datei:bereiche/backgroundfile/')) e.key: e.value,
+              if (replacesImage(s))
+                'datei:bereiche/backgroundfile/${request.image!.$1}': sha256.convert(request.image!.$2).toString(),
+            },
+            change.svgcode,
+            change.placestore,
+          );
         },
         anfrage: (s) async {
           final planned = plan(s);
@@ -402,6 +441,8 @@ Future<String> lernlandkarteAendern(
           if (checks != null) 'Rückleseprüfung: $checks.',
           reparieren
               ? 'Der alte Stand samt Bild, svgcode.svg und placestore.json (bis zum Beenden der App) liegt in $backup .'
+              : (s.map['placestore'] as Map)['places'].isEmpty
+              ? 'Die Karte war vorher leer; zu einer leeren Karte führt die App nicht zurück.'
               : 'Alter Stand samt Hintergrundbild (bis zum Beenden der App): $backup — zurück mit '
                     'lernlandkarte_aendern(ordner, vollstaendig: true).',
         ].join(' '),

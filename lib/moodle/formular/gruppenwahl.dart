@@ -102,7 +102,7 @@ Gesetzt gruppenauswahlSetzen(dom.Element form, Felder f, Object? wert) {
     if (g.gewaehlt) setze(f, 'group_${g.id}_limit', g.limit);
   }
   final nachher = auswahlText(danach);
-  return Gesetzt(gruppenauswahlSchluessel, 'Gruppenauswahl', auswahlText(gruppen), nachher, [nachher]);
+  return Gesetzt(gruppenauswahlSchluessel, 'Gruppenauswahl', auswahlText(gruppen), nachher);
 }
 
 /// Die Namen der Gruppen, die ausgewählt sind und nach [nachher] nicht mehr.
@@ -159,7 +159,7 @@ Gesetzt gruppenlimitsSetzen(dom.Element form, Felder f, Object? wert) {
   final nachher = limitText([
     for (final g in gruppen) (id: g.id, name: g.name, echt: g.echt, gewaehlt: true, limit: neu[g.id] ?? g.limit),
   ]);
-  return Gesetzt(gruppenlimitsSchluessel, 'Gruppenlimits', limitText(gruppen), nachher, [nachher]);
+  return Gesetzt(gruppenlimitsSchluessel, 'Gruppenlimits', limitText(gruppen), nachher);
 }
 
 /// Die Gruppenlisten einer Gruppenwahl aus den Hidden-Feldern, ohne Reihenfolge.

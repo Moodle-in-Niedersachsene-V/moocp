@@ -180,7 +180,7 @@ List<Gesetzt> einstellungenSetzen(dom.Element form, Felder f, Map<String, Object
     final vorher = zeilenwert(z, form);
     if (z.istDatum) {
       final n = _setzeDatum(f, z, a.value);
-      aus.add(Gesetzt(z.schluessel, z.label, vorher, n, [n]));
+      aus.add(Gesetzt(z.schluessel, z.label, vorher, n));
     } else if (z.steuer.length == 1 || z.typ == 'radio') {
       var n = steuerSetzen(form, f, z.steuer.first, a.value, z.label);
       ({String vorher, String nachher})? klar;
@@ -196,7 +196,7 @@ List<Gesetzt> einstellungenSetzen(dom.Element form, Felder f, Map<String, Object
           klar = (vorher: aktuell.trim(), nachher: gesendet);
         }
       }
-      aus.add(Gesetzt(z.schluessel, z.label, vorher, n, [n], klar: klar,
+      aus.add(Gesetzt(z.schluessel, z.label, vorher, n, klar: klar,
           auswahlwert: z.typ == 'radio' ? f.lastWhere((e) => e.key == z.schluessel).value : null));
     } else {
       final werte = a.value;
@@ -204,16 +204,17 @@ List<Gesetzt> einstellungenSetzen(dom.Element form, Felder f, Map<String, Object
         final moeglich = z.steuer.map((s) => nameInZeile(s, form, z.steuer)).join(', ');
         throw MoodleFehler('${z.label}: mehrere Angaben -- als {Beschriftung: Wert} übergeben ($moeglich).');
       }
-      final teile = <String>[];
+      final teile = <String, String>{};
       for (final w in werte.entries) {
         final s = z.steuer.where((s) => textGleich(nameInZeile(s, form, z.steuer), '${w.key}')).firstOrNull;
         if (s == null) {
           final moeglich = z.steuer.map((s) => nameInZeile(s, form, z.steuer)).join(', ');
           throw MoodleFehler('${z.label}: „${w.key}" gibt es nicht ($moeglich).');
         }
-        teile.add('${nameInZeile(s, form, z.steuer)}: ${steuerSetzen(form, f, s, w.value, '${z.label}/${w.key}')}');
+        teile[nameInZeile(s, form, z.steuer)] = steuerSetzen(form, f, s, w.value, '${z.label}/${w.key}');
       }
-      aus.add(Gesetzt(z.schluessel, z.label, vorher, teile.join(' · '), teile));
+      final nachher = [for (final t in teile.entries) '${t.key}: ${t.value}'].join(' · ');
+      aus.add(Gesetzt(z.schluessel, z.label, vorher, nachher, teile: teile));
     }
   }
   // Erst wenn alles gesetzt ist: Modus und abhängige Felder kommen oft zusammen.
@@ -262,7 +263,7 @@ Gesetzt _setTargetCourse(dom.Element form, Felder f, FormularZeile z, Object? va
   }
   final before = steuerWert(select);
   setze(f, select.attributes['name']!, '$number');
-  return Gesetzt(z.schluessel, z.label, before, domText(option), [domText(option)], auswahlwert: '$number');
+  return Gesetzt(z.schluessel, z.label, before, domText(option), auswahlwert: '$number');
 }
 
 /// „Category / full name" of an option „Category / full name (short name)",

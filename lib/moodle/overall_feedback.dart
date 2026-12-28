@@ -135,7 +135,7 @@ Gesetzt setOverallFeedback(dom.Element form, Felder fields, Object? value) {
   for (final (i, b) in boundaries.indexed) {
     setze(fields, 'feedbackboundaries[$i]', b);
   }
-  return Gesetzt(overallFeedbackKey, _label, _shown(before, maxGrade), _shown(boundaries, maxGrade), const [],
+  return Gesetzt(overallFeedbackKey, _label, _shown(before, maxGrade), _shown(boundaries, maxGrade),
       auswahlwert: _comparable(boundaries, maxGrade));
 }
 

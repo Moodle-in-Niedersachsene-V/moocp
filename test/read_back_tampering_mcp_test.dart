@@ -10,6 +10,7 @@ import 'hilfen/karten_doppel.dart';
 import 'hilfen/map_skeleton.dart';
 import 'hilfen/moodle_doppel.dart';
 import 'hilfen/read_back_tampering.dart';
+import 'hilfen/schreib_pruefstand.dart';
 
 const _basePath = '/schule';
 const _timeout = Timeout(Duration(minutes: 3));
@@ -42,12 +43,21 @@ class _PageDouble extends MoodleDoppel {
       for (final key in values.keys.toList()) {
         values[key] = f[key]!.last;
       }
+      values.addAll(stores);
       umbenennen(101, values['name']!);
     }, ziel: (_) => '/course/view.php?id=${MoodleDoppel.kurs}');
   }
 
+  /// What Moodle keeps instead of what was sent.
+  Map<String, String> stores = {};
+
   final values = {
     'name': 'ZZ Seite',
+    'cmidnumber': 'ZZ-1',
+    'gradepass': '3,00',
+    'filetypes': '.docx',
+    'limit_min': '1',
+    'limit_max': '2',
     'introeditor[text]': '<p>ZZ alt</p>',
     'page[text]': '<p>ZZ alt</p>',
     'printintro': '0',
@@ -85,16 +95,23 @@ class _PageDouble extends MoodleDoppel {
             for (final (v, l) in const [('0', 'Nein'), ('1', 'Ja')]) '<option value="$v"${v == values[key] ? ' selected' : ''}>$l</option>',
           ].join()}</select>',
     );
+    String text(String key) => '<input type="text" name="$key" value="${escape.convert(values[key]!)}">';
     return '<form class="mform" method="post" action="$basis/course/modedit.php">'
         '<input type="hidden" name="sesskey" value="${MoodleDoppel.sesskey}">'
         '<input type="hidden" name="modulename" value="page">'
         '<input type="hidden" name="_qf__mod_page_mod_form" value="1">'
         '<input type="hidden" name="course" value="${MoodleDoppel.kurs}">'
         '<input type="hidden" name="update" value="101">'
-        '${row('name', 'text', '<input type="text" name="name" value="${escape.convert(values['name']!)}">')}'
+        '${row('name', 'text', text('name'))}'
         '${editor('introeditor[text]', 'introeditor[itemid]')}'
         '${editor('page[text]', 'page[itemid]')}'
-        '${yesNo('printintro')}${yesNo('printlastmodified')}</form>';
+        '${yesNo('printintro')}${yesNo('printlastmodified')}'
+        '${row('cmidnumber', 'text', text('cmidnumber'))}'
+        '${row('gradepass', 'float', text('gradepass'))}'
+        // A field type the app lets the AI set on any activity.
+        '${row('filetypes', 'duration', text('filetypes'))}'
+        '${row('limits', 'duration', '<label>Min ${text('limit_min')}</label><label>Max ${text('limit_max')}</label>')}'
+        '</form>';
   }
 }
 
@@ -207,12 +224,52 @@ void main() {
           m.umbenennen(101, 'ZZ Anders');
         },
       },
-      exceptions: {
-        // Gap in the app: a text setting counts as read when the stored value only
-        // contains the sent one (formular_transport/probe_und_fuellen.dart,
-        // zuruecklesen), so that "5" matches Moodle's "5,00".
-        'name': 'appended text is not noticed',
-      },
     );
+  }, timeout: _timeout);
+
+  test('aendern: a text setting counts only when Moodle stores what was sent', () async {
+    Future<void> expectVerified(
+      bool verified,
+      Map<String, Object> settings, [
+      Map<String, String> stores = const {},
+    ]) async {
+      final moodle = _PageDouble()..stores = stores;
+      final app = await SchreibPruefstand.starten(moodle);
+      try {
+        await app.ohneFreigabe('aktivitaet_lesen', {'cmid': 101});
+        final answer = (await app.mitFreigabe('aendern', {
+          'ordner': 'cm-101',
+          'einstellungen': settings,
+        }, ja: true)).antwort;
+        expect(answer, contains('verified: $verified'), reason: '$settings, Moodle stores $stores');
+      } finally {
+        await app.stoppen();
+      }
+    }
+
+    // Emptied: only an empty field counts.
+    await expectVerified(true, {'cmidnumber': ''});
+    await expectVerified(false, {'cmidnumber': ''}, {'cmidnumber': 'ZZ-1'});
+    await expectVerified(
+      false,
+      {
+        'limit_min': {'Max': ''},
+      },
+      {'limit_max': '2'},
+    );
+    // An ID number is text, also when it looks like a number.
+    await expectVerified(false, {'cmidnumber': '1.0'}, {'cmidnumber': '1'});
+    // Numbers as Moodle writes them back.
+    await expectVerified(true, {'gradepass': '5'}, {'gradepass': '5,00'});
+    await expectVerified(
+      true,
+      {
+        'limit_min': {'Max': '5'},
+      },
+      {'limit_max': '5,00'},
+    );
+    await expectVerified(false, {'gradepass': '5'}, {'gradepass': '15,00'});
+    // Moodle writes file types with a dot.
+    await expectVerified(true, {'filetypes': 'pdf'}, {'filetypes': '.pdf'});
   }, timeout: _timeout);
 }

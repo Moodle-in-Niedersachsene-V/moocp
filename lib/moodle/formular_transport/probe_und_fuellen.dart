@@ -116,11 +116,9 @@ Future<Probe> zuruecklesen(
     final gelesen = g.einstellungen.where((e) => e.schluessel == s.schluessel).firstOrNull;
     final w = gelesen?.wert ?? '';
     probe.pruefe(
-      s.auswahlwert != null
-          ? gelesen?.auswahlwert == s.auswahlwert
-          : gelesen?.optionen != null ? w == s.nachher
-          : s.erwartet.every((t) => w.toLowerCase().contains(t.toLowerCase())),
-      'Einstellung ${s.label} (erwartet ${s.nachher}, gelesen $w)',
+      gelesen != null &&
+          (s.auswahlwert != null ? gelesen.auswahlwert == s.auswahlwert : s.angekommen(w)),
+      'Einstellung ${s.label} (erwartet ${s.nachher.isEmpty ? '(leer)' : s.nachher}, gelesen $w)',
     );
   }
   return probe;

@@ -335,7 +335,8 @@ class Schreibdatensatz {
   String get blockedNotice =>
       'Nichts gesendet: Für ${ziel.bezeichnung} läuft oder ist noch ein anderer Schreibvorgang offen '
       '(Vorgang $id). Mit aendern_status(vorgang: "$id") prüfen; '
-      'ist er abgeschlossen, darf dieser Auftrag wiederholt werden.';
+      'ist er abgeschlossen: frisch lesen und nur wiederholen, was dann noch fehlt. '
+      'War der offene Vorgang derselbe Auftrag, nicht ungeprüft wiederholen.';
 
   /// Wie lange ein abgeschlossener Vorgang abrufbar bleibt (Status nach Nummer).
   static const aufbewahrung = Duration(days: 30);

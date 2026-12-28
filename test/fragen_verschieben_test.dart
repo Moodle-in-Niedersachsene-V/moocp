@@ -9,6 +9,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:moocp/freigabe.dart';
 import 'package:moocp/moodle/fragen_verschieben.dart';
 import 'package:moocp/moodle/moodle_zugang.dart';
+import 'package:moocp/moodle/schreibdatensatz.dart';
 import 'package:moocp/protokoll.dart';
 
 import 'hilfen/freigabe_warten.dart';
@@ -214,6 +215,23 @@ void main() {
     expect(zweiter, contains('Nichts gesendet'));
     expect(freigaben.aktuell, isNull);
     expect(moodle.verschiebeAufrufe, hasLength(1));
+  });
+
+  test('open record appearing during approval reports nothing sent instead of unclear outcome', () async {
+    final a = moodle.legeAn('shortanswer', 'ZZ Eins', 'zz-1');
+    final b = moodle.legeAn('shortanswer', 'ZZ Zwei', 'zz-2');
+    final f = los([a, b]);
+    await aufFreigabe();
+    final other = Schreibdatensatz(zugang, Formularziel.frage(FragenbankDoppel.sammlung, a.neueste.id))
+      ..beginnen(const {}, const {});
+    freigaben.entscheiden(true);
+    final bericht = await f;
+    expect(bericht, contains('Nichts gesendet'));
+    expect(bericht, contains(other.id));
+    expect(bericht, isNot(contains('Ausgang unklar')));
+    expect(bericht, contains('Aktion 1: gescheitert'));
+    expect(bericht, contains('Aktion 2: nicht versucht'));
+    expect(moodle.verschiebeAufrufe, isEmpty);
   });
 
   test('Positivliste: der Dienst nur mit einer questionid und der lokalen returnurl', () {

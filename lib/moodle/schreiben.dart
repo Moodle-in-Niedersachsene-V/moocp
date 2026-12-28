@@ -196,6 +196,7 @@ class Schreibergebnis {
     this.abweichungen = const [],
     this.nichtGeprueft = const [],
     this.sperrhinweis,
+    this.blockedBeforeSend = false,
     this.aktionen = const [],
   });
 
@@ -207,6 +208,10 @@ class Schreibergebnis {
 
   /// Gesetzt, wenn das Objekt wegen unklaren Ausgangs gesperrt ist.
   final String? sperrhinweis;
+
+  /// True when an existing open record blocked this request before anything
+  /// was sent (distinct from a post-send unclear outcome).
+  final bool blockedBeforeSend;
 
   /// Je Aktion ihr Status; leer, wenn der Auftrag vor den Aktionen endete.
   final List<Aktionsstatus> aktionen;
@@ -251,7 +256,7 @@ Future<Schreibergebnis> schreibvorgang<S>(
   Schreibauftrag<S> auftrag,
 ) async {
   final datensatz = Schreibdatensatz(moodle, auftrag.ziel);
-  if (datensatz.offen) return Schreibergebnis(datensatz.blockedNotice, sperrhinweis: datensatz.blockedNotice);
+  if (datensatz.offen) return Schreibergebnis(datensatz.blockedNotice, blockedBeforeSend: true);
 
   void namePruefen(S stand) {
     if (auftrag.name case final NameGeprueft<S> n) n._pruefen(stand);
@@ -313,7 +318,7 @@ Future<Schreibergebnis> _nachFreigabe<S>(
   Future<T> Function<T>(Future<T> Function() tu) unterOrdner,
 ) =>
     unterOrdner(() => ordnerSperre(datensatz.sperrpfad, () async {
-      if (datensatz.offen) return Schreibergebnis(datensatz.blockedNotice, sperrhinweis: datensatz.blockedNotice);
+      if (datensatz.offen) return Schreibergebnis(datensatz.blockedNotice, blockedBeforeSend: true);
       final aktuell = await auftrag.lesen();
       Never geaendert(String was) => throw MoodleFehler(
             'Seit der Freigabe hat sich in Moodle etwas geändert: $was Nichts geändert -- bitte neu lesen und die '

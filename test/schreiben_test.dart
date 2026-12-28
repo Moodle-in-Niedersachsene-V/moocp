@@ -122,10 +122,13 @@ void main() {
         expect(e.text, contains(e.sperrhinweis!));
         expect(offeneSperren(_zugang), hasLength(1));
         final zweite = await _ausfuehren(auftrag);
+        expect(zweite.blockedBeforeSend, isTrue);
+        expect(zweite.sperrhinweis, isNull);
         expect(zweite.text, contains('Nichts gesendet'));
         expect(zweite.text, contains(auftrag.ziel.bezeichnung));
         expect(zweite.text, contains('aendern_status'));
-        expect(zweite.text, contains('wiederholt werden'));
+        expect(zweite.text, contains('frisch lesen'));
+        expect(zweite.text, contains('nicht ungeprüft wiederholen'));
         expect(zweite.text, isNot(contains('Ausgang unklar')));
         expect(zweite.text, isNot(contains('Nicht erneut schreiben')));
         expect(_getan, ['ZZ']);
@@ -160,11 +163,15 @@ void main() {
 
       final blocked = await _ausfuehren(courseOrder([_aktion('ZZ second')]));
       expect(blocked.verified, isFalse);
+      expect(blocked.blockedBeforeSend, isTrue);
+      expect(blocked.sperrhinweis, isNull);
+      expect(blocked.aktionen, isEmpty);
       expect(blocked.text, contains('Nichts gesendet'));
       expect(blocked.text, contains('Kurs 12'));
       expect(blocked.text, contains(blockingId));
       expect(blocked.text, contains('aendern_status(vorgang: "$blockingId")'));
-      expect(blocked.text, contains('wiederholt werden'));
+      expect(blocked.text, contains('frisch lesen'));
+      expect(blocked.text, contains('nicht ungeprüft wiederholen'));
       expect(blocked.text, isNot(contains('Ausgang unklar')));
       expect(blocked.text, isNot(contains('Nicht erneut schreiben')));
       expect(_getan, ['ZZ first']);
@@ -174,7 +181,34 @@ void main() {
 
       final retried = await _ausfuehren(courseOrder([_aktion('ZZ second')]));
       expect(retried.verified, isTrue);
+      expect(retried.blockedBeforeSend, isFalse);
       expect(_getan, ['ZZ first', 'ZZ second']);
+    });
+
+    test('open record appearing during approval blocks before send without unclear lock flag', () async {
+      _freigaben.stufe = Bestaetigungen.mittel;
+      final target = Formularziel.inhalt(7);
+      late String blockingId;
+      void onApproval() {
+        if (_freigaben.aktuell == null) return;
+        final other = Schreibdatensatz(_zugang, target)..beginnen(const {}, const {});
+        blockingId = other.id;
+        unawaited(Future.microtask(() => _freigaben.entscheiden(true)));
+      }
+
+      _freigaben.addListener(onApproval);
+      final result = await _ausfuehren(_auftrag([_aktion('ZZ')]));
+      _freigaben.removeListener(onApproval);
+
+      expect(result.verified, isFalse);
+      expect(result.blockedBeforeSend, isTrue);
+      expect(result.sperrhinweis, isNull);
+      expect(result.aktionen, isEmpty);
+      expect(result.text, contains('Nichts gesendet'));
+      expect(result.text, contains(target.bezeichnung));
+      expect(result.text, contains(blockingId));
+      expect(result.text, isNot(contains('Ausgang unklar')));
+      expect(_getan, isEmpty);
     });
   });
 

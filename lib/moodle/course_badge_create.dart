@@ -473,7 +473,9 @@ Future<String> createCourseBadges(
       );
       if (result.verified) verified++;
       blocks.add('$head${id()}:\n${result.text}');
-      if (result.sperrhinweis != null || result.aktionen.contains(Aktionsstatus.unklar)) {
+      if (result.blockedBeforeSend) {
+        stopped = 'Solange ein anderer Schreibvorgang offen ist, legt die App nichts weiter an.';
+      } else if (result.sperrhinweis != null || result.aktionen.contains(Aktionsstatus.unklar)) {
         stopped = 'Nach einem unklaren Ausgang legt die App nichts weiter an.';
       } else if (progress.notListed) {
         stopped = 'Solange die Übersicht neue Badges nicht zeigt, legt die App nichts weiter an.';

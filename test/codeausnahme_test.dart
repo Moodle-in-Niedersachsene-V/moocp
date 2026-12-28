@@ -1,6 +1,8 @@
 // Die Codeausnahme (lib/moodle/codeausnahme.dart, E43): codeSchranke bricht ohne
 // Codeausnahme ab, mit ihr fragt sie die Lehrkraft -- auf jeder Stufe, einmal
 // je Befundliste und Aufruf; Codeausnahme.sammeln fragt einmal für alle.
+import 'dart:async';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:moocp/codewarnung.dart';
 import 'package:moocp/freigabe.dart';
@@ -24,7 +26,7 @@ List<Codewarnung> _antworten(Freigaben f, bool Function(int nr) antwort) {
     if (a != null && a.offen) {
       gesehen.add(a.codewarnung!);
       final nr = gesehen.length;
-      Future.microtask(() => f.entscheiden(antwort(nr)));
+      unawaited(Future.microtask(() => f.entscheiden(antwort(nr))));
     }
   });
   return gesehen;

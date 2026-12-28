@@ -60,7 +60,7 @@ class _FreigabeDialogeState extends State<FreigabeDialoge> {
     _dialog = null;
     if (alt != null && alt.isActive) {
       alt.navigator!.removeRoute(alt);
-      widget.nachVorn(false);
+      unawaited(widget.nachVorn(false));
     }
     _zeigen();
   }
@@ -83,15 +83,15 @@ class _FreigabeDialogeState extends State<FreigabeDialoge> {
     _dialog = null;
     if (alt != null && alt.isActive) alt.navigator!.removeRoute(alt);
     if (a == null || !mounted) {
-      if (alt != null) widget.nachVorn(false);
+      if (alt != null) unawaited(widget.nachVorn(false));
       return;
     }
     _gezeigt = a;
     // Eine Übergabe kommt nach vorn, bleibt aber nicht oben: Die Lehrkraft
     // speichert dabei im Browser, und der muss über die App können.
-    widget.nachVorn(true).then((_) {
-      if (a.uebergabe && identical(_gezeigt, a)) widget.nachVorn(false);
-    });
+    unawaited(widget.nachVorn(true).then((_) {
+      if (a.uebergabe && identical(_gezeigt, a)) unawaited(widget.nachVorn(false));
+    }));
     // Eine eigene Route statt showDialog, damit sich genau sie wieder
     // entfernen lässt; eingestellt wie bei showDialog.
     final navigator = Navigator.of(context, rootNavigator: true);
@@ -108,16 +108,16 @@ class _FreigabeDialogeState extends State<FreigabeDialoge> {
       traversalEdgeBehavior: TraversalEdgeBehavior.closedLoop,
     );
     _dialog = route;
-    navigator.push(route).then((ja) {
+    unawaited(navigator.push(route).then((ja) {
       // Oben entfernt: Die Anfrage ist schon beantwortet.
       if (!identical(_dialog, route)) return;
       _gezeigt = null;
       _dialog = null;
-      widget.nachVorn(false);
+      unawaited(widget.nachVorn(false));
       if (identical(widget.freigaben.aktuell, a)) {
         widget.freigaben.entscheiden(ja ?? false);
       }
-    });
+    }));
   }
 
   @override

@@ -28,6 +28,8 @@
 // Rückgabe: true, wenn mindestens ein Werkzeug eingerichtet ist; sonst
 // beendet der Aufrufer die App.
 
+import 'dart:async';
+
 import 'package:material_ui/material_ui.dart';
 
 import 'einrichtung.dart';
@@ -125,7 +127,7 @@ class _EinrichtungDialogState extends State<EinrichtungDialog> {
     super.initState();
     if (widget.embedded && _s == null) {
       _laeuft = true;
-      _erstePruefung();
+      unawaited(_erstePruefung());
     }
   }
 

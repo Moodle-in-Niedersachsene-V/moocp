@@ -189,7 +189,7 @@ Future<T> ordnerSperre<T>(String pfad, Future<T> Function() tu) {
   _ordnerSperren[pfad] = ende;
   return vorher.then((_) => tu()).whenComplete(() {
     fertig.complete();
-    if (identical(_ordnerSperren[pfad], ende)) _ordnerSperren.remove(pfad);
+    if (identical(_ordnerSperren[pfad], ende)) unawaited(_ordnerSperren.remove(pfad));
   });
 }
 

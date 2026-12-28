@@ -579,7 +579,7 @@ class _SocketVerbindung implements KanalVerbindung {
   _SocketVerbindung(this._socket) {
     // Ein Schreibfehler, nachdem die Gegenseite weg ist, darf nicht als
     // unbehandelter Fehler enden: Er zeigt sich am Ende von [eingang].
-    _socket.done.then<void>((_) {}, onError: (_) {});
+    unawaited(_socket.done.then<void>((_) {}, onError: (_) {}));
   }
 
   final Socket _socket;

@@ -227,7 +227,7 @@ class BestaetigungenFeld extends StatelessWidget {
                   ),
               ],
               onChanged: (x) {
-                if (x != null) aendern(x);
+                if (x != null) unawaited(aendern(x));
               },
             ),
           ),

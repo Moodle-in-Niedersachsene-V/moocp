@@ -4,6 +4,8 @@
 // Flutter zeigt sie alle; Flutter sammelt sie beim Bauen selbst ein (die
 // Datei NOTICES in den Assets), auch die der Engine.
 
+import 'dart:async';
+
 import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
@@ -67,7 +69,7 @@ class _UeberBereichState extends State<UeberBereich> {
   @override
   void initState() {
     super.initState();
-    _laden();
+    unawaited(_laden());
   }
 
   Future<void> _laden() async {

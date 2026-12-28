@@ -5,6 +5,7 @@
 // editor of the plugin instead of the stand-in.
 // The file is built by the tool itself (no Moodle needed for planned places; the
 // targets are checked against a constructed course).
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
@@ -180,7 +181,7 @@ void main() {
     final requests = <String>[];
     server.listen((r) {
       requests.add(r.uri.path);
-      r.response.close();
+      unawaited(r.response.close());
     });
     final address = 'http://127.0.0.1:${server.port}';
     // Loads from a script, which no check of the text sees.

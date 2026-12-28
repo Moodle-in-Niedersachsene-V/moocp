@@ -278,7 +278,7 @@ void main() {
     void aendern() {
       if (_freigaben.aktuell == null) return;
       _inhalt = 'von Hand';
-      Future.microtask(() => _freigaben.entscheiden(true));
+      unawaited(Future.microtask(() => _freigaben.entscheiden(true)));
     }
 
     _freigaben.addListener(aendern);

@@ -128,7 +128,7 @@ Future<String> _topWert(MoodleZugang moodle, int sammlung, List<Kategorie> kats)
         '(das Exportformular nennt sie nicht eindeutig). Eine Kategorie der Sammlung als Ziel nennen, oder in Moodle '
         'verschieben.');
   }
-  return mehr.single;
+  return mehr.single as String;
 }
 
 /// Alles, was vor der Freigabe und noch einmal danach feststehen muss.

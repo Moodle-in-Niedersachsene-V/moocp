@@ -183,9 +183,9 @@ void _jsonParts(
       if (!now.containsKey(key)) {
         add('${name(key)} (removed)', (root) => (_at(root, path) as Map)[key] = a);
       } else if (b is Map && b.isNotEmpty) {
-        _jsonParts(a ?? const {}, b, [...path, key], add);
+        _jsonParts((a ?? const {}) as Object, b, [...path, key], add);
       } else if (b is List && b.isNotEmpty && _entries(b) && (a == null || _entries(a))) {
-        _jsonParts(a ?? const [], b, [...path, key], add);
+        _jsonParts((a ?? const []) as Object, b, [...path, key], add);
       } else {
         add(name(key), (root) => (_at(root, path) as Map)[key] = _otherValue(b));
       }

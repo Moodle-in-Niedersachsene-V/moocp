@@ -82,6 +82,15 @@ void main() {
     expect(await app.ohneFreigabe('lernlandkarte_aendern', call()), startsWith('Nichts zu reparieren'));
   });
 
+  test('after a save in Moodle the look stays the visible one, not the unused defaults of the editor', () async {
+    moodle.store.addAll({'strokecolor': '#ffffff', 'textcolor': '#ffffff', 'showtext': false});
+
+    await read();
+
+    expect((format()['farben'] as Map)['linie'], '#64748b');
+    expect((format()['anzeige'] as Map)['beschriftung'], isTrue);
+  });
+
   test('changing an old map points to the repair', () async {
     final answer = await app.ohneFreigabe(
       'lernlandkarte_aendern',

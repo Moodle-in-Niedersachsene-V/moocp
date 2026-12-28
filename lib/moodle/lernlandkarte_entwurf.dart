@@ -608,7 +608,7 @@ Map<String, Object?> mapFormat(
   }
 
   String colour(String key, String fallback, [String? shown]) =>
-      store[key] is String ? store[key] as String : shown ?? fallback;
+      shown ?? (store[key] is String ? store[key] as String : fallback);
   final line = colour('strokecolor', '#ffffff', drawn('learningmap-path', 'stroke'));
   for (final path in list('paths')) {
     final from = path['fid'] ?? path['from'], to = path['sid'] ?? path['to'];
@@ -635,7 +635,7 @@ Map<String, Object?> mapFormat(
       for (final MapEntry(key: name, value: key) in _switchKeys.entries)
         name: key == 'strokeopacity'
             ? (num.tryParse('${store[key]}') ?? 1) < 1
-            : store[key] == true || (key == 'showtext' && !styled && !store.containsKey(key)),
+            : store[key] == true || (key == 'showtext' && !styled),
     },
     'orte': places,
     'wege': [

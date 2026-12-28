@@ -3,7 +3,10 @@
 # beenden, bauen, starten. Bricht ab, wenn der Bau der Skills, die Analyse
 # oder die Tests nicht sauber sind (A10).
 #
-#   bash tool/neustart.sh
+#   bash tool/neustart.sh [testdateien]
+#
+# Die Tests sind die von der Änderung betroffenen Dateien; ohne Angabe läuft
+# keiner. Den vollen Lauf macht die CI am Pull Request.
 #
 # Testbetrieb (docs/agents/testing.md): Sind MOOCP_TESTZUGANG_PROFILE oder die
 # MOOCP_TESTZUGANG*-Variablen gesetzt, baut tool/mac_bau.sh den Mac-Bau (unter Linux
@@ -17,6 +20,13 @@
 # ~/.config/moocp).
 set -e
 cd "$(dirname "$0")/.."
+betroffene_tests() {
+  if [ $# -eq 0 ]; then
+    echo 'Keine Tests gelaufen: betroffene Testdateien als Argumente angeben (A10).'
+    return
+  fi
+  flutter test "$@"
+}
 if [ "$(uname)" = Darwin ]; then
   # Mac: Entwicklungsbau (Debug) in tool/mac_bau.sh, Start in tool/mac_start.sh.
   # Kein Installer und keine Release-Fassung (E24).
@@ -24,7 +34,7 @@ if [ "$(uname)" = Darwin ]; then
   # Die Skills zuerst: Die App bringt skills/dist/ als Assets mit.
   "$PY" skills/build.py
   flutter analyze
-  flutter test
+  betroffene_tests "$@"
   # Beendet wird erst in tool/mac_start.sh, und nur die eigene Instanz.
   bash tool/mac_bau.sh
   bash tool/mac_start.sh
@@ -34,7 +44,7 @@ if [ "$(uname)" = Linux ]; then
   # Linux: Entwicklungsbau (Debug) in tool/linux_bau.sh, Start in tool/linux_start.sh.
   # Kein Installer und keine Release-Fassung (E24).
   flutter analyze
-  flutter test
+  betroffene_tests "$@"
   bash tool/linux_bau.sh
   bash tool/linux_start.sh
   exit 0
@@ -46,7 +56,7 @@ if [ -n "${MOOCP_TESTZUGANG_PROFILE:-}${MOOCP_TESTZUGANG:-}${MOOCP_TESTZUGANG_AD
   echo 'Hinweis: Der Release-Bau hat keinen Testbetrieb; die Variablen MOOCP_TESTZUGANG* bleiben wirkungslos.'
 fi
 flutter analyze
-flutter test
+betroffene_tests "$@"
 # Erst regulär schließen: Dann leert die App ihren Arbeitsordner selbst.
 # Hängt sie, hart -- den Rest leert der nächste Start.
 taskkill //IM moocp.exe >/dev/null 2>&1 || true

@@ -24,6 +24,7 @@ import 'aktivitaet_anlegen.dart' show mapTargetNames;
 import 'formular_transport.dart';
 import 'kurs.dart';
 import 'lernlandkarte_entwurf.dart';
+import 'lokale_datei.dart';
 import 'moodle_zugang.dart';
 import 'schreibdatensatz.dart';
 
@@ -31,6 +32,12 @@ const mapPrototypeAsset = 'assets/kartenprototyp/map_prototype.js';
 
 const _begin = '<!-- moocp:prototyp -->';
 const _end = '<!-- /moocp:prototyp -->';
+
+/// Keeps the finished file off the network and away from other files, whatever
+/// the free HTML does.
+const _policy =
+    "default-src 'none'; img-src data:; style-src 'unsafe-inline'; script-src 'unsafe-inline'; "
+    "font-src data:; form-action 'none'; base-uri 'none'";
 
 typedef _Variant = ({String id, MapDraft draft, int height, String image});
 
@@ -49,9 +56,11 @@ Future<String> buildMapPrototype(
   var html = await File(path).readAsString();
   // A finished prototype may be passed again: the built part is renewed.
   html = html.replaceAll(RegExp('$_begin.*?$_end\n?', dotAll: true), '');
+  // The parser's positions count line ends as one character.
+  html = html.replaceAll(RegExp(r'\r\n?'), '\n');
   final document = html_parser.parse(html);
 
-  final errors = <String>[..._networkUse(document)];
+  final errors = <String>[..._notBuiltIn(document)];
   final folder = p.dirname(path);
   final variants = <_Variant>[];
   final elements = document.querySelectorAll('[data-moocp-variante]');
@@ -114,13 +123,20 @@ Future<String> buildMapPrototype(
   final block =
       '$_begin\n<script type="application/json" id="moocp-prototype-data">$data</script>\n'
       '<script>\n$script</script>\n$_end\n';
-  final at = html.toLowerCase().lastIndexOf('</body>');
-  final result = at < 0 ? '$html\n$block' : '${html.substring(0, at)}$block${html.substring(at)}';
-  final target = p.join(
+  var result = _inlineImages(html, folder, workFolder);
+  final at = result.toLowerCase().lastIndexOf('</body>');
+  result = at < 0 ? '$result\n$block' : '${result.substring(0, at)}$block${result.substring(at)}';
+  // Before everything else, so that it holds for everything.
+  final start =
+      RegExp(r'^(\s|<!--.*?-->)*<!doctype[^>]*>', caseSensitive: false, dotAll: true).firstMatch(result)?.end ?? 0;
+  result =
+      '${result.substring(0, start)}$_begin<meta http-equiv="Content-Security-Policy" content="$_policy">$_end\n'
+      '${result.substring(start)}';
+  final target = lokalerPfad(
     folder,
     '${p.basenameWithoutExtension(path).replaceAll(RegExp(r'\.prototyp$'), '')}.prototyp.html',
   );
-  await File(target).writeAsString(_inlineImages(result, folder, workFolder));
+  await File(target).writeAsString(result);
 
   return [
     'Kartenprototyp geschrieben: $target',
@@ -172,19 +188,50 @@ Map<String, MapActivity> _targets(MapDraft draft) => {
 }
 
 /// The pictures of the free HTML that lie next to it, built in.
-String _inlineImages(String html, String folder, String workFolder) => html.replaceAllMapped(
-  RegExp(r'''(<img\b[^>]*?\ssrc\s*=\s*)(["'])(.*?)\2''', caseSensitive: false),
-  (m) => m[3]!.startsWith('data:') ? m[0]! : '${m[1]}${m[2]}${_imageBytes(m[3]!, folder, workFolder).$2}${m[2]}',
-);
+String _inlineImages(String html, String folder, String workFolder) {
+  const escape = HtmlEscape(HtmlEscapeMode.attribute);
+  final images = html_parser
+      .parse(html, generateSpans: true)
+      .querySelectorAll('img[src]')
+      .where((e) => !e.attributes['src']!.startsWith('data:'))
+      .toList();
+  // From the end, so that the earlier positions stay right.
+  images.sort((a, b) => b.sourceSpan!.start.offset.compareTo(a.sourceSpan!.start.offset));
+  for (final image in images) {
+    final source = _imageBytes(image.attributes['src']!, folder, workFolder).$2;
+    final attributes = {...image.attributes, 'src': source};
+    final tag = '<img${[for (final a in attributes.entries) ' ${a.key}="${escape.convert(a.value)}"'].join()}>';
+    html = html.replaceRange(image.sourceSpan!.start.offset, image.sourceSpan!.end.offset, tag);
+  }
+  return html;
+}
 
-/// What the file would load from the network.
-Iterable<String> _networkUse(dom.Document document) sync* {
+/// What the file refers to and would not carry along. The policy blocks it in
+/// the browser anyway; this says why something would be missing.
+Iterable<String> _notBuiltIn(dom.Document document) sync* {
   final remote = RegExp(r'^\s*(https?:)?//', caseSensitive: false);
-  for (final (selector, attribute) in const [('script', 'src'), ('img', 'src'), ('link', 'href'), ('iframe', 'src')]) {
-    for (final element in document.querySelectorAll('$selector[$attribute]')) {
-      if (remote.hasMatch(element.attributes[attribute]!)) {
-        yield 'Die Datei muss ohne Netz laufen: <$selector $attribute="${element.attributes[attribute]}"> '
-            'lädt aus dem Netz.';
+  String message(String what, String address) => remote.hasMatch(address)
+      ? 'Die Datei muss ohne Netz laufen: $what lädt aus dem Netz.'
+      : '$what wird nicht eingebaut. Schreib Stil und Skript ins HTML; eingebaut werden nur Bilder über <img src>.';
+  final css = RegExp(r'''(url\(\s*(?!["']?(data:|#))|@import\s)[^;)}]*''', caseSensitive: false);
+  for (final element in document.querySelectorAll('*')) {
+    final tag = element.localName;
+    for (final MapEntry(:key, value: address) in element.attributes.entries) {
+      final name = '$key';
+      final loads =
+          name == 'src' ||
+          name == 'srcset' ||
+          (name.endsWith('href') &&
+              (tag == 'image' || (tag == 'link' && '${element.attributes['rel']}'.contains('stylesheet'))));
+      if (!loads || address.startsWith('data:') || address.startsWith('#')) continue;
+      // Pictures next to the file are built in.
+      if (tag == 'img' && name == 'src' && !remote.hasMatch(address)) continue;
+      yield message('<$tag $name="$address">', address);
+    }
+    for (final style in [if (tag == 'style') element.text, ?element.attributes['style']]) {
+      for (final match in css.allMatches(style)) {
+        final found = match[0]!;
+        yield message('„$found“', found.replaceFirst(RegExp(r'''^[^"'(]*[("']+'''), ''));
       }
     }
   }

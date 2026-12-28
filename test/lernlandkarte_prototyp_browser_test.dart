@@ -150,6 +150,34 @@ void main() {
     expect(await page.value('$_root.querySelector(".fog") !== null'), true);
   }, skip: skip);
 
+  test('the finished file cannot reach the network and still works', () async {
+    final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+    addTearDown(() => server.close(force: true));
+    final requests = <String>[];
+    server.listen((r) {
+      requests.add(r.uri.path);
+      r.response.close();
+    });
+    final address = 'http://127.0.0.1:${server.port}';
+    // Loads from a script, which no check of the text sees.
+    final file = File(writePrototype('${app.arbeitsordner}/karte', {'a': chainMap()}));
+    file.writeAsStringSync(
+      file.readAsStringSync().replaceFirst(
+        '</body>',
+        '<script>fetch("$address/fetch", { mode: "no-cors" }).catch(function () { window.blocked = true; });'
+            'new Image().src = "$address/image";</script></body>',
+      ),
+    );
+    await app.ohneFreigabe('lernlandkarte_prototyp', {'datei': file.path, 'kurs': 12});
+
+    await page.open('${app.arbeitsordner}/karte/entwurf.prototyp.html');
+
+    await page.until('window.blocked === true');
+    await page.value(_click('p1'));
+    expect(await page.value(_shown), 'p1 p2 / p1-p2');
+    expect(requests, isEmpty);
+  }, skip: skip);
+
   test('says which label runs over the edge of the map', () async {
     final map = chainMap(
       second: {

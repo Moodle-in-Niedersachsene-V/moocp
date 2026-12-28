@@ -101,6 +101,25 @@ void main() {
     expect(answer, allOf(contains('Kein Prototyp'), contains('ohne Netz')), reason: answer);
   });
 
+  test('a local file that is not built in is an error, pictures are built in', () async {
+    final path = writePrototype('${app.arbeitsordner}/karte', {'a': chainMap()});
+    final file = File(path);
+    final plain = file.readAsStringSync();
+    file.writeAsStringSync(
+      plain.replaceFirst('<h1>', '<link rel="stylesheet" href="stil.css"><script src=spiel.js></script><h1>'),
+    );
+    Future<String> run() => app.ohneFreigabe('lernlandkarte_prototyp', {'datei': path, 'kurs': MoodleDoppel.kurs});
+
+    expect(await run(), allOf(contains('stil.css'), contains('spiel.js'), contains('nicht eingebaut')));
+    expect(built().existsSync(), isFalse);
+
+    file.writeAsStringSync(plain.replaceFirst('<h1>', '<p>Ä 🗺</p>\r\n<img alt="ZZ" src=karte.svg><h1>'));
+    expect(await run(), contains('Kartenprototyp geschrieben'));
+    final html = built().readAsStringSync();
+    expect(html, allOf(contains('<p>Ä 🗺</p>\n<img alt="ZZ" src="data:image/svg+xml;base64,'), contains('<h1>ZZ')));
+    expect(html.indexOf('Content-Security-Policy'), lessThan(html.indexOf('<html')));
+  });
+
   test('hints name what works but is unfavourable, and do not stop the file', () async {
     moodle.completion[103] = '0';
     moodle.umbenennen(102, 'ZZ Zwei');

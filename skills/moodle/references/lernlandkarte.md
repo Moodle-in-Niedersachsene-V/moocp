@@ -55,7 +55,7 @@ Eine verborgen angelegte Karte zeigt nur Orte, deren Ziel sichtbar ist (Abschnit
 
 ## Kartenprototyp
 
-Will die Lehrkraft Darstellungen vergleichen, bevor etwas in Moodle steht, baust du einen Kartenprototyp mit `lernlandkarte_prototyp(datei, kurs)`. Du schreibst eine HTML-Datei in den Arbeitsordner; Aufbau, Text und Gestaltung sind frei, die Datei muss ohne Netz laufen (keine fremden Skripte oder Bilder). Die Karte selbst zeichnet die App aus Datenblöcken, je Variante einer:
+Will die Lehrkraft Darstellungen vergleichen, bevor etwas in Moodle steht, baust du einen Kartenprototyp mit `lernlandkarte_prototyp(datei, kurs)`. Du schreibst eine HTML-Datei in den Arbeitsordner; Aufbau, Text und Gestaltung sind frei, die Datei muss ohne Netz laufen: Stil und Skripte stehen im HTML, Bilder liegen daneben und kommen über `<img src>` hinein. Die Schrift der Karte ist FreeSans oder, wo sie fehlt, Arial; Beschriftungsbreiten können minimal abweichen. Die Karte selbst zeichnet die App aus Datenblöcken, je Variante einer:
 
 ```html
 <section data-moocp-variante="insel" data-moocp-titel="Insel">

@@ -71,13 +71,12 @@ Map<int, String> mapTargetNames(MapDraft draft, KursStruktur struktur, int kurs)
     final found = struktur.nachCmid[activity.cmid];
     if (found == null || found.modul == 'learningmap') {
       throw MoodleFehler(
-        'Ziel von $id: cmid ${activity.cmid} ist keine vorhandene Aktivität in Kurs $kurs; nichts angelegt.',
+        'Ziel von $id: cmid ${activity.cmid} ist keine vorhandene Aktivität in Kurs $kurs',
       );
     }
     if (nameNormal(found.name) != nameNormal(activity.name)) {
       throw MoodleFehler(
-        'Ziel von $id: cmid ${activity.cmid} heißt in Moodle „${found.name}", nicht „${activity.name}"; '
-        'nichts angelegt.',
+        'Ziel von $id: cmid ${activity.cmid} heißt in Moodle „${found.name}", nicht „${activity.name}"',
       );
     }
     names[activity.cmid] = found.name;
@@ -321,7 +320,13 @@ Future<(String, int?, bool)> aktivitaetAnlegenMitErgebnis(
       },
       anfrage: (s) async {
         // Every target is checked before anything is uploaded or created.
-        if (map != null) activityNames = mapTargetNames(map.draft, s.struktur, kurs);
+        if (map != null) {
+          try {
+            activityNames = mapTargetNames(map.draft, s.struktur, kurs);
+          } on MoodleFehler catch (x) {
+            throw MoodleFehler('${x.meldung}; nichts angelegt.');
+          }
+        }
         // Eine Fragensammlung ist eine Aktivität, aber keine Kursseite: Moodle nimmt
         // sie nur im allgemeinen Abschnitt an (gemessen: add=qbank&section=0 -> 200,
         // jeder andere Abschnitt -> 404), und sie steht nicht in der Kursstruktur.

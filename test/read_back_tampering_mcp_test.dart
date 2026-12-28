@@ -257,6 +257,8 @@ void main() {
       },
       {'limit_max': '2'},
     );
+    // An ID number is text, also when it looks like a number.
+    await expectVerified(false, {'cmidnumber': '1.0'}, {'cmidnumber': '1'});
     // Numbers as Moodle writes them back.
     await expectVerified(true, {'gradepass': '5'}, {'gradepass': '5,00'});
     await expectVerified(

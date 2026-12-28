@@ -280,6 +280,9 @@ class Gesetzt {
     if (a == b) return true;
     // Moodle schreibt Dateitypen um: „pdf" wird „.pdf".
     if (schluessel.endsWith('filetypes')) return _dateitypen(a) == _dateitypen(b);
+    // Name und ID-Nummer sind Text, auch wenn sie wie Zahlen aussehen. Am
+    // Feldtyp lässt sich das nicht ablesen: Höchstpunkte sind auch „text".
+    if (schluessel == 'name' || schluessel == 'cmidnumber') return false;
     // Nur mit Komma oder Punkt: „007" bleibt von „7" verschieden.
     final zahl = RegExp(r'^-?\d+([.,]\d+)?$');
     return '$a$b'.contains(RegExp('[.,]')) &&

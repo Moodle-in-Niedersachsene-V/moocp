@@ -909,7 +909,7 @@ Zuerst die Skills: Die App bringt sie aus `skills\dist\` als Assets mit, und die
 ```powershell
 python skills\build.py
 flutter analyze
-flutter test
+flutter test test/<betroffen>_test.dart   # den vollen Lauf macht die CI am Pull Request
 flutter build windows --release
 build\windows\x64\runner\Release\moocp.exe
 ```
@@ -941,7 +941,7 @@ Voraussetzung: Flutter und Xcode (aus dem App Store, einmal gestartet).
 
 ```sh
 flutter analyze
-flutter test
+flutter test test/<betroffen>_test.dart   # den vollen Lauf macht die CI am Pull Request
 flutter run -d macos
 ```
 
@@ -971,7 +971,7 @@ Voraussetzung: Flutter und Debian 13 (oder eine Distribution mit denselben Paket
 sudo apt install clang cmake ninja-build pkg-config libgtk-3-dev libsecret-1-dev libjsoncpp-dev \
   libsecret-1-0 libjsoncpp26 libglib2.0-bin libsecret-tools gnome-keyring xdg-utils
 flutter analyze
-flutter test
+flutter test test/<betroffen>_test.dart   # den vollen Lauf macht die CI am Pull Request
 flutter run -d linux
 ```
 

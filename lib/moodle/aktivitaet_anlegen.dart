@@ -111,7 +111,7 @@ Future<(String, int?, bool)> aktivitaetAnlegenMitErgebnis(
   final quelle = ordner == null ? null : imArbeitsordner(ordner, arbeitsordner);
   if (typ == 'scorm') scormAnlegenPruefen(einstellungen);
   final inhalt = await quelleLesen(quelle, kopf: elementKopfFuer(moodle), modul: typ);
-  Map<String, dynamic>? kartenVorlage;
+  ({MapDraft draft, int height})? map;
   ({String svgcode, String placestore})? erwarteteKarte;
   if (typ == 'learningmap') {
     final datei = quelle == null ? null : File(p.join(quelle, 'lernlandkarte.json'));
@@ -122,17 +122,15 @@ Future<(String, int?, bool)> aktivitaetAnlegenMitErgebnis(
       } on FormatException {
         throw MoodleFehler('lernlandkarte.json ist ungültiges JSON; nichts angelegt.');
       }
-      if (json is! Map<String, dynamic>) {
-        throw MoodleFehler('lernlandkarte.json muss ein JSON-Objekt sein; nichts angelegt.');
+      final images = inhalt.bereiche['backgroundfile'] ?? const {};
+      if (images.length != 1) {
+        throw MoodleFehler(
+          'Eine Lernlandkarte braucht genau ein Hintergrundbild in bereiche/backgroundfile/; nichts angelegt.',
+        );
       }
-      kartenVorlage = json;
-      // Die gleiche Validierung läuft vor der Freigabe mit einer neutralen
-      // nativen Kennung; nach dem Laden des Formulars bleibt dessen mapid
-      // erhalten.
-      erwarteteKarte = lernlandkarteEntwurfErzeugen(
-        kartenVorlage,
-        '{"editmode":true,"mapid":"vorpruefung"}',
-      );
+      // Format and image are checked before the approval.
+      final height = mapHeight(images.keys.single, images.values.single);
+      map = (draft: readMapDraft(json, height: height), height: height);
     }
   }
   if (typ == 'choice' && !einstellungen.containsKey(choiceOptionsKey)) {
@@ -219,21 +217,32 @@ Future<(String, int?, bool)> aktivitaetAnlegenMitErgebnis(
         'ihrem Kursabschnitt, Sichtbarkeit oder Hintergrundbild; nichts angelegt.',
       );
     }
+    // Before the first upload: an unknown skeleton stops without a trace.
+    if (map != null) readMapSkeleton(wertIn(f.felder, 'svgcode'), wertIn(f.felder, 'placestore'));
     f = await withRepeatedFields(moodle, f, einstellungen, onUnclear: lockUnclear);
     final (neuGeschrieben, neuGesetzt) = await formularFuellen(
       moodle,
       f,
       felder: felder,
       dateien: inhalt.dateien,
-      bereiche: inhalt.bereiche,
+      // The map's background image is uploaded below, its address is needed.
+      bereiche: map == null ? inhalt.bereiche : ({...inhalt.bereiche}..remove('backgroundfile')),
       einstellungen: einstellungen,
       name: f.form.querySelector('input[name="name"]') != null ? name : null,
       was: 'einer ${typName(typ)}',
     );
-    if (typ == 'learningmap' && kartenVorlage != null) {
+    if (map case final upload?) {
+      final urls = await bereichSetzen(
+        moodle,
+        f,
+        BereichAenderung('backgroundfile', inhalt.bereiche['backgroundfile']!, const {}),
+      );
       erwarteteKarte = lernlandkarteEntwurfErzeugen(
-        kartenVorlage,
-        wertIn(f.felder, 'placestore')!,
+        upload.draft,
+        skeleton: wertIn(f.felder, 'svgcode')!,
+        nativesPlacestore: wertIn(f.felder, 'placestore')!,
+        imageUrl: urls.values.single,
+        height: upload.height,
       );
       setze(f.felder, 'svgcode', erwarteteKarte!.svgcode);
       setze(f.felder, 'placestore', erwarteteKarte!.placestore);
@@ -340,9 +349,9 @@ Future<(String, int?, bool)> aktivitaetAnlegenMitErgebnis(
             ?subscribes,
             ?paket?.hinweis,
             if (einrueckung != null) 'Einrückung: Stufe $einrueckung (gehört zum Anlegen)',
-            if (kartenVorlage != null)
-              'Kartenvorlage: ${(kartenVorlage['orte'] as List).length} Orte, '
-                  '${(kartenVorlage['wege'] as List).length} Wege; Ziele bleiben zunächst leer.',
+            if (map != null)
+              'Kartenvorlage: ${map.draft.places.length} Orte, ${map.draft.paths.length} Wege; '
+                  'Ziele bleiben zunächst leer.',
           ],
           vergleich: const [],
           knopf: sichtbar ? 'Sichtbar anlegen' : 'Anlegen',
@@ -522,20 +531,14 @@ Future<(String, int?, bool)> aktivitaetAnlegenMitErgebnis(
             'native svgcode-/placestore-Felder zurückgelesen',
           );
           if (erwarteteKarte != null) {
-            probe.pruefe(
-              lernlandkarteSvgVergleichswert(
-                    '${g.lernlandkarte?['svgcode'] ?? ''}',
-                  ) ==
-                  lernlandkarteSvgVergleichswert(erwarteteKarte!.svgcode),
-              'Kartengrafik zurückgelesen',
+            final parts = checkMapReadback(
+              erwarteteKarte!,
+              g.lernlandkarte?['svgcode'] as String?,
+              g.lernlandkarte?['placestore'],
             );
-            probe.pruefe(
-              const JsonEncoder().convert(g.lernlandkarte?['placestore']) ==
-                  const JsonEncoder().convert(
-                    jsonDecode(erwarteteKarte!.placestore),
-                  ),
-              'Orte und Wege zurückgelesen',
-            );
+            for (final part in parts.entries) {
+              probe.pruefe(part.value, part.key);
+            }
           }
         }
         gleich = '${probe.gleich} von ${probe.gesamt} Prüfungen gleich.';

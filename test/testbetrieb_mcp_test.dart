@@ -14,6 +14,7 @@ import 'package:moocp/protokoll.dart';
 import 'package:moocp/testschalter.dart';
 import 'package:moocp/testzugang.dart';
 
+import 'hilfen/map_skeleton.dart';
 import 'mcp_client.dart';
 
 class TestMoodle {
@@ -100,7 +101,7 @@ class TestMoodle {
     _clock.start();
     server.listen((r) async {
       requests.add('${_clock.elapsedMilliseconds} ms ${r.method} ${r.uri.path}');
-      final body = await utf8.decoder.bind(r).join();
+      final body = await const Utf8Decoder(allowMalformed: true).bind(r).join();
       String antwort;
       if (r.uri.path == '/login/index.php') {
         if (r.method == 'POST' ||
@@ -206,7 +207,10 @@ class TestMoodle {
             lernlandkarteVorhanden = true;
             kartenSichtbar = f['visible'];
             placestore = f['placestore']!;
-            svg = f['svgcode']!;
+            // Wie Moodle beim Speichern: Der Stilblock entsteht neu aus dem placestore.
+            svg = restyleLikeMoodle(f['svgcode']!, jsonDecode(placestore) as Map<String, dynamic>);
+            // Like Moodle's DOMDocument: empty elements come back self-closed.
+            svg = svg.replaceAllMapped(RegExp(r'<(title|text)( [^<>]*)></\1>'), (m) => '<${m[1]}${m[2]}/>');
             if (svgBeimRuecklesenAendern) {
               svg = '<svg><circle id="fremd"/></svg>';
             }
@@ -215,6 +219,10 @@ class TestMoodle {
               final label = ortsbeschriftungNachSpeichern ?? 'ZZ Ziel';
               final beschriftung = RegExp(
                 r'(<(?:title|text) id="(?:title|text)p1"[^>]*>)[^<]*(</(?:title|text)>)',
+              );
+              svg = svg.replaceAllMapped(
+                RegExp(r'<(title|text)( id="(?:title|text)p1"[^<>]*?)/>'),
+                (m) => '<${m[1]}${m[2]}></${m[1]}>',
               );
               svg = beschriftung.hasMatch(svg)
                   ? svg.replaceAllMapped(
@@ -301,9 +309,9 @@ class TestMoodle {
           <input name="modulename" value="learningmap"><input name="name" value="">
           <select name="visible"><option value="0">Verborgen</option><option value="1" selected>Sichtbar</option></select>
           <input name="karteneinstellung" value="vorher">
-          <textarea name="svgcode">&lt;svg&gt;&lt;circle id="p1"/&gt;&lt;/svg&gt;</textarea>
+          <textarea name="svgcode">${const HtmlEscape().convert(mapSkeleton('native-test-map'))}</textarea>
           <input type="hidden" name="placestore" value='${const HtmlEscape().convert(placestore)}'>
-          <script>M.form_filemanager.init(Y, {"target":"id_backgroundfile","itemid":9});</script>
+          <script>M.form_filemanager.init(Y, {"target":"id_backgroundfile","itemid":9});var repo = {"id":4,"type":"upload"};</script>
           <input type="submit" name="submitbutton" value="Speichern"></form>''',
           );
         } else if (r.uri.queryParameters['update'] == '71') {
@@ -338,6 +346,9 @@ class TestMoodle {
           );
         }
         if (bearbeitungsformularFehlt) antwort = seite('');
+      } else if (r.uri.path == '/repository/repository_ajax.php') {
+        final datei = RegExp(r'filename="([^"]+)"').firstMatch(body)!.group(1)!;
+        antwort = jsonEncode({'url': '$basis/draftfile.php/5/user/draft/9/$datei'});
       } else if (r.uri.path.startsWith('/draftfile.php/')) {
         r.response.statusCode = hintergrundStatus;
         r.response.add(hintergrundBytes);
@@ -1186,11 +1197,19 @@ void main() {
     freigaben.stufe = Bestaetigungen.keine;
     await starten();
     await Directory('${ordner.path}/karte').create();
+    final bild = await File('${ordner.path}/karte/bereiche/backgroundfile/bg.png').create(recursive: true);
+    await bild.writeAsBytes(pngHeader(1600, 900));
+    extern
+      ..hintergrundDatum = 100
+      ..hintergrundBytes = pngHeader(1600, 900)
+      ..hintergrundGroesse = pngHeader(1600, 900).length;
     await File('${ordner.path}/karte/lernlandkarte.json').writeAsString(
       jsonEncode({
+        'breite': 800,
         'orte': [
-          {'id': 'p1', 'x': 120, 'y': 280, 'titel': 'Start'},
-          {'id': 'p2', 'x': 880, 'y': 280, 'titel': 'Ziel'},
+          // Without titel: Moodle returns the empty label as <title/>.
+          {'id': 'p1', 'x': 120, 'y': 280},
+          {'id': 'p2', 'x': 680, 'y': 280, 'titel': 'Ziel'},
         ],
         'wege': [
           {'von': 'p1', 'nach': 'p2'},
@@ -1213,6 +1232,7 @@ void main() {
       contains('Lernlandkarte (2 Orte, 1 Wege)'),
     );
     expect(extern.svg, contains('id="p2"'));
+    expect(extern.svg, contains('/draftfile.php/5/user/draft/9/bg.png'));
     expect((jsonDecode(extern.placestore) as Map)['startingplaces'], ['p1']);
     extern.ortsbeschriftungNeuSchreiben = true;
     final link = await client.tool('lernlandkarte_verknuepfungen_setzen', {

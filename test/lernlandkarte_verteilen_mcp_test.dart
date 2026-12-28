@@ -33,6 +33,7 @@ import 'package:path/path.dart' as p;
 
 import 'hilfen/basispfad.dart';
 import 'hilfen/fake_anmelde_browser.dart';
+import 'hilfen/map_skeleton.dart';
 import 'hilfen/notbremse.dart';
 import 'mcp_client.dart';
 
@@ -89,6 +90,7 @@ class _Moodle {
   int naechste = 1000;
   int restoreZiel = 0;
   bool nativeZielverweise = false;
+  List<int> background = [1, 2, 3, 4];
   int erinnerungMinute = 23;
   bool erinnerungAktiv = false;
   String dateiInhalt = 'Eigene Dateiprobe';
@@ -293,7 +295,7 @@ class _Moodle {
     entwurf++;
     if (x.modul == 'learningmap') {
       final dateiliste = x.backgroundImage
-          ? '"list":[{"type":"file","filepath":"/","filename":"background.png","size":4,"datemodified":1,"url":"$basis/draftfile.php/55/user/draft/9/background.png"}]'
+          ? '"list":[{"type":"file","filepath":"/","filename":"background.png","size":${background.length},"datemodified":1,"url":"$basis/draftfile.php/55/user/draft/9/background.png"}]'
           : '"list":[]';
       return seite(
         '''<form class="mform" action="$basispfad/course/modedit.php" method="post">
@@ -547,7 +549,7 @@ class _Moodle {
         return;
       } else if (path == '/draftfile.php/55/user/draft/9/background.png') {
         r.response.headers.contentType = ContentType.binary;
-        r.response.add([1, 2, 3, 4]);
+        r.response.add(background);
         await r.response.close();
         return;
       } else if (RegExp(r'^/draftfile\.php/55/user/draft/\d+/zz-bild\.png$').hasMatch(path)) {
@@ -626,8 +628,9 @@ class _Moodle {
                 (ort as Map)['id']: (ort['linkedActivity'] as num?)?.toInt(),
             };
             x.placestore = f['placestore'];
-            x.svgcode = f['svgcode']!;
-            final karte = jsonDecode(x.placestore!) as Map;
+            final karte = jsonDecode(x.placestore!) as Map<String, dynamic>;
+            x.svgcode = restyleLikeMoodle(f['svgcode']!, karte);
+            if (f['update'] == null) x.backgroundImage = true;
             for (final ort in karte['places'] as List) {
               if (vorherLinks[ort['id']] ==
                   (ort['linkedActivity'] as num?)?.toInt()) {
@@ -666,6 +669,7 @@ class _Moodle {
             '',
             placestore: '{"mapid":"native-test","editmode":true,"places":[],"paths":[],"startingplaces":[],"targetplaces":[]}',
           );
+          if (typ == 'learningmap') neuForm.svgcode = mapSkeleton('native-test');
           antwort = formFuer(neuForm).replaceAll(
             '<input name="update" value="0">',
             '<input name="section" value="${r.uri.queryParameters['section']}">'
@@ -1594,11 +1598,16 @@ void _tests(String basispfad) {
     }
     final karteOrdner = Directory(p.join(ordner.path, 'eigene-karte'))
       ..createSync();
+    moodle.background = pngHeader(1600, 900);
+    File(p.join(karteOrdner.path, 'bereiche', 'backgroundfile', 'background.png'))
+      ..createSync(recursive: true)
+      ..writeAsBytesSync(moodle.background);
     File(p.join(karteOrdner.path, 'lernlandkarte.json')).writeAsStringSync(
       jsonEncode({
+        'breite': 800,
         'orte': [
           {'id': 'p1', 'x': 120, 'y': 200},
-          {'id': 'p2', 'x': 800, 'y': 200},
+          {'id': 'p2', 'x': 700, 'y': 200},
         ],
         'wege': [
           {'von': 'p1', 'nach': 'p2'},

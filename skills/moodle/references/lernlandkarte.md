@@ -9,18 +9,19 @@ Eine neue Karte legt `aktivitaet_anlegen` mit `typ: "learningmap"` an, aus dem n
 Der Ordner im Arbeitsordner, den du als `ordner` übergibst, enthält:
 
 - `lernlandkarte.json` mit `orte` und `wege` (unten),
-- das Hintergrundbild in `bereiche/backgroundfile/`; Moodle speichert eine Karte ohne Hintergrundbild nicht; ein SVG nimmt es an (etwa eine Zeichnung nach `references/zeichnungen.md`), andere Formate zeigt seine Meldung,
+- genau ein Hintergrundbild in `bereiche/backgroundfile/` als PNG, JPG oder SVG (etwa eine Zeichnung nach `references/zeichnungen.md`); Moodle speichert eine Karte ohne Hintergrundbild nicht,
 - optional `introeditor.html` mit der Beschreibung, wie bei anderen Aktivitäten.
 
-In `lernlandkarte.json` steht nur die Startgrafik. Ein Ort hat eine Kennung `id`, fortlaufend ohne Lücke von `p1` bis höchstens `p64` in dieser Reihenfolge, die Koordinaten `x` (0 bis 1000) und `y` (0 bis 560) und optional einen kurzen `titel` (höchstens 80 Zeichen). Der Titel ist nur eine Beschriftung zum Anlegen: In der Kartenansicht trägt der Ort später den Namen seines Ziels. Ein Weg hat `von` und `nach`, zwei verschiedene Orte der Karte; `von` ist immer der Ort mit der kleineren Nummer, Wege laufen also in Richtung der steigenden Nummern, und doppelte Wege gibt es nicht (höchstens 128 Wege). Die App setzt `p1` als Startort, ein Zielort wird nicht gesetzt. SVG, Kennungen im SVG und die Kartendaten (`placestore`) erzeugt die App aus diesen Angaben; die Grafik ist skriptfrei. Alles andere in der Datei, auch ein vorgegebenes Aktivitätsziel am Ort, weist die App ab, ohne etwas anzulegen.
+`lernlandkarte.json` beschreibt die Karte. `"breite": 800` ist Pflicht: Die Karte ist immer 800 breit, ihre Höhe folgt dem Seitenverhältnis des Bilds (ein Bild 1600 × 900 ergibt 800 × 450), und in diesen Einheiten stehen die Koordinaten. Ein Ort hat eine Kennung `id`, fortlaufend ohne Lücke von `p1` bis höchstens `p64` in dieser Reihenfolge, die Koordinaten `x` (0 bis 800) und `y` (0 bis zur Höhe) und optional einen kurzen `titel` (höchstens 80 Zeichen). Der Titel ist nur eine Beschriftung zum Anlegen: In der Kartenansicht trägt der Ort später den Namen seines Ziels. Ein Weg hat `von` und `nach`, zwei verschiedene Orte der Karte; `von` ist immer der Ort mit der kleineren Nummer, und doppelte Wege gibt es nicht (höchstens 128 Wege). `p1` ist der Startort, ein Zielort wird nicht gesetzt. SVG und Kartendaten erzeugt die App aus dem Grundgerüst der Instanz; passt es nicht, legt sie nichts an und sagt warum. Die Karte bekommt die Farben des Plugins (Orte rot, erledigt grün, Wege und Beschriftungen weiß): Wähle ein Bild, auf dem Weiß lesbar ist. Alles andere in der Datei, auch ein Aktivitätsziel am Ort, weist die App ab, ebenso das frühere Format 1000 × 560 ohne `breite`.
 
 ```json
 {
+  "breite": 800,
   "orte": [
-    {"id": "p1", "x": 120, "y": 280, "titel": "Einstieg"},
-    {"id": "p2", "x": 420, "y": 180, "titel": "Planen"},
-    {"id": "p3", "x": 420, "y": 380, "titel": "Zusatz"},
-    {"id": "p4", "x": 880, "y": 280, "titel": "Abschluss"}
+    {"id": "p1", "x": 90, "y": 225, "titel": "Einstieg"},
+    {"id": "p2", "x": 330, "y": 130, "titel": "Planen"},
+    {"id": "p3", "x": 330, "y": 320, "titel": "Zusatz"},
+    {"id": "p4", "x": 660, "y": 225, "titel": "Abschluss"}
   ],
   "wege": [
     {"von": "p1", "nach": "p2"},
@@ -31,7 +32,9 @@ In `lernlandkarte.json` steht nur die Startgrafik. Ein Ort hat eine Kennung `id`
 }
 ```
 
-Die App liest die neue Karte danach zurück und meldet `verified`, wenn Name, Kurs, Sichtbarkeit, SVG und Kartendaten stimmen; berichte diesen Wert wörtlich. Die Ziele der Orte setzt du erst danach mit `lernlandkarte_verknuepfungen_setzen`, nachdem die Ziel-Aktivitäten im selben Kurs stehen (Abschnitt „Ein Ziel ändern“): Die Aktivitäten zuerst anzulegen und die Karte danach zu verbinden ist die Reihenfolge, die ohne Nacharbeit auskommt. Für eine neue Karte steht bei jeder Zuordnung `aktuell: 0`, und alle Orte gehen in einem Aufruf durch eine Freigabe. Diese Freigabe kommt auf jeder Stufe, auch bei „keine“, weil die Zuordnung eine fachliche Entscheidung ist. Sag der Lehrkraft vorher, dass sie kommt.
+Lernende sehen zuerst den Startort; ist eine Aktivität abgeschlossen, erscheinen ihre Wege und die Orte am anderen Ende. Dafür braucht jede verknüpfte Aktivität eine Abschlussbedingung.
+
+Die App liest die neue Karte danach zurück und meldet `verified`, wenn Name, Kurs, Sichtbarkeit, Bild, Orte, Wege und Aussehen stimmen; berichte diesen Wert wörtlich. Die Ziele der Orte setzt du erst danach mit `lernlandkarte_verknuepfungen_setzen`, nachdem die Ziel-Aktivitäten im selben Kurs stehen (Abschnitt „Ein Ziel ändern“): Die Aktivitäten zuerst anzulegen und die Karte danach zu verbinden ist die Reihenfolge, die ohne Nacharbeit auskommt. Für eine neue Karte steht bei jeder Zuordnung `aktuell: 0`, und alle Orte gehen in einem Aufruf durch eine Freigabe. Diese Freigabe kommt auf jeder Stufe, auch bei „keine“, weil die Zuordnung eine fachliche Entscheidung ist. Sag der Lehrkraft vorher, dass sie kommt.
 
 Eine verborgen angelegte Karte zeigt nur Orte, deren Ziel sichtbar ist (Abschnitt „Darstellung prüfen“). Das ist kein Fehler: Sie füllt sich, wenn die Lehrkraft die Aktivitäten freigibt. Kartengrafik, Orte und Wege lassen sich nach dem Anlegen nicht allgemein bearbeiten. Stimmt etwas nicht, legt die Lehrkraft es in der Kartenbearbeitung des Plugins in Moodle selbst richtig, oder du legst nach Rücksprache eine neue Karte an und die Lehrkraft entscheidet, was mit der falschen geschieht.
 

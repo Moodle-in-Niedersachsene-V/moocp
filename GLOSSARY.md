@@ -357,6 +357,18 @@ Das Wissen über einen Fragetyp: ein geprüftes Minimalbeispiel, was die Frage b
 _Englisch_: question type note
 _Vermeiden_: Lerndatei (klingt nach Lernenden)
 
+**Lernlandkarte**
+Eine Moodle-Aktivität, die Aktivitäten eines Kurses als Orte auf einem Hintergrundbild zeigt, durch Wege verbunden. Sie zeigt an, was erreicht ist, und sperrt keinen Zugang.
+_Englisch_: learning map
+
+**Ort**
+Ein Punkt der Lernlandkarte, der auf eine Aktivität desselben Kurses verweist.
+_Englisch_: place
+
+**Weg**
+Die Verbindung zweier Orte einer Lernlandkarte. Ist eine der beiden Aktivitäten abgeschlossen, erscheinen der Weg und der Ort am anderen Ende.
+_Englisch_: path
+
 **Fortschrittsliste**
 Eine Moodle-Aktivität mit Einträgen, die man abhaken kann. Die App liest nur die Einträge, nie, wer sie abgehakt hat.
 _Englisch_: checklist

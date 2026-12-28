@@ -188,7 +188,7 @@ Set<String> verknuepfteOrte(Iterable<Map> orte) => {
 /// [_gleicheSvgMitNeubeschriftungen].
 String? ohneOrtsbeschriftung(Object? svg, {Set<String>? nurOrte}) =>
     svg is String
-    ? svg.replaceAllMapped(
+    ? _openEmptyLabels(svg).replaceAllMapped(
         RegExp(r'(<(?:title|text) id="(title|text)([^"]*)"[^>]*>)[^<]*'),
         (m) => nurOrte == null || nurOrte.contains(m[3]) ? m[1]! : m[0]!,
       )
@@ -272,6 +272,13 @@ bool _unwirksamerAbschlusswert(String key, bool aktiv) =>
       'completionexpected[hour]', 'completionexpected[minute]',
     }.contains(key);
 
+/// Moodle writes an empty label as `<text/>`; compare it like an open and closed
+/// pair, so that naming a place does not look like a changed drawing.
+String _openEmptyLabels(String svg) => svg.replaceAllMapped(
+  RegExp(r'<(title|text)( [^<>]*?)?\s*/>'),
+  (m) => '<${m[1]}${m[2] ?? ''}></${m[1]}>',
+);
+
 /// Moodle darf nur die Beschriftung eines geänderten Orts aus dessen neuem
 /// Aktivitätsnamen erzeugen. Alle anderen SVG-Texte bleiben Teil des Vergleichs.
 bool _gleicheSvgMitNeubeschriftungen(
@@ -280,14 +287,15 @@ bool _gleicheSvgMitNeubeschriftungen(
   Map<String, String> erwarteteNamen,
 ) {
   if (vorher is! String || nachher is! String) return false;
-  var normalisiert = nachher;
+  final before = _openEmptyLabels(vorher);
+  var normalisiert = _openEmptyLabels(nachher);
   for (final e in erwarteteNamen.entries) {
     if (e.value.trim().isEmpty) return false;
     var ortsbeschriftungVorhanden = false;
     for (final tag in ['title', 'text']) {
       final id = RegExp.escape(e.key);
       final muster = RegExp('(<$tag id="$tag$id"[^>]*>)([^<]*)(</$tag>)');
-      final vorherTreffer = muster.allMatches(vorher).toList();
+      final vorherTreffer = muster.allMatches(before).toList();
       final nachherTreffer = muster.allMatches(normalisiert).toList();
       if (vorherTreffer.length > 1 || nachherTreffer.length > 1) {
         return false;
@@ -311,7 +319,7 @@ bool _gleicheSvgMitNeubeschriftungen(
     }
     if (!ortsbeschriftungVorhanden) return false;
   }
-  return lernlandkartenSvgVergleich(vorher) ==
+  return lernlandkartenSvgVergleich(before) ==
       lernlandkartenSvgVergleich(normalisiert);
 }
 

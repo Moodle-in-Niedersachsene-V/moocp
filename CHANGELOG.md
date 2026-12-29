@@ -7,7 +7,6 @@
 - An bestehenden Aktivitäten ändert die KI nicht mehr, was Daten von Lernenden löschen würde oder sich nur beim Anlegen wählen lässt: „Kursmodule anzeigen“ der Fortschrittsliste, die Bewertung einer Befragung, Typ und Startseitentitel eines Wikis. Das stellen Sie in Moodle selbst ein.
 
 ### 🚀 Neu
-- Lernlandkarten: Bei einem Linienplan mit gemalten Wegen im Hintergrundbild nennt die KI vorab die Folgen und lässt Sie wählen; der Kartenprototyp warnt zusätzlich, wenn die Moodle-Wege verborgen sind.
 - Lernlandkarten: Das Verknüpfen der Orte mit Aktivitäten fragt wie jedes andere Ändern, auf der Stufe „keine“ also nicht mehr.
 - Anmeldung über einen Anbieter: Auf Wunsch hinterlegen Sie Benutzername und Passwort Ihres Anbieters, und moocp füllt sie im Anmelde-Browser aus, nur auf der Seite, die Sie einmal bestätigt haben. Absenden und zweiter Faktor bleiben bei Ihnen. Vorgabe aus.
 - Anmeldung über einen Anbieter: Mit dem eigenen Haken „moocp meldet sich selbst an“ (Vorgabe aus) meldet moocp sich beim Start und nach Ablauf der Sitzung ohne Handgriff an: unsichtbarer Browser, Knopf Ihres Anbieters, Ausfüllen und Absenden. Das Passwort geht je Versuch höchstens einmal ab; kommt die Anmeldung nicht durch, ruht die Selbstanmeldung, bis Sie sich selbst angemeldet haben, und moocp bittet Sie um die Anmeldung im Browser. An einem echten Anbieter noch nicht geprüft.

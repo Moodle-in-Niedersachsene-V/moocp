@@ -63,7 +63,7 @@ Die Karte entsteht verborgen und wird erst sichtbar, wenn die Lehrkraft das will
 
 ## Grenzen des Plugins
 
-Verlangt die Lehrkraft etwas davon, sag, dass die Lernlandkarte das nicht kann, und schlag die Alternative vor. Bau es nicht und bau es nicht anders nach.
+Verlangt die Lehrkraft etwas davon, sag, dass die Lernlandkarte das nicht kann, und schlag die Alternative vor. Bau es nicht und bau es nicht anders nach (Ausnahme: Linienplan unten, nach Wahl der Lehrkraft).
 
 | Geht nicht | Alternative |
 |---|---|
@@ -76,10 +76,14 @@ Verlangt die Lehrkraft etwas davon, sag, dass die Lernlandkarte das nicht kann, 
 
 ### Linienplan
 
-Wünscht die Lehrkraft einen Linienplan (etwa je Thema eine eigene Linienfarbe oder eigene Symbole je Stationsart), sag ihr vor dem Entwurf des Hintergrundbilds, dass `mod_learningmap` weder Farben je Weg noch Symbole oder Formen je Ort unterstützt: Alle Wege tragen dieselbe Linienfarbe, und alle Orte sind gleich große Kreise. Male niemals eigenmächtig Linien, Namen oder Symbole ins Hintergrundbild und setze nicht von dir aus `wege_verbergen: true`, sondern lass die Lehrkraft vorher zwischen zwei Wegen wählen:
+Wünscht die Lehrkraft einen Linienplan (etwa je Thema eine eigene Linienfarbe oder eigene Symbole je Stationsart), sag ihr vor dem Entwurf des Hintergrundbilds, dass `mod_learningmap` weder Farben je Weg noch Symbole oder Formen je Ort unterstützt: Alle Wege tragen dieselbe Linienfarbe, und alle Orte sind gleich große Kreise. Male niemals eigenmächtig Linien, Namen oder Symbole ins Hintergrundbild und setze nicht von dir aus `wege_verbergen: true`.
+
+Geht es **nur um Symbole je Stationsart**, bleiben die echten Moodle-Wege eingeschaltet: Die Symbole kommen als Schmuck neben die Orte ins Hintergrundbild (nicht unter den Ortskreis), mit dem Hinweis, dass sie beim Verschieben eines Orts im Editor stehen bleiben.
+
+Sind **unterschiedliche Linienfarben** gewünscht, lass die Lehrkraft vorher zwischen zwei Wegen wählen:
 
 - **Echte Moodle-Wege (Empfehlung):** Das Hintergrundbild bleibt reine Kulisse ohne Linien, Moodle zeichnet alle Wege in einer Farbe und deckt sie erst Schritt für Schritt auf. Verschiebt die Lehrkraft Orte im Editor, wandern die Wege mit.
-- **Gemalter Linienplan im Hintergrundbild (`wege_verbergen: true`):** Die Themenfarben und etwaige Stationssymbole liegen fest im Hintergrundbild, während die Moodle-Wege unsichtbar bleiben. Der Preis: Lernende sehen alle gemalten Linien schon von Anfang an (die Wege decken sich nicht mehr schrittweise auf), und beim Verschieben eines Orts im Editor bleiben die gemalten Linien und Symbole am alten Platz stehen.
+- **Gemalter Linienplan im Hintergrundbild (`wege_verbergen: true`):** Die Themenfarben und etwaige Stationssymbole liegen fest im Hintergrundbild, während die Moodle-Wege unsichtbar bleiben. Der Preis: Lernende sehen alle gemalten Linien schon von Anfang an (die Wege decken sich nicht mehr schrittweise auf), und beim Verschieben eines Orts im Editor bleiben die gemalten Linien und Symbole am alten Platz stehen. Die Linien im endgültigen Hintergrundbild zeichnest du erst aus `x`, `y` und den Wegen des aus dem Prototyp kopierten Stands – und nach jedem späteren Verschieben neu.
 
 Erst nach dieser Wahl entwirfst du die Skizze und den Prototyp; bei `wege_verbergen: true` gibt auch `lernlandkarte_prototyp` diesen Hinweis aus.
 

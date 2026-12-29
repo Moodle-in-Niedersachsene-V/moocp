@@ -291,4 +291,33 @@ void main() {
       reason: answer,
     );
   });
+
+  test('warns when wege_verbergen is true and stays silent when false or unset', () async {
+    final answer = await build({
+      'a': chainMap(
+        look: {
+          'anzeige': {'wege_verbergen': true},
+        },
+      ),
+      'b': chainMap(
+        look: {
+          'anzeige': {'wege_verbergen': false},
+        },
+      ),
+      'c': chainMap(),
+    });
+
+    expect(built().existsSync(), isTrue, reason: answer);
+    expect(
+      answer,
+      allOf([
+        contains('a: wege_verbergen ist aktiv'),
+        contains('von Anfang an'),
+        contains('bleiben gemalte Linien stehen'),
+      ]),
+      reason: answer,
+    );
+    expect(answer, isNot(contains('b: wege_verbergen')), reason: answer);
+    expect(answer, isNot(contains('c: wege_verbergen')), reason: answer);
+  });
 }

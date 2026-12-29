@@ -20,8 +20,11 @@ import 'package:moocp/mcp/werkzeugquelle.dart';
 import 'package:moocp/plugin/datenschutz.dart' show DatenschutzAusgang, Datenschutzwarnung;
 import 'package:moocp/moodle/moodle_zugang.dart';
 import 'package:moocp/moodle/sperrliste.dart';
+import 'package:moocp/plugin/adressmuster.dart';
 import 'package:moocp/plugin/app_adresse.dart';
+import 'package:moocp/plugin/beschreibung.dart' show Zusatzadresse, ZugriffsArt;
 import 'package:moocp/plugin/hauptbereich.dart';
+import 'package:moocp/plugin/lauf.dart' show ZusatzLeser;
 import 'package:moocp/plugin/moodle_lesen.dart';
 import 'package:moocp/profil.dart';
 import 'package:moocp/protokoll.dart';
@@ -832,6 +835,15 @@ void main() {
       expect(plugin.existsSync() ? plugin.listSync() : const [], isEmpty);
     });
 
+    test('files of a wiki: 403 for reading and downloading, Moodle sees no request (#852)', () async {
+      const path = '/pluginfile.php/55/mod_wiki/attachments/4/skizze.png';
+      await abgelehnt(path, grund: 'Zusatzadresse');
+      moodle.angefragt.clear();
+      final r = await anAdresse(adresse.adresse, pfadMoodleDatei, {'pfad': path}, token: aufruf().token);
+      expect(r.status, 403);
+      expect(moodle.angefragt, isEmpty);
+    });
+
     test('nicht auf der Positivliste: 403', () async {
       await abgelehnt('/gibt/es/nicht.php?x=1', grund: 'nicht auf der Positivliste');
       expect(zeilen(), ['gesperrt: Plugin „Beispiel“: Gesperrt: GET /gibt/es/nicht.php?x=…']);
@@ -886,6 +898,32 @@ void main() {
             if (entscheiden(u) == null) '$u',
       ];
       expect(durch, isEmpty);
+    });
+
+    test('files of a wiki need an additional address, also when disguised; the built-in tools keep them (#852)', () {
+      const path = '/pluginfile.php/55/mod_wiki/attachments/4/skizze.png';
+      final access = MoodleZugang(Protokoll());
+      // Encoded behind the context number only, so that the allowlist still
+      // matches and nothing but the rule for wiki files blocks the address.
+      for (final disguised in [
+        path,
+        '/pluginfile.php/55/%6dod_wiki/attachments/4/skizze.png',
+        '/pluginfile.php/55/mod_wiki/%2561ttachments/4/skizze.png',
+      ]) {
+        final u = Uri.parse('$basis$disguised');
+        expect(access.erlaubtZumLesen(u), isTrue, reason: disguised);
+        expect(entscheiden(u), contains('Wiki'), reason: disguised);
+      }
+      final u = Uri.parse('$basis$path');
+      expect(access.erlaubt('GET', u) && !gesperrt(u), isTrue);
+
+      ZusatzLeser reader(String pattern) => ZusatzLeser(access, 'Plugin „Beispiel“', [
+        Zusatzadresse(Adressmuster.parsen(pattern), ZugriffsArt.lesen, 'Liest Bilder aus Wikis.'),
+      ], ohneWegZurKi: true);
+      final declared = reader('/pluginfile.php/*/mod_wiki/attachments/*');
+      expect(declared.gesperrtDurch(u), isNull);
+      expect(declared.erlaubt('GET', u, null, null, null), isTrue);
+      expect(reader('/pluginfile.php/*/mod_folder/content/*').gesperrtDurch(u), isNotNull);
     });
 
     test('was ein Plugin lesen darf, dürfen auch die eingebauten Werkzeuge, und die Sperrliste lässt es durch', () {

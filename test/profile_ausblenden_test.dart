@@ -358,12 +358,17 @@ void main() {
     LaufendePlugins? laufende,
     double breite = 2000,
     double hoehe = 1200,
+    double textScale = 1.0,
     WerkzeuglisteOrt? liste,
     Map<int, _Zugang Function(Protokoll ansicht)> zugaenge = const {},
   }) async {
     tester.view.physicalSize = Size(breite, hoehe);
     tester.view.devicePixelRatio = 1.0;
-    addTearDown(tester.view.reset);
+    tester.platformDispatcher.textScaleFactorTestValue = textScale;
+    addTearDown(() {
+      tester.platformDispatcher.clearTextScaleFactorTestValue();
+      tester.view.reset();
+    });
     final einstellungen = _EinstellungenOhneDatei(profile: profile, plugins: entscheidungen);
     final protokoll = Protokoll();
     final instanzen = [
@@ -1769,6 +1774,15 @@ void main() {
       expect(browserEnabled(), isFalse);
       await typeAddress(tester, 'https://moodle.schule.example');
       expect(browserEnabled(), isTrue, reason: 'the browser login needs no user name or password');
+    });
+  });
+
+  group('Text scaling', () {
+    testWidgets('at 200 % text scale the login row renders with zero RenderFlex overflow', (tester) async {
+      await starten(tester, [standard], breite: 1260, hoehe: 900, textScale: 2.0);
+      expect(find.text('Anmeldedaten speichern'), findsOneWidget);
+      expect(find.widgetWithText(FilledButton, 'Anmelden'), findsOneWidget);
+      expect(tester.takeException(), isNull);
     });
   });
 

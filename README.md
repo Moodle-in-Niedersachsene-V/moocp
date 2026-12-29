@@ -47,7 +47,7 @@ Der kürzeste Weg zum ersten Ergebnis; ausführlich steht alles im [Benutzerhand
 
    </details>
    <details>
-   <summary><b>Linux</b> (Debian 13)</summary>
+   <summary><b>Linux</b> (x86_64, ab glibc 2.38 – z. B. Debian 13, Ubuntu 24.04, Linux Mint 22)</summary>
 
    `sh moocp_setup_<Version>.run` in der grafischen Sitzung ausführen; Administratorrechte braucht es nicht.
 
@@ -214,7 +214,7 @@ Das gilt für die App selbst. Ein Plugin nutzt moocp nur, wenn Sie ihm zugestimm
 
 ### Voraussetzungen
 
-- Windows 10 oder 11, macOS ab 12 (Apple Silicon oder Intel) oder Linux (Debian 13)
+- Windows 10 oder 11, macOS ab 12 (Apple Silicon oder Intel) oder Linux (x86_64, ab glibc 2.38 – z. B. Debian 13, Ubuntu 24.04 oder neuer, Linux Mint 22 oder neuer)
 - Eines dieser KI-Werkzeuge auf demselben Rechner:
   - [Claude Code](https://claude.com/claude-code), am einfachsten über die Claude-Desktop-App (siehe [Einrichtung der KI-Werkzeuge](#claude-code-codex-chatgpt-app-oder-cli-lm-studio-und-antigravity));
   - [Codex CLI](https://github.com/openai/codex) von OpenAI, ab Version 0.77, oder Codex in der ChatGPT-App;
@@ -252,11 +252,19 @@ Moodle™ ist eine eingetragene Marke von Moodle Pty Ltd, Claude eine Marke von 
 
 ### Installation unter Linux
 
-Unter Linux (Debian 13) gibt es denselben Ablauf mit einer einzelnen Datei: `sh moocp_setup_<Version>.run` in einer grafischen Sitzung (auch in einer xrdp-Sitzung). Die Datei finden Sie unter „Releases" dieses Repositorys; selbst bauen geht auch (Teil 4). Eine neue Version installiert sich nach einem Klick selbst (siehe [Updates](#updates)). Der Assistent zeigt dieselben Seiten wie unter Windows: den Hinweis zur Nutzung (mit zehn Sekunden Wartezeit), die Lizenz, den Zielordner (Vorschlag `~/.local/opt/moocp`), das Installieren und „Fertig stellen" mit „moocp starten". Administratorrechte braucht er nicht. Danach steht moocp im Startmenü und, wenn es den Ordner gibt, als Verknüpfung auf dem Schreibtisch. Eine neue Version wird genauso installiert; Einstellungen und gespeicherte Anmeldedaten bleiben, und eine laufende App beendet der Installer nie, er bittet, sie zu schließen. Entfernen: im Startmenü mit der Aktion „moocp deinstallieren" (Rechtsklick auf den Eintrag) oder mit `~/.local/opt/moocp/moocp-deinstallieren`; das entfernt auch Einstellungen, gespeicherte Anmeldedaten, Arbeitsordner und die Einrichtung in Claude Code, Codex CLI und Antigravity. Das Einrichten der KI-Werkzeuge beim ersten Start (Schritt 2 oben) gilt unter Linux für Claude Code, Codex CLI und Antigravity.
+Die Linux-Pakete (x86_64) entstehen im Release-Workflow auf **Ubuntu 24.04** (`ubuntu-24.04`) und setzen mindestens **glibc 2.38** voraus (das `.deb`-Paket deklariert `libc6 (>= 2.38)`):
+
+- **Geprüft:** Debian 13.
+- **Aus den Paket- und Binärabhängigkeiten abgeleitet (nicht selbst getestet):** Ubuntu 24.04 oder neuer, Linux Mint 22 oder neuer sowie weitere Distributionen mit `glibc >= 2.38`.
+- **Nicht unterstützt:** ältere Distributionen mit älterer glibc, etwa Ubuntu 22.04, Linux Mint 21 oder Debian 12.
+
+Für Bildschirmfotos braucht die App ein Paket von Chromium, Google Chrome oder Microsoft Edge der Distribution oder des Herstellers – kein Snap- und kein Flatpak-Paket, da deren Sandbox das Profil der App nicht zulässt.
+
+Die Installation läuft wie unter Windows mit einer einzelnen Datei: `sh moocp_setup_<Version>.run` in einer grafischen Sitzung (auch in einer xrdp-Sitzung). Die Datei finden Sie unter „Releases" dieses Repositorys; selbst bauen geht auch (Teil 4). Eine neue Version installiert sich nach einem Klick selbst (siehe [Updates](#updates)). Der Assistent zeigt dieselben Seiten wie unter Windows: den Hinweis zur Nutzung (mit zehn Sekunden Wartezeit), die Lizenz, den Zielordner (Vorschlag `~/.local/opt/moocp`), das Installieren und „Fertig stellen" mit „moocp starten". Administratorrechte braucht er nicht. Danach steht moocp im Startmenü und, wenn es den Ordner gibt, als Verknüpfung auf dem Schreibtisch. Eine neue Version wird genauso installiert; Einstellungen und gespeicherte Anmeldedaten bleiben, und eine laufende App beendet der Installer nie, er bittet, sie zu schließen. Entfernen: im Startmenü mit der Aktion „moocp deinstallieren" (Rechtsklick auf den Eintrag) oder mit `~/.local/opt/moocp/moocp-deinstallieren`; das entfernt auch Einstellungen, gespeicherte Anmeldedaten, Arbeitsordner und die Einrichtung in Claude Code, Codex CLI und Antigravity. Das Einrichten der KI-Werkzeuge beim ersten Start (Schritt 2 oben) gilt unter Linux für Claude Code, Codex CLI und Antigravity.
 
 Zwei weitere Pakete liegen ebenfalls unter „Releases":
 
-- **AppImage** (`moocp_<Version>-x86_64.AppImage`): eine Datei ohne Installation, ausführbar machen und starten. GTK 3, libsecret, EGL und GLES (`libegl1`, `libgles2`) müssen auf dem Rechner sein; zum Starten braucht es FUSE 2 (`libfuse2t64`), sonst `--appimage-extract-and-run`. Mit `--installieren` zeigt es denselben Assistenten wie oben und legt moocp mit Startmenü-Eintrag unter `~/.local/opt/moocp` an. Gebaut auf Debian 13, läuft es auf Distributionen mit mindestens derselben glibc (2.38). Läuft die App aus dem AppImage, kopiert die Einrichtung die Brücke der KI-Werkzeuge nach `~/.config/moocp/bruecke/`: Der Einhängepunkt des AppImage verschwindet mit dem Ende der App, und die Einträge in Claude Code, Codex und Antigravity sollen danach noch zeigen, wohin sie führen.
+- **AppImage** (`moocp_<Version>-x86_64.AppImage`): eine Datei ohne Installation, ausführbar machen und starten. GTK 3, libsecret, EGL und GLES (`libegl1`, `libgles2`) müssen auf dem Rechner sein; zum Starten braucht es FUSE 2 (`libfuse2t64`), sonst `--appimage-extract-and-run`. Mit `--installieren` zeigt es denselben Assistenten wie oben und legt moocp mit Startmenü-Eintrag unter `~/.local/opt/moocp` an. Gebaut auf Ubuntu 24.04 (`ubuntu-24.04`), läuft es auf Distributionen mit mindestens `glibc 2.38`. Läuft die App aus dem AppImage, kopiert die Einrichtung die Brücke der KI-Werkzeuge nach `~/.config/moocp/bruecke/`: Der Einhängepunkt des AppImage verschwindet mit dem Ende der App, und die Einträge in Claude Code, Codex und Antigravity sollen danach noch zeigen, wohin sie führen.
 - **Debian-Paket** (`moocp_<Version>_amd64.deb`): `sudo apt install ./moocp_<Version>_amd64.deb`. Das installiert **systemweit** nach `/opt/moocp` und braucht Administratorrechte; eine Installation nur für Ihren Benutzer geht damit nicht, dafür sind der Installer und das AppImage da. Entfernen mit `sudo apt remove moocp`; Ihre Einstellungen und gespeicherten Anmeldedaten bleiben im Benutzerordner (`~/.config/moocp`, das Passwort und eine gespeicherte Sitzung im Schlüsselbund), weil apt keine Benutzerordner anfasst. Löschen Sie sie bei Bedarf von Hand.
 
 ### Installation auf dem Mac
@@ -965,7 +973,7 @@ Das baut die App ohne Debugmodus und ohne Testbetrieb (`tool/mac_bau.sh release`
 
 ### Unter Linux bauen
 
-Voraussetzung: Flutter und Debian 13 (oder eine Distribution mit denselben Paketen), eine grafische Sitzung (X11 oder Wayland, auch eine xrdp-Sitzung) und Python 3 für die Skills. Die drei Pakete, die an einem Release hängen, entstehen so: `bash tool/linux_installer.sh` (Release-Bau, dann `installer/moocp_setup_<Version>.run`; `debug` als Argument paketiert den Debug-Bau). Der Assistent ist Teil der App (`lib/installer/`, Schalter `--installieren` und `--deinstallieren`, mit `--still` ohne Fenster). Dieselbe Release-App packen `bash tool/linux_appimage.sh` (`installer/moocp_<Version>-x86_64.AppImage`, lädt beim ersten Lauf appimagetool nach `build/tools` und prüft es gegen eine feste Prüfsumme) und `bash tool/linux_deb.sh` (`installer/moocp_<Version>_amd64.deb`, braucht `fakeroot` und `dpkg-deb`).
+Voraussetzung: Flutter und Debian 13 oder Ubuntu 24.04 (oder eine Distribution mit denselben Paketen), eine grafische Sitzung (X11 oder Wayland, auch eine xrdp-Sitzung) und Python 3 für die Skills. Die drei Pakete, die an einem Release hängen, entstehen so: `bash tool/linux_installer.sh` (Release-Bau, dann `installer/moocp_setup_<Version>.run`; `debug` als Argument paketiert den Debug-Bau). Der Assistent ist Teil der App (`lib/installer/`, Schalter `--installieren` und `--deinstallieren`, mit `--still` ohne Fenster). Dieselbe Release-App packen `bash tool/linux_appimage.sh` (`installer/moocp_<Version>-x86_64.AppImage`, lädt beim ersten Lauf appimagetool nach `build/tools` und prüft es gegen eine feste Prüfsumme) und `bash tool/linux_deb.sh` (`installer/moocp_<Version>_amd64.deb`, braucht `fakeroot` und `dpkg-deb`).
 
 ```sh
 sudo apt install clang cmake ninja-build pkg-config libgtk-3-dev libsecret-1-dev libjsoncpp-dev \

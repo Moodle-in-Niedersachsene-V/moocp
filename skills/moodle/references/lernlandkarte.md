@@ -26,7 +26,7 @@ Hat die Lehrkraft ihre Wünsche schon genannt, ist das „Ich sage, was ich will
 
 **4. Skizze.** Zeichne eine grobe Skizze (SVG) mit dem Seitenverhältnis, das das endgültige Bild bekommen soll: Die Höhe der Karte folgt dem Bild, und bei anderem Verhältnis verrutschen die Orte. Skizze wie endgültiges Bild sind reine Kulisse ohne Orte, Namen und Wege, auch ohne angedeutete (Pfad, Straße, Trittsteine): Die zeichnet Moodle, und ein gemalter Weg wäre von Anfang an zu sehen und passt nicht mehr, sobald ein Ort verschoben wird. Das endgültige Bild entsteht erst nach der Wahl der Variante. Liefert die Lehrkraft das Bild selbst, arbeitest du gleich mit ihm.
 
-**5. Prototyp.** **Vor jeder neuen Karte steht der Prototyp**, auch bei „mach du mal“ oder eigenem Bild. Bau mit `lernlandkarte_prototyp` mehrere **Varianten** (gibt die Lehrkraft Bild oder Weg vor, genügt eine) innerhalb des Bildwunschs, die sich in Bildidee, Wegverlauf und Führung unterscheiden (etwa eine Strecke mit Pflichtstationen, eine Verzweigung mit Wahl, ein Rundweg), nicht nur in Farben. Aufbau der Datei und ein fertiges Beispiel: `references/lernlandkarte-format.md`. Schreib in den Text jeder Variante, was sie ausmacht, und welche Aktivität an welchem Ort liegt, mit dem Vermerk „verborgen“, wo sie verborgen ist.
+**5. Prototyp.** **Vor jeder neuen Karte steht der Prototyp**, auch bei „mach du mal“ oder eigenem Bild. **Lies zuerst `references/lernlandkarte-format.md`**, bevor du HTML oder Datenblöcke schreibst: Dort stehen Kartenformat, Pflichtfelder, Prototyp-Aufbau und ein fertiges Beispiel. **Der Schritt ist erst fertig**, wenn die mit `lernlandkarte_prototyp` erzeugte Datei der Lehrkraft mehrere wirklich unterscheidbare **Varianten** innerhalb des Bildwunschs anbietet, die sich in Bildidee, Wegverlauf und Führung sichtbar unterscheiden (etwa eine Strecke mit Pflichtstationen, eine Verzweigung mit Wahl, ein Rundweg) – nicht nur in Farben oder einzelnen Koordinaten; nur wenn die Lehrkraft Bild oder Weg schon fest vorgibt, genügt eine. Mehrere Varianten gelten für die Auswahl; hat die Lehrkraft eine gewählt, darf die Nachbesserung nur diese enthalten – von dir aus kürzt du die Auswahl nicht auf eine. Schreib in den Text jeder Variante, was sie ausmacht, und welche Aktivität an welchem Ort liegt, mit dem Vermerk „verborgen“, wo sie verborgen ist.
 
 Jeder Ort mit vorhandener Aktivität bekommt schon im Datenblock sein `ziel`. Arbeite die Hinweise des Werkzeugs ab, bevor du die Datei zeigst: Nennt „Orte ohne Ziel (geplant)“ einen Ort, dessen Aktivität es gibt, ergänze `ziel` und bau neu. Setz schon hier `linie` und `text` in jeder Variante nach dem Grund, auf dem Wegstrecken und Beschriftungen liegen (meist die Fläche neben dem Ort, nicht die Stelle des Ortskreises): hell auf dunklem, dunkel auf hellem Grund; beide dürfen verschieden sein.
 
@@ -46,7 +46,13 @@ Der eingefügte Stand ist der Datenblock ihrer Variante. Übernimm ihn unveränd
 - welche Platzhalter entstehen, ob sie sichtbar werden und dass du ihr `ziel` nach dem Anlegen in den kopierten Stand einträgst;
 - eine Abschlussregel der Karte, falls gewünscht, mit ihrer Folge („Name, Beschreibung, Abschlussregel“).
 
-**7. Anlegen**, in dieser Reihenfolge, je Aktivität mit **eigenem Ordner** im Arbeitsordner:
+**7. Anlegen.** Prüfe vor dem ersten Schreibaufruf jeden Punkt dieser Liste – fehlt auch nur einer, hol ihn nach, ergänze den Plan und warte erneut auf ein Ja; schreib bis dahin nichts in Moodle:
+
+- [ ] **Plan bestätigt:** Der vollständige Plan (Schritt 6) auf Basis des aus dem Prototyp kopierten Stands liegt im Chat vor, und die Lehrkraft hat ihn ausdrücklich mit Ja bestätigt.
+- [ ] **Abschlussbedingungen geklärt:** Jede verknüpfte Aktivität ist einzeln geprüft (`aktivitaet_lesen`, Abschnitt „Abschlussverfolgung“), fehlende Bedingungen sind genannt und mit der Lehrkraft abgestimmt (Ausnahme: Platzhalter mit „warten“).
+- [ ] **Geplante Orte geklärt:** Für jeden Ort ohne vorhandene Aktivität ist nach Abschnitt „Geplante Orte“ geklärt, ob Lernende ihn schon sehen sollen – bei „Nein“ ggf. mit Umgehung, bei „Ja“ ob „weiterarbeiten“ oder „warten“ für die Platzhalter-Textseite (oder es gibt keine geplanten Orte).
+
+Erst wenn alle drei Punkte erfüllt sind, legst du in dieser Reihenfolge an, je Aktivität mit **eigenem Ordner** im Arbeitsordner:
 
 1. Fehlende Aktivitäten, Platzhalter samt Name, Abschluss und Sichtbarschalten („Geplante Orte“).
 2. Abschlussbedingungen („Abschlussverfolgung“).

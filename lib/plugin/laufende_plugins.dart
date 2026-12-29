@@ -102,8 +102,10 @@ import '../moodle/moodle_zugang.dart' show MoodleZugang;
 import '../moodle/script_template.dart';
 import '../plattform/kindprozess.dart';
 import '../plattform/privater_ordner.dart' show PrivaterOrdnerFehler;
+import '../plattform/prozess_windows.dart';
 import '../profil.dart';
 import '../protokoll.dart';
+import '../zeit_takt.dart';
 import 'ablage.dart';
 import 'app_adresse.dart';
 import 'archiv.dart';
@@ -125,6 +127,7 @@ import 'pruefsumme.dart';
 import 'zeitgrenze.dart';
 import 'zustand.dart';
 
+export '../plattform/prozess_windows.dart' show ProcessTableEntry;
 export 'laufende_plugins/typen.dart' show PluginAktionErgebnis, ProzessStarter, gesperrtText;
 export 'verbindung.dart' show fensterGeoeffnetText, fensterNichtGeoeffnetText;
 
@@ -148,8 +151,12 @@ class LaufendePlugins implements WerkzeugQuelle {
     Iterable<({Profil profil, AufrufKontext kontext})> Function()? profile,
     DateTime Function()? jetzt,
     Zeitgeber? timer,
+    ProcessTableReader? processTable,
+    Future<void> Function(Duration)? replaceDelay,
   }) : _jetzt = jetzt ?? DateTime.now,
-       _timer = timer ?? Timer.new {
+       _timer = timer ?? Timer.new,
+       _processTable = processTable ?? defaultPluginProcessTable,
+       _replaceDelay = replaceDelay ?? Future<void>.delayed {
     _profile = PluginProfilMeldungen(
       profileQuelle: profile,
       pluginsQuelle: () => _plugins,
@@ -284,6 +291,8 @@ class LaufendePlugins implements WerkzeugQuelle {
 
   final DateTime Function() _jetzt;
   final Zeitgeber _timer;
+  final ProcessTableReader _processTable;
+  final Future<void> Function(Duration) _replaceDelay;
 
   /// Für ein Entwicklungs-Plugin: wie oft die App nachsieht, ob die
   /// Verbindung steht, und wie lange ein Versuch dauern darf.
@@ -312,6 +321,7 @@ class LaufendePlugins implements WerkzeugQuelle {
   final _installationsSkillFehler = <String>{};
   Future<void> _installationsKette = Future.value();
   final _installiertGerade = <String>{};
+  final _replacingFolders = <String>{};
   Future<void> _startKette = Future.value();
   Timer? _installationsTimer;
   bool _prueftInstallationen = false;

@@ -71,6 +71,7 @@
 - Abgeben aus Elementen: Die KI prüft und erneuert auf Wunsch alle Abgabebausteine eines Kurses, sagt, wo einer fehlt, und wenn Ihr Moodle damit nicht erprobt ist.
 
 ### 🐛 Fehlerbehebungen
+- Plugins unter Windows: Automatische Updates laufender Plugins nutzen jetzt die Windows-Prozessabfrage direkt statt wiederholter PowerShell-Aufrufe.
 - Lernlandkarte: Beim Übertragen in andere Kurse werden Karten auch dann verknüpft, wenn die Aktivitäten im Quellkurs schon Abschlüsse von Lernenden haben.
 - Parallele KI-Sitzungen im selben Kurs: Blockiert ein laufender oder offener Schreibvorgang einen zweiten Auftrag, sagt moocp jetzt klar, dass nichts gesendet wurde und nach Abschluss frisch gelesen sowie nur noch Fehlendes wiederholt werden darf; die Statusabfrage nennt das Ziel des Vorgangs.
 - Datenschutz: Auch Dateibereiche mit Beiträgen und Anhängen von Lernenden in Glossaren, Blogs, Journalen, Boards und Kanban-Boards sind jetzt gesperrt; Beschreibungsbilder der Aktivitäten bleiben weiter lesbar.

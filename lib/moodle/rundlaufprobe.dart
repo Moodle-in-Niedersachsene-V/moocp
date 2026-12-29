@@ -323,6 +323,10 @@ Future<ProbeErgebnis> rundlaufProbe(
     return r;
   }
 
+  if (ergebnis.blockedBeforeSend) {
+    r.nichtGeprueft.add(ergebnis.text);
+    return r;
+  }
   if (ergebnis.sperrhinweis != null && ergebnis.aktionen.isEmpty) {
     r.ausgangUnklar = true;
     r.befunde.add(ergebnis.sperrhinweis!);

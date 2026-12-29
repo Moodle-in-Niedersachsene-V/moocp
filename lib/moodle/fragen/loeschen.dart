@@ -42,7 +42,7 @@ Future<String> fragenLoeschen(MoodleZugang moodle, Freigaben freigaben, String a
   }
   for (final (id, _) in fragen) {
     final datensatz = Schreibdatensatz(moodle, Formularziel.frage(sammlung, id));
-    if (datensatz.offen) return 'Frage $id: ${datensatz.hinweis}';
+    if (datensatz.offen) return 'Frage $id: ${datensatz.blockedNotice}';
   }
 
   final geprueft = await loeschenPruefen(moodle, sammlung, fragen);

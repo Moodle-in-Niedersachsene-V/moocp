@@ -71,6 +71,7 @@
 - Abgeben aus Elementen: Die KI prüft und erneuert auf Wunsch alle Abgabebausteine eines Kurses, sagt, wo einer fehlt, und wenn Ihr Moodle damit nicht erprobt ist.
 
 ### 🐛 Fehlerbehebungen
+- Parallele KI-Sitzungen im selben Kurs: Blockiert ein laufender oder offener Schreibvorgang einen zweiten Auftrag, sagt moocp jetzt klar, dass nichts gesendet wurde und nach Abschluss frisch gelesen sowie nur noch Fehlendes wiederholt werden darf; die Statusabfrage nennt das Ziel des Vorgangs.
 - Datenschutz: Auch Dateibereiche mit Beiträgen und Anhängen von Lernenden in Glossaren, Blogs, Journalen, Boards und Kanban-Boards sind jetzt gesperrt; Beschreibungsbilder der Aktivitäten bleiben weiter lesbar.
 - Tests: Beim Einschalten von Abschlussbedingungen meldet die Rückleseprobe jetzt Erfolg, auch wenn Moodle die Abschlussfelder danach sperrt.
 - Hauptfenster: Ein Fehler beim Aufbau der Oberfläche führt nicht mehr zu einer Endlosschleife im Protokoll, durch die das Fenster einfriert.

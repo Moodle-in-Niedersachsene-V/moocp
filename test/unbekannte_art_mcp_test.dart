@@ -229,7 +229,7 @@ void main() {
     final a = await stand.mitFreigabe('aendern', aufruf({'name': 'ZZ Neu'}), ja: true);
     final vorgang = stand.sperren.single.vorgang;
     expect(a.antwort, contains(vorgang));
-    expect(await stand.ohneFreigabe('aendern', aufruf({'name': 'ZZ Noch'})), contains('Ausgang unklar'));
+    expect(await stand.ohneFreigabe('aendern', aufruf({'name': 'ZZ Noch'})), contains('Nichts gesendet'));
     expect(doppel.schreibversuche, hasLength(1));
     expect(await stand.ohneFreigabe('aendern_status', {'vorgang': vorgang}), contains('verified: true'));
   });

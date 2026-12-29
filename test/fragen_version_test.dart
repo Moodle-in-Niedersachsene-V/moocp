@@ -165,7 +165,7 @@ void main() {
     expect(bericht, contains('verified: false'));
     expect(bericht, contains('Nicht erneut schreiben'));
     final zweiter = await los(d);
-    expect(zweiter, contains('Nicht erneut schreiben'));
+    expect(zweiter, contains('Nichts gesendet'));
     expect(moodle.pluginAufrufe.where((x) => x.startsWith('POST')), hasLength(1));
   });
 

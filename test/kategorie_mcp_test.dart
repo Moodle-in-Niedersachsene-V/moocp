@@ -250,7 +250,7 @@ void _kategorieAnlegen() {
 
     _doppel.ohneAntwortAb = null;
     final zweiter = await _stand.ohneFreigabe('kategorie_anlegen', {'sammlung': _sammlung, 'name': 'ZZ Neu 2'});
-    expect(zweiter, contains('Nicht erneut schreiben'));
+    expect(zweiter, contains('Nichts gesendet'));
     expect(_doppel.schreibversuche, hasLength(1));
   });
 

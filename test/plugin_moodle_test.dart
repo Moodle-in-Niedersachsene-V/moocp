@@ -902,10 +902,18 @@ void main() {
 
     test('files of a wiki need an additional address, also when disguised; the built-in tools keep them (#852)', () {
       const path = '/pluginfile.php/55/mod_wiki/attachments/4/skizze.png';
-      for (final u in verschleiert(path)) {
-        expect(entscheiden(u), isNotNull, reason: '$u');
-      }
       final access = MoodleZugang(Protokoll());
+      // Encoded behind the context number only, so that the allowlist still
+      // matches and nothing but the rule for wiki files blocks the address.
+      for (final disguised in [
+        path,
+        '/pluginfile.php/55/%6dod_wiki/attachments/4/skizze.png',
+        '/pluginfile.php/55/mod_wiki/%2561ttachments/4/skizze.png',
+      ]) {
+        final u = Uri.parse('$basis$disguised');
+        expect(access.erlaubtZumLesen(u), isTrue, reason: disguised);
+        expect(entscheiden(u), contains('Wiki'), reason: disguised);
+      }
       final u = Uri.parse('$basis$path');
       expect(access.erlaubt('GET', u) && !gesperrt(u), isTrue);
 

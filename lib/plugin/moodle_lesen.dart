@@ -669,10 +669,11 @@ class PluginAufrufer extends Aufrufer {
   /// Aktivität eines Laufs passt ([zusatzpruefung]); dahinter steht der Grund.
   static const regelLauf = 'Lauf: ';
 
-  /// Ob die Sperrliste der App für [uri] nicht gilt. Hier nie: Ein Plugin
-  /// liest über die Adresse der App nur, was die Sperrliste durchlässt. Nur
-  /// eine Zusatzadresse dieses Plugins hebt sie auf (moodle_schreiben.dart);
-  /// die Schritte 1 bis 3 oben gelten auch dann.
+  /// Ob die Sperrliste der App und die Sperre für Dateien aus Wikis (Schritte
+  /// 4 und 5 oben) für [uri] nicht gelten. Hier nie: Ein Plugin liest über die
+  /// Adresse der App nur, was beide durchlassen. Nur eine Zusatzadresse dieses
+  /// Plugins hebt sie auf (lauf.dart, moodle_schreiben.dart); die Schritte 1
+  /// bis 3 gelten auch dann.
   bool sperrlisteAufgehoben(Uri uri) => false;
 
   /// Eine weitere Prüfung nach den Schritten 1 bis 3 und vor der Sperrliste:

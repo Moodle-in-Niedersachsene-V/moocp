@@ -422,7 +422,7 @@ void _duplizierenTests(String basispfad) {
         'duplizieren',
         {'kurs': MoodleDoppel.kurs, 'cmid': 11, 'name': 'ZZ Seite A'},
       );
-      expect(blockiert, contains('Ausgang unklar'));
+      expect(blockiert, contains('Nichts gesendet'));
       expect(doppel.schreibversuche, hasLength(1));
     });
 
@@ -556,7 +556,7 @@ void _loeschenTests(String basispfad) {
         'loeschen',
         {'kurs': MoodleDoppel.kurs, 'cmid': 11, 'name': 'ZZ Seite A'},
       );
-      expect(blockiert, contains('Ausgang unklar'));
+      expect(blockiert, contains('Nichts gesendet'));
       expect(doppel.schreibversuche, hasLength(1));
     });
 

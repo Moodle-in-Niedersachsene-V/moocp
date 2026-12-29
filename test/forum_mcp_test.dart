@@ -291,7 +291,7 @@ void main() {
         expect(first, contains('Ausgang unklar'));
         expect(stand.sperren, hasLength(1));
         final second = await stand.ohneFreigabe(tool, args);
-        expect(second, contains('Nicht erneut schreiben'));
+        expect(second, contains('Nichts gesendet'));
         expect(forum.schreibversuche, hasLength(1));
       },
     );

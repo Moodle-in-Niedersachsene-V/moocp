@@ -24,9 +24,9 @@ Hat die Lehrkraft ihre Wünsche schon genannt, ist das „Ich sage, was ich will
 
 **3. Bildwunsch und Bildquelle.** Frag, was das Bild zeigen soll und woher es kommt: von der Lehrkraft (Datei), von dir gezeichnet (`references/zeichnungen.md`) oder aus dem Bildgenerator deines KI-Werkzeugs, falls es einen hat. Fremde Bilder nur nach `references/urheberrecht.md`, erfundene Namen erkennbar erfunden.
 
-**4. Skizze.** Zeichne eine grobe Skizze (SVG) mit dem Seitenverhältnis, das das endgültige Bild bekommen soll: Die Höhe der Karte folgt dem Bild, und bei anderem Verhältnis verrutschen die Orte. Skizze wie endgültiges Bild sind reine Kulisse ohne Orte, Namen und Wege, auch ohne angedeutete (Pfad, Straße, Trittsteine): Die zeichnet Moodle, und ein gemalter Weg wäre von Anfang an zu sehen und passt nicht mehr, sobald ein Ort verschoben wird. Das endgültige Bild entsteht erst nach der Wahl der Variante. Liefert die Lehrkraft das Bild selbst, arbeitest du gleich mit ihm.
+**4. Skizze.** Zeichne eine grobe Skizze (SVG) mit dem Seitenverhältnis, das das endgültige Bild bekommen soll: Die Höhe der Karte folgt dem Bild, und bei anderem Verhältnis verrutschen die Orte. Skizze wie endgültiges Bild sind reine Kulisse ohne Orte, Namen und Wege, auch ohne angedeutete (Pfad, Straße, Trittsteine): Die zeichnet Moodle, und ein gemalter Weg wäre von Anfang an zu sehen und passt nicht mehr, sobald ein Ort verschoben wird (Ausnahme nur nach ausdrücklicher Wahl der Lehrkraft, siehe „Linienplan“ unter „Grenzen des Plugins“). Das endgültige Bild entsteht erst nach der Wahl der Variante. Liefert die Lehrkraft das Bild selbst, arbeitest du gleich mit ihm.
 
-**5. Prototyp.** **Vor jeder neuen Karte steht der Prototyp**, auch bei „mach du mal“ oder eigenem Bild. Bau mit `lernlandkarte_prototyp` mehrere **Varianten** (gibt die Lehrkraft Bild oder Weg vor, genügt eine) innerhalb des Bildwunschs, die sich in Bildidee, Wegverlauf und Führung unterscheiden (etwa eine Strecke mit Pflichtstationen, eine Verzweigung mit Wahl, ein Rundweg), nicht nur in Farben. Aufbau der Datei und ein fertiges Beispiel: `references/lernlandkarte-format.md`. Schreib in den Text jeder Variante, was sie ausmacht, und welche Aktivität an welchem Ort liegt, mit dem Vermerk „verborgen“, wo sie verborgen ist.
+**5. Prototyp.** **Vor jeder neuen Karte steht der Prototyp**, auch bei „mach du mal“ oder eigenem Bild. **Lies zuerst `references/lernlandkarte-format.md`**, bevor du HTML oder Datenblöcke schreibst: Dort stehen Kartenformat, Pflichtfelder, Prototyp-Aufbau und ein fertiges Beispiel. **Der Schritt ist erst fertig**, wenn die mit `lernlandkarte_prototyp` erzeugte Datei der Lehrkraft mehrere wirklich unterscheidbare **Varianten** innerhalb des Bildwunschs anbietet, die sich in Bildidee, Wegverlauf und Führung sichtbar unterscheiden (etwa eine Strecke mit Pflichtstationen, eine Verzweigung mit Wahl, ein Rundweg) – nicht nur in Farben oder einzelnen Koordinaten; nur wenn die Lehrkraft Bild oder Weg schon fest vorgibt, genügt eine. Mehrere Varianten gelten für die Auswahl; hat die Lehrkraft eine gewählt, darf die Nachbesserung nur diese enthalten – von dir aus kürzt du die Auswahl nicht auf eine. Schreib in den Text jeder Variante, was sie ausmacht, und welche Aktivität an welchem Ort liegt, mit dem Vermerk „verborgen“, wo sie verborgen ist.
 
 Jeder Ort mit vorhandener Aktivität bekommt schon im Datenblock sein `ziel`. Arbeite die Hinweise des Werkzeugs ab, bevor du die Datei zeigst: Nennt „Orte ohne Ziel (geplant)“ einen Ort, dessen Aktivität es gibt, ergänze `ziel` und bau neu. Setz schon hier `linie` und `text` in jeder Variante nach dem Grund, auf dem Wegstrecken und Beschriftungen liegen (meist die Fläche neben dem Ort, nicht die Stelle des Ortskreises): hell auf dunklem, dunkel auf hellem Grund; beide dürfen verschieden sein.
 
@@ -46,7 +46,13 @@ Der eingefügte Stand ist der Datenblock ihrer Variante. Übernimm ihn unveränd
 - welche Platzhalter entstehen, ob sie sichtbar werden und dass du ihr `ziel` nach dem Anlegen in den kopierten Stand einträgst;
 - eine Abschlussregel der Karte, falls gewünscht, mit ihrer Folge („Name, Beschreibung, Abschlussregel“).
 
-**7. Anlegen**, in dieser Reihenfolge, je Aktivität mit **eigenem Ordner** im Arbeitsordner:
+**7. Anlegen.** Prüfe vor dem ersten Schreibaufruf jeden Punkt dieser Liste – fehlt auch nur einer, hol ihn nach, ergänze den Plan und warte erneut auf ein Ja; schreib bis dahin nichts in Moodle:
+
+- [ ] **Plan bestätigt:** Der vollständige Plan (Schritt 6) auf Basis des aus dem Prototyp kopierten Stands liegt im Chat vor, und die Lehrkraft hat ihn ausdrücklich mit Ja bestätigt.
+- [ ] **Abschlussbedingungen geklärt:** Jede verknüpfte Aktivität ist einzeln geprüft (`aktivitaet_lesen`, Abschnitt „Abschlussverfolgung“), fehlende Bedingungen sind genannt und mit der Lehrkraft abgestimmt (Ausnahme: Platzhalter mit „warten“).
+- [ ] **Geplante Orte geklärt:** Für jeden Ort ohne vorhandene Aktivität ist nach Abschnitt „Geplante Orte“ geklärt, ob Lernende ihn schon sehen sollen – bei „Nein“ ggf. mit Umgehung, bei „Ja“ ob „weiterarbeiten“ oder „warten“ für die Platzhalter-Textseite (oder es gibt keine geplanten Orte).
+
+Erst wenn alle drei Punkte erfüllt sind, legst du in dieser Reihenfolge an, je Aktivität mit **eigenem Ordner** im Arbeitsordner:
 
 1. Fehlende Aktivitäten, Platzhalter samt Name, Abschluss und Sichtbarschalten („Geplante Orte“).
 2. Abschlussbedingungen („Abschlussverfolgung“).
@@ -57,7 +63,7 @@ Die Karte entsteht verborgen und wird erst sichtbar, wenn die Lehrkraft das will
 
 ## Grenzen des Plugins
 
-Verlangt die Lehrkraft etwas davon, sag, dass die Lernlandkarte das nicht kann, und schlag die Alternative vor. Bau es nicht und bau es nicht anders nach.
+Verlangt die Lehrkraft etwas davon, sag, dass die Lernlandkarte das nicht kann, und schlag die Alternative vor. Bau es nicht und bau es nicht anders nach (Ausnahme: Linienplan unten, nach Wahl der Lehrkraft).
 
 | Geht nicht | Alternative |
 |---|---|
@@ -67,6 +73,19 @@ Verlangt die Lehrkraft etwas davon, sag, dass die Lernlandkarte das nicht kann, 
 | Linienfarbe und Textfarbe trennt der Editor in Moodle nicht: Stellt die Lehrkraft dort die Linie um, folgt der Text | Farben hier setzen |
 
 **Farben passend zum Bild:** Ohne Angabe sind Linien und Schrift weiß und auf hellem Grund kaum lesbar. Setz bei jeder Karte `linie` und `text` sichtbar gegen das Bild (Schritt 5). Beschriftungen, die über den Kartenrand ragen, schneidet Moodle ab; der Prototyp warnt davor.
+
+### Linienplan
+
+Wünscht die Lehrkraft einen Linienplan (etwa je Thema eine eigene Linienfarbe oder eigene Symbole je Stationsart), sag ihr vor dem Entwurf des Hintergrundbilds, dass `mod_learningmap` weder Farben je Weg noch Symbole oder Formen je Ort unterstützt: Alle Wege tragen dieselbe Linienfarbe, und alle Orte sind gleich große Kreise. Male niemals eigenmächtig Linien, Namen oder Symbole ins Hintergrundbild und setze nicht von dir aus `wege_verbergen: true`.
+
+Geht es **nur um Symbole je Stationsart**, bleiben die echten Moodle-Wege eingeschaltet: Die Symbole kommen als Schmuck neben die Orte ins Hintergrundbild (nicht unter den Ortskreis), mit dem Hinweis, dass sie beim Verschieben eines Orts im Editor stehen bleiben.
+
+Sind **unterschiedliche Linienfarben** gewünscht, lass die Lehrkraft vorher zwischen zwei Wegen wählen:
+
+- **Echte Moodle-Wege (Empfehlung):** Das Hintergrundbild bleibt reine Kulisse ohne Linien, Moodle zeichnet alle Wege in einer Farbe und deckt sie erst Schritt für Schritt auf. Verschiebt die Lehrkraft Orte im Editor, wandern die Wege mit.
+- **Gemalter Linienplan im Hintergrundbild (`wege_verbergen: true`):** Die Themenfarben und etwaige Stationssymbole liegen fest im Hintergrundbild, während die Moodle-Wege unsichtbar bleiben. Der Preis: Lernende sehen alle gemalten Linien schon von Anfang an (die Wege decken sich nicht mehr schrittweise auf), und beim Verschieben eines Orts im Editor bleiben die gemalten Linien und Symbole am alten Platz stehen. Die Linien im endgültigen Hintergrundbild zeichnest du erst aus `x`, `y` und den Wegen des aus dem Prototyp kopierten Stands – und nach jedem späteren Verschieben neu.
+
+Erst nach dieser Wahl entwirfst du die Skizze und den Prototyp; bei `wege_verbergen: true` gibt auch `lernlandkarte_prototyp` diesen Hinweis aus.
 
 ## Geplante Orte
 

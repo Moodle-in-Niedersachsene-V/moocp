@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:material_ui/material_ui.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 import 'package:window_manager/window_manager.dart';
+import 'frame_safe_rebuild.dart';
 import 'anmeldeart_bereich.dart';
 import 'anmeldedaten.dart';
 import 'ausfuellhilfe_bereich.dart';
@@ -111,7 +112,7 @@ class Hauptseite extends StatefulWidget {
   State<Hauptseite> createState() => _HauptseiteState();
 }
 
-class _HauptseiteState extends State<Hauptseite> with WidgetsBindingObserver {
+class _HauptseiteState extends State<Hauptseite> with WidgetsBindingObserver, FrameSafeRebuild {
   /// Die Stände der unbrauchbaren Skill-Pakete von Plugins aus der letzten
   /// Prüfung (plugin/skills.dart, PluginSkills.fehlerStand).
   Set<String> _skillFehlerStand = const {};
@@ -262,9 +263,7 @@ class _HauptseiteState extends State<Hauptseite> with WidgetsBindingObserver {
 
   // Anmeldestatus und Kopfzeile folgen dem Protokoll: Jede Neuanmeldung oder
   // jedes Verwerfen der Zugangsdaten schreibt dort einen Eintrag.
-  void _aktualisieren() {
-    if (mounted) setState(() {});
-  }
+  void _aktualisieren() => scheduleSafeRebuild();
 
   StreamSubscription<void>? _fokusAbo;
 

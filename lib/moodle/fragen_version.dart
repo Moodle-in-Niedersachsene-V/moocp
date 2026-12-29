@@ -97,7 +97,7 @@ Future<String> fragenVersionImportieren(
   _standPruefen(zuordnungen, uebergehen);
   for (final z in zuordnungen) {
     final datensatz = Schreibdatensatz(moodle, Formularziel.frage(sammlung, z.aktuell.id!));
-    if (datensatz.offen) return '„${z.aktuell.name}" (Sachnummer ${z.aktuell.idnummer}): ${datensatz.hinweis}';
+    if (datensatz.offen) return '„${z.aktuell.name}" (Sachnummer ${z.aktuell.idnummer}): ${datensatz.blockedNotice}';
   }
 
   // --- 3. Plugin --------------------------------------------------------------
@@ -399,6 +399,15 @@ Future<({bool ok, bool geschrieben, bool verified, bool unklar, String text})> _
     freigegeben: freigegeben,
   );
 
+  if (ergebnis.blockedBeforeSend) {
+    return (
+      ok: false,
+      geschrieben: false,
+      verified: false,
+      unklar: false,
+      text: ergebnis.text.startsWith(kopf) ? ergebnis.text : '$kopf: ${ergebnis.text}',
+    );
+  }
   if (ergebnis.sperrhinweis != null) {
     if (leseGrund != null) {
       return (ok: false, geschrieben: false, verified: false, unklar: true, text: '$kopf: $leseGrund ${ergebnis.sperrhinweis}');

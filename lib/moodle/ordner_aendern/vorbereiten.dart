@@ -152,7 +152,7 @@ Future<Aenderung?> ordnerVorbereiten(
   final quelle = imArbeitsordner(ordner, arbeitsordner);
   final ziel = Formularziel.ausOrdner(quelle);
   final vorgang = Schreibdatensatz(moodle, ziel);
-  if (vorgang.offen) throw MoodleFehler(vorgang.hinweis);
+  if (vorgang.offen) throw MoodleFehler(vorgang.blockedNotice);
   final stand = p.join(quelle, '.stand');
   final gespeichert = gespeichertesFormular(stand);
   final gespeicherteFelder = gespeichert == null ? null : formularFelder(gespeichert);

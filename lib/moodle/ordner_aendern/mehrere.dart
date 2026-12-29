@@ -301,7 +301,7 @@ Future<String> aendernMehrere(
     if (blocked.contains(a)) continue;
     final datensatz = Schreibdatensatz(moodle, a.ziel);
     if (datensatz.offen) {
-      final line = '${a.kopf(mitKurs: false)}: ${datensatz.hinweis}';
+      final line = '${a.kopf(mitKurs: false)}: ${datensatz.blockedNotice}';
       if (course == null) return line;
       failed.add(line);
       blocked.add(a);

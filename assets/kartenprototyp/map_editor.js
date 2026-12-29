@@ -1,21 +1,47 @@
-// The frame of one variant's map editor in a map prototype. It runs in a
-// sandboxed iframe of its own (the editor uses page-wide ids), stands in for
-// what the editor of mod_learningmap finds in the Moodle form, and reports the
-// changed map in the map format to the page around it (map_prototype.js). The
-// editor itself comes from the teacher's instance with the start message.
-//
-// The whole frame is this one function: map_prototype.js writes its source into
-// the iframe, so it must not use anything outside of it.
-function moocpEditorFrame() {
+// The inline mount of one variant's map editor in a map prototype. It runs
+// directly in the prototype document (without a nested iframe/postMessage,
+// which embedded AI tool previews often block), stands in for what the editor
+// of mod_learningmap finds in the Moodle form, and reports the changed map in
+// the map format to map_prototype.js. Only one variant is mounted at a time so
+// the plugin's document-wide element ids never collide across variants.
+function moocpMountEditor(options) {
   'use strict';
   var SVG = 'http://www.w3.org/2000/svg';
   var XLINK = 'http://www.w3.org/1999/xlink';
+  var container = options.container;
   var modules = {};
   var started = false;
+  var disposed = false;
+  var startupTimer = null;
+  var notice = null;
+  var cleanups = [];
 
-  function send(message) { window.parent.postMessage(message, '*'); }
+  function cleanup() {
+    if (startupTimer !== null) {
+      clearTimeout(startupTimer);
+      startupTimer = null;
+    }
+    while (cleanups.length) {
+      try { cleanups.pop()(); } catch (_) {}
+    }
+  }
 
-  function fail(error) { send({ moocp: 'failed', reason: String(error && error.message || error) }); }
+  function unmount() {
+    if (disposed) return;
+    disposed = true;
+    cleanup();
+    if (container) {
+      container.replaceChildren();
+      container.remove();
+    }
+  }
+
+  function fail(error) {
+    if (disposed || started) return;
+    var reason = String(error && error.message || error || 'Unbekannter Fehler');
+    unmount();
+    if (options.onError) options.onError(reason);
+  }
 
   function html(tag, attributes, parent) {
     var node = document.createElement(tag);
@@ -24,46 +50,51 @@ function moocpEditorFrame() {
     return node;
   }
 
-  // What the editor asks of Moodle. It only renders the style sheet (the frame
-  // has its own) and would show errors in a dialog.
+  function notifyException(error) {
+    if (disposed) return;
+    if (!started) {
+      fail(error);
+      return;
+    }
+    var reason = String(error && error.message || error || 'Unbekannter Fehler');
+    if (notice) {
+      notice.textContent = 'Hinweis aus dem Karteneditor: ' + reason;
+      notice.hidden = false;
+    }
+  }
+
+  // What the editor asks of Moodle. It only renders the style sheet (the mount
+  // has its own scoped rules) and would show errors in a dialog.
   modules['core/templates'] = {
     prefetchTemplates: function () {},
     renderForPromise: function () { return Promise.resolve({ html: '', js: '' }); },
     replaceNode: function () {}
   };
-  modules['core/notification'] = { exception: fail, saveCancel: function () {} };
+  modules['core/notification'] = { exception: notifyException, saveCancel: function () {} };
   modules['core/str'] = { get_strings: function () { return Promise.resolve([]); } };
-
-  window.define = function (name, dependencies, factory) {
-    var exports = {};
-    var result = factory.apply(null, dependencies.map(function (d) {
-      if (d === 'exports') return exports;
-      if (!modules[d]) throw new Error('unknown dependency ' + d);
-      return modules[d];
-    }));
-    modules[name] = result || exports;
-  };
 
   function styles(state) {
     var colours = state.farben || {}, shown = state.anzeige || {};
     var line = colours.linie || '#ffffff';
-    // The page around it makes the frame as tall as the content.
-    return 'html{overflow:hidden}body{margin:0;font-family:sans-serif}'
-      + '#learningmap-editor-map svg{display:block;width:100%;height:auto;user-select:none;touch-action:none}'
-      + '.learningmap-place{fill:' + (colours.ort || '#c01c28') + ';stroke:' + line + ';stroke-width:3px;stroke-opacity:'
+    var scope = '#moocp-editor-root';
+    return scope + '{display:block;font-family:sans-serif}'
+      + scope + ' #learningmap-editor-map svg{display:block;width:100%;max-width:none;height:auto;user-select:none;touch-action:none}'
+      + scope + ' .learningmap-place{fill:' + (colours.ort || '#c01c28') + ';stroke:' + line + ';stroke-width:3px;stroke-opacity:'
       + (shown.umrandung_verbergen ? 0 : 1) + ';cursor:move}'
-      + '.learningmap-path{stroke:' + line + ';stroke-width:3px;stroke-linecap:round;fill:none;cursor:pointer'
+      + scope + ' .learningmap-path{stroke:' + line + ';stroke-width:3px;stroke-linecap:round;fill:none;cursor:pointer'
       + (shown.wege_verbergen ? ';opacity:.5' : '') + '}'
-      + '.learningmap-path:hover{stroke:blue;stroke-width:6px}'
-      + '.learningmap-place:hover{fill:blue}'
-      + 'text{fill:' + (colours.text || line) + ';stroke:none;font:20px FreeSans,Arial,sans-serif;cursor:move'
+      + scope + ' .learningmap-path:hover{stroke:blue;stroke-width:6px}'
+      + scope + ' .learningmap-place:hover{fill:blue}'
+      + scope + ' text{fill:' + (colours.text || line) + ';stroke:none;font:20px FreeSans,Arial,sans-serif;cursor:move'
       + (shown.beschriftung === false ? ';display:none' : '') + '}'
-      + '.learningmap-emptyplace{opacity:.5}'
-      + '.learningmap-targetplace{stroke-dasharray:1,1}'
-      + '.learningmap-selected{stroke:green}'
-      + '.learningmap-selected-activity-selector{stroke-dasharray:10}'
-      + '#learningmap-activity-setting{display:none;padding:.5em;border:1px solid}'
-      + 'label{margin-right:1em}[hidden]{display:none !important}';
+      + scope + ' .learningmap-emptyplace{opacity:.5}'
+      + scope + ' .learningmap-targetplace{stroke-dasharray:1,1}'
+      + scope + ' .learningmap-selected{stroke:green}'
+      + scope + ' .learningmap-selected-activity-selector{stroke-dasharray:10}'
+      + scope + ' #learningmap-activity-setting{display:none;padding:.5em;border:1px solid;margin:.5em 0}'
+      + scope + ' .moocp-editor-notice{margin:.5em 0;padding:.5em .75em;border:1px solid #b42318;border-radius:4px;background:#fef3f2;color:#7a271a}'
+      + scope + ' label{display:inline;margin-right:1em}'
+      + scope + ' [hidden]{display:none !important}';
   }
 
   // The map as the editor writes it into the form, and its placestore.
@@ -79,7 +110,7 @@ function moocpEditorFrame() {
     }
     svg.setAttribute('viewBox', '0 0 800 ' + height);
     // Without the id of the form's image: the editor would measure it again once
-    // it has loaded, for a new upload, and gets 0 in a frame not yet laid out.
+    // it has loaded, for a new upload, and gets 0 before layout.
     var background = el('image', {
       'class': 'learningmap-background-image', x: 0, y: 0, width: 800, height: height
     }, el('g', { id: 'backgroundGroup' }, svg));
@@ -185,11 +216,27 @@ function moocpEditorFrame() {
     return Object.assign({}, before, { orte: places, wege: paths });
   }
 
-  function start(message) {
-    var state = message.state, height = message.height;
-    html('style', {}, document.head).textContent = styles(state);
-    var map = html('div', { id: 'learningmap-editor-map', 'class': 'learningmap-mapcontainer' }, document.body);
-    var panel = html('div', { id: 'learningmap-activity-setting' }, document.body);
+  function onWindowError(e) {
+    if (!started) fail(e && (e.message || e.error) || 'Skriptfehler beim Starten des Karteneditors');
+  }
+
+  window.addEventListener('error', onWindowError);
+  cleanups.push(function () { window.removeEventListener('error', onWindowError); });
+
+  startupTimer = setTimeout(function () {
+    fail('Zeitüberschreitung beim Starten des Karteneditors');
+  }, options.timeoutMs || 8000);
+
+  try {
+    if (!Array.isArray(options.modules) || !options.modules.length) {
+      throw new Error('keine Editormodule vorhanden');
+    }
+    var state = options.state, height = options.height;
+    container.replaceChildren();
+    html('style', {}, container).textContent = styles(state);
+    notice = html('div', { 'class': 'moocp-editor-notice', role: 'alert', hidden: '' }, container);
+    var map = html('div', { id: 'learningmap-editor-map', 'class': 'learningmap-mapcontainer' }, container);
+    var panel = html('div', { id: 'learningmap-activity-setting' }, container);
     var nameLabel = html('label', {}, panel);
     nameLabel.append('Name ');
     var name = html('input', { id: 'moocp-place-name', maxlength: '80' }, nameLabel);
@@ -202,8 +249,8 @@ function moocpEditorFrame() {
       html('input', { type: 'checkbox', id: 'learningmap-activity-' + kind }, label);
       label.append(kind === 'starting' ? ' Startort' : ' Zielort');
     });
-    html('div', { id: 'learningmap-advanced-settings', hidden: '' }, document.body);
-    html('p', {}, document.body).textContent = 'Ziehen: Ort, Beschriftung oder Weg (wird zum Bogen). '
+    html('div', { id: 'learningmap-advanced-settings', hidden: '' }, container);
+    html('p', {}, container).textContent = 'Ziehen: Ort, Beschriftung oder Weg (wird zum Bogen). '
       + 'Doppelklick: auf freie Fläche neuer Ort, auf Ort oder Weg löschen. Neuer Weg: zwei Orte nacheinander '
       + 'anklicken. Rechtsklick auf einen Ort: Name, Start und Ziel.';
 
@@ -212,33 +259,74 @@ function moocpEditorFrame() {
       known[o.id] = o;
       if (o.ziel) html('option', { value: o.ziel.cmid }, selector).textContent = o.ziel.name;
     });
-    var form = drawing(state, message.image, height);
-    html('textarea', { id: 'id_svgcode', hidden: '' }, document.body).value = form.svg;
-    html('input', { type: 'hidden', name: 'placestore' }, document.body).value = form.store;
+    var form = drawing(state, options.image, height);
+    html('textarea', { id: 'id_svgcode', hidden: '' }, container).value = form.svg;
+    html('input', { type: 'hidden', name: 'placestore' }, container).value = form.store;
 
-    message.modules.forEach(function (source) {
-      // As a script element, so that no character of the source needs escaping.
-      var script = document.createElement('script');
-      script.textContent = source;
-      document.body.appendChild(script);
-    });
+    var hadDefine = Object.prototype.hasOwnProperty.call(window, 'define');
+    var previousDefine = window.define;
+    window.define = function (name, dependencies, factory) {
+      var exports = {};
+      var result = factory.apply(null, dependencies.map(function (d) {
+        if (d === 'exports') return exports;
+        if (!modules[d]) throw new Error('unknown dependency ' + d);
+        return modules[d];
+      }));
+      modules[name] = result || exports;
+    };
+    try {
+      options.modules.forEach(function (source) {
+        if (disposed) return;
+        // As a script element, so that no character of the source needs escaping
+        // and strict CSP without unsafe-eval stays intact.
+        var script = document.createElement('script');
+        script.textContent = source;
+        container.appendChild(script);
+        script.remove();
+      });
+    } finally {
+      if (hadDefine) window.define = previousDefine;
+      else delete window.define;
+    }
+    if (disposed) return { unmount: unmount };
+
     var editor = modules['mod_learningmap/learningmap'];
     if (!editor || !modules['mod_learningmap/placestore']) throw new Error('the modules did not load');
 
-    Promise.resolve(editor.init()).then(function () {
+    Promise.resolve().then(function () { return editor.init(); }).then(function () {
+      if (disposed) return;
+      var svg = map.querySelector('svg');
+      if (!svg) {
+        fail('der Karteneditor hat keine Karte erzeugt');
+        return;
+      }
       started = true;
+      if (startupTimer !== null) {
+        clearTimeout(startupTimer);
+        startupTimer = null;
+      }
+      window.removeEventListener('error', onWindowError);
+      container.setAttribute('data-ready', '');
+
       var named = null;
       function places() { return placestoreObject().getPlacestore().places; }
       function report() {
-        send({ moocp: 'state', state: read(state, known, height) });
+        if (!disposed && options.onState) options.onState(read(state, known, height));
       }
       function rename(id, text) {
-        ['text', 'title'].forEach(function (tag) { document.getElementById(tag + id).textContent = text; });
+        if (!id) return;
+        ['text', 'title'].forEach(function (tag) {
+          var el = document.getElementById(tag + id);
+          if (el) el.textContent = text;
+        });
       }
       map.addEventListener('contextmenu', function (e) {
         named = e.target.classList.contains('learningmap-place') ? e.target.id : null;
         nameLabel.hidden = !named || !!(known[named] && known[named].ziel);
-        if (named) name.value = document.getElementById('text' + named).textContent;
+        if (named) {
+          var labelNode = document.getElementById('text' + named);
+          name.value = labelNode ? labelNode.textContent : '';
+        }
         report();
       });
       name.addEventListener('input', function () {
@@ -247,14 +335,21 @@ function moocpEditorFrame() {
       });
       var count = places().length;
       // After the editor's own handlers.
-      function changed() {
+      function changed(e) {
+        if (disposed) return;
+        if (e && (e.type === 'click' || e.type === 'dblclick' || e.type === 'change')
+            && e.target && !container.contains(e.target)) {
+          return;
+        }
         setTimeout(function () {
+          if (disposed) return;
           var now = places();
           if (now.length > count) {
             var added = now[now.length - 1].id;
             rename(added, 'Neuer Ort ' + added.slice(1));
             // The editor's own panel for the new place, to name it.
-            document.getElementById(added).dispatchEvent(new MouseEvent('contextmenu', { bubbles: true }));
+            var addedNode = document.getElementById(added);
+            if (addedNode) addedNode.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true }));
             name.select();
           }
           count = now.length;
@@ -263,22 +358,15 @@ function moocpEditorFrame() {
       }
       ['click', 'dblclick', 'mouseup', 'touchend', 'change'].forEach(function (type) {
         document.addEventListener(type, changed, true);
+        cleanups.push(function () { document.removeEventListener(type, changed, true); });
       });
       // Dragging also ends where the pointer leaves the map.
-      map.querySelector('svg').addEventListener('mouseleave', changed);
-      // Once the frame is laid out, and whenever the panel comes or goes.
-      new ResizeObserver(function () {
-        var tall = Math.ceil(document.documentElement.getBoundingClientRect().height);
-        if (tall) send({ moocp: 'size', height: tall });
-      }).observe(document.documentElement);
+      svg.addEventListener('mouseleave', changed);
+      if (options.onReady) options.onReady();
     }).catch(fail);
+  } catch (error) {
+    fail(error);
   }
 
-  // Only while starting: a later slip of the editor must not take it away.
-  window.addEventListener('error', function (e) { if (!started) fail(e.message); });
-  window.addEventListener('message', function (e) {
-    if (e.source !== window.parent || e.data.moocp !== 'start') return;
-    try { start(e.data); } catch (error) { fail(error); }
-  });
-  send({ moocp: 'ready' });
+  return { unmount: unmount };
 }

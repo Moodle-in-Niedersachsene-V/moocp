@@ -17,7 +17,8 @@ import 'formular_lesen.dart';
 import 'formular_transport.dart';
 import 'image_size.dart';
 import 'kurs.dart';
-import 'lernlandkarte.dart' show mapImageKept, mapTargetNames;
+import 'learningmap_checks.dart';
+import 'lernlandkarte.dart' show checkLearningMapWarnings, mapImageKept, mapTargetNames;
 import 'lernlandkarte_entwurf.dart';
 import 'moodle_zugang.dart';
 import 'overall_feedback.dart';
@@ -180,6 +181,7 @@ Future<(String, int?, bool)> aktivitaetAnlegenMitErgebnis(
   int? einzugVorher;
   String? einrText;
   String? imageNote;
+  var mapWarnings = const <String>[];
 
   Future<({KursStruktur struktur, KursAbschnitt abschnitt, Set<int> vorher})> lesen() async {
     final struktur = await kursLesen(moodle, kurs);
@@ -583,6 +585,15 @@ Future<(String, int?, bool)> aktivitaetAnlegenMitErgebnis(
               probe.pruefe(part.value, part.key);
             }
           }
+          final placestore = g.lernlandkarte?['placestore'];
+          final graph = placestore is Map<String, dynamic>
+              ? LearningMapGraph.fromPlacestore(placestore)
+              : map == null
+                  ? null
+                  : LearningMapGraph.fromDraft(map.draft);
+          if (graph != null) {
+            mapWarnings = await checkLearningMapWarnings(moodle, graph, struktur ?? s.struktur);
+          }
         }
         gleich = '${probe.gleich} von ${probe.gesamt} Prüfungen gleich.';
         return Rueckprobe(abweichungen: probe.abweichend);
@@ -621,6 +632,7 @@ Future<(String, int?, bool)> aktivitaetAnlegenMitErgebnis(
           ?subscriptionNote,
           ?paket?.nichtGeprueft,
           ?imageNote,
+          if (mapWarnings.isNotEmpty) 'Hinweise zur Lernlandkarte:\n- ${mapWarnings.join('\n- ')}',
           if (einrText != null) '$einrText.',
           'Einstellungen jetzt:',
           wichtigeText(gelesen!),

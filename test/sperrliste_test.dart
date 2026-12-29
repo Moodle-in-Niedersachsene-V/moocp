@@ -1338,4 +1338,40 @@ void main() {
       expect(z.erlaubtFuerGruppenueberschreibung('GET', u('/mod/quiz/overridedelete.php?id=7'), null, 7), isFalse);
     });
   });
+
+  group('learner-upload pluginfile areas (#24)', () {
+    Uri u(String path) => Uri.parse('https://m.example$path');
+
+    test('blocks learner-upload file areas for glossary, blog, journal, board, and kanban', () {
+      for (final path in const [
+        '/pluginfile.php/12/mod_glossary/attachment/7/beleg.pdf',
+        '/pluginfile.php/12/mod_glossary/entry/7/skizze.png',
+        '/pluginfile.php/12/mod_glossary/export/0/glossar.xml',
+        '/pluginfile.php/1/blog/attachment/4/notiz.pdf',
+        '/pluginfile.php/1/blog/post/4/bild.jpg',
+        '/pluginfile.php/12/mod_journal/entry/5/eintrag.png',
+        '/pluginfile.php/12/mod_journal/feedback/5/hinweis.pdf',
+        '/pluginfile.php/12/mod_board/images/9/foto.jpg',
+        '/pluginfile.php/12/mod_board/files/9/anhang.pdf',
+        '/pluginfile.php/12/mod_kanban/attachments/3/karte.pdf',
+      ]) {
+        expect(gesperrt(u(path)), isTrue, reason: path);
+      }
+    });
+
+    test('keeps activity intro, board background, and collaborative wiki attachments open', () {
+      final z = MoodleZugang(Protokoll());
+      for (final path in const [
+        '/pluginfile.php/12/mod_glossary/intro/bild.png',
+        '/pluginfile.php/12/mod_journal/intro/bild.png',
+        '/pluginfile.php/12/mod_board/intro/bild.png',
+        '/pluginfile.php/12/mod_board/background/0/hintergrund.jpg',
+        '/pluginfile.php/12/mod_kanban/intro/bild.png',
+        '/pluginfile.php/12/mod_wiki/attachments/4/diagramm.png',
+      ]) {
+        expect(gesperrt(u(path)), isFalse, reason: '$path ← ${sperrregel(u(path))}');
+        expect(z.erlaubt('GET', u(path)), isTrue, reason: path);
+      }
+    });
+  });
 }

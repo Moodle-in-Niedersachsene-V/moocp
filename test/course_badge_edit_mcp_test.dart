@@ -242,7 +242,7 @@ void _cases(String basispfad) {
       expect(stand.sperren, hasLength(1));
       doppel.ohneAntwortAb = null;
       expect(await stand.ohneFreigabe('kursbadge_aendern', args({'neuer_name': 'ZZ Neu'})),
-          contains('Nicht erneut schreiben'));
+          contains('Nichts gesendet'));
       expect(doppel.schreibversuche, hasLength(1));
     });
 

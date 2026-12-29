@@ -2,6 +2,16 @@ part of '../laufende_plugins.dart';
 
 class _InstallationWartet implements Exception {}
 
+const _replaceMaxAttempts = 20;
+const _replaceMaxDelay = Duration(milliseconds: 300);
+const _replaceBackoffSteps = <Duration>[
+  Duration(milliseconds: 25),
+  Duration(milliseconds: 50),
+  Duration(milliseconds: 100),
+  Duration(milliseconds: 200),
+  Duration(milliseconds: 300),
+];
+
 extension PluginLiveInstallationen on LaufendePlugins {
   Future<T> _installationSerialisiert<T>(Future<T> Function() f) {
     final lauf = _installationsKette.then((_) => f());
@@ -32,7 +42,9 @@ extension PluginLiveInstallationen on LaufendePlugins {
   Future<bool> _installationVerwerfenSerial(PluginEintrag e, {required bool wiederherstellen}) async {
     final a = _installationen[e.ordner];
     if (a == null) return true;
-    if (wiederherstellen && !(_prozesse.laufendFuer(e.ordner) != null) && !await _pluginFamilieBeendet(a.prozesse)) {
+    if (wiederherstellen &&
+        !(_prozesse.laufendFuer(e.ordner) != null) &&
+        !await _pluginFamilieBeendet(a.prozesse, reader: _processTable)) {
       _installationsFehler[e.ordner] = 'Bekannte Programme dieses Plugins laufen noch. Beenden Sie diese regulär und verwerfen Sie das vorbereitete Update danach erneut.';
       zustaende.benachrichtigen();
       return false;
@@ -126,24 +138,33 @@ extension PluginLiveInstallationen on LaufendePlugins {
   /// Ends the running plugin in [folder] and installs its waiting order. If
   /// that fails, the previous version runs again and the order stays.
   Future<bool> _replaceRunning(String folder, Directory pluginsOrdner) async {
-    // Outside the installation chain: a restart may be waiting for it.
-    await _prozesse.startAbwarten(folder);
-    if (_prozesse.laufendFuer(folder) case final running?) {
-      await _prozesse.pluginBeenden(running.eintrag, forUpdate: true);
+    _replacingFolders.add(folder);
+    _installationsTimerPflegen();
+    try {
+      // Outside the installation chain: a restart may be waiting for it.
+      await _prozesse.startAbwarten(folder);
+      if (_prozesse.laufendFuer(folder) case final running?) {
+        await _prozesse.pluginBeenden(running.eintrag, forUpdate: true);
+      }
+      // Child programs end a moment after the plugin; poll with short
+      // progressive backoff instead of a fixed delay.
+      for (var attempt = 0; attempt < _replaceMaxAttempts; attempt++) {
+        await _installationAnwenden(folder, pluginsOrdner);
+        if (_beendet || !_installationen.containsKey(folder) || _installationsFehler.containsKey(folder)) break;
+        if (attempt + 1 < _replaceMaxAttempts) {
+          await _replaceDelay(naechsterTakt(attempt, _replaceMaxDelay, stufen: _replaceBackoffSteps));
+        }
+      }
+      if (!_installationen.containsKey(folder)) return true;
+      if (_installationsFehler.containsKey(folder)) {
+        final previous = _plugins?.eintraege.where((e) => e.ordner == folder).firstOrNull;
+        if (previous != null) await _alteVersionWiederherstellen(previous);
+      }
+      return false;
+    } finally {
+      _replacingFolders.remove(folder);
+      _installationsTimerPflegen();
     }
-    // Child programs end a moment after the plugin; the timer may also have
-    // installed the order in the meantime.
-    for (var attempt = 0; attempt < 10; attempt++) {
-      await _installationAnwenden(folder, pluginsOrdner);
-      if (_beendet || !_installationen.containsKey(folder) || _installationsFehler.containsKey(folder)) break;
-      await Future<void>.delayed(const Duration(milliseconds: 300));
-    }
-    if (!_installationen.containsKey(folder)) return true;
-    if (_installationsFehler.containsKey(folder)) {
-      final previous = _plugins?.eintraege.where((e) => e.ordner == folder).firstOrNull;
-      if (previous != null) await _alteVersionWiederherstellen(previous);
-    }
-    return false;
   }
 
   /// Liest dauerhaft vorbereitete Aufträge vor dem normalen Plugin-Start.
@@ -202,6 +223,7 @@ extension PluginLiveInstallationen on LaufendePlugins {
         automatisch: automatisch,
         system: system,
         arch: arch,
+        startTimer: false,
       ),
     );
     return _replaceRunning(folder, pluginsOrdner);
@@ -219,6 +241,7 @@ extension PluginLiveInstallationen on LaufendePlugins {
     bool automatisch = false,
     String? system,
     String? arch,
+    bool startTimer = true,
   }) async {
     _plugins = plugins;
     _installationsWurzel = pluginsOrdner;
@@ -245,7 +268,7 @@ extension PluginLiveInstallationen on LaufendePlugins {
       // Das Archiv hat alle Prüfungen bestanden, ist aber noch nicht eingesetzt.
     }
     final prozess = _prozesse.laufendFuer(ziel)?.prozess;
-    final familie = prozess == null ? <int, String>{} : await _pluginProzessFamilie(prozess.pid);
+    final familie = prozess == null ? <int, String>{} : await _pluginProzessFamilie(prozess.pid, reader: _processTable);
     if (familie == null) {
       throw const PluginFehler(
         'Die laufenden Programme dieses Plugins konnten nicht sicher ermittelt werden. Die Installation bleibt aus.',
@@ -267,7 +290,7 @@ extension PluginLiveInstallationen on LaufendePlugins {
     _installationsSkillFehler.remove(ziel);
     _installationen[ziel] = a;
     if (waiting != null) await _installationsablage!.entfernen(waiting);
-    _installationsTimerPflegen();
+    if (startTimer) _installationsTimerPflegen();
     zustaende.benachrichtigen();
     return ziel;
   }
@@ -295,7 +318,7 @@ extension PluginLiveInstallationen on LaufendePlugins {
       return false;
     }
     try {
-      if (!await _pluginFamilieBeendet(a.prozesse)) return false;
+      if (!await _pluginFamilieBeendet(a.prozesse, reader: _processTable)) return false;
       String? vorher;
       if (a.geprueft) {
         try {
@@ -352,9 +375,11 @@ extension PluginLiveInstallationen on LaufendePlugins {
     }
   }
 
-  /// Der Zeitgeber läuft nur, solange ein Auftrag wartet.
+  /// Der Zeitgeber läuft nur, solange mindestens ein Auftrag wartet, der nicht
+  /// gerade von [_replaceRunning] aktiv eingesetzt wird.
   void _installationsTimerPflegen() {
-    if (_installationen.isEmpty || _beendet) {
+    final hasIdlePending = _installationen.keys.any((folder) => !_replacingFolders.contains(folder));
+    if (!hasIdlePending || _beendet) {
       _installationsTimer?.cancel();
       _installationsTimer = null;
       return;
@@ -371,6 +396,7 @@ extension PluginLiveInstallationen on LaufendePlugins {
     try {
       for (final ziel in _installationen.keys.toList()) {
         if (_beendet ||
+            _replacingFolders.contains(ziel) ||
             (_prozesse.laufendFuer(ziel) != null) ||
             _prozesse.startet(ziel) ||
             (_prozesse.neustartFuer(ziel) != null)) {

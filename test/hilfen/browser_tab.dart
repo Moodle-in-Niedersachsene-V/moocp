@@ -8,6 +8,9 @@ import 'package:moocp/plattform/browser_start.dart';
 import 'package:moocp/plattform/plattform.dart';
 
 class BrowserTab {
+  /// The browser's CDP pipe, there after [start].
+  late CdpPipe pipe;
+
   /// The page's session, there after [start].
   late CdpSitzung session;
   BrowserProzess? _browser;
@@ -27,7 +30,7 @@ class BrowserTab {
       '--no-sandbox',
       'about:blank',
     ], profile);
-    final pipe = CdpPipe(browser.eingang, browser.senden);
+    pipe = CdpPipe(browser.eingang, browser.senden);
     Map? target;
     while (target == null) {
       final all = (await pipe.senden('Target.getTargets'))['targetInfos'] as List;

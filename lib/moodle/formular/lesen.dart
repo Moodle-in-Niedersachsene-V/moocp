@@ -254,14 +254,14 @@ List<Einstellung> einstellungenLesen(dom.Element form) => [
                   ? null
                   : z.steuer
                       .where((s) => s.attributes.containsKey('checked'))
-                      .map((s) => s.attributes['value'] ?? 'on')
+                      .map(radioValue)
                       .firstOrNull,
           optionen: z.typ != 'radio'
               ? null
               : [
                   for (final s in z.steuer)
                     {
-                      'wert': s.attributes['value'] ?? 'on',
+                      'wert': radioValue(s),
                       'label': radioLabel(s, form),
                       if (s.attributes.containsKey('disabled')) 'deaktiviert': true,
                     }
@@ -279,7 +279,7 @@ List<Einstellung> einstellungenLesen(dom.Element form) => [
 /// Je Feldname die Zeile, zu der er gehört.
 Map<String, ({String schluessel, String label})> zeilenJeFeld(dom.Element form) => {
       for (final z in formularZeilen(form))
-        for (final e in z.steuer) e.attributes['name']!: (schluessel: z.schluessel, label: z.label),
+        for (final e in z.steuer) ?controlName(e): (schluessel: z.schluessel, label: z.label),
     };
 
 /// Die Einstellungen, die die Übersicht immer zeigt, neben denen der

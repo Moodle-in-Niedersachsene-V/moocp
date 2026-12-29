@@ -54,6 +54,32 @@ void main() {
     expect(answer, isNot(contains('Ohne eingebauten Karteneditor')));
   });
 
+  test('mounts editor inline with strict offline CSP, variant isolation, and German error fallback', () async {
+    await build({'a': chainMap(), 'b': chainMap()});
+
+    final html = built().readAsStringSync();
+    final cspMatch = RegExp(r'<meta http-equiv="Content-Security-Policy" content="([^"]+)">').firstMatch(html);
+    expect(cspMatch, isNotNull);
+    final csp = cspMatch![1]!;
+    expect(
+      csp,
+      "default-src 'none'; img-src data:; style-src 'unsafe-inline'; script-src 'unsafe-inline'; "
+      "font-src data:; form-action 'none'; base-uri 'none'",
+    );
+    expect(csp, isNot(contains('unsafe-eval')));
+    // Editor mounts inline without nested sandboxed iframe / postMessage.
+    expect(html, contains('function moocpMountEditor('));
+    expect(html, isNot(contains('frame.srcdoc')));
+    expect(html, isNot(contains('postMessage(')));
+    // Scoped styling and single-active-editor teardown prevent multi-variant ID collisions.
+    expect(html, contains('#moocp-editor-root'));
+    expect(html, contains('function closeEditor('));
+    // Visible German error fallback and startup timeout guard.
+    expect(html, contains("setAttribute('role', 'alert')"));
+    expect(html, contains('Der Karteneditor konnte nicht gestartet werden'));
+    expect(html, contains('Zeitüberschreitung beim Starten des Karteneditors'));
+  });
+
   test('an editor that does not fit leaves it out and tells the AI what to do', () async {
     moodle.editor = (module) => module == 'placestore'
         ? mapEditorSource(module)
@@ -147,6 +173,32 @@ void main() {
     expect(
       answer,
       allOf(contains('Kein Prototyp'), contains('Variante b'), contains('Variante c'), contains('ZZ Zwei')),
+      reason: answer,
+    );
+    expect(built().existsSync(), isFalse);
+  });
+
+  test('reserved editor DOM ids in the free HTML are rejected', () async {
+    final path = writePrototype('${app.arbeitsordner}/karte', {'a': chainMap()});
+    final file = File(path);
+    file.writeAsStringSync(
+      file.readAsStringSync().replaceFirst(
+        '<h1>',
+        '<div id="p1"></div><div id="learningmap-editor-map"></div><div id="placesGroup"></div><h1>',
+      ),
+    );
+
+    final answer = await app.ohneFreigabe('lernlandkarte_prototyp', {'datei': path, 'kurs': MoodleDoppel.kurs});
+
+    expect(
+      answer,
+      allOf(
+        contains('Kein Prototyp'),
+        contains('„p1“'),
+        contains('„learningmap-editor-map“'),
+        contains('„placesGroup“'),
+        contains('reserviert'),
+      ),
       reason: answer,
     );
     expect(built().existsSync(), isFalse);

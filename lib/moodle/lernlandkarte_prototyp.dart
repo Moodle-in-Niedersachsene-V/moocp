@@ -64,7 +64,7 @@ Future<String> buildMapPrototype(
   html = html.replaceAll(RegExp(r'\r\n?'), '\n');
   final document = html_parser.parse(html);
 
-  final errors = <String>[..._notBuiltIn(document)];
+  final errors = <String>[..._notBuiltIn(document), ..._reservedEditorIds(document)];
   final folder = p.dirname(path);
   final variants = <_Variant>[];
   final elements = document.querySelectorAll('[data-moocp-variante]');
@@ -238,6 +238,23 @@ String _inlineImages(String html, String folder, String workFolder) {
     html = html.replaceRange(image.sourceSpan!.start.offset, image.sourceSpan!.end.offset, tag);
   }
   return html;
+}
+
+/// Element ids used by the inline map editor via document.getElementById.
+final _reservedEditorId = RegExp(
+  r'^(?:(?:a|p)\d+(?:_\d+)?|(?:text|title)p?\d+|learningmap-.*|id_svgcode|placesGroup|pathsGroup|backgroundGroup|moocp-editor-root|moocp-place-name)$',
+);
+
+/// Rejects element ids reserved by the inline map editor so the plugin's
+/// document-wide lookups never collide with the free HTML.
+Iterable<String> _reservedEditorIds(dom.Document document) sync* {
+  final seen = <String>{};
+  for (final element in document.querySelectorAll('[id]')) {
+    final id = element.attributes['id']!;
+    if (_reservedEditorId.hasMatch(id) && seen.add(id)) {
+      yield 'Die ID „$id“ ist für den Karteneditor reserviert; bitte im HTML umbenennen.';
+    }
+  }
 }
 
 /// What the file refers to and would not carry along. The policy blocks it in

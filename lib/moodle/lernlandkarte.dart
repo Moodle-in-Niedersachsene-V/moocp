@@ -12,6 +12,7 @@ import 'formular_kontrolle.dart';
 import 'formular_lesen.dart';
 import 'image_size.dart';
 import 'kurs.dart';
+import 'learningmap_checks.dart';
 import 'lernlandkarte_entwurf.dart';
 import 'moodle_zugang.dart';
 import 'schreiben.dart';
@@ -453,4 +454,73 @@ bool _gleicheEinstellungen(
         e.schluessel: e.wert,
   };
   return const JsonEncoder().convert(a) == const JsonEncoder().convert(b);
+}
+
+/// Whether the activity's edit form tracks completion. A form that does not
+/// show the field at all belongs to a course without completion.
+Future<bool> _activityCompletionTracked(MoodleZugang moodle, int cmid) async {
+  final form = await formularHolen(moodle, Formularziel.aktivitaet(cmid).adresse);
+  final value = wertIn(form.felder, 'completion');
+  if (value != null) return value != '0';
+  // Locked fields are only shown because completions exist already.
+  return form.form.querySelector('[name="unlockcompletion"], #fitem_id_completion') != null;
+}
+
+/// Checks completion tracking for each distinct cmid in [targetCmids].
+/// Form errors are reported as [unchecked] rather than failing the caller;
+/// if Moodle stops answering, remaining targets are marked unchecked without
+/// further requests.
+Future<({Set<int> untracked, Set<int> unchecked})> checkLearningMapCompletion(
+  MoodleZugang moodle,
+  Iterable<int> targetCmids,
+) async {
+  final untracked = <int>{};
+  final unchecked = <int>{};
+  final seen = <int>{};
+  var answers = true;
+  for (final cmid in targetCmids) {
+    if (!seen.add(cmid)) continue;
+    if (!answers) {
+      unchecked.add(cmid);
+      continue;
+    }
+    try {
+      if (!await _activityCompletionTracked(moodle, cmid)) untracked.add(cmid);
+    } on MoodleAbgebrochen {
+      rethrow;
+    } on SitzungAbgelaufen {
+      rethrow;
+    } on MoodleFehler catch (x) {
+      unchecked.add(cmid);
+      answers = !moodleAntwortetNicht(x);
+    }
+  }
+  return (untracked: untracked, unchecked: unchecked);
+}
+
+/// Runs reachability and completion-condition checks for [graph] against
+/// [structure] and Moodle, returning German warnings (empty when clean).
+Future<List<String>> checkLearningMapWarnings(
+  MoodleZugang moodle,
+  LearningMapGraph graph,
+  KursStruktur structure,
+) async {
+  final missing = {
+    for (final cmid in graph.linkedCmids)
+      if (!structure.nachCmid.containsKey(cmid)) cmid,
+  };
+  final hidden = {
+    for (final a in structure.nachCmid.values)
+      if (!a.sichtbarkeit.erreichbar) a.cmid,
+    ...missing,
+  };
+  final activityNames = {for (final a in structure.nachCmid.values) a.cmid: a.name};
+  final completion = await checkLearningMapCompletion(moodle, graph.linkedCmids.difference(missing));
+  return learningMapWarnings(
+    graph,
+    hiddenCmids: hidden,
+    activityNames: activityNames,
+    untrackedCmids: completion.untracked,
+    uncheckedCmids: completion.unchecked,
+  );
 }

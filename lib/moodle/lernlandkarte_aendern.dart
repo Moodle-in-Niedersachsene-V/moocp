@@ -148,6 +148,7 @@ Future<String> lernlandkarteAendern(
   final backupRoot = p.join(arbeitsordner, 'karte-vorher-$cmid-${DateTime.now().microsecondsSinceEpoch}');
   var backup = '';
   String? checks;
+  var mapWarnings = const <String>[];
 
   Future<_MapState> lesen() async {
     pruefeBindung?.call();
@@ -427,18 +428,29 @@ Future<String> lernlandkarteAendern(
             'Einstellungen': _gleicheEinstellungen(s.read, read, beschriftungenNeu: true, bildNeu: newImage),
           };
           checks = parts.entries.map((e) => '${e.key} ${e.value ? 'ok' : 'abweichend'}').join('; ');
+          final placestore = read.lernlandkarte?['placestore'];
+          if (placestore is Map<String, dynamic>) {
+            mapWarnings = await checkLearningMapWarnings(
+              moodle,
+              LearningMapGraph.fromPlacestore(placestore),
+              s.structure,
+            );
+          }
           return Rueckprobe(abweichungen: [for (final e in parts.entries) if (!e.value) e.key]);
         },
         meldung: (s, _) => 'Lernlandkarte „${s.form.name}" zurückgelesen',
         nachsatz: (s) => [
-          if (checks != null) 'Rückleseprüfung: $checks.',
-          reparieren
-              ? 'Der alte Stand samt Bild, svgcode.svg und placestore.json (bis zum Beenden der App) liegt in $backup .'
-              : ((s.map['placestore'] as Map)['places'] as List).isEmpty
-              ? 'Die Karte war vorher leer; zu einer leeren Karte führt die App nicht zurück.'
-              : 'Alter Stand samt Hintergrundbild (bis zum Beenden der App): $backup — zurück mit '
-                    'lernlandkarte_aendern(ordner, vollstaendig: true).',
-        ].join(' '),
+          [
+            if (checks != null) 'Rückleseprüfung: $checks.',
+            reparieren
+                ? 'Der alte Stand samt Bild, svgcode.svg und placestore.json (bis zum Beenden der App) liegt in $backup .'
+                : ((s.map['placestore'] as Map)['places'] as List).isEmpty
+                ? 'Die Karte war vorher leer; zu einer leeren Karte führt die App nicht zurück.'
+                : 'Alter Stand samt Hintergrundbild (bis zum Beenden der App): $backup — zurück mit '
+                      'lernlandkarte_aendern(ordner, vollstaendig: true).',
+          ].join(' '),
+          if (mapWarnings.isNotEmpty) 'Hinweise zur Lernlandkarte:\n- ${mapWarnings.join('\n- ')}',
+        ].join('\n'),
       ),
     );
   } on _NothingToChange {

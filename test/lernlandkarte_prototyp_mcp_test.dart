@@ -54,6 +54,32 @@ void main() {
     expect(answer, isNot(contains('Ohne eingebauten Karteneditor')));
   });
 
+  test('mounts editor inline with strict offline CSP, variant isolation, and German error fallback', () async {
+    await build({'a': chainMap(), 'b': chainMap()});
+
+    final html = built().readAsStringSync();
+    final cspMatch = RegExp(r'<meta http-equiv="Content-Security-Policy" content="([^"]+)">').firstMatch(html);
+    expect(cspMatch, isNotNull);
+    final csp = cspMatch![1]!;
+    expect(
+      csp,
+      "default-src 'none'; img-src data:; style-src 'unsafe-inline'; script-src 'unsafe-inline'; "
+      "font-src data:; form-action 'none'; base-uri 'none'",
+    );
+    expect(csp, isNot(contains('unsafe-eval')));
+    // Editor mounts inline without nested sandboxed iframe / postMessage.
+    expect(html, contains('function moocpMountEditor('));
+    expect(html, isNot(contains('frame.srcdoc')));
+    expect(html, isNot(contains('postMessage(')));
+    // Scoped styling and single-active-editor teardown prevent multi-variant ID collisions.
+    expect(html, contains('#moocp-editor-root'));
+    expect(html, contains('function closeEditor('));
+    // Visible German error fallback and startup timeout guard.
+    expect(html, contains("setAttribute('role', 'alert')"));
+    expect(html, contains('Der Karteneditor konnte nicht gestartet werden'));
+    expect(html, contains('Zeitüberschreitung beim Starten des Karteneditors'));
+  });
+
   test('an editor that does not fit leaves it out and tells the AI what to do', () async {
     moodle.editor = (module) => module == 'placestore'
         ? mapEditorSource(module)

@@ -173,6 +173,8 @@ class _HauptseiteState extends State<Hauptseite> with WidgetsBindingObserver {
   String _letzterBenutzer = '';
   String _letztesPasswort = '';
   final _messageKey = GlobalKey();
+  final _loginPanelKey = GlobalKey();
+  final _logPanelKey = GlobalKey();
 
   void _showMessage() {
     final context = _messageKey.currentContext;

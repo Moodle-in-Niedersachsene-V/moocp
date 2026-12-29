@@ -108,7 +108,7 @@ void main() {
       );
     });
 
-    test('warns about planned start place blocking linked successor and disconnected linked places', () {
+    test('suggests adding a reachable start place when a planned start blocks its successor', () {
       const graph = LearningMapGraph(
         places: [
           LearningMapPlaceNode(id: 'p1'), // planned start
@@ -125,8 +125,33 @@ void main() {
       );
 
       expect(warnings, hasLength(2));
-      expect(warnings[0], allOf(contains('p2 erst hinter p1'), contains('Umgehung')));
+      expect(
+        warnings[0],
+        allOf(
+          contains('p2 erst hinter p1'),
+          contains('einen erreichbaren Ort zusätzlich als Startort setzen'),
+          isNot(contains('direkten Weg an p1 vorbei')),
+        ),
+      );
       expect(warnings[1], allOf(contains('p3'), contains('Umgehung')));
+    });
+
+    test('reports only missing start place when startingPlaces is empty', () {
+      const graph = LearningMapGraph(
+        places: [
+          LearningMapPlaceNode(id: 'p1', cmid: 101),
+          LearningMapPlaceNode(id: 'p2', cmid: 102),
+        ],
+        edges: [LearningMapEdge('p1', 'p2')],
+        startingPlaces: {},
+      );
+
+      final warnings = learningMapWarnings(
+        graph,
+        activityNames: const {101: 'ZZ Eins', 102: 'ZZ Zwei'},
+      );
+
+      expect(warnings, ['Kein Startort: Lernende sehen anfangs nichts.']);
     });
 
     test('warns about linked activities without completion conditions', () {

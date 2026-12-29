@@ -82,12 +82,19 @@ class LearningMapGraph {
 /// Reachability analysis for a learning map's linked places.
 class LearningMapReachability {
   const LearningMapReachability({
+    required this.hasPlaces,
+    required this.hasStartingPlaces,
+    required this.hasPassableStart,
     required this.blockedPlaces,
     required this.blockingPredecessors,
     required this.disconnectedPlaces,
     required this.allReachable,
     required this.passableReachable,
   });
+
+  final bool hasPlaces;
+  final bool hasStartingPlaces;
+  final bool hasPassableStart;
 
   /// Linked, non-hidden places that are connected to a start place in the full
   /// graph, but unreachable once planned and hidden places are excluded.
@@ -165,6 +172,9 @@ LearningMapReachability analyzeLearningMapReachability(
   }
 
   return LearningMapReachability(
+    hasPlaces: graph.places.isNotEmpty,
+    hasStartingPlaces: graph.startingPlaces.isNotEmpty,
+    hasPassableStart: graph.startingPlaces.any(passableIds.contains),
     blockedPlaces: blockedPlaces,
     blockingPredecessors: blockingPredecessors,
     disconnectedPlaces: disconnectedPlaces,
@@ -174,16 +184,22 @@ LearningMapReachability analyzeLearningMapReachability(
 }
 
 /// German warnings for unreachable linked places, with a bypass („Umgehung“)
-/// suggestion.
+/// or start-place suggestion.
 List<String> learningMapReachabilityWarnings(LearningMapReachability reachability) {
+  if (!reachability.hasStartingPlaces) {
+    return reachability.hasPlaces ? const ['Kein Startort: Lernende sehen anfangs nichts.'] : const [];
+  }
   final warnings = <String>[];
   if (reachability.blockedPlaces.isNotEmpty) {
     final behind = reachability.blockedPlaces.join(', ');
     if (reachability.blockingPredecessors.isNotEmpty) {
       final blockers = reachability.blockingPredecessors.join(', ');
+      final suggestion = reachability.hasPassableStart
+          ? 'eine Umgehung (direkten Weg an $blockers vorbei) ergänzen'
+          : 'einen erreichbaren Ort zusätzlich als Startort setzen';
       warnings.add(
         'Lücke: $behind erst hinter $blockers erreichbar (geplante oder verborgene Vorgänger zählen nicht); '
-        'dorthin kommen Lernende nicht. Vorschlag: eine Umgehung (direkten Weg an $blockers vorbei) ergänzen.',
+        'dorthin kommen Lernende nicht. Vorschlag: $suggestion.',
       );
     } else {
       warnings.add(

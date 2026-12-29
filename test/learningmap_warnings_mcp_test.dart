@@ -285,5 +285,33 @@ void main() {
       expect(hidden, contains('verified: true'), reason: hidden);
       expect(hidden, isNot(contains('Hinweise zur Lernlandkarte')), reason: hidden);
     });
+
+    test('session expiry during post-write completion check keeps verified: true and creates no E37 lock', () async {
+      // First completion check (102) drops the session so the next check (103)
+      // hits SitzungAbgelaufen after the write and read-back already succeeded.
+      moodle.modeditZusatz[102] = () {
+        moodle.loseSessionForGood();
+        return '<input type="hidden" name="completion" value="2">';
+      };
+      final folder = writeDraftFolder('neu-session-drop', mapDraft(p2Planned: true, bypass: true));
+
+      final answer = await app.ohneFreigabe('aktivitaet_anlegen', {
+        'kurs': MoodleDoppel.kurs,
+        'abschnitt_id': 1,
+        'typ': 'learningmap',
+        'name': 'ZZ Karte Sessionabbruch',
+        'ordner': folder,
+      });
+
+      expect(
+        answer,
+        allOf(
+          contains('verified: true'),
+          contains('Abschlussverfolgung nicht geprüft: „ZZ Zweite Seite“'),
+        ),
+        reason: answer,
+      );
+      expect(app.sperren, isEmpty);
+    });
   });
 }

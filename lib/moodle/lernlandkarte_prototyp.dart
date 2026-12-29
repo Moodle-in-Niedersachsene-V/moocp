@@ -306,8 +306,6 @@ Iterable<String> _hints(_Variant v, Set<int> hidden, Set<int> missing) sync* {
   }
 
   final starts = startingPlaces(draft);
-  if (starts.isEmpty) yield 'Kein Startort: Lernende sehen anfangs nichts.';
-
   final graph = LearningMapGraph.fromDraft(draft);
   final reachability = analyzeLearningMapReachability(graph, hiddenCmids: hidden);
   final disconnectedLinked = reachability.disconnectedPlaces.toSet();

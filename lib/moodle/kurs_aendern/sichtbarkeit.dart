@@ -29,11 +29,9 @@ Future<String?> _learningMapVisibilityWarnings(
         ? 'Hinweise zur Lernlandkarte „${mapActivity.name}“:'
         : 'Hinweise zur Lernlandkarte:';
     return '$heading\n- ${warnings.join('\n- ')}';
-  } on MoodleAbgebrochen {
-    rethrow;
-  } on SitzungAbgelaufen {
-    rethrow;
-  } on MoodleFehler {
+  } catch (_) {
+    // Post-write warning collection must never turn a verified visibility
+    // change into an unclear E37 lock.
     return 'Lernlandkarte „${mapActivity.name}“: Erreichbarkeit und Abschlussbedingungen nicht geprüft.';
   }
 }

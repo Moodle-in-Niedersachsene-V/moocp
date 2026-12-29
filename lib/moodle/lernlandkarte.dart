@@ -469,11 +469,14 @@ Future<bool> _activityCompletionTracked(MoodleZugang moodle, int cmid) async {
 /// Checks completion tracking for each distinct cmid in [targetCmids].
 /// Form errors are reported as [unchecked] rather than failing the caller;
 /// if Moodle stops answering, remaining targets are marked unchecked without
-/// further requests.
+/// further requests. When [propagateInterrupts] is false (post-write warning
+/// paths), cancellation and session-expiry errors are also caught so they never
+/// turn a verified write into an unclear E37 lock.
 Future<({Set<int> untracked, Set<int> unchecked})> checkLearningMapCompletion(
   MoodleZugang moodle,
-  Iterable<int> targetCmids,
-) async {
+  Iterable<int> targetCmids, {
+  bool propagateInterrupts = true,
+}) async {
   final untracked = <int>{};
   final unchecked = <int>{};
   final seen = <int>{};
@@ -487,12 +490,20 @@ Future<({Set<int> untracked, Set<int> unchecked})> checkLearningMapCompletion(
     try {
       if (!await _activityCompletionTracked(moodle, cmid)) untracked.add(cmid);
     } on MoodleAbgebrochen {
-      rethrow;
+      if (propagateInterrupts) rethrow;
+      unchecked.add(cmid);
+      answers = false;
     } on SitzungAbgelaufen {
-      rethrow;
+      if (propagateInterrupts) rethrow;
+      unchecked.add(cmid);
+      answers = false;
     } on MoodleFehler catch (x) {
       unchecked.add(cmid);
       answers = !moodleAntwortetNicht(x);
+    } catch (_) {
+      if (propagateInterrupts) rethrow;
+      unchecked.add(cmid);
+      answers = false;
     }
   }
   return (untracked: untracked, unchecked: unchecked);
@@ -500,6 +511,8 @@ Future<({Set<int> untracked, Set<int> unchecked})> checkLearningMapCompletion(
 
 /// Runs reachability and completion-condition checks for [graph] against
 /// [structure] and Moodle, returning German warnings (empty when clean).
+/// Never throws so post-write warning collection cannot disturb read-back
+/// verification or trigger an E37 lock.
 Future<List<String>> checkLearningMapWarnings(
   MoodleZugang moodle,
   LearningMapGraph graph,
@@ -515,7 +528,11 @@ Future<List<String>> checkLearningMapWarnings(
     ...missing,
   };
   final activityNames = {for (final a in structure.nachCmid.values) a.cmid: a.name};
-  final completion = await checkLearningMapCompletion(moodle, graph.linkedCmids.difference(missing));
+  final completion = await checkLearningMapCompletion(
+    moodle,
+    graph.linkedCmids.difference(missing),
+    propagateInterrupts: false,
+  );
   return learningMapWarnings(
     graph,
     hiddenCmids: hidden,

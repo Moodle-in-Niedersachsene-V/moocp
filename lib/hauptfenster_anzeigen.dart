@@ -17,11 +17,13 @@ class EntwicklungsPluginAnzeige extends StatelessWidget {
   const EntwicklungsPluginAnzeige({
     required this.name,
     required this.verbunden,
+    this.compact = false,
     super.key,
   });
 
   final String name;
   final bool verbunden;
+  final bool compact;
 
   @override
   Widget build(BuildContext context) {
@@ -37,24 +39,29 @@ class EntwicklungsPluginAnzeige extends StatelessWidget {
             '$text. moocp wurde mit $pluginEntwicklungSchalter gestartet und hat ein Plugin von außerhalb der '
             'Installation angehängt, in jedem Moodle-Profil. Ohne Verbindung antworten seine Werkzeuge mit einem '
             'Fehler, bis es wieder erreichbar ist.',
-        child: Material(
-          color: hinten,
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Icon(Icons.developer_mode, size: 18, color: vorn),
-                const SizedBox(width: 6),
-                Flexible(
-                  child: Text(
-                    text,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(color: vorn, fontWeight: FontWeight.bold),
-                  ),
-                ),
-              ],
+        child: Semantics(
+          label: compact ? text : null,
+          child: Material(
+            color: hinten,
+            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+            child: Padding(
+              padding: EdgeInsets.symmetric(horizontal: compact ? 8 : 10, vertical: 6),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(Icons.developer_mode, size: 18, color: vorn),
+                  if (!compact) ...[
+                    const SizedBox(width: 6),
+                    Flexible(
+                      child: Text(
+                        text,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(color: vorn, fontWeight: FontWeight.bold),
+                      ),
+                    ),
+                  ],
+                ],
+              ),
             ),
           ),
         ),
@@ -75,9 +82,14 @@ String pluginAusfallText(List<String> namen) =>
 /// Titelzeile; der Tooltip zeigt den ganzen Text und was zu tun ist. Ohne
 /// ausgefallenes Plugin zeigt sie nichts.
 class PluginAusfallAnzeige extends StatelessWidget {
-  const PluginAusfallAnzeige({required this.namen, super.key});
+  const PluginAusfallAnzeige({
+    required this.namen,
+    this.compact = false,
+    super.key,
+  });
 
   final List<String> namen;
+  final bool compact;
 
   @override
   Widget build(BuildContext context) {
@@ -90,31 +102,36 @@ class PluginAusfallAnzeige extends StatelessWidget {
         message:
             '$text. Seine Werkzeuge antworten mit einem Fehler, bis das Plugin '
             'unter „Plugins“ oder moocp neu gestartet wird; der Grund steht im Protokoll.',
-        child: Material(
-          color: farbe.error,
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Icon(
-                  Icons.extension_off_outlined,
-                  size: 18,
-                  color: farbe.onError,
-                ),
-                const SizedBox(width: 6),
-                Flexible(
-                  child: Text(
-                    text,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      color: farbe.onError,
-                      fontWeight: FontWeight.bold,
-                    ),
+        child: Semantics(
+          label: compact ? text : null,
+          child: Material(
+            color: farbe.error,
+            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+            child: Padding(
+              padding: EdgeInsets.symmetric(horizontal: compact ? 8 : 10, vertical: 6),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(
+                    Icons.extension_off_outlined,
+                    size: 18,
+                    color: farbe.onError,
                   ),
-                ),
-              ],
+                  if (!compact) ...[
+                    const SizedBox(width: 6),
+                    Flexible(
+                      child: Text(
+                        text,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          color: farbe.onError,
+                          fontWeight: FontWeight.bold,
+                        ),
+                      ),
+                    ),
+                  ],
+                ],
+              ),
             ),
           ),
         ),
@@ -139,65 +156,71 @@ class BestaetigungenFeld extends StatelessWidget {
   const BestaetigungenFeld({
     required this.stufe,
     required this.aendern,
+    this.compact = false,
     super.key,
   });
 
   final Bestaetigungen stufe;
   final Future<void> Function(Bestaetigungen) aendern;
+  final bool compact;
 
   @override
   Widget build(BuildContext context) {
     final warnung = stufe == Bestaetigungen.keine;
     final farbe = Theme.of(context).colorScheme;
     final vorn = warnung ? farbe.onError : farbe.onSurface;
+    final label = 'Bestätigungen: ${stufe.text}';
     return Padding(
       padding: const EdgeInsets.only(left: 8),
-      child: Material(
-        color: warnung ? farbe.error : farbe.surfaceContainerHighest,
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(8),
-          side: BorderSide(color: warnung ? farbe.error : farbe.outlineVariant),
-        ),
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 10),
-          child: DropdownButtonHideUnderline(
-            child: DropdownButton<Bestaetigungen>(
-              value: stufe,
-              isDense: true,
-              // Ohne feste Zeilenhöhe: Die Einträge im Menü sind zweizeilig
-              // (Name und Kurztext) und passen nicht in die Vorgabe von 48.
-              itemHeight: null,
-              borderRadius: BorderRadius.circular(8),
-              focusColor: Colors.transparent,
-              iconEnabledColor: vorn,
-              style: Theme.of(context).textTheme.bodyMedium
-                  ?.copyWith(color: vorn),
-              // Im geöffneten Menü steht jede Stufe mit ihrem Kurztext; im Feld
-              // selbst ist nur Platz für ihren Namen.
-              selectedItemBuilder: (_) => [
-                for (final x in Bestaetigungen.values)
-                  Row(
-                    children: [
-                      if (x == Bestaetigungen.keine) ...[
-                        Icon(
-                          Icons.warning_amber_rounded,
-                          size: 18,
-                          color: vorn,
+      child: Tooltip(
+        message: label,
+        child: Material(
+          color: warnung ? farbe.error : farbe.surfaceContainerHighest,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(8),
+            side: BorderSide(color: warnung ? farbe.error : farbe.outlineVariant),
+          ),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 10),
+            child: DropdownButtonHideUnderline(
+              child: DropdownButton<Bestaetigungen>(
+                value: stufe,
+                isDense: true,
+                // Ohne feste Zeilenhöhe: Die Einträge im Menü sind zweizeilig
+                // (Name und Kurztext) und passen nicht in die Vorgabe von 48.
+                itemHeight: null,
+                borderRadius: BorderRadius.circular(8),
+                focusColor: Colors.transparent,
+                iconEnabledColor: vorn,
+                style: Theme.of(context).textTheme.bodyMedium
+                    ?.copyWith(color: vorn),
+                // Im geöffneten Menü steht jede Stufe mit ihrem Kurztext; im Feld
+                // selbst ist nur Platz für ihren Namen.
+                selectedItemBuilder: (_) => [
+                  for (final x in Bestaetigungen.values)
+                    Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        if (x == Bestaetigungen.keine) ...[
+                          Icon(
+                            Icons.warning_amber_rounded,
+                            size: 18,
+                            color: vorn,
+                          ),
+                          const SizedBox(width: 6),
+                        ],
+                        Text(
+                          compact ? x.text : 'Bestätigungen: ${x.text}',
+                          style: TextStyle(
+                            color: vorn,
+                            fontWeight: x == Bestaetigungen.keine
+                                ? FontWeight.bold
+                                : null,
+                          ),
                         ),
-                        const SizedBox(width: 6),
                       ],
-                      Text(
-                        'Bestätigungen: ${x.text}',
-                        style: TextStyle(
-                          color: vorn,
-                          fontWeight: x == Bestaetigungen.keine
-                              ? FontWeight.bold
-                              : null,
-                        ),
-                      ),
-                    ],
-                  ),
-              ],
+                    ),
+                ],
               items: [
                 for (final x in Bestaetigungen.values)
                   DropdownMenuItem(
@@ -233,7 +256,8 @@ class BestaetigungenFeld extends StatelessWidget {
           ),
         ),
       ),
-    );
+    ),
+  );
   }
 }
 

@@ -1,100 +1,50 @@
 part of 'hauptseite.dart';
 
+/// Minimum width for the side-by-side two-column layout (460 px login column +
+/// divider + readable log column). Below this, login and log stack vertically.
+const double _twoColumnBreakpoint = 860;
+
+/// Minimum width for full-text status chips in the AppBar without crowding out
+/// the app or profile title. Below this, status indicators switch to compact
+/// icon-only badges with tooltips.
+const double _compactAppBarBreakpoint = 960;
+
 // Die Seite des Hauptfensters: Anmeldeformular, Profilauswahl und Hinweise.
 extension _HauptseiteOberflaeche on _HauptseiteState {
   Widget _seite(BuildContext context) {
     final angemeldet = _moodle.angemeldet;
     final klein = Theme.of(context).textTheme.bodySmall;
-    return Scaffold(
-      appBar: AppBar(
-        title: Text(
-          _mehrere
-              ? '$appName — ${_profil.name} (${_profil.mcpName})'
-              : appName,
-        ),
-        actions: [
-          // Unabhängig vom gewählten Profil; neu gezeichnet wird mit dem
-          // Protokoll, in das jeder Ausfall eine Zeile schreibt.
-          if (widget.laufendePlugins?.entwicklung case final e?)
-            Flexible(
-              child: EntwicklungsPluginAnzeige(
-                name: e.name,
-                verbunden: e.verbunden,
-              ),
-            ),
-          if (widget.laufendePlugins?.ausgefalleneNamen case final namen?
-              when namen.isNotEmpty)
-            Flexible(child: PluginAusfallAnzeige(namen: namen)),
-          BestaetigungenFeld(stufe: _freigaben.stufe, aendern: _sitzungen.stufeAendern),
-          IconButton(
-            icon: const Icon(Icons.help_outline),
-            tooltip: 'Was die Stufen bedeuten',
-            onPressed: () => bestaetigungenHilfe(
-              context,
-              profilname: _profilnameAnzeige,
-              mcpName: _mehrere ? _profil.mcpName : null,
-            ),
-          ),
-          // Die beiden Anzeigen dürfen schrumpfen: Sonst läuft die Titelzeile
-          // über, sobald jemand das Fenster schmaler zieht als die 1280 px,
-          // mit denen es startet. Der Text wird dann gekürzt, der Tooltip
-          // zeigt ihn ganz; das Feld links daneben bleibt unangetastet.
-          Flexible(
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 12),
-              child: _anzeige(
-                Icon(
-                  _dienst.laeuft
-                      ? Icons.lan
-                      : _sitzungen.mcpVersucht
-                      ? Icons.error_outline
-                      : Icons.hourglass_empty,
-                  size: 18,
-                ),
-                _dienst.laeuft
-                    ? 'MCP${_mehrere ? ' ${_profil.mcpName}' : ''} läuft (nur dieses Konto)'
-                    : _sitzungen.mcpVersucht
-                    ? 'MCP-Server läuft nicht'
-                    : 'MCP startet nach der Anmeldung',
-              ),
-            ),
-          ),
-          Flexible(
-            child: Padding(
-              padding: const EdgeInsets.only(right: 12),
-              child: _anzeige(
-                Icon(
-                  angemeldet ? Icons.check_circle : Icons.cancel,
-                  size: 18,
-                  color: angemeldet ? Colors.green : Colors.red,
-                ),
-                angemeldet ? 'bei Moodle angemeldet' : 'nicht angemeldet',
-              ),
-            ),
-          ),
-          IconButton(
-            icon: const Icon(Icons.settings_outlined),
-            tooltip: 'Einstellungen',
-            onPressed: _einstellungenZeigen,
-          ),
-          Padding(
-            padding: const EdgeInsets.only(right: 8),
-            child: IconButton(
-              icon: const Icon(Icons.info_outline),
-              tooltip: 'Über $appName',
-              onPressed: () => _einstellungenZeigen(kategorie: SettingsCategory.about),
-            ),
-          ),
-        ],
-      ),
-      body: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          SizedBox(
-            width: 460,
-            child: ListView(
-              padding: const EdgeInsets.all(16),
-              children: [
+    final titleText = _mehrere
+        ? '$appName — ${_profil.name} (${_profil.mcpName})'
+        : appName;
+    final mcpIcon = Icon(
+      _dienst.laeuft
+          ? Icons.lan
+          : _sitzungen.mcpVersucht
+          ? Icons.error_outline
+          : Icons.hourglass_empty,
+      size: 18,
+    );
+    final mcpLabel = _dienst.laeuft
+        ? 'MCP${_mehrere ? ' ${_profil.mcpName}' : ''} läuft (nur dieses Konto)'
+        : _sitzungen.mcpVersucht
+        ? 'MCP-Server läuft nicht'
+        : 'MCP startet nach der Anmeldung';
+    final loginIcon = Icon(
+      angemeldet ? Icons.check_circle : Icons.cancel,
+      size: 18,
+      color: angemeldet ? Colors.green : Colors.red,
+    );
+    final loginLabel = angemeldet ? 'bei Moodle angemeldet' : 'nicht angemeldet';
+
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final narrowBody = constraints.maxWidth < _twoColumnBreakpoint;
+        final compactBar = constraints.maxWidth < _compactAppBarBreakpoint;
+        final loginPanel = ListView(
+          key: const Key('hauptseite-anmeldung'),
+          padding: const EdgeInsets.all(16),
+          children: [
                 // Notices about inserted scripts (E51): until the teacher closes
                 // them, even while the log scrolls on.
                 for (final notice in widget.protokoll.hinweise) _noticeCard(notice),
@@ -310,12 +260,115 @@ extension _HauptseiteOberflaeche on _HauptseiteState {
                   ),
                 ]),
               ],
+            );
+        final logPanel = ProtokollAnsicht(widget.protokoll);
+
+        return Scaffold(
+          appBar: AppBar(
+            title: Tooltip(
+              message: titleText,
+              child: Text(titleText, overflow: TextOverflow.ellipsis),
             ),
+            actions: [
+              // Unabhängig vom gewählten Profil; neu gezeichnet wird mit dem
+              // Protokoll, in das jeder Ausfall eine Zeile schreibt.
+              if (widget.laufendePlugins?.entwicklung case final e?)
+                if (compactBar)
+                  EntwicklungsPluginAnzeige(
+                    name: e.name,
+                    verbunden: e.verbunden,
+                    compact: true,
+                  )
+                else
+                  Flexible(
+                    child: EntwicklungsPluginAnzeige(
+                      name: e.name,
+                      verbunden: e.verbunden,
+                    ),
+                  ),
+              if (widget.laufendePlugins?.ausgefalleneNamen case final namen?
+                  when namen.isNotEmpty)
+                if (compactBar)
+                  PluginAusfallAnzeige(namen: namen, compact: true)
+                else
+                  Flexible(child: PluginAusfallAnzeige(namen: namen)),
+              BestaetigungenFeld(
+                stufe: _freigaben.stufe,
+                aendern: _sitzungen.stufeAendern,
+                compact: compactBar,
+              ),
+              IconButton(
+                icon: const Icon(Icons.help_outline),
+                tooltip: 'Was die Stufen bedeuten',
+                onPressed: () => bestaetigungenHilfe(
+                  context,
+                  profilname: _profilnameAnzeige,
+                  mcpName: _mehrere ? _profil.mcpName : null,
+                ),
+              ),
+              if (compactBar) ...[
+                _StatusIndicator(icon: mcpIcon, label: mcpLabel, compact: true),
+                _StatusIndicator(
+                  icon: loginIcon,
+                  label: loginLabel,
+                  compact: true,
+                ),
+              ] else ...[
+                Flexible(
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 12),
+                    child: _StatusIndicator(
+                      icon: mcpIcon,
+                      label: mcpLabel,
+                      compact: false,
+                    ),
+                  ),
+                ),
+                Flexible(
+                  child: Padding(
+                    padding: const EdgeInsets.only(right: 12),
+                    child: _StatusIndicator(
+                      icon: loginIcon,
+                      label: loginLabel,
+                      compact: false,
+                    ),
+                  ),
+                ),
+              ],
+              IconButton(
+                icon: const Icon(Icons.settings_outlined),
+                tooltip: 'Einstellungen',
+                onPressed: _einstellungenZeigen,
+              ),
+              Padding(
+                padding: const EdgeInsets.only(right: 8),
+                child: IconButton(
+                  icon: const Icon(Icons.info_outline),
+                  tooltip: 'Über $appName',
+                  onPressed: () =>
+                      _einstellungenZeigen(kategorie: SettingsCategory.about),
+                ),
+              ),
+            ],
           ),
-          const VerticalDivider(width: 1),
-          Expanded(child: ProtokollAnsicht(widget.protokoll)),
-        ],
-      ),
+          body: narrowBody
+              ? Column(
+                  children: [
+                    Expanded(flex: 3, child: loginPanel),
+                    const Divider(height: 1),
+                    Expanded(flex: 2, child: logPanel),
+                  ],
+                )
+              : Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    SizedBox(width: 460, child: loginPanel),
+                    const VerticalDivider(width: 1),
+                    Expanded(child: logPanel),
+                  ],
+                ),
+        );
+      },
     );
   }
 
@@ -353,16 +406,6 @@ extension _HauptseiteOberflaeche on _HauptseiteState {
     );
   }
 
-  /// Eine Anzeige in der Titelzeile. Der Text wird gekürzt, wenn der Platz
-  /// nicht reicht, und steht dann im Tooltip.
-  Widget _anzeige(Icon symbol, String text) => Tooltip(
-    message: text,
-    child: Chip(
-      avatar: symbol,
-      label: Text(text, overflow: TextOverflow.ellipsis),
-    ),
-  );
-
   Widget _noticeCard(String text) {
     final farben = Theme.of(context).colorScheme;
     return Card(
@@ -394,4 +437,42 @@ extension _HauptseiteOberflaeche on _HauptseiteState {
       ),
     ),
   );
+}
+
+/// AppBar status indicator for MCP server and Moodle login state. Shows a full
+/// [Chip] in wide windows and a compact icon-only badge with tooltip in narrow
+/// windows so the AppBar title stays visible.
+class _StatusIndicator extends StatelessWidget {
+  const _StatusIndicator({
+    required this.icon,
+    required this.label,
+    required this.compact,
+  });
+
+  final Icon icon;
+  final String label;
+  final bool compact;
+
+  @override
+  Widget build(BuildContext context) {
+    if (compact) {
+      return Tooltip(
+        message: label,
+        child: Semantics(
+          label: label,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 6),
+            child: icon,
+          ),
+        ),
+      );
+    }
+    return Tooltip(
+      message: label,
+      child: Chip(
+        avatar: icon,
+        label: Text(label, overflow: TextOverflow.ellipsis),
+      ),
+    );
+  }
 }

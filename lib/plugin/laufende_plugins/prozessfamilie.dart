@@ -91,7 +91,7 @@ Future<void> _fillDeniedWindowsStartTimes(Map<int, ProcessTableEntry> table, Set
       '-NoProfile',
       '-NonInteractive',
       '-Command',
-      'Get-CimInstance Win32_Process -Filter "$filter" | '
+      'Get-CimInstance Win32_Process -Filter "$filter" -ErrorAction Stop | '
           r'ForEach-Object { $t = if ($_.CreationDate) { $_.CreationDate.ToFileTimeUtc() } else { "unknown" }; "$($_.ProcessId) $t" }',
     ]);
     if (r.exitCode != 0) return;

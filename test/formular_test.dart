@@ -104,6 +104,65 @@ void main() {
         throwsA(isA<MoodleFehler>()));
   });
 
+  test('frozen radio group from Moodle element-radio template is read back and refuses edits cleanly', () {
+    // Matches Moodle core_form/element-radio when completion is frozen:
+    // the radio inputs lose their name attribute and only the checked option
+    // carries a sibling hidden input with name and value.
+    const frozenQuizCompletion = '''<form class="mform">
+      <fieldset><legend>Abschlussbedingungen</legend>
+        <div class="mb-3 row fitem">
+          <div class="col-md-3 col-form-label pb-0 pt-0"><label for="id_completion_0"></label></div>
+          <div class="col-md-9 checkbox"><div class="form-check d-flex left-indented">
+            <label class="form-check-label">
+              <input type="radio" class="form-check-input" id="id_completion_0" value="0" disabled> Keine
+            </label>
+          </div></div>
+        </div>
+        <div class="mb-3 row fitem">
+          <div class="col-md-3 col-form-label pb-0 pt-0"><label for="id_completion_1"></label></div>
+          <div class="col-md-9 checkbox"><div class="form-check d-flex left-indented">
+            <label class="form-check-label">
+              <input type="radio" class="form-check-input" id="id_completion_1" value="1" disabled> Manuell markieren
+            </label>
+          </div></div>
+        </div>
+        <div class="mb-3 row fitem">
+          <div class="col-md-3 col-form-label pb-0 pt-0"><label for="id_completion_2"></label></div>
+          <div class="col-md-9 checkbox"><div class="form-check d-flex left-indented">
+            <label class="form-check-label">
+              <input type="hidden" name="completion" value="2">
+              <input type="radio" class="form-check-input" id="id_completion_2" value="2" checked disabled> Bedingungen hinzufügen
+            </label>
+          </div></div>
+        </div>
+        <div id="fgroup_id_completionminattemptsgroup" class="mb-3 row fitem" data-groupname="completionminattemptsgroup">
+          <div class="col-md-3 col-form-label"></div>
+          <div class="col-md-9 felement" data-fieldtype="group">
+            <label class="form-check fitem">
+              <input type="hidden" name="completionminattemptsenabled" value="1">
+              <input type="checkbox" name="completionminattemptsenabled" id="id_completionminattemptsenabled" value="1" checked disabled> Minimale Anzahl von Versuchen
+            </label>
+            <input type="text" name="completionminattempts" id="id_completionminattempts" readonly value="1">
+          </div>
+        </div>
+      </fieldset></form>''';
+    final form = html_parser.parse(frozenQuizCompletion).querySelector('form')!;
+    final settings = {for (final e in einstellungenLesen(form)) e.schluessel: e};
+    expect(settings.keys, containsAll(['completion', 'completionminattemptsgroup']));
+    final completion = settings['completion']!;
+    expect(completion.label, 'Abschlussbedingungen');
+    expect(completion.wert, 'Bedingungen hinzufügen');
+    expect(completion.auswahlwert, '2');
+    expect(completion.optionen, [
+      {'wert': '0', 'label': 'Keine', 'deaktiviert': true},
+      {'wert': '1', 'label': 'Manuell markieren', 'deaktiviert': true},
+      {'wert': '2', 'label': 'Bedingungen hinzufügen', 'deaktiviert': true},
+    ]);
+    expect(zeilenJeFeld(form)['completion']?.schluessel, 'completion');
+    expect(() => einstellungenSetzen(form, formularFelder(form), {'completion': 'Keine'}),
+        throwsA(isA<MoodleFehler>()));
+  });
+
   group('Rückleseprobe für Editorfelder: abschließender Leerraum', () {
     FormularGelesen gelesenMitFeld(Formularziel ziel, String feld, String html) => FormularGelesen(
         ziel, 12, 'ZZ Probe', ziel.art == Zielart.frage ? 'multichoice' : 'page', '',

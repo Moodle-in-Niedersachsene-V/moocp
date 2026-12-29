@@ -261,7 +261,7 @@ extension _HauptseiteOberflaeche on _HauptseiteState {
                                   ? null
                                   : (v) => _sitzungen.merkenAendern(v ?? false),
                             ),
-                            const Text('Anmeldedaten speichern'),
+                            const Flexible(child: Text('Anmeldedaten speichern')),
                             const SizedBox(width: 4),
                           ],
                         ),

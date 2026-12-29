@@ -269,7 +269,114 @@ void main() {
       {'limit_max': '5,00'},
     );
     await expectVerified(false, {'gradepass': '5'}, {'gradepass': '15,00'});
-    // Moodle writes file types with a dot.
+  // Moodle writes file types with a dot.
     await expectVerified(true, {'filetypes': 'pdf'}, {'filetypes': '.pdf'});
   }, timeout: _timeout);
+
+  test('aendern of a quiz enabling completion with min attempts: read back succeeds when completion freezes', () async {
+    await expectEveryWrittenFieldRead<_QuizCompletionDouble>(
+      moodle: _QuizCompletionDouble.new,
+      form: (_) => '/course/modedit.php?update=102',
+      prepare: (app, _) => app.ohneFreigabe('aktivitaet_lesen', {'cmid': 102}),
+      write: (app, _) async {
+        final result = await app.mitFreigabe('aendern', {
+          'ordner': 'cm-102',
+          'einstellungen': {
+            'completion': 'Bedingungen hinzufügen',
+            'completionminattemptsgroup': {
+              'Minimale Anzahl von Versuchen': 'ja',
+              'completionminattempts': '1',
+            },
+          },
+        }, ja: true);
+        if (result.antwort.contains('verified: true')) {
+          final settings = jsonDecode(
+            File('${app.arbeitsordner}/cm-102/einstellungen.json').readAsStringSync(),
+          ) as List;
+          final completion = settings.whereType<Map>().where((e) => e['schluessel'] == 'completion').firstOrNull;
+          expect(completion?['wert'], 'Bedingungen hinzufügen');
+          expect(completion?['auswahlwert'], '2');
+        }
+        return result.antwort;
+      },
+    );
+  }, timeout: _timeout);
+}
+
+/// A quiz whose completion fields freeze once automatic completion is enabled,
+/// matching Moodle's core_form/element-radio and completionminattemptsgroup HTML.
+class _QuizCompletionDouble extends MoodleDoppel {
+  _QuizCompletionDouble() : super(basispfad: _basePath) {
+    aktivitaet(102, 'quiz', 'ZZ Test');
+    formulare['/course/modedit.php'] = SeitenFormular((_, f) {
+      completion = f['completion']?.last ?? completion;
+      minAttemptsEnabled = f['completionminattemptsenabled']?.last == '1';
+      minAttempts = f['completionminattempts']?.last ?? minAttempts;
+      if (completion == '2' && minAttemptsEnabled) {
+        completionLocked = true;
+      }
+    }, ziel: (_) => '/course/view.php?id=${MoodleDoppel.kurs}');
+  }
+
+  String completion = '0';
+  bool minAttemptsEnabled = false;
+  String minAttempts = '1';
+  bool completionLocked = false;
+
+  @override
+  Future<bool> sonderAnfrage(HttpRequest r, String path, Map<String, String> query) async {
+    if (r.method != 'GET' || path != '/course/modedit.php') return false;
+    r.response
+      ..headers.contentType = ContentType.html
+      ..write(
+        '<script>M.cfg = {"sesskey":"${MoodleDoppel.sesskey}","courseId":${MoodleDoppel.kurs},"contextid":"55"};</script>${_form()}',
+      );
+    await r.response.close();
+    return true;
+  }
+
+  String _radioRow(String value, String label) {
+    final checked = completion == value;
+    final hidden = completionLocked && checked ? '<input type="hidden" name="completion" value="$value">' : '';
+    final nameAttr = completionLocked ? '' : ' name="completion"';
+    final disabledAttr = completionLocked ? ' disabled' : '';
+    final checkedAttr = checked ? ' checked' : '';
+    return '<div class="mb-3 row fitem">'
+        '<div class="col-md-3 col-form-label pb-0 pt-0"><label class="d-inline word-break" for="id_completion_$value"></label></div>'
+        '<div class="col-md-9 checkbox"><div class="form-check d-flex left-indented">'
+        '<label class="form-check-label">$hidden'
+        '<input type="radio" class="form-check-input"$nameAttr id="id_completion_$value" value="$value"$checkedAttr$disabledAttr> $label'
+        '</label></div></div></div>';
+  }
+
+  String _form() {
+    const escape = HtmlEscape(HtmlEscapeMode.attribute);
+    final hiddenCheckbox = completionLocked
+        ? '<input type="hidden" name="completionminattemptsenabled" value="${minAttemptsEnabled ? '1' : '0'}">'
+        : '';
+    return '<form class="mform" method="post" action="$basis/course/modedit.php">'
+        '<input type="hidden" name="sesskey" value="${MoodleDoppel.sesskey}">'
+        '<input type="hidden" name="modulename" value="quiz">'
+        '<input type="hidden" name="_qf__mod_quiz_mod_form" value="1">'
+        '<input type="hidden" name="course" value="${MoodleDoppel.kurs}">'
+        '<input type="hidden" name="update" value="102">'
+        '<div id="fitem_id_name" class="mb-3 row fitem"><div class="col-md-3 col-form-label"><label for="id_name">Name</label></div>'
+        '<div class="col-md-9 felement" data-fieldtype="text"><input type="text" name="name" id="id_name" value="ZZ Test"></div></div>'
+        '<fieldset><legend>Abschlussbedingungen</legend>'
+        '${completionLocked ? '<input type="submit" name="unlockcompletion" value="Abschlussoptionen entsperren">' : ''}'
+        '<input type="hidden" name="completionunlocked" value="${completionLocked ? '0' : '1'}">'
+        '${_radioRow('0', 'Keine')}'
+        '${_radioRow('1', 'Manuell markieren')}'
+        '${_radioRow('2', 'Bedingungen hinzufügen')}'
+        '<div id="fgroup_id_completionminattemptsgroup" class="mb-3 row fitem" data-groupname="completionminattemptsgroup">'
+        '<div class="col-md-3 col-form-label"></div>'
+        '<div class="col-md-9 felement" data-fieldtype="group">'
+        '<label class="form-check fitem">$hiddenCheckbox'
+        '<input type="checkbox" name="completionminattemptsenabled" id="id_completionminattemptsenabled" value="1"'
+        '${minAttemptsEnabled ? ' checked' : ''}${completionLocked ? ' disabled' : ''}> Minimale Anzahl von Versuchen</label>'
+        '<input type="text" name="completionminattempts" id="id_completionminattempts"'
+        '${completionLocked ? ' readonly' : ''} value="${escape.convert(minAttempts)}">'
+        '</div></div>'
+        '</fieldset></form>';
+  }
 }

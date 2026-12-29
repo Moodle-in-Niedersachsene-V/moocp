@@ -303,4 +303,41 @@ void main() {
     });
   });
 
+  group('Text scaling', () {
+    testWidgets('at 200 % text scale the expanded menu scales for Druckaufbereitung and keeps the detail pane usable', (tester) async {
+      double titleMaxWidth() {
+        final tile = find.byKey(const Key('kategorie-printPreparation'));
+        final title = find.descendant(of: tile, matching: find.text('Druckaufbereitung'));
+        return tester.renderObject<RenderBox>(title).constraints.maxWidth;
+      }
+
+      await groesse(tester, 1260);
+      tester.platformDispatcher.textScaleFactorTestValue = 1.0;
+      addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+      await oeffnen(tester);
+      final widthAt100 = tester.getSize(find.byKey(const Key('kategorie-printPreparation'))).width;
+      final titleWidthAt100 = titleMaxWidth();
+
+      tester.platformDispatcher.textScaleFactorTestValue = 2.0;
+      await tester.pumpAndSettle();
+      final widthAt200 = tester.getSize(find.byKey(const Key('kategorie-printPreparation'))).width;
+      final titleWidthAt200 = titleMaxWidth();
+      final detailWidthAt200 = 1260 - (widthAt200 + 24) - 1;
+
+      expect(widthAt200, greaterThan(widthAt100), reason: 'menu width grows with text scale');
+      expect(titleWidthAt200, greaterThanOrEqualTo(titleWidthAt100 * 2),
+          reason: 'title gets twice the horizontal space at 200 % so Druckaufbereitung does not break mid-word');
+      expect(detailWidthAt200, greaterThanOrEqualTo(600), reason: 'detail pane stays usable at 1260 px');
+      expect(tester.takeException(), isNull);
+
+      // Narrow desktop window (just above einstellungenSchmal): menu width is clamped so details stay usable.
+      await groesse(tester, 800);
+      await tester.pumpAndSettle();
+      final clampedMenuWidth = tester.getSize(find.byKey(const Key('kategorie-printPreparation'))).width + 24;
+      expect(clampedMenuWidth, lessThanOrEqualTo(800 * 0.45 + 0.1));
+      expect(800 - clampedMenuWidth - 1, greaterThanOrEqualTo(400), reason: 'detail pane stays usable at 800 px');
+      expect(tester.takeException(), isNull);
+    });
+  });
+
 }

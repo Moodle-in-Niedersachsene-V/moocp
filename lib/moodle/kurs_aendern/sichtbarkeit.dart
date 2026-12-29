@@ -1,10 +1,40 @@
 import '../../freigabe.dart';
 import '../formular_transport.dart';
 import '../kurs.dart';
+import '../learningmap_checks.dart';
+import '../lernlandkarte.dart' show checkLearningMapWarnings, lernlandkarteLesen;
 import '../moodle_zugang.dart';
 import '../schreibdatensatz.dart';
 import '../schreiben.dart';
 import 'gemeinsam.dart';
+
+Future<String?> _learningMapVisibilityWarnings(
+  MoodleZugang moodle,
+  KursAktivitaet mapActivity,
+  KursStruktur structure, {
+  bool includeName = false,
+}) async {
+  try {
+    final form = await formularHolen(moodle, Formularziel.aktivitaet(mapActivity.cmid).adresse);
+    final mapData = lernlandkarteLesen(form.form);
+    final placestore = mapData?['placestore'];
+    if (placestore is! Map<String, dynamic>) return null;
+    final warnings = await checkLearningMapWarnings(
+      moodle,
+      LearningMapGraph.fromPlacestore(placestore),
+      structure,
+    );
+    if (warnings.isEmpty) return null;
+    final heading = includeName
+        ? 'Hinweise zur Lernlandkarte „${mapActivity.name}“:'
+        : 'Hinweise zur Lernlandkarte:';
+    return '$heading\n- ${warnings.join('\n- ')}';
+  } catch (_) {
+    // Post-write warning collection must never turn a verified visibility
+    // change into an unclear E37 lock.
+    return 'Lernlandkarte „${mapActivity.name}“: Erreichbarkeit und Abschlussbedingungen nicht geprüft.';
+  }
+}
 
 typedef _SichtbarkeitStand = ({
   KursStruktur k,
@@ -341,6 +371,14 @@ Future<String> sichtbarkeitSetzen(MoodleZugang moodle, Freigaben freigaben,
                 neueHinweise.add('Wieder „verfügbar ohne Link auf der Kursseite": ${kursNamenListe(wieder)}.');
               }
             }
+            if (sichtbar && okAbschnitt) {
+              for (final mapActivity in k.inhalt(a)) {
+                if (mapActivity.modul == 'learningmap' && mapActivity.sichtbarkeit.erreichbar) {
+                  final mapNote = await _learningMapVisibilityWarnings(moodle, mapActivity, k, includeName: true);
+                  if (mapNote != null) neueHinweise.add(mapNote);
+                }
+              }
+            }
             hinweise = neueHinweise;
             return Rueckprobe(abweichungen: abweichungen);
           }
@@ -402,6 +440,10 @@ Future<String> sichtbarkeitSetzen(MoodleZugang moodle, Freigaben freigaben,
           }
           if (ok && ziel == Sichtbarkeit.ohneLink && ohneLink == null) {
             neueHinweise.add('Der frühere Zustand „verfügbar ohne Link" ist wiederhergestellt.');
+          }
+          if (ersterFehler == null && c.modul == 'learningmap' && nachher != null && nachher.erreichbar) {
+            final mapNote = await _learningMapVisibilityWarnings(moodle, c, k);
+            if (mapNote != null) neueHinweise.add(mapNote);
           }
           hinweise = neueHinweise;
           return Rueckprobe(

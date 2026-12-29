@@ -297,7 +297,7 @@ void main() {
     expect(bericht, contains('verified: false'));
     expect(bericht, contains('Ausgang unklar'));
     final zweiter = await los(zielEltern: 'ZZ Ziel');
-    expect(zweiter, contains('Nicht erneut schreiben'));
+    expect(zweiter, contains('Nichts gesendet'));
     expect(moodle.kategorieVerschiebeAufrufe, isEmpty);
   });
 

@@ -363,12 +363,45 @@ bool textGleich(String a, String b) =>
 
 bool istRadio(dom.Element e) => e.localName == 'input' && (e.attributes['type'] ?? '').toLowerCase() == 'radio';
 
-List<dom.Element> radios(dom.Element form, String name) =>
-    form.querySelectorAll('input').where((e) => istRadio(e) && e.attributes['name'] == name).toList();
+/// The sibling hidden input Moodle puts next to a frozen checked radio
+/// (`core_form/element-radio`, `MoodleQuickForm_radio::getFrozenHtml`).
+dom.Element? _frozenHiddenRadio(dom.Element e) {
+  if (!istRadio(e) || !e.attributes.containsKey('disabled')) return null;
+  for (final sibling in e.parent?.children ?? const <dom.Element>[]) {
+    if (sibling.localName == 'input' &&
+        (sibling.attributes['type'] ?? '').toLowerCase() == 'hidden' &&
+        (sibling.attributes['name']?.isNotEmpty ?? false)) {
+      return sibling;
+    }
+  }
+  return null;
+}
+
+/// Field name of a control: its `name` attribute, or the sibling hidden input
+/// Moodle pairs with a frozen checked radio.
+String? controlName(dom.Element e) {
+  final name = e.attributes['name'];
+  if (name != null && name.isNotEmpty) return name;
+  return _frozenHiddenRadio(e)?.attributes['name'];
+}
+
+/// Submitted value of a radio input, falling back to a frozen sibling hidden input.
+String radioValue(dom.Element e) => e.attributes['value'] ?? _frozenHiddenRadio(e)?.attributes['value'] ?? 'on';
+
+List<dom.Element> radios(dom.Element form, String name) => form.querySelectorAll('input').where((e) {
+      if (!istRadio(e)) return false;
+      final own = controlName(e);
+      if (own != null) return own == name;
+      // Unchecked frozen radios carry neither `name` nor a hidden sibling;
+      // Moodle gives them `id="id_<name>_<value>"`.
+      if (!e.attributes.containsKey('disabled')) return false;
+      final value = e.attributes['value'];
+      return value != null && value.isNotEmpty && e.id == 'id_${name}_$value';
+    }).toList();
 
 String radioLabel(dom.Element e, dom.Element form) {
   final label = beschriftung(e, form);
-  return label.isEmpty ? e.attributes['value'] ?? 'on' : label;
+  return label.isEmpty ? radioValue(e) : label;
 }
 
 List<FormularZeile> formularZeilen(dom.Element form) {
@@ -384,19 +417,19 @@ List<FormularZeile> formularZeilen(dom.Element form) {
 
     final steuer = [
       for (final e in element.querySelectorAll('input, select, textarea'))
-        if (e.attributes['name'] != null &&
+        if (controlName(e) != null &&
             !const {'hidden', 'submit', 'button', 'image', 'reset', 'file'}
                 .contains((e.attributes['type'] ?? '').toLowerCase()))
           e
     ];
     if (steuer.isEmpty) continue;
     // The boundaries of the overall feedback are one setting together.
-    if (steuer.every((s) => isBoundaryField(s.attributes['name']!))) continue;
+    if (steuer.every((s) => isBoundaryField(controlName(s)!))) continue;
     // So are the answer options of a choice.
-    if (hasChoiceOptions(form) && steuer.every((s) => isChoiceOptionField(s.attributes['name']!))) continue;
+    if (hasChoiceOptions(form) && steuer.every((s) => isChoiceOptionField(controlName(s)!))) continue;
     // Moodle kann jede Option als eigene fitem-Zeile rendern; der Name bindet die Gruppe.
-    if (steuer.every(istRadio) && steuer.map((s) => s.attributes['name']).toSet().length == 1) {
-      final name = steuer.first.attributes['name']!;
+    if (steuer.every(istRadio) && steuer.map(controlName).toSet().length == 1) {
+      final name = controlName(steuer.first)!;
       if (!gesehen.add(name)) continue;
       final gruppe = radios(form, name);
       dom.Element? eltern = zeile.parent;
@@ -410,7 +443,7 @@ List<FormularZeile> formularZeilen(dom.Element form) {
     final schluessel = zeile.attributes['data-groupname'] ??
         (zeile.id.isNotEmpty
             ? zeile.id.replaceFirst(RegExp(r'^(fitem_fgroup_id_|fitem_id_|fgroup_id_)'), '')
-            : steuer.first.attributes['name']!);
+            : controlName(steuer.first)!);
     if (!gesehen.add(schluessel)) continue;
     var label = domText(zeile.children.where((c) => hatKlasse(c, 'col-form-label')).firstOrNull);
     if (label.isEmpty && steuer.length == 1) label = beschriftung(steuer.single, form);

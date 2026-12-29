@@ -22,14 +22,14 @@ import 'package:html/dom.dart' as dom;
 import 'package:html/parser.dart' as html_parser;
 import 'package:path/path.dart' as p;
 
-import 'lernlandkarte.dart' show mapTargetNames;
 import 'formular_transport.dart';
 import 'kurs.dart';
+import 'learningmap_checks.dart';
+import 'lernlandkarte.dart' show checkLearningMapCompletion, mapTargetNames;
 import 'lernlandkarte_editor.dart';
 import 'lernlandkarte_entwurf.dart';
 import 'lokale_datei.dart';
 import 'moodle_zugang.dart';
-import 'schreibdatensatz.dart';
 
 /// The app's own code in a prototype, in this order.
 const mapPrototypeAssets = ['assets/kartenprototyp/map_editor.js', 'assets/kartenprototyp/map_prototype.js'];
@@ -64,7 +64,7 @@ Future<String> buildMapPrototype(
   html = html.replaceAll(RegExp(r'\r\n?'), '\n');
   final document = html_parser.parse(html);
 
-  final errors = <String>[..._notBuiltIn(document)];
+  final errors = <String>[..._notBuiltIn(document), ..._reservedEditorIds(document)];
   final folder = p.dirname(path);
   final variants = <_Variant>[];
   final elements = document.querySelectorAll('[data-moocp-variante]');
@@ -118,35 +118,19 @@ Future<String> buildMapPrototype(
     ...missing,
   };
   final hints = [for (final v in variants) ..._hints(v, hidden, missing).map((h) => '${v.id}: $h')];
-  final untracked = <String>[], unchecked = <String>[];
   final targets = {
     for (final v in variants)
       for (final o in v.draft.places) ?o.activity?.cmid,
   }.difference(missing);
-  var answers = true;
-  for (final cmid in targets) {
-    final name = '„${activities[cmid]!.name}“';
-    // Once Moodle does not answer, each further request would only wait again.
-    if (!answers) {
-      unchecked.add(name);
-      continue;
-    }
-    try {
-      if (!await _completionTracked(moodle, cmid)) untracked.add(name);
-    } on MoodleAbgebrochen {
-      rethrow;
-    } on SitzungAbgelaufen {
-      rethrow;
-    } on MoodleFehler catch (x) {
-      // Only a hint depends on this form; the file does not.
-      unchecked.add(name);
-      answers = !moodleAntwortetNicht(x);
-    }
-  }
-  if (unchecked.isNotEmpty) hints.add('Abschlussverfolgung nicht geprüft: ${unchecked.join(', ')}');
-  if (untracked.isNotEmpty) {
-    hints.add('Ohne Abschlussverfolgung, dort kommen Lernende nicht weiter: ${untracked.join(', ')}');
-  }
+  final completion = await checkLearningMapCompletion(moodle, targets);
+  hints.addAll(
+    formatLearningMapCompletionWarnings(
+      targetCmids: targets,
+      activityNames: {for (final e in activities.entries) e.key: e.value.name},
+      untrackedCmids: completion.untracked,
+      uncheckedCmids: completion.unchecked,
+    ),
+  );
 
   List<String>? editor;
   String? unfit;
@@ -256,6 +240,23 @@ String _inlineImages(String html, String folder, String workFolder) {
   return html;
 }
 
+/// Element ids used by the inline map editor via document.getElementById.
+final _reservedEditorId = RegExp(
+  r'^(?:(?:a|p)\d+(?:_\d+)?|(?:text|title)p?\d+|learningmap-.*|id_svgcode|placesGroup|pathsGroup|backgroundGroup|moocp-editor-root|moocp-place-name)$',
+);
+
+/// Rejects element ids reserved by the inline map editor so the plugin's
+/// document-wide lookups never collide with the free HTML.
+Iterable<String> _reservedEditorIds(dom.Document document) sync* {
+  final seen = <String>{};
+  for (final element in document.querySelectorAll('[id]')) {
+    final id = element.attributes['id']!;
+    if (_reservedEditorId.hasMatch(id) && seen.add(id)) {
+      yield 'Die ID „$id“ ist für den Karteneditor reserviert; bitte im HTML umbenennen.';
+    }
+  }
+}
+
 /// What the file refers to and would not carry along. The policy blocks it in
 /// the browser anyway; this says why something would be missing.
 Iterable<String> _notBuiltIn(dom.Document document) sync* {
@@ -287,16 +288,6 @@ Iterable<String> _notBuiltIn(dom.Document document) sync* {
   }
 }
 
-/// Whether the activity's form tracks completion. A form that does not show
-/// the field at all belongs to a course without completion.
-Future<bool> _completionTracked(MoodleZugang moodle, int cmid) async {
-  final form = await formularHolen(moodle, Formularziel.aktivitaet(cmid).adresse);
-  final value = wertIn(form.felder, 'completion');
-  if (value != null) return value != '0';
-  // Locked fields are only shown, because completions exist already.
-  return form.form.querySelector('[name="unlockcompletion"], #fitem_id_completion') != null;
-}
-
 /// What works but is unfavourable, for the teacher to decide.
 Iterable<String> _hints(_Variant v, Set<int> hidden, Set<int> missing) sync* {
   final (:draft, :height, id: _, image: _) = v;
@@ -317,6 +308,10 @@ Iterable<String> _hints(_Variant v, Set<int> hidden, Set<int> missing) sync* {
       }
     }
   }
+  if (draft.look['hidepaths'] == true) {
+    yield 'wege_verbergen ist aktiv: Ins Hintergrundbild gemalte Wege sehen Lernende von Anfang an, '
+        'und beim Verschieben von Orten im Editor bleiben gemalte Linien stehen.';
+  }
   final planned = [
     for (final o in places)
       if (o.activity == null) o.id,
@@ -332,43 +327,20 @@ Iterable<String> _hints(_Variant v, Set<int> hidden, Set<int> missing) sync* {
   }
 
   final starts = startingPlaces(draft);
-  if (starts.isEmpty) yield 'Kein Startort: Lernende sehen anfangs nichts.';
-  Set<String> reach(Set<String> usable) {
-    final found = {...starts.where(usable.contains)};
-    final open = [...found];
-    while (open.isNotEmpty) {
-      final at = open.removeLast();
-      for (final w in draft.paths) {
-        final other = w.from == at ? w.to : (w.to == at ? w.from : null);
-        if (other != null && usable.contains(other) && found.add(other)) open.add(other);
-      }
-    }
-    return found;
-  }
-
-  final all = reach({for (final o in places) o.id});
+  final graph = LearningMapGraph.fromDraft(draft);
+  final reachability = analyzeLearningMapReachability(graph, hiddenCmids: hidden);
+  final disconnectedLinked = reachability.disconnectedPlaces.toSet();
   for (final o in places) {
-    if (starts.isNotEmpty && !all.contains(o.id)) yield '${o.id} ist von keinem Startort aus erreichbar.';
+    if (starts.isNotEmpty && !reachability.allReachable.contains(o.id) && !disconnectedLinked.contains(o.id)) {
+      yield '${o.id} ist von keinem Startort aus erreichbar.';
+    }
   }
+  yield* learningMapReachabilityWarnings(reachability);
+
   bool shown(MapPlace o) => switch (o.activity) {
     final a? => !hidden.contains(a.cmid),
     null => false,
   };
-  final open = reach({
-    for (final o in places)
-      if (shown(o)) o.id,
-  });
-  final behind = [
-    for (final o in places)
-      if (shown(o) && all.contains(o.id) && !open.contains(o.id)) o.id,
-  ];
-  if (behind.isNotEmpty) {
-    final gaps = [
-      for (final o in places)
-        if (!shown(o) && all.contains(o.id)) o.id,
-    ];
-    yield 'Lücke: ${behind.join(', ')} erst hinter ${gaps.join(', ')} erreichbar; dorthin kommen Lernende nicht.';
-  }
   // A direct path beside a place that has its activity may be left over.
   bool joined(String a, String b) => draft.paths.any((w) => w.from == a && w.to == b);
   for (final w in draft.paths) {

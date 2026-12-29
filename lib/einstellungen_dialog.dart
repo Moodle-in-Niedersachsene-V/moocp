@@ -15,6 +15,7 @@
 
 import 'dart:async';
 import 'dart:io';
+import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart' show rootBundle;
@@ -84,6 +85,12 @@ enum SettingsCategory {
 
 /// Below this width the list and the details come one after the other.
 const einstellungenSchmal = 720.0;
+
+const _menuCollapsedWidth = 64.0;
+const _menuChromeWidth = 112.0;
+const _menuBaseTextWidth = 212.0;
+const _menuBaseWidth = _menuChromeWidth + _menuBaseTextWidth;
+const _menuMaxWidthFraction = 0.45;
 
 /// Einmaliger Hinweis vor dem Wechsel zu weniger geprüften Versionen (E39).
 class NightlyHinweisDialog extends StatelessWidget {
@@ -849,11 +856,19 @@ class _EinstellungenDialogState extends State<EinstellungenDialog> {
     );
   }
 
-  Widget _menue(List<_Kategorie> kategorien) {
+  double _expandedMenuWidth(double availableWidth, TextScaler textScaler) {
+    final scale = math.max(1.0, textScaler.scale(16) / 16);
+    final scaled = _menuChromeWidth + _menuBaseTextWidth * scale;
+    final upperBound = math.max(_menuBaseWidth, availableWidth * _menuMaxWidthFraction);
+    return scaled.clamp(_menuBaseWidth, upperBound);
+  }
+
+  Widget _menue(List<_Kategorie> kategorien, {required double availableWidth}) {
     final ein = _menueEingeklappt;
     return SizedBox(
-      // Wide enough for „Druckaufbereitung“ in one line.
-      width: ein ? 64 : 324,
+      // Scales with text size so „Druckaufbereitung“ stays unbroken at 200 %,
+      // capped relative to the window width so the detail pane stays usable.
+      width: ein ? _menuCollapsedWidth : _expandedMenuWidth(availableWidth, MediaQuery.textScalerOf(context)),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -945,7 +960,7 @@ class _EinstellungenDialogState extends State<EinstellungenDialog> {
                   : Row(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
-                        _menue(kategorien),
+                        _menue(kategorien, availableWidth: constraints.maxWidth),
                         const VerticalDivider(width: 1),
                         Expanded(child: _detail(gewaehlt)),
                       ],

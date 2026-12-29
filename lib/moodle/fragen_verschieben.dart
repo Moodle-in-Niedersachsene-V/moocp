@@ -150,7 +150,7 @@ Future<String> fragenVerschieben(MoodleZugang moodle, Freigaben freigaben,
   }
   for (final (id, _) in fragen) {
     final datensatz = Schreibdatensatz(moodle, Formularziel.frage(sammlung, id));
-    if (datensatz.offen) return 'Frage $id: ${datensatz.hinweis}';
+    if (datensatz.offen) return 'Frage $id: ${datensatz.blockedNotice}';
   }
 
   final p = await _pruefen(moodle,

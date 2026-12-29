@@ -388,7 +388,7 @@ void _fragenImportieren() {
 
     _doppel.ohneAntwortAb = null;
     final zweiter = await _stand.ohneFreigabe('fragen_importieren', args(d));
-    expect(zweiter, contains('Nicht erneut schreiben'));
+    expect(zweiter, contains('Nichts gesendet'));
     expect(_doppel.schreibversuche, hasLength(1));
   });
 
@@ -510,7 +510,7 @@ void _fragenLoeschen() {
 
     _doppel.ohneAntwortAb = null;
     final zweiter = await _stand.ohneFreigabe('fragen_loeschen', args([e]));
-    expect(zweiter, contains('Nicht erneut schreiben'));
+    expect(zweiter, contains('Nichts gesendet'));
     expect(_doppel.schreibversuche, hasLength(1));
   });
 

@@ -381,16 +381,24 @@ Future<String> uebertragen(
           moodle,
           Formularziel.aktivitaet(kandidat.cmid).adresse,
         );
-        final stand = formularInhaltsstand(
-          await formularLesen(
-            moodle,
-            Formularziel.aktivitaet(kandidat.cmid),
-            arbeitsordner,
-          ),
+        final lesung = await formularLesen(
+          moodle,
+          Formularziel.aktivitaet(kandidat.cmid),
+          arbeitsordner,
         );
         belege[kandidat.cmid] = KartenBeleg(
           idnummer: _cmidnummer(form),
-          formularstand: stand,
+          formularstand: formularInhaltsstand(lesung),
+          formularstandWithoutCompletion: formularInhaltsstand(
+            lesung,
+            ignoreCompletionRules: true,
+          ),
+          formularstandWithoutCompletionAndGradePass: formularInhaltsstand(
+            lesung,
+            ignoreCompletionRules: true,
+            ignoreGradePass: true,
+          ),
+          completionActive: lesung.completionActive,
           kartendaten: kandidat.modul == 'learningmap'
               ? lernlandkarteLesen(form.form)
               : null,

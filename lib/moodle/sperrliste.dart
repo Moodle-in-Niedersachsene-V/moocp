@@ -209,6 +209,14 @@ final List<RegExp> _gesperrt = [
   RegExp(r'^/pluginfile\.php/\d+/mod_workshop/(submission_|overallfeedback_)'),
   RegExp(r'^/pluginfile\.php/\d+/mod_data/content/'), // Datenbankeinträge
   RegExp(r'^/pluginfile\.php/\d+/mod_lesson/essay_'), // Freitextantworten
+  RegExp(r'^/pluginfile\.php/\d+/mod_glossary/(attachment|entry|export)/'), // Glossary entries and XML export
+  RegExp(r'^/pluginfile\.php/\d+/blog/(attachment|post)/'), // Blog posts and attachments
+  RegExp(r'^/pluginfile\.php/\d+/mod_journal/(entry|feedback)/'), // Journal entries and feedback
+  RegExp(r'^/pluginfile\.php/\d+/mod_board/(images|files)/'), // Board note images and files (intro and background stay open)
+  RegExp(r'^/pluginfile\.php/\d+/mod_kanban/attachments/'), // Kanban card attachments and embedded card files (intro stays open)
+  // Note on mod_wiki/attachments/: intentionally kept open because wiki_lesen
+  // reads embedded images from collaborative wikis via this area (personal and
+  // group wikis are blocked separately in this list and in wiki.dart).
 ];
 
 /// Die eine gemessene Ausnahme: die DEFINITION von Bewertungsschemata.

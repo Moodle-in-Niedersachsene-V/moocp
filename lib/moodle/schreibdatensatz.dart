@@ -330,6 +330,14 @@ class Schreibdatensatz {
       'Nicht erneut schreiben. Mit aendern_status(vorgang: "$id") lesend prüfen; '
       'auch ein unveränderter Ausgangsstand erlaubt keine Wiederholung.';
 
+  /// Notice when a write is blocked before sending because another operation
+  /// on [ziel] is still open (running or with an unclear outcome).
+  String get blockedNotice =>
+      'Nichts gesendet: Für ${ziel.bezeichnung} läuft oder ist noch ein anderer Schreibvorgang offen '
+      '(Vorgang $id). Mit aendern_status(vorgang: "$id") prüfen; '
+      'ist er abgeschlossen: frisch lesen und nur wiederholen, was dann noch fehlt. '
+      'War der offene Vorgang derselbe Auftrag, nicht ungeprüft wiederholen.';
+
   /// Wie lange ein abgeschlossener Vorgang abrufbar bleibt (Status nach Nummer).
   static const aufbewahrung = Duration(days: 30);
 
@@ -387,7 +395,7 @@ class Schreibdatensatz {
   }
 
   void beginnen(Map<String, String> vorher, Map<String, String> nachher) {
-    if (offen) throw MoodleFehler(hinweis);
+    if (offen) throw MoodleFehler(blockedNotice);
     abgeschlosseneLoeschen(moodle, aelterAls: aufbewahrung);
     final zufall = Random.secure();
     _nummer = List.generate(

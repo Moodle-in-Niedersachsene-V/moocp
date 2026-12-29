@@ -7,6 +7,7 @@
 - An bestehenden Aktivitäten ändert die KI nicht mehr, was Daten von Lernenden löschen würde oder sich nur beim Anlegen wählen lässt: „Kursmodule anzeigen“ der Fortschrittsliste, die Bewertung einer Befragung, Typ und Startseitentitel eines Wikis. Das stellen Sie in Moodle selbst ein.
 
 ### 🚀 Neu
+- Lernlandkarten: Kartenprototyp, Anlegen, Ändern und Sichtbarschalten warnen vor verknüpften Orten, die hinter geplanten oder verborgenen Vorgängern unerreichbar sind (mit Vorschlag für eine Umgehung), sowie vor verknüpften Aktivitäten ohne Abschlussbedingung.
 - Lernlandkarten: Das Verknüpfen der Orte mit Aktivitäten fragt wie jedes andere Ändern, auf der Stufe „keine“ also nicht mehr.
 - Anmeldung über einen Anbieter: Auf Wunsch hinterlegen Sie Benutzername und Passwort Ihres Anbieters, und moocp füllt sie im Anmelde-Browser aus, nur auf der Seite, die Sie einmal bestätigt haben. Absenden und zweiter Faktor bleiben bei Ihnen. Vorgabe aus.
 - Anmeldung über einen Anbieter: Mit dem eigenen Haken „moocp meldet sich selbst an“ (Vorgabe aus) meldet moocp sich beim Start und nach Ablauf der Sitzung ohne Handgriff an: unsichtbarer Browser, Knopf Ihres Anbieters, Ausfüllen und Absenden. Das Passwort geht je Versuch höchstens einmal ab; kommt die Anmeldung nicht durch, ruht die Selbstanmeldung, bis Sie sich selbst angemeldet haben, und moocp bittet Sie um die Anmeldung im Browser. An einem echten Anbieter noch nicht geprüft.
@@ -71,6 +72,11 @@
 
 ### 🐛 Fehlerbehebungen
 - Plugins unter Windows: Automatische Updates laufender Plugins nutzen jetzt die Windows-Prozessabfrage direkt statt wiederholter PowerShell-Aufrufe.
+- Lernlandkarte: Beim Übertragen in andere Kurse werden Karten auch dann verknüpft, wenn die Aktivitäten im Quellkurs schon Abschlüsse von Lernenden haben.
+- Parallele KI-Sitzungen im selben Kurs: Blockiert ein laufender oder offener Schreibvorgang einen zweiten Auftrag, sagt moocp jetzt klar, dass nichts gesendet wurde und nach Abschluss frisch gelesen sowie nur noch Fehlendes wiederholt werden darf; die Statusabfrage nennt das Ziel des Vorgangs.
+- Datenschutz: Auch Dateibereiche mit Beiträgen und Anhängen von Lernenden in Glossaren, Blogs, Journalen, Boards und Kanban-Boards sind jetzt gesperrt; Beschreibungsbilder der Aktivitäten bleiben weiter lesbar.
+- Tests: Beim Einschalten von Abschlussbedingungen meldet die Rückleseprobe jetzt Erfolg, auch wenn Moodle die Abschlussfelder danach sperrt.
+- Hauptfenster: Ein Fehler beim Aufbau der Oberfläche führt nicht mehr zu einer Endlosschleife im Protokoll, durch die das Fenster einfriert.
 - Große Schrift (200 %): Das Einstellungsmenü wächst mit der Schriftgröße, sodass Menüeinträge nicht mehr mitten im Wort umbrechen, und die Anmeldezeile „Anmeldedaten speichern“ läuft nicht mehr über.
 - Plugins: Gefundene Updates bleiben sichtbar, auch nach dem Schmalziehen des Fensters oder dem Wechsel der Kategorie.
 - Einstellungen: Behält Moodle beim Leeren oder Ändern einer Texteinstellung etwas anderes, meldet die KI das jetzt, statt die Änderung als bestätigt zu nennen.

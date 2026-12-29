@@ -6,8 +6,10 @@
 #
 # Das AppImage enthält die gebaute App (Release, nie der Testbetrieb), aber
 # nicht die Systembibliotheken: GTK 3 und libsecret müssen auf dem Rechner sein,
-# wie bei der App aus dem Entwicklungsbau. Gebaut auf Debian 13, läuft es dort
-# und auf Distributionen mit mindestens derselben glibc (2.38).
+# wie bei der App aus dem Entwicklungsbau. Die Release-Pakete entstehen auf
+# Ubuntu 24.04 (`ubuntu-24.04`) und laufen auf Distributionen mit mindestens
+# glibc 2.38 (geprüft auf Debian 13; aus den Abhängigkeiten abgeleitet auch
+# Ubuntu 24.04 oder neuer sowie Linux Mint 22 oder neuer).
 #
 # Ohne Argumente startet es die App. Mit `--installieren` öffnet es denselben
 # Assistenten wie das .run-Paket und legt die App mit Startmenü-Eintrag nach

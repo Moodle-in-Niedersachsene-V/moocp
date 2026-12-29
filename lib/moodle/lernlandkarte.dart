@@ -12,6 +12,7 @@ import 'formular_kontrolle.dart';
 import 'formular_lesen.dart';
 import 'image_size.dart';
 import 'kurs.dart';
+import 'learningmap_checks.dart';
 import 'lernlandkarte_entwurf.dart';
 import 'moodle_zugang.dart';
 import 'schreiben.dart';
@@ -235,7 +236,15 @@ String? ohneOrtsbeschriftung(Object? svg, {Set<String>? nurOrte}) =>
 /// Fingerabdruck des lesbaren Formularinhalts einer Lernlandkarte, einschließlich
 /// Beschreibung, nativer Einstellungen und heruntergeladener Dateiinhalte.
 /// Null bedeutet eine ausdrückliche Prüflücke.
-String? formularInhaltsstand(FormularGelesen f) {
+/// With [ignoreCompletionRules], completion-rule settings that Moodle freezes
+/// once learner completions exist are excluded from the fingerprint. With
+/// [ignoreGradePass], `gradepass` (which Moodle freezes alongside pass-grade
+/// completion) is excluded as well.
+String? formularInhaltsstand(
+  FormularGelesen f, {
+  bool ignoreCompletionRules = false,
+  bool ignoreGradePass = false,
+}) {
   if (f.modul == null ||
       f.kurs == null ||
       f.name == null ||
@@ -265,7 +274,9 @@ String? formularInhaltsstand(FormularGelesen f) {
     'editorFormate': f.editorFormate,
     'einstellungen': {
       for (final e in f.einstellungen)
-        if (!{'visible', 'backgroundfile', 'svgcode'}.contains(e.schluessel))
+        if (!{'visible', 'backgroundfile', 'svgcode'}.contains(e.schluessel) &&
+            !(ignoreCompletionRules && isCompletionRuleSetting(e.schluessel)) &&
+            !(ignoreGradePass && e.schluessel == 'gradepass'))
           e.schluessel: e.wert,
     },
     'dateien': dateien,
@@ -453,4 +464,90 @@ bool _gleicheEinstellungen(
         e.schluessel: e.wert,
   };
   return const JsonEncoder().convert(a) == const JsonEncoder().convert(b);
+}
+
+/// Whether the activity's edit form tracks completion. A form that does not
+/// show the field at all belongs to a course without completion.
+Future<bool> _activityCompletionTracked(MoodleZugang moodle, int cmid) async {
+  final form = await formularHolen(moodle, Formularziel.aktivitaet(cmid).adresse);
+  final value = wertIn(form.felder, 'completion');
+  if (value != null) return value != '0';
+  // Locked fields are only shown because completions exist already.
+  return form.form.querySelector('[name="unlockcompletion"], #fitem_id_completion') != null;
+}
+
+/// Checks completion tracking for each distinct cmid in [targetCmids].
+/// Form errors are reported as [unchecked] rather than failing the caller;
+/// if Moodle stops answering, remaining targets are marked unchecked without
+/// further requests. When [propagateInterrupts] is false (post-write warning
+/// paths), cancellation and session-expiry errors are also caught so they never
+/// turn a verified write into an unclear E37 lock.
+Future<({Set<int> untracked, Set<int> unchecked})> checkLearningMapCompletion(
+  MoodleZugang moodle,
+  Iterable<int> targetCmids, {
+  bool propagateInterrupts = true,
+}) async {
+  final untracked = <int>{};
+  final unchecked = <int>{};
+  final seen = <int>{};
+  var answers = true;
+  for (final cmid in targetCmids) {
+    if (!seen.add(cmid)) continue;
+    if (!answers) {
+      unchecked.add(cmid);
+      continue;
+    }
+    try {
+      if (!await _activityCompletionTracked(moodle, cmid)) untracked.add(cmid);
+    } on MoodleAbgebrochen {
+      if (propagateInterrupts) rethrow;
+      unchecked.add(cmid);
+      answers = false;
+    } on SitzungAbgelaufen {
+      if (propagateInterrupts) rethrow;
+      unchecked.add(cmid);
+      answers = false;
+    } on MoodleFehler catch (x) {
+      unchecked.add(cmid);
+      answers = !moodleAntwortetNicht(x);
+    } catch (_) {
+      if (propagateInterrupts) rethrow;
+      unchecked.add(cmid);
+      answers = false;
+    }
+  }
+  return (untracked: untracked, unchecked: unchecked);
+}
+
+/// Runs reachability and completion-condition checks for [graph] against
+/// [structure] and Moodle, returning German warnings (empty when clean).
+/// Never throws so post-write warning collection cannot disturb read-back
+/// verification or trigger an E37 lock.
+Future<List<String>> checkLearningMapWarnings(
+  MoodleZugang moodle,
+  LearningMapGraph graph,
+  KursStruktur structure,
+) async {
+  final missing = {
+    for (final cmid in graph.linkedCmids)
+      if (!structure.nachCmid.containsKey(cmid)) cmid,
+  };
+  final hidden = {
+    for (final a in structure.nachCmid.values)
+      if (!a.sichtbarkeit.erreichbar) a.cmid,
+    ...missing,
+  };
+  final activityNames = {for (final a in structure.nachCmid.values) a.cmid: a.name};
+  final completion = await checkLearningMapCompletion(
+    moodle,
+    graph.linkedCmids.difference(missing),
+    propagateInterrupts: false,
+  );
+  return learningMapWarnings(
+    graph,
+    hiddenCmids: hidden,
+    activityNames: activityNames,
+    untrackedCmids: completion.untracked,
+    uncheckedCmids: completion.unchecked,
+  );
 }

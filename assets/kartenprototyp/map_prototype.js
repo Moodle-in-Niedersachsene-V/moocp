@@ -5,11 +5,14 @@
 //
 // window.moocpPrototype.variants[n] = {id, state, host, setState(state), show()}
 // is the seam for an editor: it changes the state and calls setState. The built
-// in editor is the one of the plugin, in a frame per variant (map_editor.js).
+// in editor is the one of the plugin, mounted inline for the active variant
+// (map_editor.js) so it works inside sandboxed embedded HTML previews as well
+// as standalone browsers without DOM-id collisions across variants.
 (function () {
   'use strict';
   var SVG = 'http://www.w3.org/2000/svg';
   var data = JSON.parse(document.getElementById('moocp-prototype-data').textContent);
+  var activeEditor = null;
 
   function el(tag, attributes, parent) {
     var node = document.createElementNS(SVG, tag);
@@ -41,7 +44,9 @@
 
   function styles(l) {
     return ':host{display:block}p:empty{display:none}button{margin:0 .5em .5em 0}textarea{width:100%;height:12em}'
-      + 'svg{display:block;width:100%;height:auto}iframe{display:block;width:100%;border:0}iframe[hidden]{display:none}'
+      + 'svg{display:block;width:100%;height:auto}'
+      + '.moocp-error{margin:.5em 0;padding:.5em .75em;border:1px solid #b42318;border-radius:4px;background:#fef3f2;color:#7a271a}'
+      + '[hidden]{display:none !important}'
       + '.place{fill:' + l.place + ';stroke:' + l.line + ';stroke-width:3px;stroke-opacity:' + (l.noOutline ? 0 : 1) + '}'
       + '.visited{fill:' + l.visited + '}'
       + '.reachable{cursor:pointer}'
@@ -200,40 +205,72 @@
     }, group);
   }
 
-  // The plugin's editor for [v], in a frame that reaches neither this page nor
-  // the network. It reports every change; the learners' view takes it over when
-  // it is shown again.
-  function editor(v) {
-    var frame = document.createElement('iframe');
-    frame.setAttribute('sandbox', 'allow-scripts');
-    frame.srcdoc = '<!doctype html><meta charset="utf-8"><body><script>(' + moocpEditorFrame + ')()</' + 'script>';
-    window.addEventListener('message', function (e) {
-      if (e.source !== frame.contentWindow) return;
-      if (e.data.moocp === 'ready') {
-        frame.contentWindow.postMessage(
-          { moocp: 'start', modules: data.editor, state: v.state, image: v.image, height: v.height }, '*');
-      } else if (e.data.moocp === 'size') {
-        frame.style.height = e.data.height + 'px';
-        frame.setAttribute('data-ready', '');
-      } else if (e.data.moocp === 'state') {
-        v.state = e.data.state;
-      } else if (e.data.moocp === 'failed') {
-        if (v.editing) edit(v);
-        v.toggle.hidden = true;
-        v.note.textContent = 'Der Karteneditor passt nicht zur Plugin-Version (' + e.data.reason + '). Sag das der KI.';
-      }
-    });
-    return frame;
+  function closeEditor(v) {
+    if (!activeEditor) return;
+    if (v && activeEditor.variant !== v) return;
+    var target = activeEditor.variant;
+    var unmount = activeEditor.unmount;
+    activeEditor = null;
+    unmount();
+    target.editing = false;
+    target.toggle.textContent = 'Karte bearbeiten';
+    target.map.hidden = false;
+    target.cut.hidden = false;
+    draw(target);
   }
 
-  // Between moving things and playing through as a learner.
+  function showEditorError(v, reason) {
+    if (activeEditor && activeEditor.variant === v) {
+      var unmount = activeEditor.unmount;
+      activeEditor = null;
+      unmount();
+    }
+    v.editing = false;
+    v.toggle.textContent = 'Karte bearbeiten';
+    v.toggle.hidden = true;
+    v.map.hidden = false;
+    v.cut.hidden = false;
+    v.error.textContent = 'Der Karteneditor konnte nicht gestartet werden (passt nicht zur Plugin-Version oder wird in dieser Umgebung blockiert: '
+      + reason + '). Durchspielen und „Stand kopieren“ funktionieren weiter.';
+    v.error.hidden = false;
+    draw(v);
+  }
+
+  // Between moving things and playing through as a learner. Only one variant
+  // mounts the editor at a time so document-wide element ids never collide.
   function edit(v) {
-    v.editing = !v.editing;
-    if (v.editing && !v.frame) v.map.after(v.frame = editor(v));
-    v.toggle.textContent = v.editing ? 'Als Lernende ansehen' : 'Karte bearbeiten';
-    v.map.hidden = v.cut.hidden = v.editing;
-    if (v.frame) v.frame.hidden = !v.editing;
-    if (!v.editing) draw(v);
+    if (v.editing) {
+      closeEditor(v);
+      return;
+    }
+    closeEditor();
+    v.error.textContent = '';
+    v.error.hidden = true;
+    v.editing = true;
+    v.toggle.textContent = 'Als Lernende ansehen';
+    v.map.hidden = true;
+    v.cut.hidden = true;
+
+    var container = document.createElement('div');
+    container.id = 'moocp-editor-root';
+    container.setAttribute('data-moocp-editor', v.id);
+    container.setAttribute('slot', 'editor');
+    v.host.appendChild(container);
+
+    var failed = false;
+    var handle = moocpMountEditor({
+      container: container,
+      modules: data.editor,
+      state: v.state,
+      image: v.image,
+      height: v.height,
+      onState: function (nextState) { v.state = nextState; },
+      onError: function (reason) {
+        failed = true;
+        showEditorError(v, reason);
+      }
+    });
+    if (!failed) activeEditor = { variant: v, unmount: handle.unmount };
   }
 
   // The data block of the shown variant, on the clipboard or else in a field.
@@ -257,6 +294,8 @@
     var built = data.variants[id];
     var host = element.querySelector('[data-moocp-karte]');
     var root = host.attachShadow({ mode: 'open' });
+    var editorSlot = document.createElement('slot');
+    editorSlot.name = 'editor';
     var v = {
       id: id,
       title: element.getAttribute('data-moocp-titel') || id,
@@ -270,16 +309,23 @@
       style: document.createElement('style'),
       map: document.createElement('div'),
       note: document.createElement('span'),
+      error: document.createElement('div'),
       cut: document.createElement('p'),
       field: document.createElement('textarea'),
       setState: function (state) {
         v.state = state;
-        // The editor holds the old state.
-        if (v.frame) { v.frame.remove(); v.frame = null; }
-        if (v.editing) { v.editing = false; edit(v); } else draw(v);
+        if (v.editing) {
+          closeEditor(v);
+          edit(v);
+        } else {
+          draw(v);
+        }
       },
       show: function () { show(v); }
     };
+    v.error.className = 'moocp-error';
+    v.error.setAttribute('role', 'alert');
+    v.error.hidden = true;
     v.field.hidden = true;
     v.field.readOnly = true;
     v.toggle = button('Karte bearbeiten', function () { edit(v); });
@@ -287,9 +333,9 @@
     root.append(
       v.style,
       v.toggle,
-      button('Von vorn', function () { v.done = []; if (v.editing) edit(v); else draw(v); }),
+      button('Von vorn', function () { v.done = []; if (v.editing) closeEditor(v); else draw(v); }),
       button('Stand kopieren', function () { copy(v); }),
-      v.note, v.map, v.cut, v.field
+      v.note, v.error, v.map, editorSlot, v.cut, v.field
     );
     return v;
   });
@@ -309,6 +355,7 @@
   if (variants.length > 1) document.body.prepend(bar);
 
   function show(shown) {
+    if (activeEditor && activeEditor.variant !== shown) closeEditor();
     variants.forEach(function (v, n) {
       v.element.hidden = v !== shown;
       switches[n].setAttribute('aria-pressed', String(v === shown));

@@ -215,8 +215,10 @@ final List<RegExp> _gesperrt = [
   RegExp(r'^/pluginfile\.php/\d+/mod_board/(images|files)/'), // Board note images and files (intro and background stay open)
   RegExp(r'^/pluginfile\.php/\d+/mod_kanban/attachments/'), // Kanban card attachments and embedded card files (intro stays open)
   // Note on mod_wiki/attachments/: intentionally kept open because wiki_lesen
-  // reads embedded images from collaborative wikis via this area (personal and
-  // group wikis are blocked separately in this list and in wiki.dart).
+  // reads embedded images from collaborative wikis via this area. The address
+  // does not show whose wiki a file belongs to: this list blocks only the pages
+  // of personal and group wikis. For their files, wiki.dart checks the kind of
+  // wiki first, and plugins need an additional address (plugin/moodle_lesen.dart).
 ];
 
 /// Die eine gemessene Ausnahme: die DEFINITION von Bewertungsschemata.

@@ -26,7 +26,10 @@
 //  4. die Sperrliste der App, auf der Adresse, wie sie gesendet wird, und noch
 //     einmal mit aufgelöster Prozentkodierung -- Moodle löst sie auf, die
 //     regulären Ausdrücke der Sperrliste nicht;
-//  5. die Positivliste der App, nur ihr lesender Teil.
+//  5. Dateien aus Wikis (`pluginfile.php/<Kontext>/mod_wiki/attachments/`): Die
+//     Sperrliste lässt sie für die Wiki-Werkzeuge offen, die vorher die Art des
+//     Wikis prüfen; ein Plugin liest sie nur über eine Zusatzadresse;
+//  6. die Positivliste der App, nur ihr lesender Teil.
 //
 // Positivliste und Sperrliste werden für kein Plugin geweitet. Was nicht
 // erlaubt ist, lehnt die App ohne Dialog ab; die Meldung nennt den Grund, nie
@@ -592,6 +595,11 @@ const pfadHoechstens = 2048;
 /// Dateien, die Personen gehören, und Sicherungen (Schritt 3 oben).
 final RegExp _nutzerdateien = RegExp(r'^/pluginfile\.php/\d+/user/');
 
+/// Files of a wiki (step 5 above). The address does not tell whether the wiki
+/// belongs to everyone, to a group or to one person (A1). The built-in wiki
+/// tools check that first; a plugin asks for the address directly.
+final RegExp _wikiFiles = RegExp(r'^/pluginfile\.php/\d+/mod_wiki/attachments/');
+
 /// Bekannte erste Pfadsegmente einer Moodle-Instanz (Verzeichnisse und
 /// Skripte an der Wurzel). Für Plugins ohne Weg zur KI (A1, E42) und für
 /// jeden Download über eine Zusatzadresse (E36) nennt das Protokoll
@@ -655,6 +663,7 @@ class PluginAufrufer extends Aufrufer {
   static const _bereich = 'Bereich ';
   static const _normalform = 'Normalform';
   static const _nutzer = 'Dateien unter user/';
+  static const _wiki = 'Dateien aus Wikis';
 
   /// Der Anfang der Regel, wenn eine Anfrage nicht zum Kurs oder zur
   /// Aktivität eines Laufs passt ([zusatzpruefung]); dahinter steht der Grund.
@@ -691,7 +700,8 @@ class PluginAufrufer extends Aufrufer {
     if (zusatzpruefung(uri) case final regel?) return regel;
     if (sperrlisteAufgehoben(uri)) return null;
     return sperrregel(uri) ??
-        sperrregel(Uri(path: klar, query: uri.hasQuery ? prozentAufgeloest(uri.query) : null));
+        sperrregel(Uri(path: klar, query: uri.hasQuery ? prozentAufgeloest(uri.query) : null)) ??
+        (_wikiFiles.hasMatch(klar) ? _wiki : null);
   }
 
   @override
@@ -707,7 +717,11 @@ class PluginAufrufer extends Aufrufer {
       uri.queryParametersAll.keys.any((k) => prozentAufgeloest(k).toLowerCase() == 'sesskey');
 
   bool _eigeneRegel(String regel) =>
-      regel.startsWith(_bereich) || regel == _normalform || regel == _nutzer || regel.startsWith(regelLauf);
+      regel.startsWith(_bereich) ||
+      regel == _normalform ||
+      regel == _nutzer ||
+      regel == _wiki ||
+      regel.startsWith(regelLauf);
 
   /// The address in a log line of this caller, without values.
   String logTarget(Uri uri) => ohneWegZurKi ? sichererPfadImProtokoll(uri) : adresseOhneWerte(uri);
@@ -745,6 +759,11 @@ class PluginAufrufer extends Aufrufer {
       return 'Gesperrt für Plugins: Dateien unter pluginfile.php/<Kontext>/user/ (Profilbilder, private Dateien, '
           'Sicherungen) liest kein Plugin. Eine Sicherung kann Nutzerdaten enthalten; nur der Ablauf der '
           'eingebauten Werkzeuge lädt sie, nachdem er das ausgeschlossen hat.';
+    }
+    if (regel == _wiki) {
+      return 'Gesperrt für Plugins: Dateien unter pluginfile.php/<Kontext>/mod_wiki/attachments/ können aus dem '
+          'Wiki einer Person oder Gruppe stammen; an der Adresse ist das nicht zu erkennen. Ein Plugin, das sie '
+          'braucht, meldet sie als Zusatzadresse an.';
     }
     if (regel.startsWith(regelLauf)) {
       return 'Abgelehnt: ${regel.substring(regelLauf.length)} In einem Lauf liest ein Plugin nur, was zu Kurs und '

@@ -71,6 +71,7 @@
 - Abgeben aus Elementen: Die KI prüft und erneuert auf Wunsch alle Abgabebausteine eines Kurses, sagt, wo einer fehlt, und wenn Ihr Moodle damit nicht erprobt ist.
 
 ### 🐛 Fehlerbehebungen
+- Datenschutz: Dateien aus Wikis liest ein Plugin nur noch, wenn es sie als Zusatzadresse angemeldet hat und Sie zugestimmt haben.
 - Schmales Fenster: Anmeldung und Protokoll stehen untereinander statt gequetscht nebeneinander, und der Fenstertitel bleibt in der Kopfzeile sichtbar.
 - Plugins unter Windows: Automatische Updates laufender Plugins nutzen jetzt die Windows-Prozessabfrage direkt statt wiederholter PowerShell-Aufrufe.
 - Lernlandkarte: Beim Übertragen in andere Kurse werden Karten auch dann verknüpft, wenn die Aktivitäten im Quellkurs schon Abschlüsse von Lernenden haben.

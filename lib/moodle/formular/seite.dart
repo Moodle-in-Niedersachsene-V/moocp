@@ -119,6 +119,49 @@ dom.Element? hauptformular(dom.Document d) {
 bool istEntwurfsId(String schluessel) =>
     schluessel.endsWith('[itemid]') || schluessel == 'backgroundfile';
 
+/// Completion-rule settings that Moodle freezes when learner completions exist
+/// (`completion/classes/form/form_trait.php`), excluding `completionexpected`
+/// which stays editable.
+final _completionRuleKey = RegExp(r'^(?:completion(?!expected)|conditionsgroup$)');
+
+/// Whether [key] is a completion-rule setting frozen by Moodle once learner
+/// completions exist.
+bool isCompletionRuleSetting(String key) => _completionRuleKey.hasMatch(key);
+
+/// Whether Moodle froze the completion settings of [form] because learner
+/// completions already exist (`unlockcompletion` button, `completionunlocked=0`,
+/// or all `completion` controls disabled).
+bool hasFrozenCompletion(dom.Element form) {
+  if (form.querySelector('[name="unlockcompletion"]') != null ||
+      wertIn(formularFelder(form), 'completionunlocked') == '0') {
+    return true;
+  }
+  final completion = [
+    for (final e in form.querySelectorAll('input[name="completion"], select[name="completion"]'))
+      if ((e.attributes['type'] ?? 'text').toLowerCase() != 'hidden') e,
+  ];
+  return completion.isNotEmpty && completion.every((e) => e.attributes.containsKey('disabled'));
+}
+
+/// Whether `gradepass` is frozen/disabled or omitted alongside frozen completion
+/// settings (e.g. pass-grade completion with existing learner completions).
+bool hasFrozenGradePass(dom.Element form) {
+  if (!hasFrozenCompletion(form)) return false;
+  final controls = [
+    for (final e in form.querySelectorAll('input[name="gradepass"], select[name="gradepass"]'))
+      if ((e.attributes['type'] ?? 'text').toLowerCase() != 'hidden') e,
+  ];
+  return controls.isEmpty || controls.every((e) => e.attributes.containsKey('disabled'));
+}
+
+/// Whether [form] has active completion tracking (either an active `completion`
+/// value other than `0`, or completion settings already frozen by Moodle).
+bool hasActiveCompletion(dom.Element form) {
+  if (hasFrozenCompletion(form)) return true;
+  final value = wertIn(formularFelder(form), 'completion')?.trim();
+  return value != null && value.isNotEmpty && value != '0';
+}
+
 /// Eine Gruppierung, die im Kurs fehlt. Kein stilles Abbrechen: Die Meldung
 /// ist die Rückfrage an die Lehrkraft und nennt den Weg weiter.
 class GruppierungFehlt extends MoodleFehler {

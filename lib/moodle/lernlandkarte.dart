@@ -236,7 +236,15 @@ String? ohneOrtsbeschriftung(Object? svg, {Set<String>? nurOrte}) =>
 /// Fingerabdruck des lesbaren Formularinhalts einer Lernlandkarte, einschließlich
 /// Beschreibung, nativer Einstellungen und heruntergeladener Dateiinhalte.
 /// Null bedeutet eine ausdrückliche Prüflücke.
-String? formularInhaltsstand(FormularGelesen f) {
+/// With [ignoreCompletionRules], completion-rule settings that Moodle freezes
+/// once learner completions exist are excluded from the fingerprint. With
+/// [ignoreGradePass], `gradepass` (which Moodle freezes alongside pass-grade
+/// completion) is excluded as well.
+String? formularInhaltsstand(
+  FormularGelesen f, {
+  bool ignoreCompletionRules = false,
+  bool ignoreGradePass = false,
+}) {
   if (f.modul == null ||
       f.kurs == null ||
       f.name == null ||
@@ -266,7 +274,9 @@ String? formularInhaltsstand(FormularGelesen f) {
     'editorFormate': f.editorFormate,
     'einstellungen': {
       for (final e in f.einstellungen)
-        if (!{'visible', 'backgroundfile', 'svgcode'}.contains(e.schluessel))
+        if (!{'visible', 'backgroundfile', 'svgcode'}.contains(e.schluessel) &&
+            !(ignoreCompletionRules && isCompletionRuleSetting(e.schluessel)) &&
+            !(ignoreGradePass && e.schluessel == 'gradepass'))
           e.schluessel: e.wert,
     },
     'dateien': dateien,

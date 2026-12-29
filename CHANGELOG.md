@@ -70,7 +70,6 @@
 - Abgeben aus Elementen: Die KI prüft und erneuert auf Wunsch alle Abgabebausteine eines Kurses, sagt, wo einer fehlt, und wenn Ihr Moodle damit nicht erprobt ist.
 
 ### 🐛 Fehlerbehebungen
-- Lernlandkarte: Im Kartenprototyp lässt sich die Karte jetzt auch direkt in eingebetteten Vorschauen von KI-Werkzeugen bearbeiten; schlägt der Start des Editors fehl, erscheint eine verständliche Fehlermeldung statt einer leeren Fläche.
 - Große Schrift (200 %): Das Einstellungsmenü wächst mit der Schriftgröße, sodass Menüeinträge nicht mehr mitten im Wort umbrechen, und die Anmeldezeile „Anmeldedaten speichern“ läuft nicht mehr über.
 - Plugins: Gefundene Updates bleiben sichtbar, auch nach dem Schmalziehen des Fensters oder dem Wechsel der Kategorie.
 - Einstellungen: Behält Moodle beim Leeren oder Ändern einer Texteinstellung etwas anderes, meldet die KI das jetzt, statt die Änderung als bestätigt zu nennen.

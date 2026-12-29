@@ -178,6 +178,32 @@ void main() {
     expect(built().existsSync(), isFalse);
   });
 
+  test('reserved editor DOM ids in the free HTML are rejected', () async {
+    final path = writePrototype('${app.arbeitsordner}/karte', {'a': chainMap()});
+    final file = File(path);
+    file.writeAsStringSync(
+      file.readAsStringSync().replaceFirst(
+        '<h1>',
+        '<div id="p1"></div><div id="learningmap-editor-map"></div><div id="placesGroup"></div><h1>',
+      ),
+    );
+
+    final answer = await app.ohneFreigabe('lernlandkarte_prototyp', {'datei': path, 'kurs': MoodleDoppel.kurs});
+
+    expect(
+      answer,
+      allOf(
+        contains('Kein Prototyp'),
+        contains('„p1“'),
+        contains('„learningmap-editor-map“'),
+        contains('„placesGroup“'),
+        contains('reserviert'),
+      ),
+      reason: answer,
+    );
+    expect(built().existsSync(), isFalse);
+  });
+
   test('a file that needs the network is an error', () async {
     final path = writePrototype('${app.arbeitsordner}/karte', {'a': chainMap()});
     final file = File(path);

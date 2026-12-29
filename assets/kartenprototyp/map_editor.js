@@ -13,6 +13,7 @@ function moocpMountEditor(options) {
   var started = false;
   var disposed = false;
   var startupTimer = null;
+  var notice = null;
   var cleanups = [];
 
   function cleanup() {
@@ -49,6 +50,19 @@ function moocpMountEditor(options) {
     return node;
   }
 
+  function notifyException(error) {
+    if (disposed) return;
+    if (!started) {
+      fail(error);
+      return;
+    }
+    var reason = String(error && error.message || error || 'Unbekannter Fehler');
+    if (notice) {
+      notice.textContent = 'Hinweis aus dem Karteneditor: ' + reason;
+      notice.hidden = false;
+    }
+  }
+
   // What the editor asks of Moodle. It only renders the style sheet (the mount
   // has its own scoped rules) and would show errors in a dialog.
   modules['core/templates'] = {
@@ -56,7 +70,7 @@ function moocpMountEditor(options) {
     renderForPromise: function () { return Promise.resolve({ html: '', js: '' }); },
     replaceNode: function () {}
   };
-  modules['core/notification'] = { exception: fail, saveCancel: function () {} };
+  modules['core/notification'] = { exception: notifyException, saveCancel: function () {} };
   modules['core/str'] = { get_strings: function () { return Promise.resolve([]); } };
 
   function styles(state) {
@@ -78,6 +92,7 @@ function moocpMountEditor(options) {
       + scope + ' .learningmap-selected{stroke:green}'
       + scope + ' .learningmap-selected-activity-selector{stroke-dasharray:10}'
       + scope + ' #learningmap-activity-setting{display:none;padding:.5em;border:1px solid;margin:.5em 0}'
+      + scope + ' .moocp-editor-notice{margin:.5em 0;padding:.5em .75em;border:1px solid #b42318;border-radius:4px;background:#fef3f2;color:#7a271a}'
       + scope + ' label{display:inline;margin-right:1em}'
       + scope + ' [hidden]{display:none !important}';
   }
@@ -219,6 +234,7 @@ function moocpMountEditor(options) {
     var state = options.state, height = options.height;
     container.replaceChildren();
     html('style', {}, container).textContent = styles(state);
+    notice = html('div', { 'class': 'moocp-editor-notice', role: 'alert', hidden: '' }, container);
     var map = html('div', { id: 'learningmap-editor-map', 'class': 'learningmap-mapcontainer' }, container);
     var panel = html('div', { id: 'learningmap-activity-setting' }, container);
     var nameLabel = html('label', {}, panel);

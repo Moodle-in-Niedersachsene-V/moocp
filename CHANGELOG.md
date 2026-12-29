@@ -70,6 +70,7 @@
 - Abgeben aus Elementen: Die KI prüft und erneuert auf Wunsch alle Abgabebausteine eines Kurses, sagt, wo einer fehlt, und wenn Ihr Moodle damit nicht erprobt ist.
 
 ### 🐛 Fehlerbehebungen
+- Tests: Beim Einschalten von Abschlussbedingungen meldet die Rückleseprobe jetzt Erfolg, auch wenn Moodle die Abschlussfelder danach sperrt.
 - Hauptfenster: Ein Fehler beim Aufbau der Oberfläche führt nicht mehr zu einer Endlosschleife im Protokoll, durch die das Fenster einfriert.
 - Große Schrift (200 %): Das Einstellungsmenü wächst mit der Schriftgröße, sodass Menüeinträge nicht mehr mitten im Wort umbrechen, und die Anmeldezeile „Anmeldedaten speichern“ läuft nicht mehr über.
 - Plugins: Gefundene Updates bleiben sichtbar, auch nach dem Schmalziehen des Fensters oder dem Wechsel der Kategorie.

@@ -317,6 +317,10 @@ Iterable<String> _hints(_Variant v, Set<int> hidden, Set<int> missing) sync* {
       }
     }
   }
+  if (draft.look['hidepaths'] == true) {
+    yield 'wege_verbergen ist aktiv: Ins Hintergrundbild gemalte Wege sehen Lernende von Anfang an, '
+        'und beim Verschieben von Orten im Editor bleiben gemalte Linien stehen.';
+  }
   final planned = [
     for (final o in places)
       if (o.activity == null) o.id,

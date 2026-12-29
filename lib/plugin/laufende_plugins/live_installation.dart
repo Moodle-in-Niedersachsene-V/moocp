@@ -2,7 +2,7 @@ part of '../laufende_plugins.dart';
 
 class _InstallationWartet implements Exception {}
 
-const _replaceMaxAttempts = 10;
+const _replaceMaxAttempts = 20;
 const _replaceMaxDelay = Duration(milliseconds: 300);
 const _replaceBackoffSteps = <Duration>[
   Duration(milliseconds: 25),

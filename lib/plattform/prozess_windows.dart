@@ -16,9 +16,14 @@ import 'package:ffi/ffi.dart';
 /// Process-table entry with parent PID and optional start token (creation time).
 typedef ProcessTableEntry = ({int parentPid, String? startToken});
 
+/// Result of a Windows process-table snapshot, including any requested target
+/// PIDs where `OpenProcess` failed with `ERROR_ACCESS_DENIED`.
+typedef WindowsProcessTableResult = ({Map<int, ProcessTableEntry> table, Set<int> deniedPids});
+
 const _th32csSnapProcess = 0x00000002;
 const _processQueryLimitedInformation = 0x1000;
 const _stillActive = 259;
+const _errorAccessDenied = 5;
 const _errorInvalidParameter = 87;
 
 final class _ProcessEntry32W extends Struct {
@@ -69,7 +74,9 @@ typedef _GetLastErrorC = Uint32 Function();
 typedef _GetLastErrorDart = int Function();
 
 /// Lazy kernel32 bindings for process enumeration; never instantiated on
-/// non-Windows platforms.
+/// non-Windows platforms. `OpenProcess` and `GetLastError` use `isLeaf: true`
+/// so Dart VM transitions cannot overwrite the thread-local Win32 error code
+/// between the two calls.
 class _Kernel32Process {
   _Kernel32Process() : _lib = DynamicLibrary.open('kernel32.dll');
 
@@ -78,13 +85,17 @@ class _Kernel32Process {
   late final createSnapshot = _lib.lookupFunction<_CreateSnapshotC, _CreateSnapshotDart>('CreateToolhelp32Snapshot');
   late final process32First = _lib.lookupFunction<_Process32WC, _Process32WDart>('Process32FirstW');
   late final process32Next = _lib.lookupFunction<_Process32WC, _Process32WDart>('Process32NextW');
-  late final openProcess = _lib.lookupFunction<_OpenProcessC, _OpenProcessDart>('OpenProcess');
+  late final openProcess = _lib.lookupFunction<_OpenProcessC, _OpenProcessDart>('OpenProcess', isLeaf: true);
   late final getExitCodeProcess = _lib.lookupFunction<_GetExitCodeProcessC, _GetExitCodeProcessDart>(
     'GetExitCodeProcess',
+    isLeaf: true,
   );
-  late final getProcessTimes = _lib.lookupFunction<_GetProcessTimesC, _GetProcessTimesDart>('GetProcessTimes');
-  late final closeHandle = _lib.lookupFunction<_CloseHandleC, _CloseHandleDart>('CloseHandle');
-  late final getLastError = _lib.lookupFunction<_GetLastErrorC, _GetLastErrorDart>('GetLastError');
+  late final getProcessTimes = _lib.lookupFunction<_GetProcessTimesC, _GetProcessTimesDart>(
+    'GetProcessTimes',
+    isLeaf: true,
+  );
+  late final closeHandle = _lib.lookupFunction<_CloseHandleC, _CloseHandleDart>('CloseHandle', isLeaf: true);
+  late final getLastError = _lib.lookupFunction<_GetLastErrorC, _GetLastErrorDart>('GetLastError', isLeaf: true);
 }
 
 _Kernel32Process? _kernel32;
@@ -93,13 +104,39 @@ _Kernel32Process? _kernel32;
 int get windowsProcessEntry32WSize => sizeOf<_ProcessEntry32W>();
 
 /// Formats a Win32 `FILETIME` pair ([lowDateTime], [highDateTime]) into the
-/// unsigned 64-bit 100-nanosecond tick count string matching PowerShell's
-/// `CreationDate.ToFileTimeUtc()`. Returns null when both parts are zero.
+/// unsigned 64-bit 100-nanosecond tick count truncated to microsecond
+/// precision (`(ticks ~/ 10) * 10`).
+///
+/// Truncating to microseconds ensures compatibility with pending updates stored
+/// by previous releases using PowerShell `Win32_Process.CreationDate.ToFileTimeUtc()`,
+/// whose CIM datetime has microsecond resolution. Returns null when both parts
+/// are zero.
 String? formatWindowsFileTime(int lowDateTime, int highDateTime) {
   final low = lowDateTime & 0xFFFFFFFF;
   final high = highDateTime & 0xFFFFFFFF;
   if (low == 0 && high == 0) return null;
-  return '${(high << 32) | low}';
+  final ticks = (high << 32) | low;
+  return '${(ticks ~/ 10) * 10}';
+}
+
+/// Builds a WQL filter expression matching only [pids] for the narrow
+/// `ERROR_ACCESS_DENIED` CIM fallback.
+String windowsCimPidFilter(Iterable<int> pids) => pids.map((pid) => 'ProcessId=$pid').join(' OR ');
+
+/// Parses `<pid> <filetime|unknown>` lines from the narrow CIM fallback output.
+/// A present key with a null value means the process exists but its creation
+/// time was unavailable (must not be treated as exited).
+Map<int, String?> parseWindowsCimStartTimes(String stdout) {
+  final result = <int, String?>{};
+  for (final line in stdout.split('\n')) {
+    final m = RegExp(r'^\s*(\d+)\s+(\S+)\s*$').firstMatch(line);
+    if (m == null) continue;
+    final pid = int.parse(m.group(1)!);
+    final raw = m.group(2)!;
+    final ticks = int.tryParse(raw);
+    result[pid] = ticks != null && ticks > 0 ? '${(ticks ~/ 10) * 10}' : null;
+  }
+  return result;
 }
 
 /// Returns [rootPid] and all transitive descendant PIDs found in [parentByPid].
@@ -123,7 +160,8 @@ Set<int> collectDescendantPids(Map<int, int> parentByPid, int rootPid) {
   return family;
 }
 
-/// Reads the live Windows process table via `kernel32.dll`.
+/// Reads the live Windows process table via `kernel32.dll`, also reporting any
+/// requested [targetPids] where `OpenProcess` failed with `ERROR_ACCESS_DENIED`.
 ///
 /// Only PID, parent PID, and creation time are read. When [targetPids] is
 /// provided, `OpenProcess`/`GetExitCodeProcess`/`GetProcessTimes` are called
@@ -133,9 +171,15 @@ Set<int> collectDescendantPids(Map<int, int> parentByPid, int rootPid) {
 /// (`ERROR_INVALID_PARAMETER`) are omitted from the returned table.
 ///
 /// Returns null if the snapshot cannot be created or read.
-Map<int, ProcessTableEntry>? windowsProcessTable({Set<int>? targetPids, int? rootPid}) {
+WindowsProcessTableResult? windowsProcessTableWithDenied({Set<int>? targetPids, int? rootPid}) {
   try {
     final k = _kernel32 ??= _Kernel32Process();
+    final openProcess = k.openProcess;
+    final getLastError = k.getLastError;
+    final getExitCodeProcess = k.getExitCodeProcess;
+    final getProcessTimes = k.getProcessTimes;
+    final closeHandle = k.closeHandle;
+
     final snapshot = k.createSnapshot(_th32csSnapProcess, 0);
     if (snapshot == -1) return null;
     try {
@@ -162,6 +206,7 @@ Map<int, ProcessTableEntry>? windowsProcessTable({Set<int>? targetPids, int? roo
           for (final MapEntry(key: pid, value: parentPid) in parentByPid.entries)
             pid: (parentPid: parentPid, startToken: null),
         };
+        final deniedPids = <int>{};
 
         final creation = arena<_FileTime>();
         final exit = arena<_FileTime>();
@@ -171,34 +216,42 @@ Map<int, ProcessTableEntry>? windowsProcessTable({Set<int>? targetPids, int? roo
 
         for (final pid in pidsToInspect) {
           if (pid == 0) continue;
-          final handle = k.openProcess(_processQueryLimitedInformation, 0, pid);
+          final handle = openProcess(_processQueryLimitedInformation, 0, pid);
           if (handle == 0) {
-            if (k.getLastError() == _errorInvalidParameter) {
+            final err = getLastError();
+            if (err == _errorInvalidParameter) {
               result.remove(pid);
+            } else if (err == _errorAccessDenied && targetPids != null) {
+              deniedPids.add(pid);
             }
             continue;
           }
           try {
-            if (k.getExitCodeProcess(handle, exitCode) != 0 && exitCode.value != _stillActive) {
+            if (getExitCodeProcess(handle, exitCode) != 0 && exitCode.value != _stillActive) {
               result.remove(pid);
               continue;
             }
-            if (k.getProcessTimes(handle, creation, exit, kernel, user) != 0) {
+            if (getProcessTimes(handle, creation, exit, kernel, user) != 0) {
               final token = formatWindowsFileTime(creation.ref.dwLowDateTime, creation.ref.dwHighDateTime);
               if (token != null) {
                 result[pid] = (parentPid: parentByPid[pid]!, startToken: token);
               }
             }
           } finally {
-            k.closeHandle(handle);
+            closeHandle(handle);
           }
         }
-        return result;
+        return (table: result, deniedPids: deniedPids);
       });
     } finally {
-      k.closeHandle(snapshot);
+      closeHandle(snapshot);
     }
   } catch (_) {
     return null;
   }
 }
+
+/// Convenience wrapper returning only the process table map from
+/// [windowsProcessTableWithDenied].
+Map<int, ProcessTableEntry>? windowsProcessTable({Set<int>? targetPids, int? rootPid}) =>
+    windowsProcessTableWithDenied(targetPids: targetPids, rootPid: rootPid)?.table;

@@ -9,12 +9,19 @@ typedef ProcessTableReader = Future<Map<int, ProcessTableEntry>?> Function({Set<
 /// command lines or environments. Start tokens distinguish a process from a
 /// later process with a reused PID, even across reboots.
 ///
-/// On Windows, uses native Win32 FFI (`windowsProcessTable`) instead of
-/// spawning PowerShell. On Linux/macOS, uses `ps` (plus `/proc/<pid>/stat` on
-/// Linux).
+/// On Windows, uses native Win32 FFI (`windowsProcessTableWithDenied`) instead
+/// of spawning PowerShell. Only if a requested `targetPid` fails `OpenProcess`
+/// with `ERROR_ACCESS_DENIED` (e.g. a saved PID reused by a SYSTEM service
+/// after reboot) does it fall back once to a targeted CIM query for just those
+/// denied PIDs. On Linux/macOS, uses `ps` (plus `/proc/<pid>/stat` on Linux).
 Future<Map<int, ProcessTableEntry>?> defaultPluginProcessTable({Set<int>? targetPids, int? rootPid}) async {
   if (Platform.isWindows) {
-    return windowsProcessTable(targetPids: targetPids, rootPid: rootPid);
+    final snapshot = windowsProcessTableWithDenied(targetPids: targetPids, rootPid: rootPid);
+    if (snapshot == null) return null;
+    if (targetPids != null && snapshot.deniedPids.isNotEmpty) {
+      await _fillDeniedWindowsStartTimes(snapshot.table, snapshot.deniedPids);
+    }
+    return snapshot.table;
   }
   try {
     final r = await prozessAusfuehren('ps', ['-axo', 'pid=,ppid=,lstart='], dazu: {'LC_ALL': 'C'});
@@ -71,6 +78,39 @@ bool isProcessFamilyExited(Map<int, String> processes, Map<int, ProcessTableEntr
     }
   }
   return true;
+}
+
+/// Narrow fallback for Windows `targetPids` where `OpenProcess` returned
+/// `ERROR_ACCESS_DENIED`: queries only those PIDs via CIM so a reused SYSTEM
+/// PID can be distinguished by its creation time instead of blocking forever.
+/// Never treats a failed query as exited.
+Future<void> _fillDeniedWindowsStartTimes(Map<int, ProcessTableEntry> table, Set<int> deniedPids) async {
+  final filter = windowsCimPidFilter(deniedPids);
+  try {
+    final r = await prozessAusfuehren('powershell', [
+      '-NoProfile',
+      '-NonInteractive',
+      '-Command',
+      'Get-CimInstance Win32_Process -Filter "$filter" | '
+          r'ForEach-Object { $t = if ($_.CreationDate) { $_.CreationDate.ToFileTimeUtc() } else { "unknown" }; "$($_.ProcessId) $t" }',
+    ]);
+    if (r.exitCode != 0) return;
+    final startTimes = parseWindowsCimStartTimes('${r.stdout}');
+    for (final pid in deniedPids) {
+      if (!startTimes.containsKey(pid)) {
+        // Query succeeded and PID is absent -> process already exited.
+        table.remove(pid);
+        continue;
+      }
+      final token = startTimes[pid];
+      final existing = table[pid];
+      if (token != null && existing != null) {
+        table[pid] = (parentPid: existing.parentPid, startToken: token);
+      }
+    }
+  } on ProcessException {
+    // Keep startToken == null (conservative: not treated as exited).
+  }
 }
 
 Future<Map<int, String>?> _pluginProzessFamilie(int pid, {required ProcessTableReader reader}) async {

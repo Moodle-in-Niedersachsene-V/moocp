@@ -84,13 +84,60 @@ void main() {
       expect(windowsProcessEntry32WSize, 568);
     });
 
-    test('formatWindowsFileTime combines low and high 32-bit parts into 64-bit FILETIME string', () {
-      // 0x01DC7AC7_97BE0000 = 134117086577164288 (also exercises bit 31 set in lowDateTime)
-      expect(formatWindowsFileTime(0x97BE0000, 0x01DC7AC7), '134117086577164288');
-      expect(formatWindowsFileTime(1, 0), '1');
-      expect(formatWindowsFileTime(0, 1), '4294967296');
+    test('formatWindowsFileTime truncates 100 ns FILETIME to microsecond precision for PowerShell compatibility', () {
+      // 0x01DC7AC7_97BE0000 = 134117086577164288 (bit 31 set in lowDateTime);
+      // truncated to microsecond resolution (multiple of 10) = 134117086577164280,
+      // matching PowerShell Win32_Process.CreationDate.ToFileTimeUtc().
+      expect(formatWindowsFileTime(0x97BE0000, 0x01DC7AC7), '134117086577164280');
+      // Two 100 ns timestamps within the same microsecond produce the exact same token.
+      expect(
+        formatWindowsFileTime(0x97BE0000 - 8, 0x01DC7AC7),
+        formatWindowsFileTime(0x97BE0000, 0x01DC7AC7),
+      );
+      expect(formatWindowsFileTime(10, 0), '10');
+      expect(formatWindowsFileTime(0, 1), '4294967290');
       expect(formatWindowsFileTime(0, 0), isNull);
     });
+
+    test('windowsCimPidFilter and parseWindowsCimStartTimes handle denied-PID fallback output', () {
+      expect(windowsCimPidFilter([42, 108]), 'ProcessId=42 OR ProcessId=108');
+      final parsed = parseWindowsCimStartTimes('42 134117086577164288\n108 unknown\n');
+      expect(parsed.containsKey(42), isTrue);
+      expect(parsed[42], '134117086577164280');
+      expect(parsed.containsKey(108), isTrue);
+      expect(parsed[108], isNull);
+      expect(parsed.containsKey(999), isFalse);
+    });
+
+    test(
+      'windowsProcessTable reads current process and spawned child on Windows',
+      () async {
+        final selfTable = windowsProcessTable(targetPids: {pid});
+        expect(selfTable, isNotNull);
+        expect(selfTable![pid]?.startToken, isNotNull);
+
+        final child = await Process.start('cmd', ['/c', 'ping -n 30 127.0.0.1 >NUL']);
+        try {
+          final familyTable = windowsProcessTable(rootPid: pid);
+          expect(familyTable, isNotNull);
+          final childEntry = familyTable![child.pid];
+          expect(childEntry, isNotNull);
+          expect(childEntry!.parentPid, pid);
+          expect(childEntry.startToken, isNotNull);
+
+          final childToken = childEntry.startToken!;
+          child.kill(ProcessSignal.sigkill);
+          await child.exitCode;
+
+          final afterTable = windowsProcessTable(targetPids: {child.pid});
+          expect(afterTable, isNotNull);
+          expect(isProcessFamilyExited({child.pid: childToken}, afterTable!), isTrue);
+        } finally {
+          child.kill(ProcessSignal.sigkill);
+        }
+      },
+      skip: Platform.isWindows ? false : 'tests native Win32 FFI process table on Windows',
+    );
 
     test('collectDescendantPids finds transitive children and guards against self-parenting and cycles', () {
       final parentByPid = <int, int>{
@@ -285,7 +332,7 @@ void main() {
       expect(plugins.eintraege.single.beschreibung?.version, '1.1.0');
     });
 
-    test('stops after 10 attempts with 9 progressive waits and leaves update pending when child stays open', () async {
+    test('stops after 20 attempts with 19 progressive waits and leaves update pending when child stays open', () async {
       var exitChecks = 0;
       final delays = <Duration>[];
       final running = await startFakeRunning(
@@ -313,17 +360,13 @@ void main() {
       );
 
       expect(installed, isFalse);
-      expect(exitChecks, 10);
-      expect(delays, const [
-        Duration(milliseconds: 25),
-        Duration(milliseconds: 50),
-        Duration(milliseconds: 100),
-        Duration(milliseconds: 200),
-        Duration(milliseconds: 300),
-        Duration(milliseconds: 300),
-        Duration(milliseconds: 300),
-        Duration(milliseconds: 300),
-        Duration(milliseconds: 300),
+      expect(exitChecks, 20);
+      expect(delays, [
+        const Duration(milliseconds: 25),
+        const Duration(milliseconds: 50),
+        const Duration(milliseconds: 100),
+        const Duration(milliseconds: 200),
+        ...List.filled(15, const Duration(milliseconds: 300)),
       ]);
       expect(running.installationWartet(plugins.eintraege.single), isTrue);
       expect(running.installationFailed('livetest'), isFalse);

@@ -56,7 +56,7 @@ const gruppenwahl = Artbeschreibung(
   mitgeaendert: {
     '': {r'^serializedselectedgroups$', r'^group_\d+_limit$'},
   },
-  beleg: 'ndunand/moodle-mod_choicegroup: mod_form.php, lib.php (choicegroup_add_instance, choicegroup_update_instance); Anlegen im Testkurs noch nicht gemessen',
+  beleg: 'ndunand/moodle-mod_choicegroup: mod_form.php, lib.php (choicegroup_add_instance, choicegroup_update_instance); Anlegen und Erweitern im Testkurs gemessen',
 );
 
 const _collaboraDisplay = Einstellung.gesperrt('Die App setzt die Anzeige nur beim Anlegen.');
@@ -86,5 +86,5 @@ const collabora = Artbeschreibung(
   sicherungstexte: [],
   ungeleseneTexte: null,
   beleg: 'mod_collabora: mod_form.php (Format, Dateimanager und Link zur Vorlage), '
-      'lib.php (add_instance, update_instance, pluginfile). Anlegen im Testkurs noch nicht gemessen.',
+      'lib.php (add_instance, update_instance, pluginfile). Anlegen mit Vorlage im Testkurs gemessen; das Öffnen des Dokuments nicht.',
 );

@@ -38,5 +38,5 @@ const bildergalerie = Artbeschreibung(
   sicherungstexte: [],
   ungeleseneTexte: null,
   beleg: 'open-lms-open-source/moodle-mod_lightboxgallery: mod_form.php, lib.php '
-      '(lightboxgallery_add_instance, lightboxgallery_update_instance); Anlegen im Testkurs noch nicht gemessen',
+      '(lightboxgallery_add_instance, lightboxgallery_update_instance); Anlegen im Testkurs gemessen',
 );

@@ -211,7 +211,7 @@ Für die Pflege am selben Kursmodul liest du die Gruppenwahl frisch und benutzt 
 - **Bilder hinzufügen (`hinzufuegen`):** Nur Bilddateien aus dem Arbeitsordner (PNG, JPG, GIF, SVG; kein ZIP). Gleiche Dateinamen lehnt die App vorab ab, weil Moodle sie beim Hochladen still überspringt.
 - **Bilder ersetzen (`ersetzen`):** Im Plugin nur als Löschen und Neu-Hochladen möglich. Die neue Datei braucht dieselbe Dateiendung wie das Zielbild; die App sichert das bisherige Bild vor dem Löschen im Arbeitsordner und nennt den Pfad im Fehlerfall. Die Freigabe fragt immer ab Stufe „mittel“ (wie Löschen) und warnt, dass bisherige Beschriftung und Schlagwörter verloren gehen; die Beschriftung setzt die App nach Möglichkeit wieder oder auf den neuen Text. Eine eigene Lösch-Operation ohne Ersatz bietet die App nicht an; einzelne Bilder löscht die Lehrkraft in Moodle.
 - **Beschriftungen (`beschriftung`)** sind reiner Text ohne HTML. **Reihenfolge (`sortierung`)** ändert ausschließlich `sortby` (Dateiname, Beschriftung oder natürlich) – versprich nie eine freie Sortierung.
-- **Noch nicht auf einer Testinstanz gemessen:** Anlegen, Bild-Upload, Ersetzen, Beschriftungen, `sortby` und der reine Betrachtungsmodus beruhen auf dem Quelltext des Plugins; die Lehrkraft prüft die tatsächliche Darstellung und den Zugriff vor dem Einsatz in Moodle.
+- **Nicht aus Sicht von Lernenden gemessen:** Anlegen, Bild-Upload, Ersetzen, Beschriftungen, `sortby` und der reine Betrachtungsmodus sind auf einer Testinstanz geprüft; Darstellung und Zugriff prüft die Lehrkraft vor dem Einsatz in Moodle.
 
 ### Gruppierungen nach der Wiederherstellung
 

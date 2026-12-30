@@ -25,4 +25,6 @@ Status: gilt. Ergänzt [E3](0003-sperrliste-und-positivliste.md) und [E29](0029-
 - Die Werte der Auswahl `addselect[]` sind keine reinen Zahlen; die Positivliste prüft nur eine kurze Kennung.
 - Eine Textseite hat kein Feld `groupingid`; eine Aufgabe hat es.
 - Löschen von Gruppen und Gruppierungen gibt es nicht; Proben bleiben im Testkurs stehen.
-- Nicht gemessen: das native Anlegen einer Gruppenwahl und die Auswahl einer wiederhergestellten Gruppenwahl im Zielkurs.
+- Eine Gruppenwahl lässt sich nativ mit vorhandenen Gruppen und Obergrenzen anlegen und um Gruppen erweitern.
+- Nach der Übertragung in einen Kurs ohne diese Gruppen ist die Auswahl leer, die Obergrenzen sind weiter erlaubt.
+- Nicht gemessen: die Wirkung der Obergrenzen und der Bestand der Mitgliedschaften aus Sicht von Lernenden.

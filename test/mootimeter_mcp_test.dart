@@ -648,6 +648,21 @@ void main() {
       });
       expect(missingCorrect, contains('mindestens eine richtige Antwort'));
 
+      // A typo fix without "richtig" keeps the marks and published results.
+      page.resultsVisible = true;
+      final typo = await stand.mitFreigabe('mootimeter_seite_setzen', {
+        'cmid': _cmid,
+        'name': _name,
+        'seite': page.id,
+        'optionen': [
+          {'text': 'Schicht 1'},
+          {'text': 'Schicht 2'},
+          {'text': 'Schicht 3'},
+        ],
+      }, ja: true);
+      expect(typo.antwort, contains('verified: true'), reason: typo.antwort);
+      expect(page.options.map((o) => o.isCorrect), [false, true, false]);
+
       final pollWithCorrect = await stand.ohneFreigabe('mootimeter_seite_setzen', {
         'cmid': _cmid,
         'name': _name,

@@ -220,10 +220,13 @@ Future<String> writeMootimeterPage(
         );
       }
       if (effectiveMode == 'quiz' &&
-          pageId == null &&
-          !cleanOptions!.any((o) => o.isCorrect == true)) {
+          cleanOptions != null &&
+          !cleanOptions.indexed.any((o) =>
+              o.$2.isCorrect ??
+              (o.$1 < (existing?.options.length ?? 0) &&
+                  existing!.options[o.$1].isCorrect == true))) {
         throw MoodleFehler(
-          'Eine neue Live-Quiz-Seite braucht mindestens eine richtige Antwort '
+          'Eine Live-Quiz-Seite braucht mindestens eine richtige Antwort '
           '(richtig: true).',
         );
       }
@@ -270,12 +273,20 @@ Future<String> writeMootimeterPage(
   bool expectedAllowDuplicates(_ReadState s) =>
       allowDuplicates ?? s.page?.allowDuplicates ?? false;
 
-  List<MootimeterOptionInput> expectedOptions(_ReadState s) =>
-      cleanOptions ??
-      [
-        for (final opt in s.page?.options ?? const <_OptionState>[])
-          (text: opt.text, isCorrect: opt.isCorrect),
-      ];
+  // An omitted "richtig" keeps what the existing option at that place has.
+  List<MootimeterOptionInput> expectedOptions(_ReadState s) {
+    final before = s.page?.options ?? const <_OptionState>[];
+    return cleanOptions == null
+        ? [for (final opt in before) (text: opt.text, isCorrect: opt.isCorrect)]
+        : [
+            for (final (i, opt) in cleanOptions.indexed)
+              (
+                text: opt.text,
+                isCorrect: opt.isCorrect ??
+                    (i < before.length ? before[i].isCorrect : false),
+              ),
+          ];
+  }
 
   String expectedQuestion(_ReadState s) =>
       cleanQuestion ?? s.page?.question ?? '';
@@ -389,7 +400,7 @@ Future<String> writeMootimeterPage(
                   '${expectedAllowDuplicates(s) ? 'erlaubt' : 'nicht erlaubt'}',
             if (cleanOptions != null)
               'Antwortoptionen (${cleanOptions.length}): '
-                  '${cleanOptions.map((o) => effectiveMode == 'quiz' && o.isCorrect == true ? '${o.text} [richtig]' : o.text).join(' · ')}',
+                  '${expectedOptions(s).map((o) => effectiveMode == 'quiz' && o.isCorrect == true ? '${o.text} [richtig]' : o.text).join(' · ')}',
           ],
           vergleich: const [],
           ab: pageId == null
@@ -399,22 +410,30 @@ Future<String> writeMootimeterPage(
           ohneEntscheidung: 'wird nichts geändert',
         );
       },
-      aktionen: (s) => [
-        Schreibaktion(
+      aktionen: (s) {
+        late final Schreibaktion write;
+        Future<T> accepted<T>(Future<T> request) async {
+          final value = await request;
+          write.teilweise = true;
+          return value;
+        }
+
+        return [
+        write = Schreibaktion(
           pageId == null ? 'Mootimeter-Seite anlegen' : 'Mootimeter-Seite speichern',
           () async => () async {
             await sendWhileEditing(moodle, s.activity.course, () async {
               late int targetPageId;
               List<_OptionState> currentOptions;
               if (pageId == null) {
-                targetPageId = await client.addNewPage(
+                targetPageId = await accepted(client.addNewPage(
                   s.activity.instance,
                   mode!,
-                );
+                ));
                 savedPageId = targetPageId;
                 // Always hide newly created pages immediately (add_new_page
                 // uses the site's default_new_page_visibility).
-                await client.hidePage(targetPageId);
+                await accepted(client.hidePage(targetPageId));
                 if (mode == 'poll' || mode == 'quiz') {
                   // Read back the newly created page to obtain the IDs of the
                   // two default empty options created by hook_after_new_page_created.
@@ -438,68 +457,70 @@ Future<String> writeMootimeterPage(
               // Set anonymousmode BEFORE anything else on new pages (plugin
               // default is off, and it locks after the first answer).
               if (pageId == null || anonymous != null) {
-                await client.storeSetting(
+                await accepted(client.storeSetting(
                   targetPageId,
                   'anonymousmode',
                   expectedAnonymous(s) ? '1' : '0',
-                );
+                ));
               }
               if (cleanQuestion != null) {
-                await client.storeSetting(
+                await accepted(client.storeSetting(
                   targetPageId,
                   'question',
                   cleanQuestion,
-                );
+                ));
               }
               if (visuId != null) {
-                await client.storeVisualization(targetPageId, visuId);
+                await accepted(client.storeVisualization(targetPageId, visuId));
               }
               if (maxAnswers != null) {
-                await client.storeSetting(
+                await accepted(client.storeSetting(
                   targetPageId,
                   'maxanswersperuser',
                   '$maxAnswers',
-                );
+                ));
               }
               if (maxInputs != null) {
-                await client.storeSetting(
+                await accepted(client.storeSetting(
                   targetPageId,
                   'maxinputsperuser',
                   '$maxInputs',
-                );
+                ));
               }
               if (allowDuplicates != null) {
-                await client.storeSetting(
+                await accepted(client.storeSetting(
                   targetPageId,
                   'allowduplicateanswers',
                   allowDuplicates ? '1' : '0',
-                );
+                ));
               }
               if (cleanOptions != null) {
                 final effectiveMode = s.page?.tool ?? mode!;
+                final options = expectedOptions(s);
                 final optionIds = [for (final o in currentOptions) o.id];
                 while (optionIds.length < cleanOptions.length) {
-                  optionIds.add(await client.newAnswerOption(targetPageId));
+                  optionIds.add(await accepted(client.newAnswerOption(targetPageId)));
                 }
                 for (var i = 0; i < cleanOptions.length; i++) {
-                  await client.storeOptionText(
+                  await accepted(client.storeOptionText(
                     targetPageId,
                     optionIds[i],
                     cleanOptions[i].text,
-                  );
+                  ));
                   if (effectiveMode == 'quiz') {
-                    await client.storeOptionCorrect(
+                    await accepted(client.storeOptionCorrect(
                       targetPageId,
                       optionIds[i],
-                      cleanOptions[i].isCorrect == true,
-                    );
+                      options[i].isCorrect == true,
+                    ));
                   }
                 }
               }
             });
           },
         ),
-      ],
+        ];
+      },
       pruefen: (s) async {
         final id = savedPageId;
         if (id == null) {
@@ -516,11 +537,13 @@ Future<String> writeMootimeterPage(
         if (pageId == null && !actual.hidden) {
           diffs.add('Neue Seite ist nicht verborgen');
         }
-        if (actual.resultsVisible) {
-          diffs.add('Ergebnisfreigabe ist aktiv (soll aus bleiben)');
+        // New pages stay unpublished; on existing ones the teacher decides.
+        if (actual.resultsVisible != (s.page?.resultsVisible ?? false)) {
+          diffs.add('Ergebnisfreigabe weicht ab');
         }
-        if (actual.tool == 'quiz' && actual.correctionVisible) {
-          diffs.add('Auflösung ist aktiv (soll aus bleiben)');
+        if (actual.tool == 'quiz' &&
+            actual.correctionVisible != (s.page?.correctionVisible ?? false)) {
+          diffs.add('Auflösung weicht ab');
         }
         if (actual.question != expectedQuestion(s)) {
           diffs.add('Frage weicht ab');
@@ -559,7 +582,7 @@ Future<String> writeMootimeterPage(
               }
               if (actual.tool == 'quiz' &&
                   actual.options[i].isCorrect !=
-                      (cleanOptions[i].isCorrect == true)) {
+                      (expectedOptions(s)[i].isCorrect == true)) {
                 diffs.add('Option ${i + 1}: Richtig-Markierung weicht ab');
               }
             }

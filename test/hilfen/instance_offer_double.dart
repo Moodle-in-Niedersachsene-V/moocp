@@ -12,7 +12,8 @@ import 'moodle_doppel.dart';
 /// Subsection and question bank are never listed there, also in Moodle.
 const allChooserModules = {
   'assign', 'board', 'book', 'checklist', 'choice', 'choicegroup', 'collabora', 'data', 'feedback', 'folder', 'forum', 'glossary', 'h5pactivity', 'kanban', 'label', 'lesson', 'questionnaire', //
-  'learningmap', 'lightboxgallery', 'page', 'quiz', 'resource', 'scorm', 'subcourse', 'url', 'wiki', 'workshop',
+  'learningmap', 'lightboxgallery', 'page', 'quiz', 'resource', 'scorm', 'subcourse', 'url', 'wiki', 'workshop', //
+  'etherpadlite', 'hotquestion', 'mootimeter', 'ratingallocate',
 };
 
 class InstanceOfferDouble extends CourseBadgeDouble {

@@ -1,6 +1,6 @@
 ---
 name: moodle
-description: "Moodle-Kurse mit moocp lesen und bearbeiten: Textfelder, Textseiten, Aufgaben, Verzeichnisse, Dateien, Links, Unterabschnitte, Bücher, Fortschrittslisten, Befragungen, Abstimmungen, Feedbacks, Foren, Glossare, Lektionen, Workshops, Datenbanken, Wikis, Boards, Kanban-Boards, Lernlandkarten anlegen, ändern, verschieben, verbergen, löschen; Forenbeiträge, Ankündigungen schreiben; Bilder, Zeichnungen; Bewertungsraster, Notenstufen; Kursbadges; Kurse planen (Planungsgespräch, „grill mich“). Immer verwenden bei Moodle-URLs (course/view.php, mod/assign, mod/page, mod/wiki, mod/forum, mod/board, mod/kanban, mod/learningmap, modedit.php) oder wenn von Moodle, Kurs, Lernsituation, Kapitel, Abschnitt, Aufgabe, Arbeitsauftrag, Textfeld, Textseite oder Verzeichnis die Rede ist, auch ohne „Moodle“. Auch PDF, ODT, DOCX übernehmen. Didaktische Entwürfe: Skill lernsituation, Tests und Fragen: moodle-fragen. Nicht verwenden für Serveradministration, Plugin-Entwicklung, Noten, Bewertungen einzelner Lernender oder Abgaben."
+description: "Moodle-Kurse mit moocp lesen und bearbeiten: Textfelder, Textseiten, Aufgaben, Verzeichnisse, Dateien, Links, Unterabschnitte, Bücher, Fortschrittslisten, Befragungen, Abstimmungen, Feedbacks, Foren, Glossare, Lektionen, Workshops, Datenbanken, Wikis, Boards, Kanban-Boards, Lernlandkarten, Mootimeter (Mentimeter, Live-Quiz, Wortwolke, Echtzeitbefragung) anlegen, ändern, verschieben, verbergen, löschen; Forenbeiträge, Ankündigungen schreiben; Bilder, Zeichnungen; Bewertungsraster, Notenstufen; Kursbadges; Kurse planen (Planungsgespräch, „grill mich“). Immer verwenden bei Moodle-URLs (course/view.php, mod/…, modedit.php) oder wenn von Moodle, Kurs, Lernsituation, Kapitel, Abschnitt, Aufgabe, Arbeitsauftrag, Textfeld, Textseite oder Verzeichnis die Rede ist, auch ohne „Moodle“. Auch PDF, ODT, DOCX übernehmen. Didaktische Entwürfe: Skill lernsituation, Tests und Fragen: moodle-fragen. Nicht verwenden für Serveradministration, Plugin-Entwicklung, Noten, Bewertungen einzelner Lernender oder Abgaben."
 ---
 
 # Moodle-Kurse über die App bearbeiten
@@ -698,6 +698,35 @@ Lektion (`lesson`, ihre Seiten mit `lektion_aendern`, `references/bearbeiten.md`
 (`subcourse`, Zielkurs mit Nummer und Name, `references/bearbeiten.md`) und
 Lernlandkarte (`learningmap`), die du anlegst und umgestaltest
 (`references/lernlandkarte.md`).
+
+Gerechte Verteilung (`ratingallocate`) braucht beim Anlegen das vereinbarte
+Wahlverfahren (`strategy`) sowie Beginn und Ende (`accesstimestart`,
+`accesstimestop`, `JJJJ-MM-TT HH:MM` in Moodle-Zeit). Besprich vorher, ob
+Moodle nach Wahlende automatisch zuteilen soll (`runalgorithmbycron`, Vorgabe
+aus). Themen und Kapazitäten pflegst du danach mit `verteilung_thema_setzen`.
+Die Lehrkraft veröffentlicht die Zuteilung in Moodle.
+
+Mootimeter (`mootimeter`) bietest du als Option an, wenn nach Mootimeter,
+Mentimeter, einer Echtzeitbefragung, Live-Umfrage, schnellen Umfrage, einer
+Wortwolke (Begriffe sammeln, Assoziationen) oder einem Live-Quiz / Livequiz /
+Quiz gefragt wird (sofern die Instanz das Modul anbietet). Bei Anfragen nach
+Mootimeter oder Mentimeter gib eine kurze Übersicht über alle drei Modi
+(`poll` Echtzeitbefragung, `wordcloud` Wortwolke, `quiz` ausgewertetes
+Live-Quiz). Bei Anfragen nach einem Quiz oder Test bleibt der gewöhnliche
+Moodle-Test (`quiz`) weiterhin als Option stehen. Unterstützte Modi nennt
+`mootimeter_lesen` (`unterstuetzte_modi`). Lege die Aktivität mit
+`aktivitaet_anlegen` an und richte die Seiten danach mit
+`mootimeter_seite_setzen` ein (`references/bearbeiten.md`): neue Seiten bleiben
+verborgen und anonym (Vorgabe); Seitenfreigabe, Ergebnisanzeige und Auflösung
+steuert die Lehrkraft im Unterricht in Moodle.
+
+Dringende Frage (`hotquestion`) legst du mit dem Aufgabentext in der
+Beschreibung an. Den Aufgabentext kannst du später am selben Kursmodul pflegen.
+Für die Optionen zur Namensanzeige lies `references/bearbeiten.md`.
+
+Etherpad Lite (`etherpadlite`) legst du verborgen an. Name, Beschreibung und
+Gruppenmodus lassen sich auch am bestehenden Pad ändern. Lies dazu
+`references/bearbeiten.md`.
 
 Collabora (`collabora`) legst du verborgen mit einer Vorlagendatei an. An
 bestehenden Aktivitäten pflegst du Gruppenmodus, Gruppierung und Voraussetzungen

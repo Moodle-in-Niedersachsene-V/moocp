@@ -2,6 +2,7 @@ import 'dart:io';
 import 'package:html/parser.dart' as html_parser;
 import 'package:path/path.dart' as p;
 import '../artbeschreibung/arten.dart' show Aendern, artbeschreibung, artenMit, optionsOnlyTypes, gruppenFelder;
+import '../artbeschreibung/etherpad.dart';
 import '../artbeschreibung/forum.dart' show singleDiscussionNote;
 import '../codeausnahme.dart';
 import '../elemente.dart';
@@ -99,7 +100,11 @@ class Aenderung {
 
   /// Whether this change can delete data of learners: then approval is asked at
   /// every level (E20).
-  bool get loescht => loeschende(vorab.modul, gesetzt).isNotEmpty || tauschtPaket;
+  bool get loescht => loeschende(vorab.modul, gesetzt).isNotEmpty || tauschtPaket ||
+      mayDeleteEtherpadGroupPads;
+
+  bool get mayDeleteEtherpadGroupPads =>
+      etherpadDeletesGroupPads(vorab.modul, gruppenStand['groupmode'], gruppenWahl['groupmode']);
 
   /// Moodle resets what learners have begun once the package is another one.
   bool get tauschtPaket {
@@ -364,8 +369,10 @@ Future<Aenderung?> ordnerVorbereiten(
   // vergleichen so einheitlich gegen wertIn, und ein neu auftauchendes oder
   // verschwindendes Feld bricht weiter sicher ab.
   String? droppedRangesHint;
+  final trackGroups = artenMit(Aendern.nurGruppen).contains(vorab.modul) ||
+      const {'choicegroup', 'etherpadlite'}.contains(vorab.modul);
   final gruppenStand = <String, String?>{
-    if (artenMit(Aendern.nurGruppen).contains(vorab.modul) || vorab.modul == 'choicegroup')
+    if (trackGroups)
       for (final k in gruppenFelder) k: wertIn(vorab.felder, k),
   };
   gruppierungPruefen(vorab.form, einstellungen['groupingid'], vorab.kurs);
@@ -398,7 +405,7 @@ Future<Aenderung?> ordnerVorbereiten(
     }
   }
   final gruppenWahl = <String, String?>{
-    if (artenMit(Aendern.nurGruppen).contains(vorab.modul) || vorab.modul == 'choicegroup')
+    if (trackGroups)
       for (final k in gruppenFelder) k: wertIn(probeFelder, k),
   };
   final wahlSoll = wahlgruppenWerte(probeFelder);
@@ -471,6 +478,9 @@ Future<Aenderung?> ordnerVorbereiten(
     if (s.entfernt case final weg? when weg.isNotEmpty) einzelheiten.add('Entfernt: ${weg.join(', ')}');
   }
   if (ziel.art == Zielart.aktivitaet) einzelheiten.addAll(folgen(vorab.modul, probeSetzen));
+  if (etherpadDeletesGroupPads(vorab.modul, gruppenStand['groupmode'], gruppenWahl['groupmode'])) {
+    einzelheiten.add(etherpadGroupPadWarning);
+  }
   if (vorab.modul == 'forum' && wertIn(probeFelder, 'type') == 'single') einzelheiten.add(singleDiscussionNote);
   if (paketAenderung.isNotEmpty) {
     final paket = artbeschreibung(vorab.modul)!.paket!;

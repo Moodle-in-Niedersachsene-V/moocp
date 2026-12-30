@@ -5,6 +5,7 @@ import 'aufgabe.dart';
 import 'befragung.dart';
 import 'bildergalerie.dart';
 import 'datenbank.dart';
+import 'etherpad.dart';
 import 'feedback.dart';
 import 'forum.dart';
 import 'fortschrittsliste.dart';
@@ -12,10 +13,13 @@ import 'gemeinsam.dart';
 import 'glossar.dart';
 import 'gruppen.dart';
 import 'h5p.dart';
+import 'hot_question.dart';
 import 'inhalte.dart';
 import 'lektion.dart';
 import 'lernlandkarte.dart';
+import 'mootimeter.dart';
 import 'quiz.dart';
+import 'ratingallocate.dart';
 import 'scorm.dart';
 import 'unterkurs.dart';
 import 'workshop.dart';
@@ -54,6 +58,10 @@ final List<Artbeschreibung> artbeschreibungen = List.unmodifiable([
   gruppenwahl,
   collabora,
   bildergalerie,
+  etherpad,
+  hotQuestion,
+  ratingallocate,
+  mootimeter,
 ]);
 
 /// Null: unbekannte Aktivitätsart.

@@ -102,6 +102,54 @@ Wofür welcher Test und welcher Fragetyp taugt, steht im Skill `moodle-fragen` (
 
 **Bewährt für** den Vergleich mehrerer Ansichten, etwa von zwei Musteraufbauten zu demselben Versuch. **Denkbar auch** als Bildstrecke, zu der Lernende im Arbeitsblatt die Arbeitsschritte begründen. **Grenzen:** Die App legt die Galerie mit Beschreibung und Anzeigeoptionen verborgen an (Kommentare, öffentlicher Zugriff und RSS aus, soweit angeboten) und pflegt Bilder aus dem Arbeitsordner, Beschriftungen, Sortierung (`sortby`: Dateiname, Beschriftung oder natürlich; keine freie Einzelreihenfolge) sowie den reinen Betrachtungsmodus über `galerie_lesen` und `galerie_aendern`, solange Kommentare ausgeschaltet sind. Eine eigene Lösch-Operation gibt es nicht; Ersetzen löscht und lädt neu (Schlagwörter gehen verloren). Darstellung und Zugriff prüft die Lehrkraft vor dem Einsatz in Moodle. **Papier und Gerät:** Am Gerät die Bilder betrachten und die Beobachtungen auf einem Arbeitsblatt festhalten. Für eine reine Papierfassung die benötigten Ansichten nummeriert auf das Blatt setzen. **Im Plan** stehen Bildauswahl, Herkunft, Betrachtungsauftrag, Beschriftungen und Sortierung.
 
+### Gerechte Verteilung (`ratingallocate`)
+
+**Bewährt für** die Wahl von Referatsthemen oder Projektangeboten mit begrenzten
+Plätzen. **Am Gerät** können Lernende ihre Wünsche innerhalb einer vereinbarten
+Frist abgeben. **Auf Papier** kann die Themenliste mit Kapazitäten als
+Planungsblatt dienen. **Gemischt** kann die Klasse die Themen anhand des
+Planungsblatts besprechen und anschließend in Moodle wählen. Vereinbare das
+Wahlverfahren und ob Moodle nach Fristende automatisch zuteilt. Die Lehrkraft
+veröffentlicht die Zuteilung in Moodle.
+
+### Mootimeter (`mootimeter`)
+
+**Bewährt für** Echtzeitbefragungen, Wortwolken und ausgewertete Live-Quizze
+(wie Mentimeter) direkt im Moodle-Kurs – etwa ein Stimmungsbild zum Einstieg,
+Assoziationen als Wortwolke oder eine kurze Live-Wissensfrage mit gemeinsamer
+Auflösung im Plenum (für benotete oder ausführliche Selbsttests bleibt der
+Moodle-Test die passende Wahl). **Am Gerät** stimmen Lernende live ab, reichen
+Begriffe ein oder beantworten eine Quizfrage, während die Lehrkraft die Seite,
+das Ergebnisdiagramm bzw. die Wortwolke und beim Live-Quiz die Auflösung
+freischaltet. **Auf Papier** lassen sich dieselben Impulse als Moderationskarten,
+Begriffssammlung an der Tafel oder Abstimmkarten nutzen. **Gemischt** halten
+Lernende ihre Lösung oder Begriffe zuerst auf dem Arbeitsblatt fest und geben
+sie dann am Gerät ein, um das Kursbild gemeinsam auszuwerten. **Grenzen:** Neue
+Seiten bleiben verborgen und anonym (Vorgabe), Ergebnisfreigabe und Auflösung
+bleiben aus – die Lehrkraft steuert die Freigabe live in Moodle. Antworten und
+Namen liest die App nie.
+
+### Dringende Frage (`hotquestion`)
+
+**Bewährt für** offene Fragen nach einer Erkundung, die der Kurs sammelt und für
+die nächste Stunde priorisiert. **Denkbar auch** als Fragensammlung zu Beginn
+eines Projekts. **Grenzen:** Die App richtet den Aufgabentext und auf Wunsch die
+Optionen zur Namensanzeige ein. Die Lehrkraft prüft die Anzeige in Moodle vorab
+und sieht die Beiträge dort. **Papier und Gerät:** Fragen zuerst einzeln auf
+Karten notieren, dann pro Tisch die offenen Fragen ins Modul übernehmen und
+am Gerät priorisieren. Ohne Geräte lassen sich die Karten sortieren und mit
+Klebepunkten priorisieren.
+
+### Etherpad Lite (`etherpadlite`)
+
+**Bewährt für** einen kurzen gemeinsam geschriebenen Text, etwa eine
+Gruppenzusammenfassung nach dem Versuch. **Denkbar auch** für ein gemeinsames
+Protokoll, das die Gruppe in der Stunde ergänzt. **Grenzen:** Die App richtet
+das Pad ein. Die Lehrkraft prüft in Moodle vorab, ob sich das Pad für den Kurs
+oder die vorgesehenen Gruppen öffnen lässt. **Papier und Gerät:** Stichpunkte
+erst auf Papier sammeln und gemeinsam am Gerät zu einem Text verbinden. Für
+reine Papierarbeit genügt ein gemeinsames Blatt.
+
 ### Collabora (`collabora`)
 
 **Bewährt für** einen gemeinsamen Entwurf mit vorbereiteter Gliederung, etwa ein Versuchsprotokoll mit Feldern für Beobachtung und Auswertung. **Denkbar auch** für eine Tabelle, in der Gruppen Messreihen zusammentragen. **Grenzen:** Die App liest beim Anlegen die gespeicherte Vorlagendatei zurück. Die Lehrkraft prüft vor dem Einsatz das Öffnen des Dokuments, die Bearbeitung und den Zugriff der Gruppen. **Papier und Gerät:** Sammle Beobachtungen zuerst auf Papier und führe sie danach im gemeinsamen Dokument zusammen. Für eine reine Papierfassung dient die vorbereitete Gliederung als Arbeitsblatt. **Im Plan** stehen Auftrag, Inhalt und Format der Vorlage, wer sie bereitstellt oder erstellt, sowie der gewünschte Gruppenzugriff.

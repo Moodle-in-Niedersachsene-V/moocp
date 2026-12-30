@@ -1,6 +1,6 @@
 ---
 name: moodle-fragen
-description: "Fragensammlungen und Tests in Moodle über die App moocp lesen und bearbeiten. Fragen einer Sammlung oder eines Tests auflisten, neue Fragen anlegen, ändern und löschen, Tests aus vorhandenen oder neuen Fragen zusammenstellen, Zufallsfragen einfügen, Fragen mischen, Fragensammlungen und Kategorien anlegen, die Gesamtpunkte eines Tests auf die Summe der Fragenpunkte abgleichen. Diesen Skill verwenden, sobald von einem Test, Quiz, einer Klausur, Fragensammlung, einem Fragenpool, Fragenkatalog, einer Frage, einem Fragetyp, von Multiple Choice, Lückentext, Zuordnung, Wahr-Falsch, Freitext, STACK oder CodeRunner die Rede ist, auch bei berechneten Fragen mit Zufallswerten, Rückmeldebaum oder CAS, bei Programmieraufgaben, bei Zeichnungen in Fragen, oder bei URLs mit mod/quiz, mod/qbank, question/edit.php oder question/type/stack. Nicht verwenden für Testergebnisse, Versuche, Abgaben, Bewertungen und Noten - diese Daten sind tabu. Für Kursstruktur, Abschnitte, Aufgaben und Verzeichnisse den Skill moodle verwenden."
+description: "Fragensammlungen und Tests in Moodle über die App moocp lesen und bearbeiten. Fragen einer Sammlung oder eines Tests auflisten, neue Fragen anlegen, ändern und löschen, Tests aus vorhandenen oder neuen Fragen zusammenstellen, Zufallsfragen einfügen, Fragen mischen, Fragensammlungen und Kategorien anlegen, Testpunkte abgleichen. Diesen Skill verwenden, sobald von einem Test, Quiz, einer Klausur, Fragensammlung, einem Fragenpool, Fragenkatalog, einer Frage, einem Fragetyp, von Multiple Choice, Lückentext, Zuordnung, Wahr-Falsch, Freitext, STACK oder CodeRunner die Rede ist, auch bei berechneten Fragen mit Zufallswerten, Rückmeldebaum oder CAS, bei Programmieraufgaben, bei Zeichnungen in Fragen, oder bei URLs mit mod/quiz, mod/qbank, question/edit.php oder question/type/stack. Nicht verwenden für Testergebnisse, Versuche, Abgaben, Bewertungen und Noten - diese Daten sind tabu. Für Kursstruktur, Abschnitte, Aufgaben und Verzeichnisse den Skill moodle verwenden. Live-Quiz mit Mootimeter: moodle."
 ---
 
 # Moodle: Fragensammlungen und Tests
@@ -16,7 +16,8 @@ Dieser Skill deckt die **Fragen-Seite** von Moodle ab. Für Kursstruktur,
 Abschnitte, Textfelder, Aufgaben und Verzeichnisse ist der Skill **`moodle`**
 zuständig. Wenn ein Auftrag beides berührt („lege eine Lernsituation mit einem
 Abschlusstest an"), nimm für den Abschnitt den anderen Skill und für den Test
-diesen.
+diesen. Ein **Live-Quiz** (Mootimeter, Mentimeter) richtet der Skill `moodle`
+ein; bei „Quiz" ohne nähere Angabe nennst du beides.
 
 | Wofür | Werkzeuge |
 |---|---|

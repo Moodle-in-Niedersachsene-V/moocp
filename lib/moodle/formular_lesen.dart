@@ -197,7 +197,15 @@ class FormularGelesen implements GelesenerStand {
       b.writeln(
         artbeschreibung(modul)?.aendern == Aendern.nurOptionen
             ? 'Prüflücke: Beschreibung und normale Optionen bestehender Aktivitäten sind änderbar. '
-                  '${modul == 'choicegroup' ? 'gruppenauswahl ergänzt vorhandene Kursgruppen und gruppenlimits setzt ihre Obergrenzen. Bilder und Dateien ändern Sie in Moodle.' : 'Galeriebilder, Beschriftungen, Sortierung und Betrachtungsmodus pflegen galerie_lesen und galerie_aendern.'}'
+                  '${switch (modul) {
+                    'choicegroup' => 'gruppenauswahl ergänzt vorhandene Kursgruppen und gruppenlimits setzt ihre Obergrenzen. Bilder und Dateien ändern Sie in Moodle.',
+                    'lightboxgallery' => 'Galeriebilder, Beschriftungen, Sortierung und Betrachtungsmodus pflegen galerie_lesen und galerie_aendern.',
+                    'etherpadlite' => 'Die App liest die Einrichtung des Pads. Pad-Texte sehen und bearbeiten Sie in Moodle.',
+                    'ratingallocate' => 'Themen pflegen verteilung_themen_lesen und verteilung_thema_setzen.',
+                    'mootimeter' => 'Seiten pflegen mootimeter_lesen und mootimeter_seite_setzen.',
+                    'hotquestion' => 'Die App liest die Einrichtung. Fragen und Reaktionen sehen Sie in Moodle.',
+                    _ => '',
+                  }}'
             : 'Prüflücke: Typ „$modul" ändert aendern nur in Gruppenmodus (groupmode), Gruppierung '
                   '(groupingid) und Voraussetzungen (availabilityconditionsjson); alles andere ist gelesen, nicht änderbar. '
                   'Die Verweisprüfung erfasst nur Textfelder; Auswahlfelder werden nicht geprüft.',

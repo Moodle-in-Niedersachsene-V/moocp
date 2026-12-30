@@ -25,6 +25,7 @@ import 'lernlandkarte_entwurf.dart';
 import 'moodle_zugang.dart';
 import 'overall_feedback.dart';
 import 'restricted_activity_creation.dart';
+import 'ratingallocate_settings.dart';
 import 'schreibdatensatz.dart';
 import 'schreiben.dart';
 import 'schutzdienst_uebergabe.dart';
@@ -117,6 +118,12 @@ Future<(String, int?, bool)> aktivitaetAnlegenMitErgebnis(
   }
   final isGallery = typ == 'lightboxgallery';
   final isCollabora = typ == 'collabora';
+  final isEtherpad = typ == 'etherpadlite';
+  final isHotQuestion = typ == 'hotquestion';
+  final isSetupOnly = isEtherpad || isHotQuestion;
+  if (isEtherpad && sichtbar == true) {
+    throw MoodleFehler('Etherpad Lite wird verborgen angelegt. Schalte es anschließend mit sichtbarkeit_setzen sichtbar.');
+  }
   if (isCollabora) checkCollaboraCreation(sichtbar == true, einstellungen);
   if (isGallery) checkGalleryCreation(sichtbar == true, einstellungen);
   final groupChoice = typ == 'choicegroup' ? GroupChoiceCreation(einstellungen) : null;
@@ -169,6 +176,7 @@ Future<(String, int?, bool)> aktivitaetAnlegenMitErgebnis(
         : 0;
     checkOverallFeedbackTexts(inhalt.felder, count);
   }
+  if (typ == 'ratingallocate') einstellungen = ratingallocateCreationSettings(einstellungen);
   final pflicht = artbeschreibung(typ)?.pflichtfeld;
   if (pflicht != null && (inhalt.felder[pflicht] ?? '').trim().isEmpty) {
     throw MoodleFehler(
@@ -273,11 +281,16 @@ Future<(String, int?, bool)> aktivitaetAnlegenMitErgebnis(
     }
     // Before the first upload: an unknown skeleton stops without a trace.
     if (map != null) readMapSkeleton(wertIn(f.felder, 'svgcode'), wertIn(f.felder, 'placestore'));
-    if (groupChoice != null || isGallery || isCollabora) {
+    if (groupChoice != null || isGallery || isCollabora || isSetupOnly) {
       checkRestrictedAddForm(f, abschnitt, typ: typ, kurs: kurs, sichtbar: zeigen);
     }
+    if (isSetupOnly) einstellungenZulassen(typ, f.form, einstellungen.keys);
     groupChoice?.checkBeforeSave(f);
-    final effectiveSettings = isGallery ? prepareGallery(f, einstellungen) : einstellungen;
+    final effectiveSettings = isGallery
+        ? prepareGallery(f, einstellungen)
+        : isHotQuestion
+            ? hotQuestionCreationSettings(f, einstellungen)
+            : einstellungen;
     if (isGallery && (gallerySettings.length != effectiveSettings.length ||
         !gallerySettings.keys.every(effectiveSettings.containsKey))) {
       throw MoodleFehler('Die Einstellungen im Galerieformular haben sich seit der Vorbereitung geändert. Nichts angelegt.');
@@ -378,14 +391,15 @@ Future<(String, int?, bool)> aktivitaetAnlegenMitErgebnis(
         final blockIntro = typ == 'assign' ? inhalt.felder['introeditor'] ?? '' : '';
         String? subscribes;
         Iterable<String> groupNotes = const [];
+        List<Gesetzt> hotQuestionSettings = const [];
         final ungeprueft = ohneGepruefteWirkung(typ, einstellungen.keys);
         if (typ == 'subcourse' || typ == 'questionnaire' || typ == 'choice' || typ == 'forum' ||
-            typ == 'choicegroup' || isGallery || isCollabora ||
+            typ == 'choicegroup' || isGallery || isCollabora || isSetupOnly ||
             carriesSubmissionBlock(blockIntro) || ungeprueft.isNotEmpty) {
           final probe = await formularHolen(
               moodle, '/course/modedit.php?add=$typ&type=&course=$kurs&section=${s.abschnitt.nummer}&return=0&sr=0');
           final probeFields = [...probe.felder];
-          if (groupChoice != null || isGallery || isCollabora) {
+          if (groupChoice != null || isGallery || isCollabora || isSetupOnly) {
             checkRestrictedAddForm(probe, s.abschnitt, typ: typ, kurs: kurs, sichtbar: zeigen);
           }
           if (groupChoice == null && !isGallery) einstellungenZulassen(typ, probe.form, einstellungen.keys);
@@ -405,6 +419,11 @@ Future<(String, int?, bool)> aktivitaetAnlegenMitErgebnis(
           } else if (template case final file?) {
             checkCollaboraUpload(probe, file.key);
             einstellungenSetzen(probe.form, probeFields, einstellungen);
+          } else if (isEtherpad) {
+            einstellungenSetzen(probe.form, probeFields, einstellungen);
+          } else if (isHotQuestion) {
+            hotQuestionSettings = einstellungenSetzen(
+                probe.form, probeFields, hotQuestionCreationSettings(probe, einstellungen));
           } else if (typ == 'forum') {
             // The site may preset a subscribing mode, so the form decides.
             einstellungenSetzen(probe.form, probeFields, einstellungen);
@@ -443,8 +462,9 @@ Future<(String, int?, bool)> aktivitaetAnlegenMitErgebnis(
             if (targetCourse != null) 'Zielkurs: $targetCourse',
             ...groupNotes,
             if (isGallery) ...galleryApprovalNotes(gallerySettings),
+            for (final setting in hotQuestionSettings) '${setting.label}: ${setting.nachher}',
             for (final e in einstellungen.entries)
-              if ((e.key != targetCourseKey || targetCourse == null) &&
+              if (!isHotQuestion && (e.key != targetCourseKey || targetCourse == null) &&
                   !(groupChoice?.showsInApproval(e.key) ?? false))
                 'Einstellung ${e.key}: ${e.key == choiceOptionsKey ? choiceOptionsText(e.value) : e.value}${ungeprueft.contains(e.key) ? ' (Wirkung nicht geprüft)' : ''}',
             if (typ == 'questionnaire')
@@ -496,7 +516,8 @@ Future<(String, int?, bool)> aktivitaetAnlegenMitErgebnis(
                     knoepfe: isCollabora ? const ['submitbutton2'] : const ['submitbutton2', 'submitbutton'],
                     aendert: {
                       ...geaenderteFelder(aktuell.form,
-                          einstellungen: isGallery ? gallerySettings.keys : einstellungen.keys,
+                          einstellungen: isGallery ? gallerySettings.keys
+                              : isHotQuestion ? gesetzt.map((setting) => setting.schluessel) : einstellungen.keys,
                           editoren: geschrieben.keys, name: true),
                       'visible',
                       if (isCollabora) 'format',

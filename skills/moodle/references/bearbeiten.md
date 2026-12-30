@@ -142,6 +142,84 @@ Datum nach der Frist.
 Fristen an bestehenden Aufgaben zu ändern trifft Lernende unmittelbar; die
 Freigabe zeigt es, sag es trotzdem vorher im Chat.
 
+### Gerechte Verteilung (`ratingallocate`)
+
+- Plane das Wahlverfahren (`strategy`), Beginn (`accesstimestart`) und Ende
+  (`accesstimestop`), Thema und Kapazität je Angebot. Lass
+  dir die automatische Zuteilung (`runalgorithmbycron`) ausdrücklich bestätigen.
+  Schlage als Vorgabe „aus“ vor. `publishdate` ist ein voraussichtlicher Termin
+  für die Anzeige.
+- `aktivitaet_lesen` und `aendern` lesen und ändern die Einstellungen. Richte
+  dich nach den angebotenen Feldern. Moodle kann das Verfahren nach der ersten
+  Wahl sperren.
+- `verteilung_themen_lesen` liefert die Themennummern. Mit `thema` erhältst
+  du auch die ausgewählten und verfügbaren Gruppennummern. `verteilung_thema_setzen`
+  braucht für ein bestehendes Thema `thema` und `bisheriger_titel`.
+  `aktiv: false` blendet das Thema für die Verteilung aus, auch wenn es schon
+  gewählt wurde. `gruppen: []` hebt eine Gruppenbeschränkung auf.
+- Beim Löschen fragt die App immer. Bei möglichen früheren Wahlen muss die
+  Lehrkraft den unwiederbringlichen Verlust zusätzlich bestätigen.
+- Die Lehrkraft startet die Verteilung manuell, wenn die Automatik aus ist,
+  und veröffentlicht das Ergebnis in Moodle. Einzelwahlen und persönliche
+  Zuteilungen sind für die KI gesperrt. Themenanhänge pflegt die Lehrkraft in
+  Moodle unter „Themen“ beim jeweiligen Thema.
+
+### Mootimeter (`mootimeter`)
+
+- Biete Mootimeter an, wenn die Lehrkraft nach Mootimeter, Mentimeter,
+  Echtzeitbefragung, Live-Umfrage, schneller Umfrage, Wortwolke (Begriffe
+  sammeln, Assoziationen) oder Live-Quiz / Livequiz / Quiz fragt (sofern auf
+  der Instanz verfügbar). Bei Anfragen nach Mootimeter oder Mentimeter gib eine
+  gemeinsame Übersicht über alle drei Modi (`poll`, `wordcloud`, `quiz`); bei
+  Anfragen nach Quiz oder Test bleibt der Moodle-Test weiterhin als Option.
+  Berate zu den verfügbaren Visualisierungen (`saeulen`, `balken`, `torte` für
+  `poll`/`quiz`; `max_eingaben` und `doppelte_erlaubt` für `wordcloud`) und zur
+  Teilnahmeoption: anonyme Teilnahme (`anonym: true`) ist Vorgabe;
+  nicht-anonyme Teilnahme nur auf ausdrücklichen Wunsch.
+- Lege die Aktivität mit `aktivitaet_anlegen` (Name, optionale Beschreibung) an.
+  Seiten liest du mit `mootimeter_lesen` und richtest sie mit
+  `mootimeter_seite_setzen` ein:
+  - `modus: "poll"`: `frage`, mindestens 2 `optionen` als `[{"text": "…"}]`,
+    optional `darstellung` und `max_antworten` (`0` = unbegrenzt).
+  - `modus: "wordcloud"`: `frage`, optional `max_eingaben` (`0` = unbegrenzt)
+    und `doppelte_erlaubt` (`true`/`false`).
+  - `modus: "quiz"`: `frage`, mindestens 2 `optionen` als
+    `[{"text": "…", "richtig": true|false}]` (mindestens eine `richtig: true`),
+    optional `darstellung` und `max_antworten` (`0` = unbegrenzt).
+- Neue Seiten bleiben immer verborgen, Ergebnisfreigabe und Auflösung bleiben
+  aus: die Lehrkraft schaltet jede Seite, die Ergebnisse und die gemeinsame
+  Auflösung live im Unterricht in Moodle frei.
+- Nach der ersten abgegebenen Antwort sperrt das Plugin den Anonymmodus
+  (`anonym_gesperrt: true`); Änderungen an Frage oder Optionen wirken dann auf
+  bestehende Antworten. Antwortoptionen und Seiten löscht die App nicht.
+  Antworten, Ergebnisse und Namen von Lernenden bleiben gesperrt.
+
+### Dringende Frage (`hotquestion`)
+
+Lege die Aktivität mit `aktivitaet_anlegen` an. Der Aufgabentext steht in
+`introeditor.html`. Anonyme Beiträge und das Ausblenden von Autorennamen
+schlägst du im Plan nur auf ausdrücklichen Wunsch der Lehrkraft vor. Das sind
+zwei Entscheidungen. `anonymouspost` erlaubt anonyme neue Beiträge, `authorhide`
+ändert die Anzeige der Namen für Lernende auch bei vorhandenen Beiträgen.
+`viewaftertimeclose` entscheidet, ob die Fragen nach dem Ende lesbar sind. Bei der
+Anlage sind beide ausgeschaltet, sofern die Lehrkraft nichts anderes wünscht.
+Lies für Änderungen zuerst mit `aktivitaet_lesen` frisch und speichere mit
+`aendern`. Die App liest die Einrichtung aus dem Formular zurück. Die Lehrkraft
+prüft die Namensanzeige vor dem Einsatz in Moodle und sieht Fragen und
+Reaktionen dort.
+
+### Etherpad Lite (`etherpadlite`)
+
+Lege das Pad mit `aktivitaet_anlegen` verborgen an. Die Beschreibung steht bei
+Bedarf in `introeditor.html`. Einen gewünschten Gruppenmodus gibst du im Plan
+an. Für den Rest gelten Moodle-Vorgaben. Lies bei Änderungen zuerst die
+Einrichtung mit `aktivitaet_lesen` frisch und ändere Name, Beschreibung oder
+Gruppenmodus mit `aendern`. Kündige im Plan vor dem Abschalten des Gruppenmodus
+an, dass Moodle je nach Konfiguration die Gruppen-Pads samt Texten löscht. Die
+App verlangt dafür auf jeder Freigabestufe eine Bestätigung. Sie prüft die
+Einrichtung am Bearbeitungsformular. Die Lehrkraft prüft vor dem Einsatz, ob
+sich das Pad in Moodle öffnen lässt, und bearbeitet Pad-Texte dort.
+
 ### Collabora (`collabora`)
 
 Lege die Aktivität mit `aktivitaet_anlegen` verborgen an. In ihrem Ordner im

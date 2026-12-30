@@ -98,7 +98,9 @@ List<String> uebrigeFelderAbweichung(
     // Ein ausgeschaltetes Datum zeigt die Uhrzeit des Ladens
     // (lib/form/datetimeselector.php). Ein- und Ausschalten zählt selbst.
     final datum = _datumsteil.firstMatch(k)?[1];
-    if (datum != null && !a.containsKey('$datum[enabled]') && !b.containsKey('$datum[enabled]')) return true;
+    final requiredRatingDate = modul == 'ratingallocate' &&
+        const {'accesstimestart', 'accesstimestop'}.contains(datum);
+    if (datum != null && !requiredRatingDate && !a.containsKey('$datum[enabled]') && !b.containsKey('$datum[enabled]')) return true;
     return mit.any((m) => m.hasMatch(k));
   }
 

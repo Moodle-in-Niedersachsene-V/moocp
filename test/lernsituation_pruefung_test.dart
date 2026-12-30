@@ -1245,7 +1245,43 @@ final List<_Fall> _gute = [
     ]),
     r'OK --',
   ),
+  (
+    'an Etherpad draft can name a group mode without a template folder',
+    (o) => _weitere(o, [
+      ('zz-pad', 'etherpadlite', 'Versuch gemeinsam protokollieren', {}, {
+        'einstellungen': {'groupmode': 'Getrennte Gruppen'},
+      }),
+    ]),
+    r'OK --',
+  ),
+  (
+    'a fair allocation draft includes the strategy and both deadlines',
+    (o) => _weitere(o, [
+      ('zz-wahl', 'ratingallocate', 'Referatsthema wählen', {}, {
+        'einstellungen': {
+          'strategy': 'order',
+          'accesstimestart': '2027-01-03 08:00',
+          'accesstimestop': '2027-01-09 16:00',
+        },
+      }),
+    ]),
+    r'OK --',
+  ),
+  (
+    'a Mootimeter draft works without a description folder',
+    (o) => _weitere(o, [
+      ('zz-mootimeter', 'mootimeter', 'Stimmungsbild zum Einstieg', {}, {}),
+    ]),
+    r'OK --',
+  ),
   ('alle weiteren Aktivitäten', (o) => _weitere(o, _alleWeiteren), r'OK -- 26 Aktivitäten, 26 davon'),
+  (
+    'a Hot Question draft can include its prompt in the description',
+    (o) => _weitere(o, [
+      ('zz-fragen', 'hotquestion', 'Offene Fragen sammeln', {'introeditor.html': '<p>Welche Frage ist noch offen?</p>'}, {}),
+    ]),
+    r'OK --',
+  ),
   (
     'a draft can include a gallery with display options and no description folder',
     (o) => _weitere(o, [

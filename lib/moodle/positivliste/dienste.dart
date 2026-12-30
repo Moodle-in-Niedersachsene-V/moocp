@@ -5,6 +5,7 @@ import 'dart:convert';
 import '../browserliste.dart' show istZahl;
 import 'erlaubt.dart';
 import 'kursbadges.dart' show badgeServices;
+import 'mootimeter.dart' show mootimeterServices, mootimeterWriteServices;
 
 /// Moodles Dienst für die Restzeit der eigenen Sitzung.
 const restzeitDienst = 'core_session_time_remaining';
@@ -45,6 +46,7 @@ const Set<String> schreibendeDienste = {
   'mod_questionnaire_question_reorder',
   'mod_feedback_questions_reorder',
   ...badgeServices,
+  ...mootimeterWriteServices,
 };
 
 /// Aktionen der Kursstruktur (core_courseformat_update_course), die die
@@ -207,6 +209,7 @@ Map<String, bool Function(Map a)> dienste(PositivStand stand) => {
       (a['operation'] == null ||
           a['operation'] == 'backup' ||
           a['operation'] == 'restore'),
+  ...mootimeterServices(stand),
 };
 
 /// Formularklassen für core_form_dynamic_form.

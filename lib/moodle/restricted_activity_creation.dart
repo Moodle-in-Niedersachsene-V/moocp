@@ -16,9 +16,22 @@ void checkRestrictedAddForm(Formular form, KursAbschnitt section, {
       (form.form.querySelector('select[name="visible"]') != null &&
           form.form.querySelector('select[name="visible"] option[value="$visibility"]') == null)) {
     throw MoodleFehler('Das Moodle-Formular für ${typName(typ)} passt nicht zum Auftrag, '
-        'zum Kursabschnitt oder zur Sichtbarkeit. Nichts angelegt.');
+        'zum Kursabschnitt oder zur Sichtbarkeit. Nichts angelegt.'
+        '${typ == 'etherpadlite' ? ' Prüfe in Moodle, ob Etherpad Lite und sein Pad-Server eingerichtet und erreichbar sind.' : ''}');
   }
 }
+
+Map<String, Object?> hotQuestionCreationSettings(Formular form, Map<String, Object?> requested) => {
+  'anonymouspost': '0',
+  'authorhide': '0',
+  ...requested,
+  // The plugin rejects "view after closing" without a closing date, even if
+  // both values come from the site's defaults. With no end date, this switch
+  // has no effect on access, so there is no need to invent a date.
+  if (wertIn(form.felder, 'viewaftertimeclose') == '1' &&
+      const {null, '0', ''}.contains(wertIn(form.felder, 'timeclose[enabled]')))
+    'viewaftertimeclose': '0',
+};
 
 const _galleryInteractionLabels = {
   'comments': 'Kommentare',

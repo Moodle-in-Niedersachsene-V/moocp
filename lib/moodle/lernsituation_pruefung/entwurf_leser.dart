@@ -2,6 +2,7 @@ import 'dart:io';
 import 'package:path/path.dart' as p;
 import 'pruefung.dart';
 import 'package:xml/xml.dart';
+import '../ratingallocate_settings.dart';
 import '../lernsituation_pruefung.dart';
 import '../befragung.dart' show checkQuestionnaireDraft;
 import '../collabora_template.dart' show collaboraTemplateField, isCollaboraTemplate;
@@ -213,6 +214,13 @@ class PruefEntwurfLeser {
     final optionen = einst['antwortoptionen'];
     if (typ == 'choice' && !(optionen is List && optionen.isNotEmpty)) {
       befund(wo, 'Abstimmung ohne Antwortoptionen: "einstellungen": {"antwortoptionen": ["Ja", "Nein"]}');
+    }
+    if (typ == 'ratingallocate') {
+      try {
+        ratingallocateCreationSettings(einst.cast<String, Object?>());
+      } on MoodleFehler catch (error) {
+        befund(wo, error.meldung);
+      }
     }
     final groups = einst['gruppenauswahl'];
     if (typ == 'choicegroup' &&
@@ -496,7 +504,7 @@ class PruefEntwurfLeser {
           befund(wo, 'ist kein Blatt und trägt keine Kennung -- der Name sagt, wozu die Aktivität da ist');
         }
       }
-      if (const {'url', 'subcourse', 'choice', 'choicegroup', 'lightboxgallery', 'feedback', 'lesson', 'workshop', 'data'}
+      if (const {'url', 'subcourse', 'choice', 'choicegroup', 'lightboxgallery', 'etherpadlite', 'hotquestion', 'ratingallocate', 'mootimeter', 'feedback', 'lesson', 'workshop', 'data'}
           .contains(typ) && !pyWahr(o)) {
         weitereAktivitaet(typ, null, e, wo); // Diese Arten brauchen keinen Ordner
         continue;

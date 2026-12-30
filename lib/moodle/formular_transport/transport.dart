@@ -551,7 +551,13 @@ Future<Antwort> absenden(
     );
   }
   final lost = await _visibilityLostOnSave(moodle, f, aendert);
-  final antwort = await (senden ?? moodle.senden)(f.aktion, felder, aendert: aendert);
+  final beforeGroupMode = f.modul == 'etherpadlite' && !const {null, '', '0'}.contains(wertIn(felder, 'update'))
+      ? wertIn(formularFelder(f.form), 'groupmode')
+      : null;
+  final antwort = senden == null
+      ? await moodle.senden(f.aktion, felder, aendert: aendert,
+          ausgang: {'groupmode': ?beforeGroupMode})
+      : await senden(f.aktion, felder, aendert: aendert);
   if (moodle.umleitungsziel(antwort) != null) {
     if ((lost, f.kurs) case (final cmid?, final course?)) {
       f.visibilityLost = await _restoreVisibility(moodle, course, cmid);

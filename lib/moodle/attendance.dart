@@ -65,7 +65,7 @@ _ParsedTime _parseTime(String raw) {
   _ParsedTime start,
   int durationMinutes,
 ) {
-  if (durationMinutes < 1) {
+  if (durationMinutes < 0) {
     throw MoodleFehler('dauer_minuten muss mindestens 1 sein.');
   }
   final total = start.hour * 60 + start.minute + durationMinutes;
@@ -277,7 +277,7 @@ Future<String> writeAttendanceSession(
       }
       if (summary.isGroupSession) {
         throw MoodleFehler(
-          'Termin $sessionId ist ein Gruppentermin. moocp ändert nur gemeinsame Termine.',
+          'Termin $sessionId ist ein Gruppentermin oder in Moodle nicht bearbeitbar. moocp ändert nur gemeinsame Termine.',
         );
       }
     }
@@ -573,6 +573,10 @@ Future<String> writeAttendanceStatuses(
         st.description.trim(),
         _formatGrade(st.grade),
         st.visible,
+        st.availability,
+        st.studentAvailability,
+        st.availableBeforeSession,
+        st.setUnmarked,
       ]),
   };
 
@@ -585,6 +589,10 @@ Future<String> writeAttendanceStatuses(
           (u?.description ?? st.description).trim(),
           _formatGrade(u?.grade ?? st.grade),
           st.visible,
+          st.availability,
+          st.studentAvailability,
+          st.availableBeforeSession,
+          st.setUnmarked,
         ]);
       }(),
     if (add != null)
@@ -753,6 +761,12 @@ Future<String> writeAttendanceStatuses(
           }
           if (actual.visible != before.visible) {
             deviations.add('Status ${before.id}: sichtbar');
+          }
+          if (actual.availability != before.availability ||
+              actual.studentAvailability != before.studentAvailability ||
+              actual.availableBeforeSession != before.availableBeforeSession ||
+              actual.setUnmarked != before.setUnmarked) {
+            deviations.add('Status ${before.id}: Verfügbarkeit oder Nichtmarkierung');
           }
         }
 

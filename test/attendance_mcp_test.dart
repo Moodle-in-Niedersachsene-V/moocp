@@ -284,6 +284,9 @@ class _AttendanceDouble extends MoodleDoppel {
         '${_hidden('_qf__mod_attendance_form_addsession', '1')}'
         '${_hidden('sesskey', MoodleDoppel.sesskey)}'
         '${_hidden('sessiontype', groupMode == 1 ? '1' : '0')}'
+        '${_hidden('mform_isexpanded_id_headerstudentmarking', '0')}'
+        '${_hidden('mform_showmore_id_headerstudentmarking', '0')}'
+        '${groupMode == 2 ? _hidden('groups', '_qf__force_multiselect_submission') : ''}'
         '${_hidden('statusset', '0')}'
         '${_selectNum('sessiondate[day]', 1, 1, 31)}'
         '${_selectNum('sessiondate[month]', 1, 1, 12)}'
@@ -489,8 +492,10 @@ void main() {
     expect(single['aktive_zusatzoptionen'], isEmpty);
   });
 
-  test('anwesenheit_termin_setzen adds common session and forces extras off despite instance defaults', () async {
-    final moodle = _AttendanceDouble(instanceDefaultsOn: true);
+  // Visible groups add Moodle's empty group multi-select to the form.
+  for (final groups in [0, 2]) {
+  test('anwesenheit_termin_setzen adds common session and forces extras off (groupmode $groups)', () async {
+    final moodle = _AttendanceDouble(instanceDefaultsOn: true, groupMode: groups);
     final stand = await SchreibPruefstand.starten(moodle);
     addTearDown(stand.stoppen);
 
@@ -525,6 +530,7 @@ void main() {
     expect(created.preventSharedIp, 0);
     expect(moodle.lastSessionPost['sessiontype'], '0');
   });
+  }
 
   test('anwesenheit_termin_setzen updates existing session, preserves active extras, and reports them', () async {
     final moodle = _AttendanceDouble();

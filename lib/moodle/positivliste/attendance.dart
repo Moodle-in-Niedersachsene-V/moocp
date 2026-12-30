@@ -95,9 +95,6 @@ const _sessionFormAllowedFields = {
   'submitbutton',
   '_qf__mod_attendance_form_addsession',
   '_qf__mod_attendance_form_updatesession',
-  'mform_isexpanded_id_general',
-  'mform_isexpanded_id_headeraddmultiplesessions',
-  'mform_isexpanded_id_headerstudentmarking',
   'sessiontype',
   'sessiondate[day]',
   'sessiondate[month]',
@@ -144,6 +141,9 @@ const _sessionFormAllowedFields = {
   'preventsharedip',
   'preventsharediptime',
 };
+
+/// Moodle's folding state of the form sections.
+final _foldingKey = RegExp(r'^mform_(isexpanded|showmore)_id_\w+$');
 
 final _customFieldKey = RegExp(r'^customfield_[a-zA-Z0-9_\[\]]+$');
 final _statusArrayKey = RegExp(
@@ -197,7 +197,11 @@ bool _sessionPostAllowed(
   final seen = <String>{};
   for (final entry in fields) {
     final key = entry.key;
-    if (!_sessionFormAllowedFields.contains(key) &&
+    // Moodle's hidden placeholder for an empty group multi-select.
+    final noGroups = key == 'groups' && entry.value == '_qf__force_multiselect_submission';
+    if (!noGroups &&
+        !_foldingKey.hasMatch(key) &&
+        !_sessionFormAllowedFields.contains(key) &&
         !_customFieldKey.hasMatch(key)) {
       return false;
     }

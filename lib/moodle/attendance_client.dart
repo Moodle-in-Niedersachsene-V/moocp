@@ -188,11 +188,9 @@ class _AttendanceClient {
         final typeText = cells[3].text.trim();
         if (typeText.contains(':')) isGroupSession = true;
       }
-      if (!hasEditLink && !isGroupSession) {
-        throw MoodleFehler(
-          'Termin $id bietet keinen Bearbeitungslink in der Terminliste.',
-        );
-      }
+      // Without an edit link (a deleted group) the session is not changeable,
+      // but must not block the rest of the list.
+      if (!hasEditLink) isGroupSession = true;
       sessions[id] = (
         id: id,
         dateLabel: cells[1].text.trim(),

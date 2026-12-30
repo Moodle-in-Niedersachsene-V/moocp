@@ -27,7 +27,7 @@ const etherpad = Artbeschreibung(
   ungeleseneTexte: 'Texte der Pads',
   beleg: 'grabs/moodle-mod_etherpadlite: mod_form.php, lib.php, '
       'classes/observer/group.php (course_module_updated) und classes/util.php (get_fullurl). '
-      'Formular und Verhalten im Testkurs noch nicht geprüft.',
+      'Im Testkurs gemessen am 30.12.2026 (Anlegen, Ändern, Rücklesen).',
 );
 
 /// Moodle may queue deletion when switching an existing activity to no groups.

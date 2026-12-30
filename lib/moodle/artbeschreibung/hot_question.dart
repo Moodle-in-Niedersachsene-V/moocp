@@ -25,5 +25,5 @@ const hotQuestion = Artbeschreibung(
   sicherungstexte: [],
   ungeleseneTexte: 'Fragen und Reaktionen',
   beleg: 'drachels/moodle-mod_hotquestion: mod_form.php, settings.php, lib.php, renderer.php und view.php. '
-      'Formular und Verhalten im Testkurs noch nicht geprüft.',
+      'Im Testkurs gemessen am 30.12.2026 (Anlegen, Ändern, Rücklesen).',
 );

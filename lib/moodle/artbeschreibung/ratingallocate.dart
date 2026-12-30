@@ -54,5 +54,5 @@ const ratingallocate = Artbeschreibung(
   ungeleseneTexte: 'Einzelwahlen und persönliche Zuteilungen',
   beleg:
       'learnweb/moodle-mod_ratingallocate: mod_form.php, lib.php, renderer.php, form_modify_choice.php '
-      'und classes/ratingallocate.php. Verhalten im Testkurs noch nicht geprüft.',
+      'und classes/ratingallocate.php. Im Testkurs gemessen am 30.12.2026 (Anlegen, Ändern, Rücklesen).',
 );

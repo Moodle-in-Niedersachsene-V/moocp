@@ -23,5 +23,5 @@ const mootimeter = Artbeschreibung(
       'bycs-lp/moodle-mod_mootimeter: mod_form.php, db/services.php, classes/helper.php, '
       'classes/local/pagelist.php, tools/poll/classes/poll.php, '
       'tools/wordcloud/classes/wordcloud.php und tools/quiz/classes/quiz.php. '
-      'Verhalten im Testkurs noch nicht geprüft.',
+      'Im Testkurs gemessen am 30.12.2026 (Anlegen, Ändern, Rücklesen).',
 );

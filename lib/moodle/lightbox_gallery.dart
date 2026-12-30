@@ -1,0 +1,580 @@
+// Lightbox Gallery image management (`galerie_lesen`, `galerie_aendern`, #862).
+//
+// - Privacy (A1): `view.php` is only loaded after freshly checking `comments=0`.
+// - View-only mode: derived strictly from freshly read settings (`comments=0`,
+//   `ispublic=0`, `rss=0` or unavailable), never claiming anything about past
+//   comments or access logs.
+// - Replacing an image: Moodle only supports delete + upload, so approval is
+//   always at least `Bestaetigungen.mittel` (like delete) and warns that
+//   caption and tags are lost (caption is restored or set afterwards).
+// - Ordering: only via the plugin's `sortby` setting (no manual drag-and-drop).
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:path/path.dart' as p;
+
+import '../freigabe.dart';
+import 'formular.dart';
+import 'formular_transport.dart';
+import 'kurs.dart';
+import 'lightbox_gallery_client.dart';
+import 'moodle_zugang.dart';
+import 'schreibdatensatz.dart';
+import 'schreiben.dart';
+
+const _allowedImageExtensions = {'.png', '.jpg', '.jpeg', '.gif', '.svg'};
+
+const _sortAliases = {
+  'dateiname': '0',
+  'beschriftung': '1',
+  'natuerlich': '2',
+  'natürlich': '2',
+};
+
+typedef _GalleryState = ({
+  VerifiedGallery gallery,
+  List<GalleryImage>? images,
+  Map<String, String> captions,
+});
+
+typedef _PreparedImage = ({
+  String sourcePath,
+  String sourceName,
+  List<int> bytes,
+});
+
+/// Reads a Lightbox Gallery's freshly fetched settings (view-only mode, `sortby`)
+/// and, if `comments == '0'`, its images and captions.
+Future<String> readGallery(MoodleZugang moodle, int cmid) async {
+  final client = LightboxGalleryClient(moodle);
+  final gallery = await client.open(cmid);
+  final courseLabel = gallery.course == null ? '' : ', ${await kursBezeichnung(moodle, gallery.course!)}';
+  final buf = StringBuffer()
+    ..writeln('Bildergalerie „${gallery.name}“ (cmid $cmid$courseLabel)')
+    ..writeln(_formatViewOnlyStatus(gallery))
+    ..writeln(_formatSortStatus(gallery));
+
+  if (!gallery.commentsOff) {
+    buf.writeln(
+      'Bildliste gesperrt (Datenschutz, A1): Kommentare sind eingeschaltet '
+      '(oder nicht sicher als ausgeschaltet lesbar). Schalte Kommentare zuerst aus '
+      '(mit galerie_aendern und Aktion „betrachtungsmodus“ oder über aendern).',
+    );
+    return buf.toString().trimRight();
+  }
+
+  final images = await client.readImages(gallery);
+  if (images.isEmpty) {
+    buf.writeln('Bilder: noch keine Bilder in der Galerie.');
+  } else {
+    buf.writeln('Bilder (${images.length}, in der aktuell angezeigten Reihenfolge):');
+    for (final (index, image) in images.indexed) {
+      buf.writeln(
+        '  ${index + 1}. ${image.filename}'
+        '${image.caption.isEmpty ? ' (ohne Beschriftung)' : ' — Beschriftung: „${image.caption}“'}',
+      );
+    }
+  }
+  return buf.toString().trimRight();
+}
+
+String _formatViewOnlyStatus(VerifiedGallery gallery) {
+  String flag(String? value, {bool optional = false}) => switch (value) {
+        '0' => 'aus',
+        '1' => 'an',
+        null when optional => 'auf dieser Instanz nicht angeboten',
+        _ => 'nicht lesbar',
+      };
+  final details = 'Kommentare: ${flag(gallery.comments)}, '
+      'Öffentlicher Zugriff: ${flag(gallery.isPublic)}, '
+      'RSS: ${flag(gallery.rss, optional: true)}';
+  return 'Reiner Betrachtungsmodus: ${gallery.isViewOnly ? 'ja' : 'nein'} ($details; frisch aus dem Formular gelesen, '
+      'ohne Aussage über frühere Beiträge oder Zugriffsprotokolle).';
+}
+
+String _formatSortStatus(VerifiedGallery gallery) {
+  final options = gallery.sortOptions;
+  final current = gallery.sortBy;
+  final label = current == null ? 'nicht angeboten' : (options[current] ?? current);
+  final available = options.isEmpty
+      ? 'nicht angeboten'
+      : [for (final e in options.entries) '${e.value} (${e.key})'].join(', ');
+  return 'Sortierung (sortby): $label'
+      '${current == null ? '' : ' ($current)'}. '
+      'Verfügbar: $available. (Das Plugin kennt keine freie Einzelreihenfolge.)';
+}
+
+String _resolveSortValue(VerifiedGallery gallery, Object? raw) {
+  final options = gallery.sortOptions;
+  if (options.isEmpty) {
+    throw MoodleFehler('Das Formular dieser Instanz bietet keine Einstellung „sortby“ an.');
+  }
+  final requested = '$raw'.trim();
+  if (requested.isEmpty) {
+    throw MoodleFehler('Sortierung „nach“ fehlt.');
+  }
+  if (options.containsKey(requested)) return requested;
+  final lower = requested.toLowerCase();
+  if (_sortAliases[lower] case final mapped? when options.containsKey(mapped)) {
+    return mapped;
+  }
+  for (final entry in options.entries) {
+    if (entry.value.toLowerCase() == lower) return entry.key;
+  }
+  final choices = [for (final e in options.entries) '${e.value} (${e.key})'].join(', ');
+  throw MoodleFehler('Unbekannte Sortierung „$requested“. Im Formular verfügbar: $choices.');
+}
+
+_PreparedImage _prepareImageFile(Object? rawPath, String workingFolder) {
+  final pathText = '$rawPath'.trim();
+  if (pathText.isEmpty) {
+    throw MoodleFehler('Dateipfad im Arbeitsordner („datei“) fehlt.');
+  }
+  final candidate = imArbeitsordner(pathText, workingFolder);
+  final file = File(candidate);
+  if (!file.existsSync()) {
+    throw MoodleFehler('Datei im Arbeitsordner nicht gefunden: $pathText');
+  }
+  final rootReal = Directory(workingFolder).resolveSymbolicLinksSync();
+  final fileReal = file.resolveSymbolicLinksSync();
+  if (!p.isWithin(rootReal, fileReal)) {
+    throw MoodleFehler('Datei liegt außerhalb des Arbeitsordners: $pathText');
+  }
+  final ext = p.extension(candidate).toLowerCase();
+  if (ext == '.zip') {
+    throw MoodleFehler('ZIP-Archive sind beim Hochladen in Bildergalerien nicht erlaubt: ${p.basename(candidate)}.');
+  }
+  if (!_allowedImageExtensions.contains(ext)) {
+    throw MoodleFehler(
+      'Nicht unterstützter Bildtyp „$ext“ (${p.basename(candidate)}). '
+      'Erlaubt: ${_allowedImageExtensions.join(', ')}.',
+    );
+  }
+  final bytes = file.readAsBytesSync();
+  if (bytes.isEmpty) {
+    throw MoodleFehler('Bilddatei ist leer: ${p.basename(candidate)}.');
+  }
+  return (sourcePath: candidate, sourceName: p.basename(candidate), bytes: bytes);
+}
+
+String _validateCaption(Object? raw) {
+  if (raw is! String) throw MoodleFehler('Beschriftung muss Text sein.');
+  if (raw.contains('<') || raw.contains('>')) {
+    throw MoodleFehler('Beschriftungen sind reiner Text ohne HTML-Tags (PARAM_NOTAGS).');
+  }
+  return raw;
+}
+
+bool _needsImageAccess(List<Map<String, Object?>> actions) =>
+    actions.any((a) => !const {'sortierung', 'betrachtungsmodus'}.contains(a['art']));
+
+/// Modifies images, captions, sorting (`sortby`), or view-only mode of a Lightbox Gallery.
+Future<String> changeGallery(
+  MoodleZugang moodle,
+  Freigaben freigaben, {
+  required int cmid,
+  required String name,
+  required List<Map<String, Object?>> actions,
+  required String workingFolder,
+}) async {
+  if (actions.isEmpty) throw MoodleFehler('Keine Aktionen angegeben.');
+  final client = LightboxGalleryClient(moodle);
+  final needsImages = _needsImageAccess(actions);
+  final preparedFiles = <int, _PreparedImage>{};
+  final lines = <String>[];
+  final open = List<String?>.generate(actions.length, (i) => 'Aktion ${i + 1}: nicht bestätigt');
+  VerifiedGallery? finalGallery;
+  List<GalleryImage>? finalImages;
+
+  for (final (i, action) in actions.indexed) {
+    final kind = action['art'];
+    if (kind == 'loeschen') {
+      throw MoodleFehler(
+        'Ein einzelnes Löschen von Galeriebildern bietet die App nicht an. '
+        'Möglich: hinzufuegen, ersetzen, beschriftung, sortierung, betrachtungsmodus.',
+      );
+    }
+    if (!const {'hinzufuegen', 'ersetzen', 'beschriftung', 'sortierung', 'betrachtungsmodus'}.contains(kind)) {
+      throw MoodleFehler(
+        'Unbekannte Aktion „$kind“. Möglich: hinzufuegen, ersetzen, beschriftung, sortierung, betrachtungsmodus.',
+      );
+    }
+    if (kind == 'hinzufuegen' || kind == 'ersetzen') {
+      preparedFiles[i] = _prepareImageFile(action['datei'], workingFolder);
+    }
+    if (kind == 'beschriftung') {
+      _validateCaption(action['text']);
+    } else if ((kind == 'hinzufuegen' || kind == 'ersetzen') && action.containsKey('beschriftung') && action['beschriftung'] != null) {
+      _validateCaption(action['beschriftung']);
+    }
+  }
+
+  Future<_GalleryState> readState() async {
+    final gallery = await client.open(cmid);
+    if (!needsImages) {
+      return (gallery: gallery, images: null, captions: const <String, String>{});
+    }
+    final images = await client.readImages(gallery);
+    final captions = <String, String>{};
+    final captionTargets = {
+      for (final a in actions)
+        if ((a['art'] == 'beschriftung' || a['art'] == 'ersetzen') && a['bild'] is String)
+          a['bild']! as String,
+    };
+    for (final target in captionTargets) {
+      if (images.any((img) => img.filename == target)) {
+        captions[target] = await client.readCaption(gallery, target);
+      }
+    }
+    return (gallery: gallery, images: images, captions: captions);
+  }
+
+  Map<String, String> snapshot(_GalleryState state) => {
+        'name': state.gallery.name,
+        'comments': state.gallery.comments ?? '',
+        'ispublic': state.gallery.isPublic ?? '',
+        'rss': state.gallery.rss ?? '',
+        'sortby': state.gallery.sortBy ?? '',
+        if (state.images case final imgs?)
+          'images': jsonEncode([for (final img in imgs) '${img.filename}|${img.caption}']),
+        if (state.captions.isNotEmpty) 'captions': jsonEncode(state.captions),
+      };
+
+  Future<bool> verifyBytes(GalleryImage image, List<int> expected, VerifiedGallery gallery) async {
+    final response = await moodle.lesen(image.imagePath);
+    if (response.status != 200 || response.bytes.isEmpty) return false;
+    if (gallery.resizesOnUpload) return true;
+    return gleicheBytes(response.bytes, expected);
+  }
+
+  void setField(Felder fields, String key, String value) {
+    fields.removeWhere((e) => e.key == key);
+    fields.add(MapEntry(key, value));
+  }
+
+  Future<void> saveModeditOption(
+    VerifiedGallery gallery,
+    Map<String, String> updates, {
+    required String actionLabel,
+    required int index,
+  }) async {
+    final fields = [...gallery.form.felder];
+    for (final entry in updates.entries) {
+      setField(fields, entry.key, entry.value);
+    }
+    final response = await moodle.senden(
+      '/course/modedit.php',
+      fields,
+      aendert: updates.keys.toSet(),
+    );
+    if (response.status >= 500) {
+      throw MoodleFehler('Moodle antwortete beim Speichern der Galerie mit HTTP ${response.status}.');
+    }
+    if (response.status == 403 || (response.status >= 400 && response.status < 500)) {
+      final msg = 'Moodle lehnte das Speichern ab (HTTP ${response.status}).';
+      lines.add('$actionLabel: $msg');
+      open[index] = '$actionLabel: $msg';
+      throw FormularAbgelehnt(msg);
+    }
+    final after = await client.open(cmid);
+    final diffs = <String>[
+      for (final entry in updates.entries)
+        if (wertIn(after.form.felder, entry.key) != entry.value)
+          '${entry.key}: ${wertIn(after.form.felder, entry.key)} statt ${entry.value}',
+    ];
+    final ok = diffs.isEmpty;
+    final line = ok ? '$actionLabel: gespeichert und zurückgelesen' : '$actionLabel: weicht ab (${diffs.join('; ')})';
+    lines.add(line);
+    open[index] = ok ? null : line;
+    if (!ok) {
+      throw FormularAbgelehnt(line);
+    }
+  }
+
+  Future<void> checkHttpError(Antwort response, String actionLabel, int index) async {
+    if (response.status >= 500) {
+      throw MoodleFehler('Moodle antwortete bei „$actionLabel“ mit HTTP ${response.status}.');
+    }
+    if (response.status >= 400) {
+      final msg = 'Moodle lehnte „$actionLabel“ ab (HTTP ${response.status}).';
+      lines.add('$actionLabel: $msg');
+      open[index] = '$actionLabel: $msg';
+      throw FormularAbgelehnt(msg);
+    }
+  }
+
+  Future<Future<void> Function()> prepareAction(
+    int index,
+    Map<String, Object?> action,
+    Schreibaktion writeAction,
+    String label,
+  ) async {
+    final kind = action['art']! as String;
+    switch (kind) {
+      case 'beschriftung':
+        final target = '${action['bild'] ?? ''}'.trim();
+        final caption = _validateCaption(action['text']);
+        final gallery = await client.open(cmid);
+        return () async {
+          final response = await client.saveCaption(gallery, target, caption);
+          await checkHttpError(response, label, index);
+          final afterCaption = await client.readCaption(gallery, target);
+          final ok = afterCaption == caption;
+          final line = ok
+              ? '$label: „$caption“'
+              : '$label: Beschriftung weicht ab („$afterCaption“ statt „$caption“)';
+          lines.add(line);
+          open[index] = ok ? null : line;
+          if (!ok) throw FormularAbgelehnt(line);
+        };
+
+      case 'sortierung':
+        final gallery = await client.open(cmid);
+        final sortValue = _resolveSortValue(gallery, action['nach']);
+        return () => saveModeditOption(
+              gallery,
+              {'sortby': sortValue},
+              actionLabel: label,
+              index: index,
+            );
+
+      case 'betrachtungsmodus':
+        final gallery = await client.open(cmid);
+        final updates = <String, String>{
+          if (settingOfControl(gallery.form.form, 'comments', '0') != null) 'comments': '0',
+          if (settingOfControl(gallery.form.form, 'ispublic', '0') != null) 'ispublic': '0',
+          if (settingOfControl(gallery.form.form, 'rss', '0') != null) 'rss': '0',
+        };
+        if (gallery.comments != '0' && !updates.containsKey('comments')) {
+          throw MoodleFehler('Kommentare lassen sich im Formular nicht ausschalten. Nichts geändert.');
+        }
+        if (gallery.isPublic != '0' && !updates.containsKey('ispublic')) {
+          throw MoodleFehler('Öffentlicher Zugriff lässt sich im Formular nicht ausschalten. Nichts geändert.');
+        }
+        if (gallery.rss != null && gallery.rss != '0' && !updates.containsKey('rss')) {
+          throw MoodleFehler('RSS lässt sich im Formular nicht ausschalten. Nichts geändert.');
+        }
+        return () => saveModeditOption(
+              gallery,
+              updates,
+              actionLabel: label,
+              index: index,
+            );
+
+      case 'hinzufuegen':
+        final file = preparedFiles[index]!;
+        final customCaption = action['beschriftung'] is String ? _validateCaption(action['beschriftung']) : null;
+        final gallery = await client.open(cmid);
+        final beforeImages = await client.readImages(gallery, resolveHiddenCaptions: false);
+        if (beforeImages.any((img) => img.filename == file.sourceName)) {
+          throw MoodleFehler(
+            'Ein Bild mit dem Dateinamen „${file.sourceName}“ gibt es in der Galerie schon. '
+            'Moodle würde es beim Hochladen still überspringen. Zum Austauschen „ersetzen“ verwenden.',
+          );
+        }
+        final addForm = await client.readAddForm(gallery);
+        final draftItemId = wertIn(addForm.felder, 'image')!;
+        return () async {
+          await hochladen(moodle, addForm, draftItemId, '/', file.sourceName, file.bytes);
+          final response = await client.submitAddForm(gallery, addForm);
+          await checkHttpError(response, label, index);
+          writeAction.teilweise = true;
+          final afterImages = await client.readImages(gallery, resolveHiddenCaptions: false);
+          final uploaded = afterImages.where((img) => img.filename == file.sourceName).firstOrNull;
+          if (uploaded == null) {
+            final msg = '$label: Bild erscheint nach dem Hochladen nicht in der Galerie (möglicherweise still übersprungen oder abgewiesen)';
+            lines.add(msg);
+            open[index] = msg;
+            throw FormularAbgelehnt(msg);
+          }
+          final bytesOk = await verifyBytes(uploaded, file.bytes, gallery);
+          if (!bytesOk) {
+            final msg = '$label: gespeicherte Bildbytes weichen von der hochgeladenen Datei ab';
+            lines.add(msg);
+            open[index] = msg;
+            throw FormularAbgelehnt(msg);
+          }
+          var captionOk = true;
+          if (customCaption != null) {
+            final capResponse = await client.saveCaption(gallery, file.sourceName, customCaption);
+            await checkHttpError(capResponse, '$label (Beschriftung)', index);
+            final readBackCaption = await client.readCaption(gallery, file.sourceName);
+            captionOk = readBackCaption == customCaption;
+          }
+          final resizeNote = gallery.resizesOnUpload
+              ? ' (Bildbytes wegen automatischer Größenänderung beim Hochladen nicht exakt verglichen)'
+              : '';
+          final line = captionOk
+              ? '$label: hochgeladen und zurückgelesen$resizeNote'
+              : '$label: hochgeladen, aber Beschriftung weicht ab';
+          lines.add(line);
+          open[index] = captionOk ? null : line;
+          if (!captionOk) throw FormularAbgelehnt(line);
+        };
+
+      case 'ersetzen':
+        final target = '${action['bild'] ?? ''}'.trim();
+        final file = preparedFiles[index]!;
+        final customCaption = action['beschriftung'] is String ? _validateCaption(action['beschriftung']) : null;
+        final gallery = await client.open(cmid);
+        final beforeImages = await client.readImages(gallery, resolveHiddenCaptions: false);
+        if (!beforeImages.any((img) => img.filename == target)) {
+          throw MoodleFehler('Bild „$target“ gibt es in der Galerie nicht.');
+        }
+        final desiredCaption = customCaption ?? await client.readCaption(gallery, target);
+        // Upload the new file into a fresh draft area BEFORE deleting the existing image.
+        final addForm = await client.readAddForm(gallery);
+        final draftItemId = wertIn(addForm.felder, 'image')!;
+        return () async {
+          await hochladen(moodle, addForm, draftItemId, '/', target, file.bytes);
+          final deleteResponse = await client.deleteImageForReplace(gallery, target);
+          await checkHttpError(deleteResponse, '$label (Entfernen)', index);
+          writeAction.teilweise = true;
+          final addResponse = await client.submitAddForm(gallery, addForm);
+          await checkHttpError(addResponse, '$label (Neu-Hochladen)', index);
+          final afterImages = await client.readImages(gallery, resolveHiddenCaptions: false);
+          final uploaded = afterImages.where((img) => img.filename == target).firstOrNull;
+          if (uploaded == null) {
+            final msg = '$label: neues Bild erscheint nach dem Ersetzen nicht in der Galerie';
+            lines.add(msg);
+            open[index] = msg;
+            throw FormularAbgelehnt(msg);
+          }
+          final bytesOk = await verifyBytes(uploaded, file.bytes, gallery);
+          if (!bytesOk) {
+            final msg = '$label: gespeicherte Bildbytes weichen von der hochgeladenen Datei ab';
+            lines.add(msg);
+            open[index] = msg;
+            throw FormularAbgelehnt(msg);
+          }
+          var captionOk = true;
+          if (desiredCaption != target) {
+            final capResponse = await client.saveCaption(gallery, target, desiredCaption);
+            await checkHttpError(capResponse, '$label (Beschriftung)', index);
+            final readBackCaption = await client.readCaption(gallery, target);
+            captionOk = readBackCaption == desiredCaption;
+          }
+          final resizeNote = gallery.resizesOnUpload
+              ? ' (Bildbytes wegen automatischer Größenänderung beim Hochladen nicht exakt verglichen)'
+              : '';
+          final line = captionOk
+              ? '$label: ersetzt und zurückgelesen (Schlagwörter gehen beim Ersetzen verloren)$resizeNote'
+              : '$label: Bild ersetzt, aber Beschriftung weicht ab';
+          lines.add(line);
+          open[index] = captionOk ? null : line;
+          if (!captionOk) throw FormularAbgelehnt(line);
+        };
+
+      default:
+        throw MoodleFehler('Unbekannte Aktion „$kind“.');
+    }
+  }
+
+  Schreibaktion buildAction(int index, Map<String, Object?> action) {
+    final kind = action['art']! as String;
+    final label = switch (kind) {
+      'hinzufuegen' => 'Bild hinzufügen „${preparedFiles[index]!.sourceName}“',
+      'ersetzen' => 'Bild ersetzen „${action['bild']}“',
+      'beschriftung' => 'Beschriftung setzen „${action['bild']}“',
+      'sortierung' => 'Sortierung setzen (${action['nach']})',
+      'betrachtungsmodus' => 'Reinen Betrachtungsmodus einschalten',
+      _ => kind,
+    };
+    late final Schreibaktion writeAction;
+    writeAction = Schreibaktion(label, () => prepareAction(index, action, writeAction, label));
+    return writeAction;
+  }
+
+  final result = await schreibvorgang(
+    moodle,
+    freigaben,
+    Schreibauftrag<_GalleryState>(
+      ziel: Formularziel.inhalt(cmid),
+      name: NameGeprueft(genannt: name, inMoodle: (s) => s.gallery.name, was: 'cmid $cmid'),
+      lesen: readState,
+      stand: snapshot,
+      zielstand: (_) => {'aktionen': jsonEncode(actions)},
+      anfrage: (s) async {
+        final course = s.gallery.course;
+        final courseText = course == null ? '' : ', ${await kursBezeichnung(moodle, course)}';
+        final points = <String>[
+          'Bildergalerie „${s.gallery.name}“ (cmid $cmid$courseText)',
+        ];
+        final knownImages = {
+          for (final img in s.images ?? const <GalleryImage>[]) img.filename,
+        };
+        var hasReplace = false;
+        final replacedNames = <String>[];
+        for (final (i, action) in actions.indexed) {
+          switch (action['art']) {
+            case 'hinzufuegen':
+              final file = preparedFiles[i]!;
+              if (knownImages.contains(file.sourceName)) {
+                throw MoodleFehler(
+                  'Ein Bild mit dem Dateinamen „${file.sourceName}“ gibt es in der Galerie schon. '
+                  'Moodle würde es beim Hochladen still überspringen. Zum Austauschen „ersetzen“ verwenden. '
+                  'Nichts geändert.',
+                );
+              }
+              knownImages.add(file.sourceName);
+              final cap = action['beschriftung'] is String ? ' mit Beschriftung „${action['beschriftung']}“' : '';
+              points.add('Bild hinzufügen: ${file.sourceName}$cap');
+            case 'ersetzen':
+              final target = '${action['bild'] ?? ''}'.trim();
+              if (target.isEmpty || !knownImages.contains(target)) {
+                throw MoodleFehler('Bild „$target“ gibt es in der Galerie nicht. Nichts geändert.');
+              }
+              hasReplace = true;
+              replacedNames.add(target);
+              final file = preparedFiles[i]!;
+              final hasCustomCap = action['beschriftung'] is String;
+              points.add(
+                'Bild ersetzen: „$target“ durch ${file.sourceName} '
+                '(Löschen und Neu-Hochladen: bisherige Beschriftung und Schlagwörter gehen dabei verloren; '
+                '${hasCustomCap ? 'Beschriftung wird auf „${action['beschriftung']}“ gesetzt' : 'Beschriftung wird nach Möglichkeit neu gesetzt'})',
+              );
+            case 'beschriftung':
+              final target = '${action['bild'] ?? ''}'.trim();
+              if (target.isEmpty || !knownImages.contains(target)) {
+                throw MoodleFehler('Bild „$target“ gibt es in der Galerie nicht. Nichts geändert.');
+              }
+              final cap = _validateCaption(action['text']);
+              points.add('Beschriftung von „$target“ ändern auf „$cap“');
+            case 'sortierung':
+              final sortValue = _resolveSortValue(s.gallery, action['nach']);
+              final sortLabel = s.gallery.sortOptions[sortValue] ?? sortValue;
+              points.add('Sortierung (sortby) auf „$sortLabel“ setzen');
+            case 'betrachtungsmodus':
+              points.add('Reinen Betrachtungsmodus einschalten (Kommentare, öffentlicher Zugriff und RSS aus)');
+          }
+        }
+        return FreigabeAnfrage(
+          testziel: Testziel(kurse: [course], loescht: replacedNames),
+          titel: 'Bildergalerie ändern?',
+          punkte: points,
+          vergleich: const [],
+          knopf: 'Ändern',
+          // Replacing deletes and re-uploads: always ask from level "mittel" (like delete).
+          ab: hasReplace ? Bestaetigungen.mittel : await fuellenAb(moodle, course, [cmid]),
+        );
+      },
+      aktionen: (_) => [for (final (i, a) in actions.indexed) buildAction(i, a)],
+      pruefen: (_) async {
+        finalGallery = await client.open(cmid);
+        if (needsImages && finalGallery!.commentsOff) {
+          finalImages = await client.readImages(finalGallery!);
+        }
+        return Rueckprobe(abweichungen: [...open.nonNulls]);
+      },
+      meldung: (_, ok) => 'Bildergalerie cmid $cmid ${ok ? 'geändert' : 'nicht wie geplant'}.',
+      nachsatz: (_) => [
+        ...lines,
+        if (finalGallery case final g?) _formatViewOnlyStatus(g),
+        if (finalGallery case final g?) _formatSortStatus(g),
+        if (finalImages case final imgs?)
+          'Bilder jetzt (${imgs.length}): ${imgs.map((e) => e.filename).join(', ')}',
+      ].join('\n'),
+    ),
+  );
+  return result.text;
+}

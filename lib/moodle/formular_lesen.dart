@@ -197,8 +197,7 @@ class FormularGelesen implements GelesenerStand {
       b.writeln(
         artbeschreibung(modul)?.aendern == Aendern.nurOptionen
             ? 'Prüflücke: Beschreibung und normale Optionen bestehender Aktivitäten sind änderbar. '
-                  '${modul == 'choicegroup' ? 'gruppenauswahl ergänzt vorhandene Kursgruppen und gruppenlimits setzt ihre Obergrenzen. ' : ''}'
-                  'Bilder und Dateien ändern Sie in Moodle.'
+                  '${modul == 'choicegroup' ? 'gruppenauswahl ergänzt vorhandene Kursgruppen und gruppenlimits setzt ihre Obergrenzen. Bilder und Dateien ändern Sie in Moodle.' : 'Galeriebilder, Beschriftungen, Sortierung und Betrachtungsmodus pflegen galerie_lesen und galerie_aendern.'}'
             : 'Prüflücke: Typ „$modul" ändert aendern nur in Gruppenmodus (groupmode), Gruppierung '
                   '(groupingid) und Voraussetzungen (availabilityconditionsjson); alles andere ist gelesen, nicht änderbar. '
                   'Die Verweisprüfung erfasst nur Textfelder; Auswahlfelder werden nicht geprüft.',

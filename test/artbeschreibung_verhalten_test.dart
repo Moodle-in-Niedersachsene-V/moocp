@@ -27,6 +27,7 @@ void main() {
       'wiki': {'wiki_lesen', 'wikiseite_schreiben', 'wikiseite_loeschen'},
       'forum': {'forum_thema_anlegen', 'forum_antworten'},
       'glossary': {'glossar_einspielen'},
+      'lightboxgallery': {'galerie_lesen', 'galerie_aendern'},
       'quiz': {
         'test_lesen', 'test_aendern', 'test_ueberschreibungen_lesen', 'test_ueberschreibung_setzen',
         'test_ueberschreibung_loeschen',
@@ -35,7 +36,7 @@ void main() {
     for (final m in [
       ...erwartet.keys,
       'page', 'label', 'folder', 'subsection', 'qbank', 'url', 'resource', 'subcourse', 'choicegroup',
-      'collabora', 'lightboxgallery',
+      'collabora',
     ]) {
       expect(InstanceOffer(missingModules: {m}).hiddenTools, erwartet[m] ?? <String>{}, reason: m);
     }

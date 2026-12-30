@@ -443,6 +443,83 @@ void main() {
       expect(post('choicegroup', add: 'lightboxgallery', section: '0'), isFalse);
       expect(post('lightboxgallery', add: 'choicegroup', section: '0'), isFalse);
       expect(z.erlaubt('GET', Uri.parse('https://m.example/mod/lightboxgallery/view.php?id=7')), isFalse);
+      expect(gesperrt(Uri.parse('https://m.example/mod/lightboxgallery/view.php?id=7')), isTrue);
+    });
+
+    test('Lightbox Gallery pages are restricted to the verified gallery caller (#862)', () {
+      const view = 'https://m.example/mod/lightboxgallery/view.php?id=7';
+      const viewPage = 'https://m.example/mod/lightboxgallery/view.php?id=7&page=1';
+      const otherView = 'https://m.example/mod/lightboxgallery/view.php?id=8';
+      const comment = 'https://m.example/mod/lightboxgallery/comment.php?id=7';
+      const search = 'https://m.example/mod/lightboxgallery/search.php?id=7';
+      const addGet = 'https://m.example/mod/lightboxgallery/imageadd.php?id=7';
+      const addPost = 'https://m.example/mod/lightboxgallery/imageadd.php';
+      const editCaption = 'https://m.example/mod/lightboxgallery/imageedit.php?id=7&image=a.png&tab=caption';
+      const editTag = 'https://m.example/mod/lightboxgallery/imageedit.php?id=7&image=a.png&tab=tag';
+      const editPost = 'https://m.example/mod/lightboxgallery/imageedit.php';
+
+      // General caller and plugins stay blocked.
+      for (final url in [view, viewPage, comment, search, addGet, editCaption, editTag]) {
+        expect(z.erlaubt('GET', Uri.parse(url)), isFalse, reason: url);
+        expect(z.erlaubtZumLesen(Uri.parse(url)), isFalse, reason: 'plugin: $url');
+      }
+      expect(gesperrt(Uri.parse(comment)), isTrue);
+      expect(gesperrt(Uri.parse(search)), isTrue);
+      expect(sperrregelFuerBildergalerie(Uri.parse(comment), cmid: 7), isNotNull);
+      expect(sperrregelFuerBildergalerie(Uri.parse(search), cmid: 7), isNotNull);
+
+      // Dedicated caller opens view.php only for the exact verified cmid.
+      expect(sperrregelFuerBildergalerie(Uri.parse(view), cmid: 7), isNull);
+      expect(sperrregelFuerBildergalerie(Uri.parse(viewPage), cmid: 7), isNull);
+      expect(sperrregelFuerBildergalerie(Uri.parse(otherView), cmid: 7), isNotNull);
+      expect(z.erlaubtFuerBildergalerie('GET', Uri.parse(view), cmid: 7), isTrue);
+      expect(z.erlaubtFuerBildergalerie('GET', Uri.parse(viewPage), cmid: 7), isTrue);
+      expect(z.erlaubtFuerBildergalerie('GET', Uri.parse(otherView), cmid: 7), isFalse);
+
+      // imageadd.php and imageedit.php stay narrow (only caption and delete).
+      expect(z.erlaubtFuerBildergalerie('GET', Uri.parse(addGet), cmid: 7), isTrue);
+      expect(z.erlaubtFuerBildergalerie('GET', Uri.parse(editCaption), cmid: 7), isTrue);
+      expect(z.erlaubtFuerBildergalerie('GET', Uri.parse(editTag), cmid: 7), isFalse);
+      expect(
+        z.erlaubtFuerBildergalerie('POST', Uri.parse(addPost), cmid: 7, formular: const [
+          MapEntry('id', '7'),
+          MapEntry('_qf__mod_lightboxgallery_imageadd_form', '1'),
+          MapEntry('image', '42'),
+          MapEntry('sesskey', 'abc'),
+        ]),
+        isTrue,
+      );
+      expect(
+        z.erlaubtFuerBildergalerie('POST', Uri.parse(editPost), cmid: 7, formular: const [
+          MapEntry('id', '7'),
+          MapEntry('image', 'a.png'),
+          MapEntry('tab', 'caption'),
+          MapEntry('process', '1'),
+          MapEntry('caption', 'Neu'),
+          MapEntry('sesskey', 'abc'),
+        ]),
+        isTrue,
+      );
+      expect(
+        z.erlaubtFuerBildergalerie('POST', Uri.parse(editPost), cmid: 7, formular: const [
+          MapEntry('id', '7'),
+          MapEntry('image', 'a.png'),
+          MapEntry('tab', 'delete'),
+          MapEntry('process', '1'),
+          MapEntry('sesskey', 'abc'),
+        ]),
+        isTrue,
+      );
+      expect(
+        z.erlaubtFuerBildergalerie('POST', Uri.parse(editPost), cmid: 7, formular: const [
+          MapEntry('id', '7'),
+          MapEntry('image', 'a.png'),
+          MapEntry('tab', 'rotate'),
+          MapEntry('process', '1'),
+          MapEntry('sesskey', 'abc'),
+        ]),
+        isFalse,
+      );
     });
 
     test('Collabora only accepts a hidden add with a template and blocks the document view', () {

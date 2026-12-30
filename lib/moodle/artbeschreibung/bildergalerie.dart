@@ -7,8 +7,8 @@ const _darstellung = Einstellung.frei();
 const bildergalerie = Artbeschreibung(
   modul: 'lightboxgallery',
   bezeichnung: 'Bildergalerie',
-  lesen: {'aktivitaet_lesen'},
-  eigeneWerkzeuge: {},
+  lesen: {'aktivitaet_lesen', 'galerie_lesen'},
+  eigeneWerkzeuge: {'galerie_lesen', 'galerie_aendern'},
   anlegen: Anlegen.aktivitaetAnlegen,
   aendern: Aendern.nurOptionen,
   einstellungen: {

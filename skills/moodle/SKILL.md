@@ -668,7 +668,7 @@ Textseite (`page`), Textfeld (`label`), Aufgabe (`assign`), Verzeichnis
 Buch (`book`), Test (`quiz`), Fragensammlung (`qbank`), Fortschrittsliste
 (`checklist`), Befragung (`questionnaire`), Abstimmung (`choice`,
 `references/bearbeiten.md`), Gruppenwahl (`choicegroup`, vorhandene Gruppen und Obergrenzen, `references/bearbeiten.md`),
-Bildergalerie (`lightboxgallery`, Beschreibung und Anzeige, `references/bearbeiten.md`), Feedback
+Bildergalerie (`lightboxgallery`, Bilder, Beschriftungen, Sortierung und Betrachtungsmodus mit `galerie_lesen` und `galerie_aendern`, `references/bearbeiten.md`), Feedback
 (`feedback`, seine Fragen mit `feedback_aendern`), Forum (`forum`),
 Glossar (`glossary`, `references/bearbeiten.md`), H5P (`h5pactivity`,
 `references/bearbeiten.md`), Lernpaket (`scorm`, `references/bearbeiten.md`),

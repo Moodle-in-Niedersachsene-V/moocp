@@ -195,16 +195,23 @@ Für die Pflege am selben Kursmodul liest du die Gruppenwahl frisch und benutzt 
 
 #### Bildergalerie (`lightboxgallery`)
 
-`aktivitaet_anlegen` legt die Galerie verborgen an, mit Beschreibung aus `introeditor.html` und den gewünschten Anzeigeoptionen. Welche Einstellungen und Werte möglich sind, entscheidet das Formular der Instanz. Die App setzt Kommentare, öffentlichen Zugriff und RSS beim Anlegen auf „Nein“, soweit das Formular die Schalter anbietet, und liest die gesetzten Werte zurück. Lass diese drei Schalter beim Anlegen in `einstellungen` weg. Die Lehrkraft prüft die tatsächliche Darstellung vor dem Einsatz in Moodle.
+`aktivitaet_anlegen` legt die Galerie verborgen an, mit Beschreibung aus `introeditor.html` und den gewünschten Anzeigeoptionen. Welche Einstellungen und Werte möglich sind, entscheidet das Formular der Instanz. Die App setzt Kommentare, öffentlichen Zugriff und RSS beim Anlegen auf „Nein“, soweit das Formular die Schalter anbietet, und liest die gesetzten Werte zurück. Lass diese drei Schalter beim Anlegen in `einstellungen` weg. Beim Anlegen sind weder `dateien/` für Bilder in der Beschreibung noch `bereiche/` für Galeriebilder vorgesehen.
 
 | Schlüssel | Wofür, wann, was geschieht |
 |---|---|
-| `perpage`, `perrow`, `captionfull`, `captionpos`, `sortby`, `autoresizegroup`, `resize`, `extinfo` | Darstellung der Bilder; die Beschriftungen in Moodle genügen |
+| `perpage`, `perrow`, `captionfull`, `captionpos`, `sortby`, `autoresizegroup`, `resize`, `extinfo` | Darstellung der Bilder; die Beschriftungen in Moodle genügen. `sortby` legt die Sortierung fest (Dateiname, Beschriftung oder natürlich); das Plugin kennt keine freie Einzelreihenfolge |
 | `comments` | ob Teilnehmende Bilder kommentieren |
 | `ispublic` | macht die Bilder ohne Anmeldung abrufbar; nur auf ausdrücklichen Wunsch und bei freien Bildern |
 | `rss` | Bilder als Nachrichtenfeed abrufbar |
 
-Die Lehrkraft fügt die Galeriebilder in Moodle zur Galerie hinzu. Nenne diesen Schritt im Plan. Der Quellordner der Galerie enthält nur den Beschreibungstext. Beim Anlegen sind weder `dateien/` für Bilder in der Beschreibung noch `bereiche/` für Galeriebilder vorgesehen.
+**Bilder, Beschriftungen, Sortierung und reiner Betrachtungsmodus (`galerie_lesen`, `galerie_aendern`):**
+
+- **Datenschutz (A1):** `galerie_lesen` und Bildaktionen in `galerie_aendern` laden die Galerieansicht (`view.php`) nur nach frisch geprüftem `comments=0`. Sind Kommentare eingeschaltet, bleibt die Bildliste gesperrt; schalte zuerst Kommentare aus (über `galerie_aendern` mit Aktion `betrachtungsmodus` oder über `aendern`).
+- **Reiner Betrachtungsmodus:** Leite ihn ausschließlich aus dem frisch gelesenen Stand ab (`comments` aus, `ispublic` aus, `rss` aus oder nicht angeboten). Behaupte nie etwas über frühere Beiträge oder Zugriffsprotokolle.
+- **Bilder hinzufügen (`hinzufuegen`):** Nur Bilddateien aus dem Arbeitsordner (PNG, JPG, GIF, SVG; kein ZIP). Gleiche Dateinamen lehnt die App vorab ab, weil Moodle sie beim Hochladen still überspringt.
+- **Bilder ersetzen (`ersetzen`):** Im Plugin nur als Löschen und Neu-Hochladen möglich. Die Freigabe fragt immer ab Stufe „mittel“ (wie Löschen) und warnt, dass bisherige Beschriftung und Schlagwörter verloren gehen; die Beschriftung setzt die App nach Möglichkeit wieder oder auf den neuen Text. Eine eigene Lösch-Operation ohne Ersatz bietet die App nicht an; einzelne Bilder löscht die Lehrkraft in Moodle.
+- **Beschriftungen (`beschriftung`)** sind reiner Text ohne HTML. **Reihenfolge (`sortierung`)** ändert ausschließlich `sortby` (Dateiname, Beschriftung oder natürlich) – versprich nie eine freie Sortierung.
+- **Noch nicht auf einer Testinstanz gemessen:** Anlegen, Bild-Upload, Ersetzen, Beschriftungen, `sortby` und der reine Betrachtungsmodus beruhen auf dem Quelltext des Plugins; die Lehrkraft prüft die tatsächliche Darstellung und den Zugriff vor dem Einsatz in Moodle.
 
 ### Gruppierungen nach der Wiederherstellung
 

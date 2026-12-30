@@ -4221,6 +4221,72 @@
         }
       },
       {
+        "name": "galerie_lesen",
+        "description": "Liest frisch die Einstellungen einer Bildergalerie (lightboxgallery: reiner Betrachtungsmodus mit Kommentaren, öffentlichem Zugriff und RSS; Sortierung sortby) und – nur bei frisch geprüftem comments=0 (Datenschutz, A1) – die Bilderliste samt Beschriftungen. Bei eingeschalteten Kommentaren bleibt die Bildliste gesperrt. Keine Aussage über frühere Beiträge oder Zugriffsprotokolle. Nur lesen.",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "cmid": {
+              "description": "cmid der Aktivität, die Zahl hinter mod/<typ>/view.php?id=",
+              "type": "integer"
+            }
+          },
+          "required": [
+            "cmid"
+          ]
+        },
+        "annotations": {
+          "title": "Bildergalerie lesen",
+          "readOnlyHint": true,
+          "destructiveHint": false,
+          "idempotentHint": false,
+          "openWorldHint": false
+        },
+        "execution": {
+          "taskSupport": "forbidden"
+        }
+      },
+      {
+        "name": "galerie_aendern",
+        "description": "Pflegt Bilder, Beschriftungen, Sortierung (sortby) und den reinen Betrachtungsmodus einer Bildergalerie (lightboxgallery) nach EINER Freigabe (keine eigene Lösch-Operation). aktionen, je {art, …}: hinzufuegen {datei (Bild im Arbeitsordner, kein ZIP), beschriftung?}; ersetzen {bild (Dateiname in der Galerie), datei (Bild im Arbeitsordner), beschriftung?} (geht im Plugin nur als Löschen + Neu-Hochladen: Freigabe ab „mittel“, bisherige Beschriftung und Schlagwörter gehen verloren, Beschriftung wird nach Möglichkeit neu gesetzt); beschriftung {bild, text} (reiner Text); sortierung {nach: dateiname | beschriftung | natuerlich oder Wert aus sortby} (das Plugin kennt keine freie Einzelreihenfolge); betrachtungsmodus {} (schaltet Kommentare, öffentlichen Zugriff und RSS aus). Gleiche Dateinamen beim Hinzufügen lehnt die App ab, weil Moodle sie still überspringt. Bildaktionen laufen nur bei frisch geprüftem comments=0.",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "cmid": {
+              "description": "cmid der Aktivität, die Zahl hinter mod/<typ>/view.php?id=",
+              "type": "integer"
+            },
+            "name": {
+              "description": "Der Name, wie er jetzt in Moodle steht (aus kurs_uebersicht). Passt er nicht zur Nummer, bricht das Werkzeug ab, bevor etwas geschieht.",
+              "type": "string"
+            },
+            "aktionen": {
+              "description": "Aktionen",
+              "type": "array",
+              "items": {
+                "type": "object",
+                "additionalProperties": true
+              }
+            }
+          },
+          "required": [
+            "cmid",
+            "name",
+            "aktionen"
+          ]
+        },
+        "annotations": {
+          "title": "Bildergalerie ändern",
+          "readOnlyHint": false,
+          "destructiveHint": true,
+          "idempotentHint": false,
+          "openWorldHint": false
+        },
+        "execution": {
+          "taskSupport": "forbidden"
+        }
+      },
+      {
         "name": "bewertungsschema_lesen",
         "description": "Liest die DEFINITION der Rubrik oder Bewertungsrichtlinie einer Aufgabe (Kriterien, Level, Punkte, Optionen wie alwaysshowdefinition = Vorschau für Lernende) nach bewertung-<cmid>.json -- nie eine Bewertung. Nur lesen.",
         "inputSchema": {

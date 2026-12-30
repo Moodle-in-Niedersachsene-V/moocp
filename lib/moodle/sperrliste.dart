@@ -59,6 +59,12 @@ final RegExp _ueberschreibungsRegel = RegExp(r'/mod/[a-z0-9]+/override(s|edit|de
 /// own badges, issued badges, backpacks and site badges stay blocked.
 final RegExp _badgeRule = RegExp(r'/badges/');
 
+/// The rule for `mod_lightboxgallery/view.php`. It stands alone because
+/// `view.php` renders learner comments with names whenever `comments=1` (A1,
+/// #862). Only the dedicated gallery caller ([sperrregelFuerBildergalerie]) may
+/// pass it, and only for a gallery whose `comments=0` was freshly verified.
+final RegExp _lightboxGalleryViewRule = RegExp(r'/mod/lightboxgallery/view\.php');
+
 /// The overview of a course's badges (type=2), with the page number of the
 /// report. The front page course (id 1) is left out: its badges are not course
 /// badges.
@@ -170,6 +176,11 @@ final List<RegExp> _gesperrt = [
   // nennt Antwortstände, report, myreport, show_nonrespondents, print und
   // complete Antworten und Antwortende; alles andere braucht niemand.
   RegExp(r'/mod/questionnaire/(?!questions\.php(\?|$))'),
+  // mod_lightboxgallery (#862): comment.php and search.php are always blocked;
+  // view.php renders learner comments with names when comments=1 and is only
+  // open to the dedicated caller after freshly checking comments=0.
+  RegExp(r'/mod/lightboxgallery/(comment|search)\.php'),
+  _lightboxGalleryViewRule,
   _ueberschreibungsRegel,
   RegExp(r'/mod/quiz/(review|attempt|summary|startattempt|processattempt|comment|reviewquestion)\.php'),
   RegExp(r'/mod/feedback/(show_entries|analysis)\.php'),
@@ -287,6 +298,13 @@ String? sperrregelFuerKursbadge(Uri uri,
         related: related,
         removal: removal);
 
+/// The rule that blocks [uri] for the dedicated Lightbox Gallery caller (#862):
+/// like [sperrregel], except that [_lightboxGalleryViewRule] lets through
+/// `view.php?id=<cmid>` (with optional `&page=<n>`) for the exact [cmid] whose
+/// `comments=0` was freshly verified. Every other rule stays active.
+String? sperrregelFuerBildergalerie(Uri uri, {required int cmid}) =>
+    _sperrregel(uri, namenssperre: false, galleryCmid: cmid);
+
 String? _sperrregel(Uri uri,
     {required bool namenssperre,
     int? gruppenId,
@@ -294,7 +312,8 @@ String? _sperrregel(Uri uri,
     int? badgeId,
     int? newBadgeCourse,
     Set<int> related = const {},
-    BadgeRemoval? removal}) {
+    BadgeRemoval? removal,
+    int? galleryCmid}) {
   final u = uri.hasQuery ? '${uri.path}?${uri.query}' : uri.path;
   final einrichtung = _bewertungsschema.any((r) => r.hasMatch(u)) || _letterSteps.hasMatch(u);
   final sicherung = _sicherungDatei.hasMatch(u);
@@ -309,8 +328,12 @@ String? _sperrregel(Uri uri,
                   _courseBadgeExtraPages(badgeId, related).any((r) => r.hasMatch(u)) ||
                   removal != null && removal.course > 1 && _courseBadgeRemoval(removal, badgeId).hasMatch(u)) ||
           newBadgeCourse != null && _newCourseBadgePages(newBadgeCourse).contains(u));
+  final galleryView = galleryCmid != null &&
+      galleryCmid > 0 &&
+      RegExp('^/mod/lightboxgallery/view\\.php\\?id=$galleryCmid(&page=\\d+)?\$').hasMatch(u);
   for (final r in _gesperrt) {
     if (badge && identical(r, _badgeRule)) continue;
+    if (galleryView && identical(r, _lightboxGalleryViewRule)) continue;
     if (gruppe && identical(r, _ueberschreibungsRegel)) continue;
     if (einrichtung && identical(r, _notenRegel)) continue;
     if (sicherung && identical(r, _nutzerDateien)) continue;

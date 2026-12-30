@@ -1222,6 +1222,15 @@ final List<_Fall> _gute = [
   ),
   ('alle weiteren Aktivitäten', (o) => _weitere(o, _alleWeiteren), r'OK -- 26 Aktivitäten, 26 davon'),
   (
+    'a draft can include a gallery with display options and no description folder',
+    (o) => _weitere(o, [
+      ('zz-galerie', 'lightboxgallery', 'Musteraufbauten vergleichen', {}, {
+        'einstellungen': {'perpage': '25'},
+      }),
+    ]),
+    r'OK --',
+  ),
+  (
     'learning map with a planned place',
     _eineWeitere(7, extra: {'ziele': Map.fromEntries(_karteZiele.entries.take(2))}),
     r'p3 ist ein geplanter Ort',

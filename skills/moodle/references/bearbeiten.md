@@ -152,7 +152,7 @@ gesperrt. Dokumentinhalte werden damit nicht bearbeitet. Meldet das Zurücklesen
 
 ### Gruppenwahl und Bildergalerie
 
-Bei bestehenden Gruppenwahlen (`choicegroup`) und Bildergalerien (`lightboxgallery`) kannst du Beschreibungstext und gemessene normale Optionen mit `aendern` bearbeiten, Voraussetzungen mit `voraussetzungen_setzen`. Lies zuerst frisch und nutze die angebotenen Optionen. Die App prüft den Stand und liest jede Änderung zurück. Bildergalerien legt die Lehrkraft in Moodle an.
+Bei bestehenden Gruppenwahlen (`choicegroup`) und Bildergalerien (`lightboxgallery`) kannst du Beschreibungstext und normale Optionen mit `aendern` bearbeiten, Voraussetzungen mit `voraussetzungen_setzen`. Lies zuerst frisch und nutze die angebotenen Optionen. Die App prüft den Stand und liest jede Änderung zurück.
 
 #### Gruppenwahl (`choicegroup`)
 
@@ -182,6 +182,8 @@ Für die Pflege am selben Kursmodul liest du die Gruppenwahl frisch und benutzt 
 
 #### Bildergalerie (`lightboxgallery`)
 
+`aktivitaet_anlegen` legt die Galerie verborgen an, mit Beschreibung aus `introeditor.html` und den gewünschten Anzeigeoptionen. Welche Einstellungen und Werte möglich sind, entscheidet das Formular der Instanz. Die App setzt Kommentare, öffentlichen Zugriff und RSS beim Anlegen auf „Nein“, soweit das Formular die Schalter anbietet, und liest die gesetzten Werte zurück. Lass diese drei Schalter beim Anlegen in `einstellungen` weg. Die Lehrkraft prüft die tatsächliche Darstellung vor dem Einsatz in Moodle.
+
 | Schlüssel | Wofür, wann, was geschieht |
 |---|---|
 | `perpage`, `perrow`, `captionfull`, `captionpos`, `sortby`, `autoresizegroup`, `resize`, `extinfo` | Darstellung der Bilder; die Beschriftungen in Moodle genügen |
@@ -189,7 +191,7 @@ Für die Pflege am selben Kursmodul liest du die Gruppenwahl frisch und benutzt 
 | `ispublic` | macht die Bilder ohne Anmeldung abrufbar; nur auf ausdrücklichen Wunsch und bei freien Bildern |
 | `rss` | Bilder als Nachrichtenfeed abrufbar |
 
-Galeriebilder gehören nicht zum Beschreibungseditor. Ihr eigener Verwaltungsweg ist nicht unterstützt; versuche weder einen Upload als Beschreibung noch Dateiänderungen im gelesenen Ordner. Die App lehnt Bild- und Dateiänderungen vor dem Schreiben ab. Benenne diese Grenze der Lehrkraft nach A6, statt volle Galerieunterstützung zu behaupten.
+Die Lehrkraft fügt die Galeriebilder in Moodle zur Galerie hinzu. Nenne diesen Schritt im Plan. Der Quellordner der Galerie enthält nur den Beschreibungstext. Die App lehnt Bild- und Dateiänderungen an der Galerie vor dem Schreiben ab.
 
 ### Gruppierungen nach der Wiederherstellung
 

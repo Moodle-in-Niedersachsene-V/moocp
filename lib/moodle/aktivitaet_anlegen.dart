@@ -44,6 +44,12 @@ String? _subscriptionNote(Felder fields) => subscribingModes.contains(wertIn(fie
     ? 'Wirkung: Moodle abonniert die Teilnehmenden; sie bekommen Beiträge per Mail.'
     : null;
 
+const _galleryInteractionLabels = {
+  'comments': 'Kommentare',
+  'ispublic': 'Öffentlicher Zugriff',
+  'rss': 'RSS',
+};
+
 /// Die neue Aktivität aus der Kursstruktur: cmid und Name, wie Moodle sie
 /// jetzt führt.
 Future<(int, String)> _neueAktivitaet(
@@ -107,6 +113,14 @@ Future<(String, int?, bool)> aktivitaetAnlegenMitErgebnis(
       '${anlegbareArten.map((t) => '$t (${typName(t)})').join(", ")}.',
     );
   }
+  final isGallery = typ == 'lightboxgallery';
+  if (isGallery && sichtbar) {
+    throw MoodleFehler('Die App legt Bildergalerien nur verborgen an. Nichts angelegt.');
+  }
+  if (isGallery && einstellungen.keys.any(_galleryInteractionLabels.containsKey)) {
+    throw MoodleFehler('Beim Anlegen einer Bildergalerie schaltet die App Kommentare, öffentlichen Zugriff und RSS aus. '
+        'Lass comments, ispublic und rss in den Einstellungen weg. Nichts angelegt.');
+  }
   if (typ == 'subcourse' && !einstellungen.containsKey(targetCourseKey)) {
     throw MoodleFehler('Ein Unterkurs braucht seinen Zielkurs: einstellungen.refcourse als '
         '{"kurs": Kursnummer, "name": "Kursname"}. Nichts angelegt.');
@@ -114,6 +128,9 @@ Future<(String, int?, bool)> aktivitaetAnlegenMitErgebnis(
   final quelle = ordner == null ? null : imArbeitsordner(ordner, arbeitsordner);
   if (typ == 'scorm') scormAnlegenPruefen(einstellungen);
   final inhalt = await quelleLesen(quelle, kopf: elementKopfFuer(moodle), modul: typ);
+  if (isGallery && (inhalt.bereiche.isNotEmpty || inhalt.dateien.isNotEmpty)) {
+    throw MoodleFehler('Bilder und Dateien einer Bildergalerie fügst du in Moodle hinzu. Nichts angelegt.');
+  }
   ({MapDraft draft, int height})? map;
   ({String svgcode, String placestore})? erwarteteKarte;
   // The names of the linked activities as Moodle shows them.
@@ -181,6 +198,7 @@ Future<(String, int?, bool)> aktivitaetAnlegenMitErgebnis(
   String? limitHinweis;
   Map<String, String> expectedGroupChoices = const {};
   String? expectedLimitSetting;
+  var gallerySettings = const <String, Object?>{};
   String? subscriptionNote;
   SchutzPruefung? angehalten;
   Object? sendeFehler;
@@ -210,20 +228,44 @@ Future<(String, int?, bool)> aktivitaetAnlegenMitErgebnis(
   // An unclear request for further fields locks like the save itself (E37).
   var lockUnclear = () => '';
 
-  List<Gesetzt> prepareGroupChoice(Formular form, Felder fields, KursAbschnitt section) {
-    final update = wertIn(fields, 'update');
+  void checkRestrictedAddForm(Formular form, KursAbschnitt section) {
+    final update = wertIn(form.felder, 'update');
     final visibility = sichtbar ? '1' : '0';
-    if (form.modul != typ || form.kurs != kurs || wertIn(fields, 'section') != '${section.nummer}' ||
-        wertIn(fields, 'add') != typ || (update != null && update.isNotEmpty && update != '0') ||
-        wertIn(fields, '_qf__mod_choicegroup_mod_form') == null ||
+    if (form.modul != typ || form.kurs != kurs || wertIn(form.felder, 'section') != '${section.nummer}' ||
+        wertIn(form.felder, 'add') != typ || (update != null && update.isNotEmpty && update != '0') ||
+        wertIn(form.felder, '_qf__mod_${typ}_mod_form') == null ||
         form.form.querySelector('[name="visible"]') == null ||
         (form.form.querySelector('select[name="visible"]') != null &&
             form.form.querySelector('select[name="visible"] option[value="$visibility"]') == null)) {
-      throw MoodleFehler('Das Moodle-Formular passt nicht zur neuen Gruppenwahl, '
-          'ihrem Kursabschnitt oder ihrer Sichtbarkeit. Nichts angelegt.');
+      throw MoodleFehler('Das Moodle-Formular für ${typName(typ)} passt nicht zum Auftrag, '
+          'zum Kursabschnitt oder zur Sichtbarkeit. Nichts angelegt.');
     }
+  }
+
+  List<Gesetzt> prepareGroupChoice(Formular form, Felder fields, KursAbschnitt section) {
+    checkRestrictedAddForm(form, section);
     einstellungenZulassen(typ, form.form, einstellungen.keys);
     return einstellungenSetzen(form.form, fields, einstellungen);
+  }
+
+  Map<String, Object?> prepareGallery(Formular form, KursAbschnitt section) {
+    checkRestrictedAddForm(form, section);
+    final settings = {
+      ...einstellungen,
+      for (final field in _galleryInteractionLabels.keys)
+        if (settingOfControl(form.form, field, '0') case final setting?)
+          setting.key: setting.value,
+    };
+    einstellungenZulassen(typ, form.form, settings.keys);
+    final fields = [...form.felder];
+    einstellungenSetzen(form.form, fields, settings);
+    for (final field in _galleryInteractionLabels.keys) {
+      final value = wertIn(fields, field);
+      if ((value != null || settings.containsKey(field)) && value != '0') {
+        throw MoodleFehler('${_galleryInteractionLabels[field]} lässt sich im Formular nicht ausschalten. Nichts angelegt.');
+      }
+    }
+    return settings;
   }
 
   Future<Formular> vorbereitenFormular(
@@ -265,6 +307,11 @@ Future<(String, int?, bool)> aktivitaetAnlegenMitErgebnis(
         throw MoodleFehler('Gruppenauswahl oder Gruppenlimits seit der Vorbereitung geändert. Nichts angelegt.');
       }
     }
+    final effectiveSettings = isGallery ? prepareGallery(f, abschnitt) : einstellungen;
+    if (isGallery && (gallerySettings.length != effectiveSettings.length ||
+        !gallerySettings.keys.every(effectiveSettings.containsKey))) {
+      throw MoodleFehler('Die Einstellungen im Galerieformular haben sich seit der Vorbereitung geändert. Nichts angelegt.');
+    }
     f = await withRepeatedFields(moodle, f, einstellungen, onUnclear: lockUnclear);
     final (neuGeschrieben, neuGesetzt, adressen) = await formularFuellen(
       moodle,
@@ -272,7 +319,7 @@ Future<(String, int?, bool)> aktivitaetAnlegenMitErgebnis(
       felder: felder,
       dateien: inhalt.dateien,
       bereiche: inhalt.bereiche,
-      einstellungen: einstellungen,
+      einstellungen: effectiveSettings,
       name: f.form.querySelector('input[name="name"]') != null ? name : null,
       was: 'einer ${typName(typ)}',
     );
@@ -357,12 +404,12 @@ Future<(String, int?, bool)> aktivitaetAnlegenMitErgebnis(
         List<Gesetzt> groupSettings = const [];
         final ungeprueft = ohneGepruefteWirkung(typ, einstellungen.keys);
         if (typ == 'subcourse' || typ == 'questionnaire' || typ == 'choice' || typ == 'forum' ||
-            typ == 'choicegroup' ||
+            typ == 'choicegroup' || isGallery ||
             carriesSubmissionBlock(blockIntro) || ungeprueft.isNotEmpty) {
           final probe = await formularHolen(
               moodle, '/course/modedit.php?add=$typ&type=&course=$kurs&section=${s.abschnitt.nummer}&return=0&sr=0');
           final probeFields = [...probe.felder];
-          if (typ != 'choicegroup') einstellungenZulassen(typ, probe.form, einstellungen.keys);
+          if (typ != 'choicegroup' && !isGallery) einstellungenZulassen(typ, probe.form, einstellungen.keys);
           if (typ == 'subcourse') {
             einstellungenSetzen(probe.form, probeFields, {targetCourseKey: einstellungen[targetCourseKey]});
             targetCourse = targetCourseText(probe.form, probeFields);
@@ -379,6 +426,8 @@ Future<(String, int?, bool)> aktivitaetAnlegenMitErgebnis(
             expectedGroupChoices = wahlgruppenWerte(probeFields);
             expectedLimitSetting = wertIn(probeFields, 'limitanswers');
             limitHinweis = groupLimitHint(einstellungen, probeFields);
+          } else if (isGallery) {
+            gallerySettings = prepareGallery(probe, s.abschnitt);
           } else if (typ == 'forum') {
             // The site may preset a subscribing mode, so the form decides.
             einstellungenSetzen(probe.form, probeFields, einstellungen);
@@ -404,6 +453,9 @@ Future<(String, int?, bool)> aktivitaetAnlegenMitErgebnis(
             if (targetCourse != null) 'Zielkurs: $targetCourse',
             for (final setting in groupSettings) 'Einstellung ${setting.label}: ${setting.nachher}',
             if (typ == 'choicegroup') ?limitHinweis,
+            if (isGallery)
+              for (final entry in _galleryInteractionLabels.entries)
+                if (gallerySettings.containsKey(entry.key)) '${entry.value}: Nein',
             for (final e in einstellungen.entries)
               if ((e.key != targetCourseKey || targetCourse == null) &&
                   !groupSettings.any((setting) => setting.schluessel == e.key))
@@ -452,7 +504,8 @@ Future<(String, int?, bool)> aktivitaetAnlegenMitErgebnis(
                 try {
                   await absenden(moodle, aktuell, aendert: {
                     ...geaenderteFelder(aktuell.form,
-                        einstellungen: einstellungen.keys, editoren: geschrieben.keys, name: true),
+                        einstellungen: isGallery ? gallerySettings.keys : einstellungen.keys,
+                        editoren: geschrieben.keys, name: true),
                     'visible',
                     if (erwarteteKarte != null) ...['svgcode', 'placestore'],
                   });
@@ -577,7 +630,9 @@ Future<(String, int?, bool)> aktivitaetAnlegenMitErgebnis(
           felder: geschrieben,
           dateien: inhalt.dateien,
           bereiche: expectedAreas,
-          einstellungen: gesetzt,
+          einstellungen: isGallery
+              ? gesetzt.where((setting) => !_galleryInteractionLabels.containsKey(setting.schluessel)).toList()
+              : gesetzt,
           // Der Name immer, sonst prüfte die Probe bei einer Aktivität ohne Text und
           // Einstellungen nichts, und „verified: true" hieße 0 von 0. Ein Textfeld
           // hat keinen eigenen Namen; Moodle bildet ihn aus dem Text.
@@ -589,6 +644,14 @@ Future<(String, int?, bool)> aktivitaetAnlegenMitErgebnis(
             'Gruppenauswahl und Gruppenlimits wie verlangt',
           );
           probe.pruefe(wertIn(g.werte, 'limitanswers') == expectedLimitSetting, 'Begrenzung der Gruppenwahl');
+        }
+        if (isGallery) {
+          for (final entry in _galleryInteractionLabels.entries) {
+            final value = wertIn(g.werte, entry.key);
+            if (value != null || gallerySettings.containsKey(entry.key)) {
+              probe.pruefe(value == '0', '${entry.value} ausgeschaltet');
+            }
+          }
         }
         if (einrueckung != null) {
           final k = await kursLesen(moodle, kurs);

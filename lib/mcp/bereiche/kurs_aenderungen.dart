@@ -365,6 +365,9 @@ void kursAenderungenRegistrieren(
         '${missing.contains('choicegroup') ? '' : 'Eine Gruppenwahl braucht einstellungen.gruppenauswahl mit den Namen vorhandener Kursgruppen. '
             'Genannte Obergrenzen als gruppenlimits je Gruppenname oder eine Zahl für alle, wirksam mit limitanswers. '
             'Liest die ausgewählten Gruppen und Obergrenzen zurück. '}'
+        '${missing.contains('lightboxgallery') ? '' : 'Eine Bildergalerie wird nur verborgen angelegt, mit Beschreibung und Anzeigeoptionen aus dem Formular. '
+            'Kommentare, öffentlicher Zugriff und RSS setzt die App auf Nein, soweit angeboten, und liest die Werte zurück. '
+            'Bilder und Dateien fügen Sie in Moodle hinzu. '}'
         'Mit einrueckung (0 oder 1) rückt es die neue Aktivität direkt danach ein (ohne eigene Freigabe). $quizHint$choiceHint$feedbackHint$lessonHint$workshopHint$databaseHint${learningmapHint}Liest danach Name, Kurs, Sichtbarkeit und Kartendaten zurück.',
     parameter: {
       'kurs': kursSchema,

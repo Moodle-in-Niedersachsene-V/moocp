@@ -266,6 +266,7 @@ const pruefManifest = 'lernsituation.json';
 const weitereTypen = {
   'board', 'kanban', 'checklist', 'wiki', 'quiz', 'folder', 'resource', 'url', 'learningmap', 'subcourse', 'questionnaire', 'choice',
   'choicegroup',
+  'lightboxgallery',
   'feedback',
   'forum',
   'glossary',

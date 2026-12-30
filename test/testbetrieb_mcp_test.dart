@@ -606,20 +606,6 @@ void main() {
     });
   }
 
-  test('an image gallery cannot be created through MCP', () async {
-    await starten();
-    final tools = await client.call('tools/list');
-    final tool = (tools['tools'] as List).cast<Map>().singleWhere((t) => t['name'] == 'aktivitaet_anlegen');
-    final types = ((tool['inputSchema'] as Map)['properties'] as Map)['typ'] as Map;
-    expect(types['enum'], isNot(contains('lightboxgallery')));
-    final error = await client.call('tools/call', {
-      'name': 'aktivitaet_anlegen',
-      'arguments': {'kurs': 12, 'abschnitt_id': 1, 'typ': 'lightboxgallery', 'name': 'ZZ Probe', 'ordner': 'entwurf'},
-    }, -32602);
-    expect(error['message'], contains('at typ'));
-    expect(extern.formularSpeicherungen, 0);
-  });
-
   for (final art in ['choicegroup', 'lightboxgallery', 'collabora']) {
     test('$art: Voraussetzung setzen, ändern und entfernen', () async {
       extern.modul = art;

@@ -423,16 +423,18 @@ void main() {
       });
     }
 
-    test('only group choice can be created through its native form', () {
-      expect(post('choicegroup', add: 'choicegroup', section: '0'), isTrue);
-      expect(post('choicegroup', add: 'choicegroup', section: '0', update: '0'), isTrue);
-      expect(post('choicegroup', add: 'choicegroup'), isFalse);
-      expect(post('choicegroup', add: 'lightboxgallery', section: '0'), isFalse);
-      for (final modul in ['lightboxgallery', 'collabora']) {
-        expect(post(modul, add: modul, section: '0'), isFalse);
+    test('native creation is limited to the matching add forms of supported modules', () {
+      for (final modul in ['choicegroup', 'lightboxgallery', 'collabora']) {
+        final canCreate = modul != 'collabora';
         final create = speichern.replace(queryParameters: {'add': modul, 'course': '12', 'section': '0'});
-        expect(z.erlaubt('GET', create), isFalse);
+        expect(z.erlaubt('GET', create), canCreate, reason: modul);
+        expect(post(modul, add: modul, section: '0'), canCreate, reason: modul);
+        expect(post(modul, add: modul, section: '0', update: '0'), canCreate, reason: modul);
+        expect(post(modul, add: modul), isFalse, reason: modul);
       }
+      expect(post('choicegroup', add: 'lightboxgallery', section: '0'), isFalse);
+      expect(post('lightboxgallery', add: 'choicegroup', section: '0'), isFalse);
+      expect(z.erlaubt('GET', Uri.parse('https://m.example/mod/lightboxgallery/view.php?id=7')), isFalse);
     });
 
     test('Voraussetzungen an jeder Aktivität nur für ihren eigenen Aufrufer, nur bestehend (#566)', () {

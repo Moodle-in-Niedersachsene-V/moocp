@@ -41,6 +41,7 @@ const Set<String> anlegbareModule = {
   ...schreibbareModule,
   'learningmap',
   'choicegroup',
+  'lightboxgallery',
 };
 
 final List<Erlaubt> aktivitaetRegeln = List.unmodifiable([

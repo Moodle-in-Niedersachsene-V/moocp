@@ -140,9 +140,10 @@ class Testbetrieb {
     }
     final struktur = await kursLesen(moodle, f.kurs!);
     final aktivitaet = struktur.nachCmid[cmid];
-    if (aktivitaet?.sichtbar != false ||
-        aktivitaet?.modul != f.modul ||
-        aktivitaet?.name != f.name) {
+    if (aktivitaet == null ||
+        !struktur.verdeckt(aktivitaet) ||
+        aktivitaet.modul != f.modul ||
+        aktivitaet.name != f.name) {
       return null;
     }
     final hash = await _hash(f, cmid);
@@ -246,7 +247,8 @@ class Testbetrieb {
             zugang.kurse.contains(args['kurs']),
       );
       if (text.contains('verified: true')) {
-        final neu = (await kursLesen(moodle, args['kurs'] as int))
+        final struktur = await kursLesen(moodle, args['kurs'] as int);
+        final neu = struktur
             .nachCmid
             .values
             .where(
@@ -254,7 +256,7 @@ class Testbetrieb {
                   !vorher.contains(c.cmid) &&
                   c.modul == args['typ'] &&
                   c.name == args['name'] &&
-                  !c.sichtbar,
+                  struktur.verdeckt(c),
             )
             .toList();
         if (neu.length == 1) {

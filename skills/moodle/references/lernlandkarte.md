@@ -59,7 +59,7 @@ Erst wenn alle drei Punkte erfüllt sind, legst du in dieser Reihenfolge an, je 
 3. Bei jedem Platzhalter-Ort im kopierten Stand das `ziel` mit cmid und Name aus der Antwort von `aktivitaet_anlegen` eintragen und sonst nichts ändern, damit die Lage bleibt. `titel` darf stehen bleiben; beschriftet wird mit dem Namen des Ziels.
 4. **Zuletzt die Karte:** `aktivitaet_anlegen` mit `typ: "learningmap"` und einem Ordner mit `lernlandkarte.json`, dem endgültigen Bild in `bereiche/backgroundfile/` (PNG, JPG oder SVG, Seitenverhältnis wie die Skizze) und auf Wunsch `introeditor.html`. Schreib `lernlandkarte.json` erst jetzt und aus dem eingefügten Stand, nie aus deinem eigenen Entwurf, und vergleiche vor dem Anlegen `x` und `y` jedes Orts damit: Sonst liegt ein verschobener Ort wieder am alten Platz. Die Ziele stehen in der Datei; ein zweiter Verknüpfungsschritt ist nicht nötig. Berichte `verified` wörtlich.
 
-Die Karte entsteht verborgen und wird erst sichtbar, wenn die Lehrkraft das will (`sichtbarkeit_setzen`). Lernende sehen nur Orte, deren Aktivität sichtbar ist; verborgene Aktivitäten füllen die Karte, sobald sie freigegeben werden. Stimmt etwas nicht, ändere die Karte („Vorhandene Karte“), lege keine zweite an.
+Die Karte entsteht verborgen, in einem verborgenen Abschnitt folgt sie ihm; sichtbar wird sie erst, wenn die Lehrkraft das will (`sichtbarkeit_setzen`). Lernende sehen nur Orte, deren Aktivität sichtbar ist; verborgene Aktivitäten füllen die Karte, sobald sie freigegeben werden. Stimmt etwas nicht, ändere die Karte („Vorhandene Karte“), lege keine zweite an.
 
 ## Grenzen des Plugins
 

@@ -78,8 +78,9 @@ class SitzungsStand {
   /// nehmen, dürfen nur mit dieser aufgerufen werden.
   int? eigeneId;
 
-  /// Die Aktivitäten, die die App seit der Anmeldung verborgen angelegt hat
-  /// (aktivitaet_anlegen). Solange eine davon verborgen ist, gehört sie noch
+  /// Die Aktivitäten, die die App seit der Anmeldung einzeln verborgen oder in
+  /// einem verborgenen Abschnitt angelegt hat (aktivitaet_anlegen). Solange eine
+  /// davon so verborgen ist, gehört sie noch
   /// der Arbeitssitzung: Sie zu füllen fragt erst bei „alle", wie das Anlegen
   /// selbst ([fuellenAb] in kurs.dart). Nur im Speicher -- ein Neustart oder
   /// eine neue Anmeldung vergisst sie, dann fragt die App wieder ab „mittel".
@@ -92,7 +93,9 @@ class SitzungsStand {
   /// Speicher, bis zum Abmelden oder zur nächsten Anmeldung.
   final Map<int, String> kursnamen = {};
 
-  /// Die Aktivitäten, die die App seit der Anmeldung sichtbar geschaltet hat:
+  /// Die Aktivitäten, die die App seit der Anmeldung sichtbar geschaltet oder
+  /// nicht einzeln verborgen angelegt hat (über die Adresse erreichbar, auch in
+  /// einem verborgenen Abschnitt):
   /// Lernende konnten sie bearbeiten, auch wenn sie wieder verborgen ist
   /// (scorm_schutz.dart, lesson_change.dart).
   final Set<int> gezeigt = {};

@@ -360,7 +360,9 @@ void kursAenderungenRegistrieren(
         'bereiche/files/${missing.contains('h5pactivity') ? '' : ', H5P: genau eine .h5p in bereiche/packagefile/, Pflicht'}${missing.contains('scorm') ? '' : ', Lernpaket (scorm): genau eine .zip in bereiche/packagefile/, Pflicht, nur mit code_ausnahme'}). Eine Fragensammlung (qbank) legt Moodle immer im allgemeinen '
         'Abschnitt an, einerlei welcher angegeben ist. ${missing.contains('subcourse') ? '' : 'Ein Unterkurs (subcourse) verlangt seinen Zielkurs als einstellungen {"refcourse": {"kurs": 12, "name": "Kursname"}}, Nummer und Name wie in meine_kurse. '}Einstellungen wie Fristen als Parameter (Schlüssel: nach dem '
         'Anlegen in einstellungen.json; Pflichtangaben eines Typs meldet Moodle). Legt '
-        'verborgen an; sichtbar nur nach Freigabe in der App. '
+        'verborgen an, sichtbar nur nach Freigabe in der App. In einem verborgenen Abschnitt folgt die Aktivität '
+        'ohne Angabe zu sichtbar dem Abschnitt und erscheint mit ihm; Lehrermaterial (Lösungen, Lehrerhandreichung, '
+        'SchuCu-Tabelle, _Lehrerdateien) dort immer mit sichtbar: false anlegen. '
         '${missing.contains('questionnaire') ? '' : 'Eine Befragung wird anonym angelegt (respondenttype: anonymous), wenn einstellungen nichts anderes sagt; Fragen: befragung_aendern. '}'
         'Mit einrueckung (0 oder 1) rückt es die neue Aktivität direkt danach ein (ohne eigene Freigabe). $quizHint$choiceHint$feedbackHint$lessonHint$workshopHint$databaseHint${learningmapHint}Liest danach Name, Kurs, Sichtbarkeit und Kartendaten zurück.',
     parameter: {
@@ -382,7 +384,10 @@ void kursAenderungenRegistrieren(
             'Optional: Ordner im Arbeitsordner, absolut oder relativ dazu',
       ),
       'sichtbar': JsonSchema.boolean(
-        description: 'true = sofort für Lernende sichtbar, nur nach Freigabe; Standard false',
+        description: 'Weglassen: verborgen, in einem verborgenen Abschnitt erscheint die Aktivität mit ihm (was nach '
+            'Lehrermaterial klingt, bleibt einzeln verborgen, und die Antwort sagt es). false = immer einzeln '
+            'verborgen, auch wenn der Abschnitt sichtbar wird: für Lehrermaterial. true = für Lernende sichtbar, nur '
+            'nach Freigabe',
       ),
       'einstellungen': einstellungenSchema,
       'einrueckung': einrueckungSchema,
@@ -398,7 +403,7 @@ void kursAenderungenRegistrieren(
         name: text(a, 'name'),
         ordner: a['ordner'] as String?,
         arbeitsordner: arbeitsordner,
-        sichtbar: a['sichtbar'] == true,
+        sichtbar: a['sichtbar'] is bool ? a['sichtbar'] as bool : null,
         einstellungen: einstellungenParameter(a),
         einrueckung: zahlOder(a, 'einrueckung'),
       );
@@ -454,7 +459,9 @@ void kursAenderungenRegistrieren(
     beschreibung:
         'Macht eine Aktivität oder einen Abschnitt für Lernende sichtbar oder '
         'verbirgt sie -- nur nach Freigabe in der App. Ein Unterabschnitt wird mit allem '
-        'darin geschaltet. Prüft danach die Kursstruktur (verified). Den Zustand „verfügbar ohne Link auf '
+        'darin geschaltet. Beim Sichtbarmachen eines Abschnitts erscheint, was ihm folgt; einzeln Verborgenes bleibt '
+        'verborgen, und die Antwort nennt es. auch_verborgene: true schaltet es mit derselben Freigabe mit, außer '
+        'Lehrermaterial. Prüft danach die Kursstruktur (verified). Den Zustand „verfügbar ohne Link auf '
         'der Kursseite" erhält die App selbst: Verbergen hebt ihn in Moodle auf, die App merkt sich '
         '(nur solange sie läuft), was vorher so war, und stellt es beim Sichtbarmachen wieder her; die Freigabe '
         'nennt es vorher, und weicht das Ergebnis ab, steht verified: false mit dem Grund in der Antwort. '
@@ -466,6 +473,11 @@ void kursAenderungenRegistrieren(
       'name': nameSchema,
       'sichtbar': JsonSchema.boolean(
         description: 'true = sichtbar, false = verborgen',
+      ),
+      'auch_verborgene': JsonSchema.boolean(
+        description: 'Optional, nur bei sichtbar: true und einem Abschnitt, nur wenn die Lehrkraft es will. true = auch '
+            'die einzeln verborgenen Aktivitäten darin sichtbar machen; was nach Lehrermaterial klingt, bleibt '
+            'verborgen und wird genannt. Geht auch, wenn der Abschnitt schon sichtbar ist.',
       ),
       'ohne_link': JsonSchema.boolean(
         description:
@@ -486,6 +498,7 @@ void kursAenderungenRegistrieren(
       name: text(a, 'name'),
       sichtbar: a['sichtbar'] == true,
       ohneLink: a['ohne_link'] is bool ? a['ohne_link'] as bool : null,
+      auchVerborgene: a['auch_verborgene'] == true,
     ),
   );
 
@@ -498,7 +511,8 @@ void kursAenderungenRegistrieren(
         'einen Abschnitt -- ans Ende oder vor eine andere Aktivität --, oder einen Abschnitt '
         'hinter einen anderen. Mit einrueckung (0 oder 1) rückt es eine Aktivität ein oder aus '
         '(Stufe für Stufe); ohne ziel_abschnitt_id nur die Einrückung, die Aktivität bleibt, wo sie ist. '
-        'Nur nach Freigabe; prüft danach die Kursstruktur und die Einrückung. Günstiger '
+        'Nur nach Freigabe; sie und die Antwort nennen, was dadurch für Lernende sichtbar wird. Prüft danach die '
+        'Kursstruktur und die Einrückung. Günstiger '
         'ist, gleich in der richtigen Reihenfolge anzulegen.',
     parameter: {
       'kurs': kursSchema,
@@ -542,7 +556,8 @@ void kursAenderungenRegistrieren(
         'cmid) oder einen Abschnitt samt allen Aktivitäten, mit Bildern, Dateien und '
         'Einstellungen, ohne Daten von Lernenden. Die Aktivität landet unter dem Original oder '
         'gleich an der Zielstelle, der Abschnitt direkt hinter dem Original; Moodle hängt '
-        '„(Kopie)" an den Namen. Die Kopie wird danach verborgen. Eine Freigabe braucht es nur '
+        '„(Kopie)" an den Namen. Die Kopie wird danach verborgen; in einem '
+        'verborgenen Abschnitt folgt sie ihm wie bei aktivitaet_anlegen. Eine Freigabe braucht es nur '
         'bei Bestätigungen „alle" (status), Nummer und Name müssen aber immer zusammenpassen. '
         'Vergleicht die Kopie mit dem Original und liest '
         'sie in den Arbeitsordner (Aktivität: cm-<cmid>, Abschnitt: seine Beschreibung). Nicht '

@@ -357,6 +357,27 @@ void _duplizierenTests(String basispfad) {
       expect(stand.sperren, isEmpty);
     });
 
+    test('in einem verborgenen Abschnitt folgt die Kopie ihm, die einer verborgenen Lösung bleibt verborgen', () async {
+      doppel._abschnitt(2).sichtbar = false;
+      final a = await stand.mitFreigabe(
+        'duplizieren',
+        {'kurs': MoodleDoppel.kurs, 'cmid': 11, 'name': 'ZZ Seite A'},
+        ja: true,
+      );
+      expect(a.antwort, contains('verified: true'));
+      expect(a.antwort, contains('folgt dem verborgenen Abschnitt'));
+      expect(doppel.cms[100]!.sichtbar, isTrue);
+
+      doppel.cms[11]!.name = 'ZZ Lösung A';
+      final b = await stand.mitFreigabe(
+        'duplizieren',
+        {'kurs': MoodleDoppel.kurs, 'cmid': 11, 'name': 'ZZ Lösung A'},
+        ja: true,
+      );
+      expect(b.antwort, contains('verified: true'));
+      expect(doppel.cms[101]!.sichtbar, isFalse);
+    });
+
     test('Art ohne Beschreibung: Einstellungen verglichen ohne Wert, Texte als nicht geprüft genannt (E50)', () async {
       doppel.cms[12] = _Aktivitaet(cmid: 12, modul: 'imscp', name: 'ZZ Paket', abschnittId: 3);
       const aufruf = {'kurs': MoodleDoppel.kurs, 'cmid': 12, 'name': 'ZZ Paket'};

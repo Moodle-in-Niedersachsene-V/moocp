@@ -59,8 +59,7 @@ Dateien" unten.
 
 **Lehrermaterial** — Quelldateien (`.odg`, `.xcf`, `.docx` zu einem Bild, das
 im Kurs eingebunden ist), Lösungen, Erwartungshorizonte, interne Notizen:
-verborgen. Die App legt ohnehin verborgen an; bleibt es dabei, ist nichts zu
-tun.
+verborgen. Leg Lehrermaterial immer mit `sichtbar: false` an, damit es auch dann verborgen bleibt, wenn der Abschnitt sichtbar wird.
 
 > Für Zeichnungen, die du selbst als SVG erzeugst, entfällt das: Dort sind
 > Quelle und Auslieferung dieselbe Datei, und es gibt nichts zusätzlich

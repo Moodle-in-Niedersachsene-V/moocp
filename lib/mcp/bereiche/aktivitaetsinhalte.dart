@@ -301,7 +301,7 @@ void aktivitaetsinhalteRegistrieren(WerkzeugBereich bereich) {
         'datenbank_lesen (param1 …). vorlage: liste, liste_kopf, liste_fuss, einzel, suche, eingabe, rss, rss_titel '
         '(zurücksetzen nur liste, einzel, suche, eingabe, rss); Platzhalter [[Feldname]] und ##…## wie in Moodle. '
         'Vorlagen-Aktionen stehen nach den Feld-Aktionen. Ein Feld löschen und Optionen entfernen oder umbenennen '
-        'geht nur an einer Datenbank, die die App in dieser Sitzung verborgen angelegt hat und die noch verborgen '
+        'geht nur an einer Datenbank, die die App in dieser Sitzung mit sichtbar: false angelegt hat und die noch verborgen '
         'ist. Den Typ eines Feldes ändern, CSS- und JavaScript-Vorlage, Vorlagensätze und Einträge kann die App nicht.',
     parameter: {'cmid': cmidDer, 'name': nameSchema, 'aktionen': aktionenSchema},
     pflicht: ['cmid', 'name', 'aktionen'],
@@ -349,7 +349,7 @@ void aktivitaetsinhalteRegistrieren(WerkzeugBereich bereich) {
         'weiterführt. Texte sind '
         'Text oder HTML; Bilder und Dateien lädt die App hier nicht hoch. Löschen, Antworten entfernen '
         'und jedes Speichern einer Seite mit „andere Antworten" geht nur an einer Lektion, die die App in '
-        'dieser Sitzung verborgen angelegt hat und die noch verborgen ist. Import, Seite duplizieren kann die App nicht.',
+        'dieser Sitzung mit sichtbar: false angelegt hat und die noch verborgen ist. Import, Seite duplizieren kann die App nicht.',
     parameter: {'cmid': cmidDer, 'name': nameSchema, 'aktionen': aktionenSchema},
     pflicht: ['cmid', 'name', 'aktionen'],
     zerstoerend: true,

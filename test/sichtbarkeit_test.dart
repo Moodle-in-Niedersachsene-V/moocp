@@ -42,7 +42,7 @@ class _Kurs extends MoodleZugang {
   bool mitUnterabschnitt = false;
   bool unterabschnittSichtbar = true;
   final aktionen = <String>[];
-  final _vorher = <int, _Cm>{};
+  final vorher = <int, _Cm>{};
 
   @override
   Future<Object?> dienst(String name, Map<String, Object?> args, {Future<void>? abbruch}) async {
@@ -109,13 +109,13 @@ class _Kurs extends MoodleZugang {
           case 'section_hide':
             abschnittSichtbar = false;
             for (final i in cms.keys.toList()) {
-              _vorher[i] = cms[i]!;
+              vorher[i] = cms[i]!;
               cms[i] = (visible: false, stealth: false);
             }
           case 'section_show':
             abschnittSichtbar = true;
             for (final i in cms.keys.toList()) {
-              final davor = _vorher[i] ?? (visible: true, stealth: false);
+              final davor = vorher[i] ?? (visible: true, stealth: false);
               cms[i] = (visible: davor.visible, stealth: abschnittBehaeltStealth && davor.stealth);
             }
           default:
@@ -151,14 +151,15 @@ void main() {
     if (temp.existsSync()) temp.deleteSync(recursive: true);
   });
 
-  Future<String> setzen({int? cmid = 11, int? abschnitt, String? name, required bool sichtbar, bool? ohneLink}) =>
+  Future<String> setzen({int? cmid = 11, int? abschnitt, String? name, required bool sichtbar, bool? ohneLink, bool auchVerborgene = false}) =>
       sichtbarkeitSetzen(moodle, freigaben,
           kurs: 5,
           cmid: abschnitt == null ? cmid : null,
           abschnittId: abschnitt,
           name: name ?? (abschnitt != null ? 'ZZ Abschnitt' : moodle.namen[cmid]!),
           sichtbar: sichtbar,
-          ohneLink: ohneLink);
+          ohneLink: ohneLink,
+          auchVerborgene: auchVerborgene);
 
   group('einzelne Aktivität', () {
     test('bietet die Instanz „ohne Link" nicht an (allowstealth false), bricht das Werkzeug vor der Freigabe ab',
@@ -268,16 +269,15 @@ void main() {
       expect(moodle.ohneLinkVorherVerborgen, isEmpty);
     });
 
-    test('sichtbar: true in einem verborgenen Abschnitt nennt den Grund (ohne Link, verified: false)', () async {
+    test('sichtbar: true in einem verborgenen Abschnitt folgt dem Abschnitt: verified: true', () async {
       moodle.abschnittSichtbar = false;
       moodle.cms[11] = (visible: false, stealth: false);
       moodle.cmShowInVerborgenemAbschnitt = (visible: true, stealth: true);
 
       final da = await setzen(sichtbar: true);
-      expect(da, contains('VERFÜGBAR OHNE LINK'));
-      expect(da, contains('verified: false'));
-      expect(da, contains('Abschnitt „ZZ Abschnitt" (id 1) ist verborgen'));
-      expect(da, contains('ohne Link verfügbar'));
+      expect(da, contains('folgt jetzt dem verborgenen Abschnitt „ZZ Abschnitt"'));
+      expect(da, contains('verified: true'));
+      expect(da, contains('über ihre Adresse'));
       expect(gefragt.single.punkte.join(' '), contains('Abschnitt „ZZ Abschnitt" ist verborgen'));
     });
 
@@ -290,6 +290,59 @@ void main() {
       expect(da, contains('VERFÜGBAR OHNE LINK'));
       expect(da, contains('verified: true'));
       expect(da, isNot(contains('Grund:')));
+    });
+  });
+
+  test('nur mit dem Abschnitt verborgenes Lehrermaterial verbirgt die App beim Zeigen wieder', () async {
+    // Moodle gibt der Lösung mit section_show die frühere Sichtbarkeit zurück (visibleold).
+    moodle.abschnittSichtbar = false;
+    moodle.cms[11] = (visible: false, stealth: false);
+    moodle.vorher[11] = (visible: true, stealth: false);
+    expect(await setzen(sichtbar: false), contains('Ob einzeln oder nur mit'));
+    final da = await setzen(abschnitt: 1, sichtbar: true);
+    expect(da, contains('verified: true'));
+    expect(moodle.aktionen, ['section_show 1', 'cm_hide 11']);
+    expect(moodle.cms[11]!.visible, isFalse);
+    expect(gefragt.single.punkte.join('\n'), contains('Bleibt verborgen, klingt nach Lehrermaterial'));
+  });
+
+  group('Abschnitt mit auch_verborgene', () {
+    setUp(() {
+      moodle.cms[11] = (visible: false, stealth: false);
+      moodle.cms[12] = (visible: false, stealth: false);
+      moodle.abschnittSichtbar = false;
+      moodle.vorher.addAll({11: moodle.cms[11]!, 12: moodle.cms[12]!});
+    });
+
+    test('schaltet einzeln Verborgenes mit einer Freigabe mit, Lehrermaterial nie', () async {
+      final da = await setzen(abschnitt: 1, sichtbar: true, auchVerborgene: true);
+      expect(da, contains('verified: true'));
+      expect(moodle.aktionen, ['section_show 1', 'cm_show 12']);
+      expect(moodle.cms[11]!.visible, isFalse);
+      expect(da, contains('„ZZ Lösung"'), reason: 'die Antwort nennt, was verborgen bleibt');
+      final frage = gefragt.single.punkte.join('\n');
+      expect(frage, contains('mitgeschaltet (1): „ZZ Blatt"'));
+      expect(frage, contains('„ZZ Lösung"'));
+    });
+
+    test('ohne die Angabe bleibt es verborgen, und die Antwort nennt es', () async {
+      final da = await setzen(abschnitt: 1, sichtbar: true);
+      expect(moodle.aktionen, ['section_show 1']);
+      expect(da, contains('noch einzeln verborgen: „ZZ Blatt"'));
+      expect(da, contains('auch_verborgene'));
+    });
+
+    test('geht auch nachträglich am schon sichtbaren Abschnitt', () async {
+      moodle.abschnittSichtbar = true;
+      final da = await setzen(abschnitt: 1, sichtbar: true, auchVerborgene: true);
+      expect(da, contains('verified: true'));
+      expect(moodle.aktionen, ['cm_show 12']);
+    });
+
+    test('nur zu sichtbar: true und einem Abschnitt', () async {
+      await expectLater(setzen(sichtbar: true, auchVerborgene: true), throwsA(isA<MoodleFehler>()));
+      await expectLater(setzen(abschnitt: 1, sichtbar: false, auchVerborgene: true), throwsA(isA<MoodleFehler>()));
+      expect(gefragt, isEmpty);
     });
   });
 

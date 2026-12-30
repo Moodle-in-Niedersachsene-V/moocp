@@ -17,6 +17,7 @@ import 'formular_lesen.dart';
 import 'formular_transport.dart';
 import 'image_size.dart';
 import 'kurs.dart';
+import 'kurs_aendern/gemeinsam.dart' show folgtHinweis, kursAbschnittText;
 import 'learningmap_checks.dart';
 import 'lernlandkarte.dart' show checkLearningMapWarnings, mapImageKept, mapTargetNames;
 import 'lernlandkarte_entwurf.dart';
@@ -73,7 +74,7 @@ Future<String> aktivitaetAnlegen(
   required String name,
   required String arbeitsordner,
   String? ordner,
-  bool sichtbar = false,
+  bool? sichtbar,
   Map<String, Object?> einstellungen = const {},
   int? einrueckung,
 }) async => (await aktivitaetAnlegenMitErgebnis(moodle, freigaben, kurs: kurs,
@@ -82,6 +83,11 @@ Future<String> aktivitaetAnlegen(
     einrueckung: einrueckung)).$1;
 
 /// Bericht, neue cmid und Ergebnis der Rückleseprüfung.
+///
+/// [sichtbar]: true sichtbar, false einzeln verborgen. Ohne Angabe verborgen,
+/// außer in einem verborgenen Abschnitt: Dort folgt die Aktivität dem Abschnitt
+/// (visible 1 im Formular) und erscheint mit ihm; nur was nach Lehrermaterial
+/// klingt, wird auch dort einzeln verborgen (E20).
 Future<(String, int?, bool)> aktivitaetAnlegenMitErgebnis(
   MoodleZugang moodle,
   Freigaben freigaben, {
@@ -91,7 +97,7 @@ Future<(String, int?, bool)> aktivitaetAnlegenMitErgebnis(
   required String name,
   required String arbeitsordner,
   String? ordner,
-  bool sichtbar = false,
+  bool? sichtbar,
   Map<String, Object?> einstellungen = const {},
   int? einrueckung,
 }) async {
@@ -183,6 +189,24 @@ Future<(String, int?, bool)> aktivitaetAnlegenMitErgebnis(
   String? imageNote;
   var mapWarnings = const <String>[];
 
+  // Set by lesen(), before the approval and again before saving.
+  KursAbschnitt? verborgenIn; // the hidden section around the new activity
+  var zeigen = false; // the form's visible: not hidden on its own
+  var lehrermaterial = false; // hidden on its own only because of its name
+  bool folgt() => zeigen && verborgenIn != null;
+  String zustand() => folgt()
+      ? 'folgt dem verborgenen ${kursAbschnittText(verborgenIn!)}'
+      : zeigen
+          ? 'SICHTBAR'
+          : verborgenIn != null
+              ? 'einzeln verborgen'
+              : 'verborgen';
+  void angelegtMerken(int cmid) {
+    if (!zeigen || folgt()) moodle.selbstAngelegt.add(cmid);
+    // Reachable by its address: whether learners worked with it is unknown.
+    if (zeigen) moodle.gezeigt.add(cmid);
+  }
+
   Future<({KursStruktur struktur, KursAbschnitt abschnitt, Set<int> vorher})> lesen() async {
     final struktur = await kursLesen(moodle, kurs);
     final abschnitt = struktur.nachId[abschnittId];
@@ -191,6 +215,12 @@ Future<(String, int?, bool)> aktivitaetAnlegenMitErgebnis(
         'Abschnitt id $abschnittId gibt es in Kurs $kurs nicht (kurs_uebersicht).',
       );
     }
+    final kette = istSammlung ? const <KursAbschnitt>[] : struktur.abschnittKette(abschnittId);
+    verborgenIn = kette.where((a) => !a.sichtbar).firstOrNull;
+    lehrermaterial = sichtbar == null &&
+        verborgenIn != null &&
+        klingtNachLehrermaterial(name, kette.map((a) => a.titel));
+    zeigen = sichtbar ?? (verborgenIn != null && !lehrermaterial);
     final vorher = istSammlung
         ? (await fragensammlungenLesen(moodle, kurs)).map((s) => s.cmid).toSet()
         : struktur.nachCmid.keys.toSet();
@@ -259,7 +289,7 @@ Future<(String, int?, bool)> aktivitaetAnlegenMitErgebnis(
       checkSubmissionBlockSetup(
           f.form, f.felder, inhalt.felder['introeditor'] ?? '', (file) => _elementText(inhalt.dateien[file]));
     }
-    setze(f.felder, 'visible', sichtbar ? '1' : '0');
+    setze(f.felder, 'visible', zeigen ? '1' : '0');
     if (typ == 'choice') limitHinweis = choiceLimitHint(f.felder);
     if (typ == 'forum') subscriptionNote = _subscriptionNote(f.felder);
     geschrieben = neuGeschrieben;
@@ -287,6 +317,7 @@ Future<(String, int?, bool)> aktivitaetAnlegenMitErgebnis(
       lesen: lesen,
       stand: (s) => {
         'abschnitt': '${s.abschnitt.nummer}|${s.abschnitt.titel}|${s.abschnitt.sichtbar}',
+        'verborgen in': '${verborgenIn?.id ?? ''}',
         'vorher': ([...s.vorher]..sort()).join(','),
         // What the approval shows of the linked activities (map targets).
         for (final place in map?.draft.places ?? const <MapPlace>[])
@@ -295,7 +326,7 @@ Future<(String, int?, bool)> aktivitaetAnlegenMitErgebnis(
       },
       zielstand: (s) => {
         'abschnitt': '${s.abschnitt.nummer}|${s.abschnitt.titel}|${s.abschnitt.sichtbar}',
-        'neu': '$typ|$name|${sichtbar ? 1 : 0}|${einrueckung ?? ''}',
+        'neu': '$typ|$name|${zeigen ? 1 : 0}|${einrueckung ?? ''}',
         for (final e in inhalt.felder.entries) 'text:${e.key}': e.value,
         for (final e in einstellungen.entries) 'einstellung:${e.key}': '${e.value}',
       },
@@ -346,16 +377,29 @@ Future<(String, int?, bool)> aktivitaetAnlegenMitErgebnis(
             anonymous = wertIn(probeFields, 'respondenttype') == 'anonymous';
           }
         }
-        // Sichtbar anlegen fragt ab „mittel", verborgen anlegen erst bei „alle":
-        // Verborgenes sieht niemand außer der Lehrkraft (A3).
+        // Sichtbar anlegen fragt ab „mittel", verborgen anlegen erst bei „alle",
+        // auch wenn nur der Abschnitt verborgen ist (E20). Eine Mitteilung an
+        // Teilnehmende schickt Moodle schon dann: Sie fragt ab „mittel".
+        final meldet = zeigen && !const {null, false, 0, '0', '', 'false', 'nein', 'Nein'}
+            .contains(einstellungen['coursecontentnotification']);
         return FreigabeAnfrage(
           testziel: Testziel(kurse: [kurs]),
-          titel: sichtbar ? 'Sichtbar anlegen?' : 'Verborgen anlegen?',
+          titel: folgt()
+              ? 'Im verborgenen Abschnitt anlegen?'
+              : zeigen
+                  ? 'Sichtbar anlegen?'
+                  : 'Verborgen anlegen?',
           punkte: [
             '${typName(typ)} „$name" in $wo',
-            sichtbar
-                ? 'Für Lernende SOFORT SICHTBAR (sonst legt die App verborgen an).'
-                : 'Für Lernende verborgen; sichtbar wird es erst mit sichtbarkeit_setzen.',
+            if (folgt()) ...[
+              'Der ${kursAbschnittText(verborgenIn!)} ist verborgen; die Aktivität erscheint mit ihm auf der Kursseite.',
+              folgtHinweis,
+            ] else if (zeigen)
+              'Für Lernende SOFORT SICHTBAR (sonst legt die App verborgen an).'
+            else if (lehrermaterial)
+              'Einzeln verborgen, weil es nach Lehrermaterial klingt; es bleibt verborgen, wenn der Abschnitt sichtbar wird.'
+            else
+              'Für Lernende verborgen; sichtbar wird es erst mit sichtbarkeit_setzen.',
             for (final e in inhalt.felder.entries)
               if (e.value.trim().isNotEmpty) '${e.key}: ${e.value.length} Zeichen',
             if (targetCourse != null) 'Zielkurs: $targetCourse',
@@ -379,9 +423,9 @@ Future<(String, int?, bool)> aktivitaetAnlegenMitErgebnis(
             ],
           ],
           vergleich: const [],
-          knopf: sichtbar ? 'Sichtbar anlegen' : 'Anlegen',
+          knopf: zeigen && !folgt() ? 'Sichtbar anlegen' : 'Anlegen',
           ohneEntscheidung: 'wird nichts angelegt',
-          ab: sichtbar ? Bestaetigungen.mittel : Bestaetigungen.alle,
+          ab: sichtbar == true || meldet ? Bestaetigungen.mittel : Bestaetigungen.alle,
         );
       },
       aktionen: (s) => [
@@ -451,7 +495,7 @@ Future<(String, int?, bool)> aktivitaetAnlegenMitErgebnis(
             final (cmid, angelegt) = await _neueAktivitaet(moodle, kurs, typ, s.vorher);
             neueCmid = cmid;
             angelegtName = angelegt;
-            if (!sichtbar) moodle.selbstAngelegt.add(cmid);
+            angelegtMerken(cmid);
             final k = await kursLesen(moodle, kurs);
             final jetzt = k.nachCmid[cmid]?.einzug;
             if (jetzt == null) {
@@ -502,7 +546,7 @@ Future<(String, int?, bool)> aktivitaetAnlegenMitErgebnis(
             neueCmid = neu.single.cmid;
             angelegtName = neu.single.name;
           }
-          if (!sichtbar) moodle.selbstAngelegt.add(neueCmid!);
+          angelegtMerken(neueCmid!);
         }
         final cmid = neueCmid!;
         final g = await formularLesen(moodle, Formularziel.aktivitaet(cmid), arbeitsordner);
@@ -557,11 +601,9 @@ Future<(String, int?, bool)> aktivitaetAnlegenMitErgebnis(
             probe.pruefe(nameNormal(angelegtName ?? '') == nameNormal(name), 'Name in der Kursstruktur');
           }
           probe.pruefe(neu?.modul == typ, 'Modultyp in der Kursstruktur');
-          // In a hidden section Moodle decides the visibility itself.
-          final parent = s.struktur.nachId[s.abschnitt.elternId];
-          final sectionHidden = !s.abschnitt.sichtbar || parent?.sichtbar == false;
-          if (!sichtbar || !sectionHidden) {
-            probe.pruefe(neu?.sichtbar == sichtbar, 'Sichtbarkeit in der Kursstruktur');
+          probe.pruefe(neu?.sichtbar == zeigen, 'Sichtbarkeit in der Kursstruktur');
+          if (folgt()) {
+            probe.pruefe(neu != null && struktur.verdeckt(neu), 'Abschnitt noch verborgen');
           }
           if (neu?.abschnittId != 0) {
             probe.pruefe(neu?.abschnittId == s.abschnitt.id, 'Abschnitt in der Kursstruktur');
@@ -601,7 +643,7 @@ Future<(String, int?, bool)> aktivitaetAnlegenMitErgebnis(
       meldung: (_, _) {
         if (neueCmid != null) {
           return 'Angelegt: ${typName(typ)} „${angelegtName ?? name}" in $wo, cmid $neueCmid, '
-              '${sichtbar ? "SICHTBAR" : "verborgen"}.${gleich.isEmpty ? '' : ' $gleich'}';
+              '${zustand()}.${gleich.isEmpty ? '' : ' $gleich'}';
         }
         if (sendeFehler != null && fehlerfolge(sendeFehler!) == Fehlerfolge.offenHalten) {
           return 'Ausgang unklar: ${typName(typ)} „$name" in $wo.';
@@ -613,11 +655,15 @@ Future<(String, int?, bool)> aktivitaetAnlegenMitErgebnis(
         if (gelesen == null) {
           return [
             'Die Aktivität ist bereits angelegt (${typName(typ)}, cmid $neueCmid, '
-                '${sichtbar ? 'SICHTBAR' : 'verborgen'}). Nicht erneut anlegen; mit aktivitaet_lesen nachsehen.',
+                '${zustand()}). Nicht erneut anlegen; mit aktivitaet_lesen nachsehen.',
             if (einrText != null) '$einrText.',
           ].join('\n');
         }
         return [
+          if (folgt()) 'Sie erscheint auf der Kursseite, sobald der Abschnitt sichtbar wird. $folgtHinweis',
+          if (lehrermaterial)
+            'Einzeln verborgen, weil der Name oder der Abschnitt nach Lehrermaterial klingt: Sie bleibt verborgen, '
+                'wenn der Abschnitt sichtbar wird. Ist sie doch für Lernende, schaltet sichtbarkeit_setzen sie um.',
           if (istSammlung && s.abschnitt.nummer != 0)
             'Hinweis: Moodle legt Fragensammlungen nur im allgemeinen Abschnitt an; '
                 'der gewünschte Abschnitt „${s.abschnitt.titel}" wurde nicht verwendet.',

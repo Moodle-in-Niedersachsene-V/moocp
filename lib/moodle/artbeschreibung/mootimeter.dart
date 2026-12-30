@@ -21,5 +21,6 @@ const mootimeter = Artbeschreibung(
   ungeleseneTexte: 'Antworten, Ergebnisse und Teilnehmendennamen',
   beleg:
       'bycs-lp/moodle-mod_mootimeter: mod_form.php, db/services.php, classes/helper.php, '
-      'classes/local/pagelist.php und tools/poll/classes/poll.php. Verhalten im Testkurs noch nicht geprüft.',
+      'classes/local/pagelist.php, tools/poll/classes/poll.php und '
+      'tools/wordcloud/classes/wordcloud.php. Verhalten im Testkurs noch nicht geprüft.',
 );

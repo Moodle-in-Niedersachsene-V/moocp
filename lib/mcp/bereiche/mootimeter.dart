@@ -16,8 +16,9 @@ void mootimeterRegistrieren(WerkzeugBereich bereich) {
     titel: 'Mootimeter-Seiten lesen',
     beschreibung:
         'Liest die Seiten eines Mootimeters (Nummer, Modus, Sichtbarkeit, Frage, Anonymmodus, '
-        'Darstellung, max. Antworten und Antwortoptionen) im Bearbeitungsmodus – nie Antworten, '
-        'Ergebnisse oder Namen von Lernenden. Mit seite wird nur diese eine Seite gelesen. Nur lesen.',
+        'Darstellung, max. Antworten/Eingaben, Mehrfacheingaben und Antwortoptionen) im '
+        'Bearbeitungsmodus – nie Antworten, Ergebnisse oder Namen von Lernenden. Mit seite wird '
+        'nur diese eine Seite gelesen. Nur lesen.',
     parameter: {'cmid': cmidSchema, 'seite': seite},
     pflicht: ['cmid'],
     nurLesen: true,
@@ -34,17 +35,19 @@ void mootimeterRegistrieren(WerkzeugBereich bereich) {
     titel: 'Mootimeter-Seite einrichten',
     beschreibung:
         'Legt eine neue Mootimeter-Seite (verborgen) an, wenn seite fehlt, oder ändert eine '
-        'bestehende Seite. modus: poll (Echtzeitbefragung). Neue Seiten bleiben verborgen und '
-        'anonym (anonym: true als Vorgabe); Ergebnisfreigabe bleibt aus – die Lehrkraft schaltet '
-        'sie im Unterricht in Moodle frei. Bei poll sind für eine neue Seite mindestens 2 optionen '
-        'nötig; bestehende Optionen werden nicht gelöscht. Nach der ersten Antwort ist der '
-        'Anonymmodus im Plugin festgeschrieben. verified stammt aus der Rückleseprobe.',
+        'bestehende Seite. modus: poll (Echtzeitbefragung) oder wordcloud (Wortwolke). Neue '
+        'Seiten bleiben verborgen und anonym (anonym: true als Vorgabe); Ergebnisfreigabe bleibt '
+        'aus – die Lehrkraft schaltet sie im Unterricht in Moodle frei. Bei poll sind für eine '
+        'neue Seite mindestens 2 optionen nötig; bestehende Optionen werden nicht gelöscht. Bei '
+        'wordcloud steuern max_eingaben und doppelte_erlaubt die Eingaben. Nach der ersten '
+        'Antwort ist der Anonymmodus im Plugin festgeschrieben. verified stammt aus der Rückleseprobe.',
     parameter: {
       'cmid': cmidSchema,
       'name': nameSchema,
       'seite': seite,
       'modus': JsonSchema.string(
-        description: 'Modus der Seite: poll (Echtzeitbefragung)',
+        description:
+            'Modus der Seite: poll (Echtzeitbefragung) oder wordcloud (Wortwolke)',
       ),
       'frage': JsonSchema.string(
         description: 'Fragetext (reiner Text, ohne HTML)',
@@ -72,6 +75,14 @@ void mootimeterRegistrieren(WerkzeugBereich bereich) {
       'max_antworten': JsonSchema.integer(
         description:
             'Maximale Antworten pro Person für poll (0 = unbegrenzt, Vorgabe: 1)',
+      ),
+      'max_eingaben': JsonSchema.integer(
+        description:
+            'Maximale Begriffe pro Person für wordcloud (0 = unbegrenzt)',
+      ),
+      'doppelte_erlaubt': JsonSchema.boolean(
+        description:
+            'Für wordcloud: darf eine Person denselben Begriff mehrfach abgeben (Vorgabe: false)',
       ),
     },
     pflicht: ['cmid', 'name'],
@@ -103,6 +114,8 @@ void mootimeterRegistrieren(WerkzeugBereich bereich) {
         options: parsedOptions,
         visualization: a['darstellung'] as String?,
         maxAnswers: zahlOder(a, 'max_antworten'),
+        maxInputs: zahlOder(a, 'max_eingaben'),
+        allowDuplicates: a['doppelte_erlaubt'] as bool?,
       );
     },
   );

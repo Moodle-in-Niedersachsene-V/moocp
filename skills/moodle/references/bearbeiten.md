@@ -167,15 +167,19 @@ Freigabe zeigt es, sag es trotzdem vorher im Chat.
 ### Mootimeter (`mootimeter`)
 
 - Biete Mootimeter an, wenn die Lehrkraft nach Mootimeter, Mentimeter,
-  Echtzeitbefragung, Live-Umfrage oder schneller Umfrage fragt (sofern auf der
-  Instanz verfügbar). Berate zu den verfügbaren Visualisierungen (`saeulen`,
-  `balken`, `torte`) und zur Teilnahmeoption: anonyme Teilnahme (`anonym: true`)
-  ist Vorgabe; nicht-anonyme Teilnahme nur auf ausdrücklichen Wunsch.
+  Echtzeitbefragung, Live-Umfrage, schneller Umfrage oder Wortwolke (Begriffe
+  sammeln, Assoziationen) fragt (sofern auf der Instanz verfügbar). Berate zu
+  den Modi (`poll` mit `saeulen`, `balken`, `torte`; `wordcloud` mit
+  `max_eingaben` und `doppelte_erlaubt`) und zur Teilnahmeoption: anonyme
+  Teilnahme (`anonym: true`) ist Vorgabe; nicht-anonyme Teilnahme nur auf
+  ausdrücklichen Wunsch.
 - Lege die Aktivität mit `aktivitaet_anlegen` (Name, optionale Beschreibung) an.
   Seiten liest du mit `mootimeter_lesen` und richtest sie mit
-  `mootimeter_seite_setzen` ein (`modus: "poll"`, `frage`, mindestens 2
-  `optionen` als `[{"text": "…"}]`, optional `darstellung` und `max_antworten`
-  mit `0` = unbegrenzt).
+  `mootimeter_seite_setzen` ein:
+  - `modus: "poll"`: `frage`, mindestens 2 `optionen` als `[{"text": "…"}]`,
+    optional `darstellung` und `max_antworten` (`0` = unbegrenzt).
+  - `modus: "wordcloud"`: `frage`, optional `max_eingaben` (`0` = unbegrenzt)
+    und `doppelte_erlaubt` (`true`/`false`).
 - Neue Seiten bleiben immer verborgen, Ergebnisfreigabe bleibt aus: die
   Lehrkraft schaltet jede Seite und die Ergebnisse live im Unterricht in Moodle
   frei.

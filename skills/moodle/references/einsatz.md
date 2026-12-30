@@ -114,17 +114,18 @@ veröffentlicht die Zuteilung in Moodle.
 
 ### Mootimeter (`mootimeter`)
 
-**Bewährt für** Echtzeitbefragungen (wie Mentimeter) direkt im Moodle-Kurs –
-etwa ein Stimmungsbild zum Einstieg, eine Zwischenabfrage zum Verständnis oder
-eine schnelle Meinungsbildung im Plenum. **Am Gerät** stimmen Lernende live ab,
-während die Lehrkraft die Seite und danach die Auswertung als Säulen-, Balken-
-oder Tortendiagramm freischaltet. **Auf Papier** lassen sich dieselben Fragen
-und Antwortoptionen als Moderationskarten oder Handzeichen-Abfrage nutzen.
-**Gemischt** halten Lernende ihre Einschätzung zuerst auf dem Arbeitsblatt
-fest und stimmen dann am Gerät ab, um das Kursbild gemeinsam auszuwerten.
-**Grenzen:** Neue Seiten bleiben verborgen und anonym (Vorgabe), Ergebnisfreigabe
-bleibt aus – die Lehrkraft steuert die Freigabe live in Moodle. Antworten und
-Namen liest die App nie.
+**Bewährt für** Echtzeitbefragungen und Wortwolken (wie Mentimeter) direkt im
+Moodle-Kurs – etwa ein Stimmungsbild zum Einstieg, Assoziationen und
+Vorwissen als Wortwolke oder eine schnelle Meinungsbildung im Plenum. **Am
+Gerät** stimmen Lernende live ab oder reichen Begriffe ein, während die
+Lehrkraft die Seite und danach das Diagramm bzw. die Wortwolke freischaltet.
+**Auf Papier** lassen sich dieselben Impulse als Moderationskarten,
+Begriffssammlung an der Tafel oder Handzeichen-Abfrage nutzen. **Gemischt**
+notieren Lernende zuerst eigene Begriffe oder ihre Einschätzung auf dem
+Arbeitsblatt und geben sie dann am Gerät ein, um das Kursbild gemeinsam
+auszuwerten. **Grenzen:** Neue Seiten bleiben verborgen und anonym (Vorgabe),
+Ergebnisfreigabe bleibt aus – die Lehrkraft steuert die Freigabe live in
+Moodle. Antworten und Namen liest die App nie.
 
 ### Dringende Frage (`hotquestion`)
 

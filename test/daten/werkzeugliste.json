@@ -4392,7 +4392,7 @@
       },
       {
         "name": "mootimeter_lesen",
-        "description": "Liest die Seiten eines Mootimeters (Nummer, Modus, Sichtbarkeit, Frage, Anonymmodus, Darstellung, max. Antworten und Antwortoptionen) im Bearbeitungsmodus – nie Antworten, Ergebnisse oder Namen von Lernenden. Mit seite wird nur diese eine Seite gelesen. Nur lesen.",
+        "description": "Liest die Seiten eines Mootimeters (Nummer, Modus, Sichtbarkeit, Frage, Anonymmodus, Darstellung, max. Antworten/Eingaben, Mehrfacheingaben und Antwortoptionen) im Bearbeitungsmodus – nie Antworten, Ergebnisse oder Namen von Lernenden. Mit seite wird nur diese eine Seite gelesen. Nur lesen.",
         "inputSchema": {
           "type": "object",
           "properties": {
@@ -4422,7 +4422,7 @@
       },
       {
         "name": "mootimeter_seite_setzen",
-        "description": "Legt eine neue Mootimeter-Seite (verborgen) an, wenn seite fehlt, oder ändert eine bestehende Seite. modus: poll (Echtzeitbefragung). Neue Seiten bleiben verborgen und anonym (anonym: true als Vorgabe); Ergebnisfreigabe bleibt aus – die Lehrkraft schaltet sie im Unterricht in Moodle frei. Bei poll sind für eine neue Seite mindestens 2 optionen nötig; bestehende Optionen werden nicht gelöscht. Nach der ersten Antwort ist der Anonymmodus im Plugin festgeschrieben. verified stammt aus der Rückleseprobe.",
+        "description": "Legt eine neue Mootimeter-Seite (verborgen) an, wenn seite fehlt, oder ändert eine bestehende Seite. modus: poll (Echtzeitbefragung) oder wordcloud (Wortwolke). Neue Seiten bleiben verborgen und anonym (anonym: true als Vorgabe); Ergebnisfreigabe bleibt aus – die Lehrkraft schaltet sie im Unterricht in Moodle frei. Bei poll sind für eine neue Seite mindestens 2 optionen nötig; bestehende Optionen werden nicht gelöscht. Bei wordcloud steuern max_eingaben und doppelte_erlaubt die Eingaben. Nach der ersten Antwort ist der Anonymmodus im Plugin festgeschrieben. verified stammt aus der Rückleseprobe.",
         "inputSchema": {
           "type": "object",
           "properties": {
@@ -4439,7 +4439,7 @@
               "type": "integer"
             },
             "modus": {
-              "description": "Modus der Seite: poll (Echtzeitbefragung)",
+              "description": "Modus der Seite: poll (Echtzeitbefragung) oder wordcloud (Wortwolke)",
               "type": "string"
             },
             "frage": {
@@ -4473,6 +4473,14 @@
             "max_antworten": {
               "description": "Maximale Antworten pro Person für poll (0 = unbegrenzt, Vorgabe: 1)",
               "type": "integer"
+            },
+            "max_eingaben": {
+              "description": "Maximale Begriffe pro Person für wordcloud (0 = unbegrenzt)",
+              "type": "integer"
+            },
+            "doppelte_erlaubt": {
+              "description": "Für wordcloud: darf eine Person denselben Begriff mehrfach abgeben (Vorgabe: false)",
+              "type": "boolean"
             }
           },
           "required": [

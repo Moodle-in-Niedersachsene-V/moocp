@@ -20,7 +20,7 @@ const mootimeterQuizStoreVisualizationService =
     'mootimetertool_quiz_store_visualizationtype';
 
 /// Supported Mootimeter subplugin tool names.
-const Set<String> mootimeterAllowedTools = {'poll'};
+const Set<String> mootimeterAllowedTools = {'poll', 'wordcloud'};
 
 /// Supported visualization IDs for poll/quiz (1 pillar, 2 bar, 4 pie).
 const Set<int> mootimeterAllowedVisualizations = {1, 2, 4};
@@ -30,6 +30,8 @@ const Set<String> mootimeterAllowedSettings = {
   'question',
   'anonymousmode',
   'maxanswersperuser',
+  'maxinputsperuser',
+  'allowduplicateanswers',
 };
 
 /// Writing Mootimeter services (for protocol classification).
@@ -93,6 +95,8 @@ bool _validSettingValue(Object? name, Object? value) => switch (name) {
       'question' => value is String,
       'anonymousmode' => _boolFlagString(value),
       'maxanswersperuser' => _nonNegativeNumericString(value),
+      'maxinputsperuser' => _nonNegativeNumericString(value),
+      'allowduplicateanswers' => _boolFlagString(value),
       _ => false,
     };
 

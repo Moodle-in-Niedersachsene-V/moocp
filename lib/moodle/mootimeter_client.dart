@@ -20,6 +20,8 @@ typedef _PageState = ({
   bool anonymousLocked,
   int? visualization,
   int? maxAnswers,
+  int? maxInputs,
+  bool? allowDuplicates,
   List<_OptionState> options,
   bool resultsVisible,
   bool correctionVisible,
@@ -138,6 +140,10 @@ class _MootimeterClient {
           ? data['visualization'] as int
           : null,
       maxAnswers: data['max_answers'] is int ? data['max_answers'] as int : null,
+      maxInputs: data['max_inputs'] is int ? data['max_inputs'] as int : null,
+      allowDuplicates: data['allow_duplicates'] is bool
+          ? data['allow_duplicates'] as bool
+          : null,
       options: options,
       resultsVisible: data['results_visible'] == true,
       correctionVisible: data['correction_visible'] == true,

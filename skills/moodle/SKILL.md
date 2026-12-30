@@ -707,9 +707,10 @@ aus). Themen und Kapazitäten pflegst du danach mit `verteilung_thema_setzen`.
 Die Lehrkraft veröffentlicht die Zuteilung in Moodle.
 
 Mootimeter (`mootimeter`) bietest du als Option an, wenn nach Mootimeter,
-Mentimeter, einer Echtzeitbefragung, Live-Umfrage oder schnellen Umfrage
-gefragt wird (sofern die Instanz das Modul anbietet). Unterstützte Modi nennt
-`mootimeter_lesen` (`unterstuetzte_modi`, aktuell `poll` für Echtzeitbefragung).
+Mentimeter, einer Echtzeitbefragung, Live-Umfrage, schnellen Umfrage oder einer
+Wortwolke (Begriffe sammeln, Assoziationen) gefragt wird (sofern die Instanz
+das Modul anbietet). Unterstützte Modi nennt `mootimeter_lesen`
+(`unterstuetzte_modi`: `poll` für Echtzeitbefragung, `wordcloud` für Wortwolke).
 Lege die Aktivität mit `aktivitaet_anlegen` an und richte die Seiten danach mit
 `mootimeter_seite_setzen` ein (`references/bearbeiten.md`): neue Seiten bleiben
 verborgen und anonym (Vorgabe); Seitenfreigabe und Ergebnisanzeige steuert die

@@ -41,6 +41,8 @@ class _FakePage {
   bool ignoreAnonymousWrite;
   int visualization = 2;
   int maxAnswers = 1;
+  int maxInputs = 0;
+  bool allowDuplicates = false;
   bool resultsVisible = false;
   final List<_FakeOption> options;
 }
@@ -191,6 +193,10 @@ class _MootimeterDouble extends MoodleDoppel {
           }
         case 'maxanswersperuser':
           page.maxAnswers = int.parse(val);
+        case 'maxinputsperuser':
+          page.maxInputs = int.parse(val);
+        case 'allowduplicateanswers':
+          page.allowDuplicates = val == '1';
       }
       return {'code': 200, 'string': 'ok'};
     };
@@ -237,6 +243,26 @@ class _MootimeterDouble extends MoodleDoppel {
   final List<_FakePage> pages = [];
 
   Map<String, Object?> _colsettingsFor(_FakePage page) {
+    if (page.tool == 'wordcloud') {
+      return {
+        'template': 'mootimetertool_wordcloud/view_settings',
+        'pageid': page.id,
+        'page_visibility-eye': {
+          'icon': page.visible ? 'fa-eye' : 'fa-eye-slash',
+        },
+        'question': {'mtm-input-value': page.question},
+        'maxinputsperuser': {'value': '${page.maxInputs}'},
+        'settings': {
+          'allowduplicateanswers': {
+            'cb_with_label_checked': page.allowDuplicates ? 'checked' : '',
+          },
+          'anonymousmode': {
+            'cb_with_label_checked': page.anonymous ? 'checked' : '',
+            if (page.anonymousLocked) 'cb_with_label_disabled': 'disabled',
+          },
+        },
+      };
+    }
     final checkedAnon = [
       if (page.anonymous) 'checked',
       if (page.anonymousLocked) 'disabled',
@@ -498,6 +524,55 @@ void main() {
       final readError = await stand.ohneFreigabe('mootimeter_lesen', {'cmid': _cmid});
       expect(readError, contains('Fehlercode 500'));
       expect(readError, isNot(contains('SECRET_STACKTRACE')));
+    });
+
+    test('creates hidden anonymous wordcloud page and rejects poll-only options (#871)', () async {
+      final server = _MootimeterDouble();
+      final stand = await SchreibPruefstand.starten(server);
+      addTearDown(stand.stoppen);
+
+      final created = await stand.mitFreigabe(
+        'mootimeter_seite_setzen',
+        {
+          'cmid': _cmid,
+          'name': _name,
+          'modus': 'wordcloud',
+          'frage': 'Welche Begriffe verbindest du mit VLANs?',
+          'max_eingaben': 3,
+          'doppelte_erlaubt': true,
+        },
+        ja: true,
+      );
+
+      expect(created.antwort, contains('verified: true'));
+      expect(server.pages, hasLength(1));
+      final page = server.pages.single;
+      expect(page.tool, 'wordcloud');
+      expect(page.visible, isFalse);
+      expect(page.anonymous, isTrue);
+      expect(page.maxInputs, 3);
+      expect(page.allowDuplicates, isTrue);
+
+      final readJson = await stand.ohneFreigabe('mootimeter_lesen', {'cmid': _cmid});
+      expect(readJson, isNot(contains('SENSITIVE_OWN_ANSWER_LEAK')));
+      final decoded = jsonDecode(readJson) as Map<String, Object?>;
+      expect(decoded['unterstuetzte_modi'], containsAll(['poll', 'wordcloud']));
+      final readPage = (decoded['seiten'] as List).single as Map<String, Object?>;
+      expect(readPage['modus'], 'wordcloud');
+      expect(readPage['max_eingaben'], 3);
+      expect(readPage['doppelte_erlaubt'], isTrue);
+
+      final badArgs = await stand.ohneFreigabe('mootimeter_seite_setzen', {
+        'cmid': _cmid,
+        'name': _name,
+        'modus': 'wordcloud',
+        'frage': 'Test',
+        'optionen': [
+          {'text': 'A'},
+          {'text': 'B'},
+        ],
+      });
+      expect(badArgs, contains('gelten nicht für den Modus wordcloud'));
     });
   });
 }

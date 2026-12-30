@@ -417,6 +417,7 @@ class LaufendePlugins implements WerkzeugQuelle {
       vergeben: () => _werkzeuge.vergeben(ohne: '', eingebaut: _eingebaut),
       intervall: entwicklungsIntervall,
       versuchsfrist: entwicklungsFrist,
+      timer: _timer,
       adresse: adresse,
       beiWerkzeugen: _werkzeuge.melden,
     );

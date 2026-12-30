@@ -66,9 +66,10 @@ class GalleryImage {
 }
 
 class _LightboxGalleryCaller extends EingebauterAufrufer {
-  _LightboxGalleryCaller(super.zugang, {required this.cmid});
+  _LightboxGalleryCaller(super.zugang, {required this.cmid, this.viewPage});
 
   final int cmid;
+  final Uri? viewPage;
 
   @override
   String? gesperrtDurch(Uri uri) => sperrregelFuerBildergalerie(uri, cmid: cmid);
@@ -77,6 +78,7 @@ class _LightboxGalleryCaller extends EingebauterAufrufer {
   bool erlaubt(String methode, Uri uri, Felder? formular, String? rumpf, Anhang? anhang) =>
       anhang == null &&
       rumpf == null &&
+      (uri.path != '/mod/lightboxgallery/view.php' || uri == viewPage) &&
       zugang.erlaubtFuerBildergalerie(methode, uri, cmid: cmid, formular: formular);
 }
 
@@ -99,14 +101,14 @@ class LightboxGalleryClient {
 
   /// Reads all images of [gallery] in displayed order. Refuses unless `comments == '0'`.
   Future<List<GalleryImage>> readImages(VerifiedGallery gallery, {bool resolveHiddenCaptions = true}) async {
-    if (!gallery.commentsOff) {
+    void requireCommentsOff(VerifiedGallery checked) {
+      if (checked.commentsOff) return;
       throw MoodleFehler(
-        'Die Bildergalerie „${gallery.name}“ erlaubt Kommentare (oder die Einstellung lässt sich nicht sicher '
-        'als ausgeschaltet lesen). Um keine personenbezogenen Daten zu laden, ist der Zugriff auf die '
-        'Bildliste gesperrt. Schalte Kommentare zuerst aus.',
+        'Bildliste gesperrt: Die Bildergalerie „${checked.name}“ erlaubt Kommentare oder die Einstellung '
+        'lässt sich nicht sicher als ausgeschaltet lesen. Schalte Kommentare zuerst aus.',
       );
     }
-    final caller = _LightboxGalleryCaller(_moodle, cmid: gallery.cmid);
+    requireCommentsOff(gallery);
     final images = <GalleryImage>[];
     final seen = <String>{};
     var lastPage = 0;
@@ -114,7 +116,12 @@ class LightboxGalleryClient {
       final path = page == 0
           ? '/mod/lightboxgallery/view.php?id=${gallery.cmid}'
           : '/mod/lightboxgallery/view.php?id=${gallery.cmid}&page=$page';
-      final response = await _moodle.lesenAls(caller, Uri.parse(path));
+      // Check at the point of use. A prior page or another operation can have
+      // taken long enough for a teacher to turn comments back on.
+      requireCommentsOff(await open(gallery.cmid));
+      final uri = Uri.parse(path);
+      final caller = _LightboxGalleryCaller(_moodle, cmid: gallery.cmid, viewPage: uri);
+      final response = await _moodle.lesenAls(caller, uri);
       if (response.status != 200) {
         throw MoodleFehler('Moodle liefert für die Bildergalerie HTTP ${response.status}. $kontoHinweis');
       }

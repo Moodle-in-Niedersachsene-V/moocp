@@ -43,6 +43,26 @@ void main() {
     expect(moodle.viewRequests, 0);
   });
 
+  test('galerie_lesen checks comments again before loading the next image page', () async {
+    const viewPath = '/mod/lightboxgallery/view.php';
+    final moodle = LightboxGalleryDoppel();
+    final view = moodle.seiten[viewPath]!;
+    moodle.seiten[viewPath] = (query) {
+      final page = view(query);
+      if (query.containsKey('page')) return page;
+      moodle.comments = '1';
+      return '$page<nav class="pagination">'
+          '<a href="${moodle.basis}$viewPath?id=$galleryCmid&amp;page=1">2</a></nav>';
+    };
+    final app = await SchreibPruefstand.starten(moodle);
+    addTearDown(app.stoppen);
+
+    final answer = await app.ohneFreigabe('galerie_lesen', {'cmid': galleryCmid});
+
+    expect(answer, contains('Bildliste gesperrt'));
+    expect(moodle.viewRequests, 1);
+  });
+
   test('galerie_aendern can switch on view-only mode without loading view.php when comments are on', () async {
     final moodle = LightboxGalleryDoppel(comments: '1', isPublic: '1', rss: '1');
     final app = await SchreibPruefstand.starten(moodle, stufe: Bestaetigungen.keine);

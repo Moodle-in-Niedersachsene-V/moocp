@@ -358,7 +358,7 @@ class _AttendanceClient {
               '',
         ) ??
         expectedStatusSet;
-    final availableSets = <int>{actualSet};
+    final offeredSets = <int>{};
     for (final option in doc.querySelectorAll('select option[value]')) {
       final path = response.moodlePfadVon(option.attributes['value'] ?? '');
       if (path == null) continue;
@@ -366,8 +366,20 @@ class _AttendanceClient {
       if (uri?.path == attendancePreferencesPath &&
           uri?.queryParameters['id'] == '$cmid') {
         final setNum = int.tryParse(uri!.queryParameters['statusset'] ?? '0');
-        if (setNum != null && setNum >= 0) availableSets.add(setNum);
+        if (setNum != null && setNum >= 0) offeredSets.add(setNum);
       }
+    }
+    // Moodle's selector ends with "new status set" (highest number + 1).
+    final sorted = offeredSets.toList()..sort();
+    final availableSets = sorted.length > 1
+        ? sorted.sublist(0, sorted.length - 1)
+        : [0];
+    if (!availableSets.contains(expectedStatusSet) ||
+        actualSet != expectedStatusSet) {
+      throw MoodleFehler(
+        'Statussatz $expectedStatusSet gibt es in cmid $cmid nicht. Vorhanden: '
+        '${availableSets.join(', ')}. Neue Statussätze legt die App nicht an.',
+      );
     }
     final statuses = <_StatusEntry>[];
     final seenIds = <int>{};
@@ -453,7 +465,7 @@ class _AttendanceClient {
       statusSet: actualSet,
       sesskey: sesskey,
       statuses: statuses,
-      availableSets: availableSets.toList()..sort(),
+      availableSets: availableSets,
     );
   }
 

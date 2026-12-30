@@ -10,7 +10,7 @@ void attendanceRegistrieren(WerkzeugBereich bereich) {
     description: 'Terminnummer (sessionid) aus anwesenheit_lesen',
   );
   final statussatzSchema = JsonSchema.integer(
-    description: 'Statussatz-Nummer (0-basiert, Standard 0)',
+    description: 'Nummer eines vorhandenen Statussatzes (0-basiert, Standard 0)',
   );
 
   aufrufe.registrieren(

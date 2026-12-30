@@ -33,8 +33,8 @@ const attendance = Artbeschreibung(
   ungeleseneTexte:
       'Anwesenheitslisten, personenbezogene Einträge und deren Auswertung',
   beleg:
-      'danmarsden/moodle-mod_attendance (Commit 21e9a8a): mod_form.php, lib.php, '
+      'danmarsden/moodle-mod_attendance (Commit 5cf9c60): mod_form.php, lib.php, '
       'manage.php, sessions.php, preferences.php, classes/form/addsession.php, '
       'classes/form/updatesession.php und classes/output/renderer.php. '
-      'Auf der Testinstanz noch nicht gemessen.',
+      'Im Testkurs gemessen am 31.12.2026 (Anlegen, Termine und Status ändern, Rücklesen).',
 );

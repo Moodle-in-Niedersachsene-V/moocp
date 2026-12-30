@@ -362,6 +362,7 @@ class _AttendanceDouble extends MoodleDoppel {
   String _preferencesPage() =>
       '<select name="jump">'
       '<option value="$basis$attendancePreferencesPath?id=$_cmid&amp;statusset=0" selected>Statussatz 1</option>'
+      '<option value="$basis$attendancePreferencesPath?id=$_cmid&amp;statusset=1">Neuer Statussatz</option>'
       '</select>'
       '<form id="preferencesform" method="post" action="$basis$attendancePreferencesPath">'
       '<table><tbody>'
@@ -627,6 +628,18 @@ void main() {
     final added = moodle.statuses.firstWhere((s) => s.acronym == 'D');
     expect(added.description, 'Dienstbefreiung');
     expect(added.grade, '1');
+  });
+
+  test('a status set Moodle only offers as new is refused', () async {
+    final stand = await SchreibPruefstand.starten(_AttendanceDouble());
+    addTearDown(stand.stoppen);
+
+    final res = await stand.ohneFreigabe('anwesenheit_lesen', {
+      'cmid': _cmid,
+      'statussatz': 1,
+    });
+
+    expect(res, contains('Statussatz 1 gibt es'));
   });
 
   test('blocked attendance paths stay unreachable', () {

@@ -29,7 +29,7 @@ const Set<String> schreibbareModule = {
   'data',
 };
 
-/// Nur bestehende Formulare speichern: kein Anlegen.
+/// Bestehende Formulare nur für Beschreibung und Einstellungen speichern.
 const Set<String> optionsModule = {'choicegroup', 'lightboxgallery'};
 
 /// Speichern nur bestehender Formulare, mit Gruppenmodus und Gruppierung (E33).
@@ -40,6 +40,7 @@ const Set<String> nurGruppenModule = {'collabora'};
 const Set<String> anlegbareModule = {
   ...schreibbareModule,
   'learningmap',
+  'choicegroup',
 };
 
 final List<Erlaubt> aktivitaetRegeln = List.unmodifiable([
@@ -91,23 +92,27 @@ final List<Erlaubt> aktivitaetRegeln = List.unmodifiable([
       final modul = wertIn(f, 'modulename');
       // Befragung: nie die Fragen einer Vorlage übernehmen (#26).
       if (modul == 'questionnaire' && (wertIn(f, 'create') ?? 'new-0') != 'new-0') return false;
-      return istZahl(wertIn(f, 'course')) &&
-          (schreibbareModule.contains(modul) &&
-                  wertIn(f, '_qf__mod_${modul}_mod_form') != null ||
-              optionsModule.contains(modul) &&
-                  wertIn(f, '_qf__mod_${modul}_mod_form') != null &&
-                  istNummer(wertIn(f, 'update')) ||
-              nurGruppenModule.contains(modul) &&
-                  wertIn(f, '_qf__mod_${modul}_mod_form') != null &&
-                  istNummer(wertIn(f, 'update')) &&
-                  const {'0', '1', '2'}.contains(wertIn(f, 'groupmode')) &&
-                  istZahl(wertIn(f, 'groupingid')) ||
-              modul == 'learningmap' &&
-                  wertIn(f, '_qf__mod_learningmap_mod_form') != null &&
-                  wertIn(f, 'placestore') != null &&
-                  (wertIn(f, 'update') == null
-                      ? istZahl(wertIn(f, 'section'))
-                      : istZahl(wertIn(f, 'update'))));
+      if (!istZahl(wertIn(f, 'course')) || wertIn(f, '_qf__mod_${modul}_mod_form') == null) return false;
+      if (schreibbareModule.contains(modul)) return true;
+
+      final update = wertIn(f, 'update');
+      final add = wertIn(f, 'add');
+      final section = wertIn(f, 'section');
+      if (modul == 'learningmap') {
+        return wertIn(f, 'placestore') != null && istZahl(update ?? section);
+      }
+      final nurGruppen = nurGruppenModule.contains(modul);
+      if (!optionsModule.contains(modul) && !nurGruppen) return false;
+
+      const leer = {null, '', '0'};
+      if (!leer.contains(add)) {
+        return add == modul && anlegbareModule.contains(modul) &&
+            leer.contains(update) && istZahl(section);
+      }
+      return istNummer(update) &&
+          (!nurGruppen ||
+              const {'0', '1', '2'}.contains(wertIn(f, 'groupmode')) &&
+                  istZahl(wertIn(f, 'groupingid')));
     },
   ),
 ]);

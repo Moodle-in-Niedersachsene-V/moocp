@@ -473,13 +473,6 @@ Future<Aenderung?> ordnerVorbereiten(
   }
   final limitHinweis = ordnerLimitHinweis(vorab.modul, einstellungen, probeFelder);
   if (limitHinweis != null) einzelheiten.add(limitHinweis);
-  if (einstellungen.containsKey(gruppenauswahlSchluessel)) {
-    final weg = abgewaehlteGruppen(vorab.form, probeFelder);
-    if (weg.isNotEmpty) {
-      einzelheiten.add('Aus der Auswahl fallen: ${weg.join(', ')} -- dort nicht mehr wählbar; '
-          'die Gruppen selbst bleiben im Kurs.');
-    }
-  }
   if (neuSpeichern &&
       zuSchreiben.isEmpty &&
       bereiche.isEmpty &&

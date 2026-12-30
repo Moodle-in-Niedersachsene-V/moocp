@@ -105,12 +105,12 @@ void kursAenderungenRegistrieren(
         'mit der Vorgangsnummer aufrufen. Sichtbarkeit: sichtbarkeit_setzen. '
         'Gruppenwahl und Bildergalerie: nur Beschreibungstext, gemessene normale Optionen und Voraussetzungen '
         '(availabilityconditionsjson) bestehender Aktivitäten; '
-        'keine Bilder oder Dateien ändern, kein Anlegen. '
+        'Bilder und Dateien ändern Sie in Moodle. '
         '${missing.contains('learningmap') ? '' : 'Lernlandkarte: nur Name, Beschreibung und Einstellungen, die Abschlussregel '
             'über completion und completiontype (Werte aus einstellungen.json); Bild, Orte und Wege bleiben. '}'
         'Gruppenwahl, nur auf ausdrücklichen Wunsch: einstellungen '
-        '{"gruppenauswahl": ["<Gruppenname>", …]} setzt genau diese Gruppen (nur vorhandene; fehlt eine, wird nichts '
-        'gespeichert), {"gruppenlimits": {"<Gruppenname>": 2}} oder {"gruppenlimits": 2} für alle ausgewählten setzt '
+        '{"gruppenauswahl": ["<Gruppenname>", …]} ergänzt Kursgruppen. Die Liste enthält alle bisherigen '
+        'und die neuen Wahloptionen. {"gruppenlimits": {"<Gruppenname>": 2}} oder {"gruppenlimits": 2} für alle ausgewählten setzt '
         'die Obergrenzen; 0 sperrt die Gruppe, wirksam mit limitanswers. '
         'Gesamtfeedback eines Tests: einstellungen {"gesamtfeedback_grenzen": ["80%", "50%"]} (Prozent) oder [8, 5] '
         '(Punkte), von oben nach unten; [] lässt nur eine Stufe. Zu n Grenzen gehören n+1 Texte feedbacktext[0].html '
@@ -349,7 +349,7 @@ void kursAenderungenRegistrieren(
     codeAusnahme: true,
     titel: 'Aktivität anlegen',
     beschreibung:
-        'Legt eine Aktivität an: ${artenMit(Aendern.alleEinstellungen).where((t) => !missing.contains(t)).map((t) => '$t (${typName(t)})').join(", ")}. '
+        'Legt eine Aktivität an: ${anlegbareArten.where((t) => !missing.contains(t)).map((t) => '$t (${typName(t)})').join(", ")}. '
         'Inhalt aus einem Ordner im Arbeitsordner (optional; Textseite und Textfeld brauchen '
         'ihn): <feld>.html (Textseite: page.html; sonst introeditor.html für die Beschreibung, '
         'Aufgabe zusätzlich activityeditor.html für die Arbeitsanweisungen), eingebundene '
@@ -362,6 +362,9 @@ void kursAenderungenRegistrieren(
         'Anlegen in einstellungen.json; Pflichtangaben eines Typs meldet Moodle). Legt '
         'verborgen an; sichtbar nur nach Freigabe in der App. '
         '${missing.contains('questionnaire') ? '' : 'Eine Befragung wird anonym angelegt (respondenttype: anonymous), wenn einstellungen nichts anderes sagt; Fragen: befragung_aendern. '}'
+        '${missing.contains('choicegroup') ? '' : 'Eine Gruppenwahl braucht einstellungen.gruppenauswahl mit den Namen vorhandener Kursgruppen. '
+            'Genannte Obergrenzen als gruppenlimits je Gruppenname oder eine Zahl für alle, wirksam mit limitanswers. '
+            'Liest die ausgewählten Gruppen und Obergrenzen zurück. '}'
         'Mit einrueckung (0 oder 1) rückt es die neue Aktivität direkt danach ein (ohne eigene Freigabe). $quizHint$choiceHint$feedbackHint$lessonHint$workshopHint$databaseHint${learningmapHint}Liest danach Name, Kurs, Sichtbarkeit und Kartendaten zurück.',
     parameter: {
       'kurs': kursSchema,

@@ -16,23 +16,7 @@ String? ordnerLimitHinweis(String? modul, Map<String, Object?> einstellungen, Fe
   if (modul == 'choice' && (einstellungen.containsKey(choiceOptionsKey) || einstellungen.containsKey('limitanswers'))) {
     return choiceLimitHint(nachher);
   }
-  final wert = einstellungen[gruppenlimitsSchluessel];
-  final auswahl = einstellungen.containsKey(gruppenauswahlSchluessel);
-  if (modul != 'choicegroup' || (wert == null && !auswahl)) return null;
-  final werte = [
-    if (wert is Map) ...wert.values else ?wert,
-    // Bei neuer Auswahl mit Begrenzung zählt jede gewählte Gruppe.
-    if (auswahl && wertIn(nachher, 'limitanswers') == '1')
-      for (final e in wahlgruppenWerte(nachher).entries)
-        if (e.key != 'serializedselectedgroups') e.value,
-  ];
-  final hinweise = [
-    if (wert != null && wertIn(nachher, 'limitanswers') != '1')
-      'Hinweis: Die Limits wirken erst, wenn „limitanswers“ auf „Aktivieren“ steht.',
-    if (werte.any((w) => int.tryParse('$w'.trim()) == 0))
-      'Hinweis: Limit 0 heißt, in diese Gruppe kann sich niemand eintragen.',
-  ];
-  return hinweise.isEmpty ? null : hinweise.join('\n');
+  return modul == 'choicegroup' ? gruppenlimitHinweis(einstellungen, nachher) : null;
 }
 
 // Auch unreferenzierte Dateien prüfen: Ein Galerie-Upload darf nicht als

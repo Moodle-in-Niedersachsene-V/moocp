@@ -48,7 +48,7 @@ import 'package:html/parser.dart' as html_parser;
 import 'package:path/path.dart' as p;
 
 import 'artbeschreibung/arten.dart'
-    show Aendern, artbeschreibung, gemeinsam, gemeinsameMuster, offeneInhaltsfelder, wirkungVon;
+    show Aendern, Anlegen, artbeschreibung, gemeinsam, gemeinsameMuster, offeneInhaltsfelder, wirkungVon;
 import 'auswertung.dart';
 import 'elemente.dart' show Feldart, textToCheck;
 import 'formular.dart';
@@ -197,8 +197,9 @@ class FormularGelesen implements GelesenerStand {
       b.writeln(
         artbeschreibung(modul)?.aendern == Aendern.nurOptionen
             ? 'Prüflücke: Beschreibung und normale Optionen bestehender Aktivitäten sind änderbar. '
-                  '${modul == 'choicegroup' ? 'Die ausgewählten Gruppen setzt die Einstellung gruppenauswahl, ihre Obergrenzen gruppenlimits. ' : ''}'
-                  'Bilder und Dateien ändern sowie Anlegen werden nicht unterstützt.'
+                  '${modul == 'choicegroup' ? 'gruppenauswahl ergänzt vorhandene Kursgruppen und gruppenlimits setzt ihre Obergrenzen. ' : ''}'
+                  'Bilder und Dateien ändern Sie in Moodle.'
+                  '${artbeschreibung(modul)?.anlegen == Anlegen.nein ? ' Neue Aktivitäten dieser Art legen Sie in Moodle an.' : ''}'
             : 'Prüflücke: Typ „$modul" ändert aendern nur in Gruppenmodus (groupmode), Gruppierung '
                   '(groupingid) und Voraussetzungen (availabilityconditionsjson); alles andere ist gelesen, nicht änderbar. '
                   'Die Verweisprüfung erfasst nur Textfelder; Auswahlfelder werden nicht geprüft.',

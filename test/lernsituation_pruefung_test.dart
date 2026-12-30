@@ -1097,6 +1097,11 @@ final List<_Fall> _faelle = [
   ('Unterkurs ohne Zielkurs', _eineWeitere(6, typ: 'subcourse'), r'Unterkurs ohne Zielkurs'),
   ('Abstimmung ohne Antwortoptionen', _eineWeitere(6, typ: 'choice'), r'Abstimmung ohne Antwortoptionen'),
   (
+    'Gruppenwahl ohne Gruppenauswahl',
+    (o) => _weitere(o, [('zz-gruppenwahl', 'choicegroup', 'Projektgruppe wählen', {}, {})]),
+    r'Gruppenwahl ohne Gruppenauswahl',
+  ),
+  (
     'Skript im Text',
     _r(_ab1, '<p>Erkläre in je einem Satz', '<script>los()</script>\n<p>Erkläre in je einem Satz'),
     r'Code im Text \(<script>\)',
@@ -1204,6 +1209,15 @@ final List<_Fall> _gute = [
   (
     'Feedback ohne Ordner',
     (o) => _weitere(o, [('zz-feedback', 'feedback', 'Rückmeldung zum Versuch', {}, {})]),
+    r'OK --',
+  ),
+  (
+    'Gruppenwahl mit vorhandenen Gruppen im Plan ohne Ordner',
+    (o) => _weitere(o, [
+      ('zz-gruppenwahl', 'choicegroup', 'Projektgruppe wählen', {}, {
+        'einstellungen': {'gruppenauswahl': ['Gruppe A', 'Gruppe B']},
+      }),
+    ]),
     r'OK --',
   ),
   ('alle weiteren Aktivitäten', (o) => _weitere(o, _alleWeiteren), r'OK -- 26 Aktivitäten, 26 davon'),

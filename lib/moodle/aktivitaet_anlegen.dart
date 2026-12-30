@@ -147,6 +147,14 @@ Future<(String, int?, bool)> aktivitaetAnlegenMitErgebnis(
     throw MoodleFehler('Eine Abstimmung braucht Antwortoptionen: einstellungen.antwortoptionen als Liste, '
         'etwa ["Ja", "Nein"]. Nichts angelegt.');
   }
+  if (typ == 'choicegroup' && !einstellungen.containsKey(gruppenauswahlSchluessel)) {
+    throw MoodleFehler('Eine Gruppenwahl braucht vorhandene Gruppen: einstellungen.gruppenauswahl als Liste, '
+        'etwa ["Gruppe A", "Gruppe B"]. Nichts angelegt.');
+  }
+  if (typ == 'choicegroup' && einstellungen.containsKey('generallimitation')) {
+    throw MoodleFehler('Moodle speichert „generallimitation“ nicht. '
+        'Für Obergrenzen „gruppenlimits“ verwenden. Nichts angelegt.');
+  }
   if (typ == 'quiz') {
     final count = einstellungen.containsKey(overallFeedbackKey)
         ? overallFeedbackBoundaries(einstellungen[overallFeedbackKey]).length
@@ -171,6 +179,8 @@ Future<(String, int?, bool)> aktivitaetAnlegenMitErgebnis(
   Map<String, String> geschrieben = const {};
   List<Gesetzt> gesetzt = const [];
   String? limitHinweis;
+  Map<String, String> erwarteteWahlgruppen = const {};
+  String? erwarteteBegrenzung;
   String? subscriptionNote;
   SchutzPruefung? angehalten;
   Object? sendeFehler;
@@ -199,6 +209,22 @@ Future<(String, int?, bool)> aktivitaetAnlegenMitErgebnis(
 
   // An unclear request for further fields locks like the save itself (E37).
   var lockUnclear = () => '';
+
+  List<Gesetzt> gruppenwahlVorbereiten(Formular f, Felder felder, KursAbschnitt abschnitt) {
+    final update = wertIn(felder, 'update');
+    final sichtbarkeit = sichtbar ? '1' : '0';
+    if (f.modul != typ || f.kurs != kurs || wertIn(felder, 'section') != '${abschnitt.nummer}' ||
+        wertIn(felder, 'add') != typ || (update != null && update.isNotEmpty && update != '0') ||
+        wertIn(felder, '_qf__mod_choicegroup_mod_form') == null ||
+        f.form.querySelector('[name="visible"]') == null ||
+        (f.form.querySelector('select[name="visible"]') != null &&
+            f.form.querySelector('select[name="visible"] option[value="$sichtbarkeit"]') == null)) {
+      throw MoodleFehler('Das Moodle-Formular passt nicht zur neuen Gruppenwahl, '
+          'ihrem Kursabschnitt oder ihrer Sichtbarkeit. Nichts angelegt.');
+    }
+    einstellungenZulassen(typ, f.form, einstellungen.keys);
+    return einstellungenSetzen(f.form, felder, einstellungen);
+  }
 
   Future<Formular> vorbereitenFormular(
     KursAbschnitt abschnitt,
@@ -231,6 +257,14 @@ Future<(String, int?, bool)> aktivitaetAnlegenMitErgebnis(
     }
     // Before the first upload: an unknown skeleton stops without a trace.
     if (map != null) readMapSkeleton(wertIn(f.felder, 'svgcode'), wertIn(f.felder, 'placestore'));
+    if (typ == 'choicegroup') {
+      final probeFields = [...f.felder];
+      gruppenwahlVorbereiten(f, probeFields, abschnitt);
+      if (!gleicheWerte(erwarteteWahlgruppen, wahlgruppenWerte(probeFields)) ||
+          wertIn(probeFields, 'limitanswers') != erwarteteBegrenzung) {
+        throw MoodleFehler('Gruppenauswahl oder Gruppenlimits seit der Vorbereitung geändert. Nichts angelegt.');
+      }
+    }
     f = await withRepeatedFields(moodle, f, einstellungen, onUnclear: lockUnclear);
     final (neuGeschrieben, neuGesetzt, adressen) = await formularFuellen(
       moodle,
@@ -261,6 +295,7 @@ Future<(String, int?, bool)> aktivitaetAnlegenMitErgebnis(
     }
     setze(f.felder, 'visible', sichtbar ? '1' : '0');
     if (typ == 'choice') limitHinweis = choiceLimitHint(f.felder);
+    if (typ == 'choicegroup') limitHinweis = gruppenlimitHinweis(einstellungen, f.felder);
     if (typ == 'forum') subscriptionNote = _subscriptionNote(f.felder);
     geschrieben = neuGeschrieben;
     gesetzt = neuGesetzt;
@@ -320,13 +355,15 @@ Future<(String, int?, bool)> aktivitaetAnlegenMitErgebnis(
         var anonymous = false;
         final blockIntro = typ == 'assign' ? inhalt.felder['introeditor'] ?? '' : '';
         String? subscribes;
+        List<Gesetzt> gruppen = const [];
         final ungeprueft = ohneGepruefteWirkung(typ, einstellungen.keys);
         if (typ == 'subcourse' || typ == 'questionnaire' || typ == 'choice' || typ == 'forum' ||
+            typ == 'choicegroup' ||
             carriesSubmissionBlock(blockIntro) || ungeprueft.isNotEmpty) {
           final probe = await formularHolen(
               moodle, '/course/modedit.php?add=$typ&type=&course=$kurs&section=${s.abschnitt.nummer}&return=0&sr=0');
           final probeFields = [...probe.felder];
-          einstellungenZulassen(typ, probe.form, einstellungen.keys);
+          if (typ != 'choicegroup') einstellungenZulassen(typ, probe.form, einstellungen.keys);
           if (typ == 'subcourse') {
             einstellungenSetzen(probe.form, probeFields, {targetCourseKey: einstellungen[targetCourseKey]});
             targetCourse = targetCourseText(probe.form, probeFields);
@@ -336,6 +373,13 @@ Future<(String, int?, bool)> aktivitaetAnlegenMitErgebnis(
                 probe.form, probeFields, blockIntro, (file) => _elementText(inhalt.dateien[file]));
           } else if (typ == 'choice') {
             einstellungenSetzen(probe.form, probeFields, einstellungen);
+          } else if (typ == 'choicegroup') {
+            gruppen = gruppenwahlVorbereiten(probe, probeFields, s.abschnitt)
+                .where((e) => e.schluessel == gruppenauswahlSchluessel || e.schluessel == gruppenlimitsSchluessel)
+                .toList();
+            erwarteteWahlgruppen = wahlgruppenWerte(probeFields);
+            erwarteteBegrenzung = wertIn(probeFields, 'limitanswers');
+            limitHinweis = gruppenlimitHinweis(einstellungen, probeFields);
           } else if (typ == 'forum') {
             // The site may preset a subscribing mode, so the form decides.
             einstellungenSetzen(probe.form, probeFields, einstellungen);
@@ -359,8 +403,10 @@ Future<(String, int?, bool)> aktivitaetAnlegenMitErgebnis(
             for (final e in inhalt.felder.entries)
               if (e.value.trim().isNotEmpty) '${e.key}: ${e.value.length} Zeichen',
             if (targetCourse != null) 'Zielkurs: $targetCourse',
+            for (final g in gruppen) 'Einstellung ${g.label}: ${g.nachher}',
+            if (typ == 'choicegroup') ?limitHinweis,
             for (final e in einstellungen.entries)
-              if (e.key != targetCourseKey || targetCourse == null)
+              if ((e.key != targetCourseKey || targetCourse == null) && !gruppen.any((g) => g.schluessel == e.key))
                 'Einstellung ${e.key}: ${e.key == choiceOptionsKey ? choiceOptionsText(e.value) : e.value}${ungeprueft.contains(e.key) ? ' (Wirkung nicht geprüft)' : ''}',
             if (typ == 'questionnaire')
               anonymous
@@ -537,6 +583,13 @@ Future<(String, int?, bool)> aktivitaetAnlegenMitErgebnis(
           // hat keinen eigenen Namen; Moodle bildet ihn aus dem Text.
           name: typ == 'label' ? null : name,
         );
+        if (typ == 'choicegroup') {
+          probe.pruefe(
+            gleicheWerte(erwarteteWahlgruppen, wahlgruppenWerte(g.werte)),
+            'Gruppenauswahl und Gruppenlimits wie verlangt',
+          );
+          probe.pruefe(wertIn(g.werte, 'limitanswers') == erwarteteBegrenzung, 'Begrenzung der Gruppenwahl');
+        }
         if (einrueckung != null) {
           final k = await kursLesen(moodle, kurs);
           struktur ??= k;

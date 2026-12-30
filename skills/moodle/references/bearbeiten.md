@@ -152,7 +152,7 @@ gesperrt. Dokumentinhalte werden damit nicht bearbeitet. Meldet das Zurücklesen
 
 ### Gruppenwahl und Bildergalerie
 
-Bei bestehenden Gruppenwahlen (`choicegroup`) und Bildergalerien (`lightboxgallery`) kannst du Beschreibungstext und gemessene normale Optionen mit `aendern` bearbeiten, Voraussetzungen mit `voraussetzungen_setzen`. Lies zuerst frisch und nutze die angebotenen Optionen; die App prüft den Stand und liest jede Änderung zurück. Gruppenauswahl und Obergrenzen bleiben unverändert, solange die Lehrkraft nichts anderes verlangt. `aktivitaet_lesen` zeigt unter „Gruppenlimits“ die Obergrenze je ausgewählter Gruppe. Setzen: `einstellungen: {"gruppenlimits": {"Gruppe C": 2}}` für einzelne Gruppen, `{"gruppenlimits": 2}` für alle ausgewählten. Die Limits wirken erst mit `limitanswers` auf „Aktivieren“; Limit `0` sperrt die Gruppe. Nenne vor dem Einschalten von `limitanswers` die Limits im Plan. `generallimitation` speichert Moodle nicht, darum lehnt `aendern` das Feld ab. Das Anlegen beider Arten wird nicht unterstützt.
+Bei bestehenden Gruppenwahlen (`choicegroup`) und Bildergalerien (`lightboxgallery`) kannst du Beschreibungstext und gemessene normale Optionen mit `aendern` bearbeiten, Voraussetzungen mit `voraussetzungen_setzen`. Lies zuerst frisch und nutze die angebotenen Optionen. Die App prüft den Stand und liest jede Änderung zurück. Bildergalerien legt die Lehrkraft in Moodle an.
 
 #### Gruppenwahl (`choicegroup`)
 
@@ -166,14 +166,18 @@ Bei bestehenden Gruppenwahlen (`choicegroup`) und Bildergalerien (`lightboxgalle
 | `timerestrict`, `timeopen`, `timeclose` | Zeitraum der Wahl |
 | `sortgroupsby`, `defaultgroupdescriptionstate` | Darstellung der Liste |
 
-Die ausgewählten Gruppen setzt `gruppenauswahl`: die Liste der Namen **aller** Gruppen, die danach gewählt sein sollen, etwa `{"gruppenauswahl": ["Gruppe A", "Gruppe B"]}`. Was nicht darin steht, fällt aus der Auswahl; nenne das im Plan.
+Eine Gruppenwahl legt `aktivitaet_anlegen` verborgen an. Gib in `einstellungen.gruppenauswahl` mindestens eine vorhandene Kursgruppe mit ihrem Namen an, etwa `["Gruppe A", "Gruppe B"]`. Fehlende oder mehrdeutige Namen meldet die App vor dem Speichern. Kläre sie mit der Lehrkraft.
+
+Übernimm Obergrenzen nur aus dem bestätigten Plan. `gruppenlimits` nimmt einzelne Grenzen wie `{"Gruppe A": 4}` oder eine Zahl für alle ausgewählten Gruppen. Die Grenzen wirken mit `limitanswers` auf „Aktivieren“. Bei eingeschalteter Begrenzung lässt eine Gruppe mit dem Speicherwert `0` keinen Beitritt zu. Kläre deshalb die Grenze für jede Gruppe, bevor du die Begrenzung einschaltest. `generallimitation` ist eine Ausfüllhilfe im Browser.
+
+Für die Pflege am selben Kursmodul liest du die Gruppenwahl frisch und benutzt `aendern`. Die App lässt Mitgliedschaften unberührt. Für eine Ergänzung enthält `gruppenauswahl` alle bisherigen und die neuen Optionen. Das Formular verrät nicht, ob eine Gruppe bereits gewählt wurde. Deshalb entfernt die App keine bisherige Option. Auswahl und Obergrenzen liest sie zurück.
 
 **Gruppenwahl in einen anderen Kurs übernehmen:**
 
 1. Quelle mit `aktivitaet_lesen`: „Gruppenauswahl“, „Gruppenlimits“ und `limitanswers` notieren.
 2. Aktivität übertragen (`uebertragen`), die neue Aktivität im Zielkurs frisch lesen.
 3. Ein `aendern` mit `gruppenauswahl`, `gruppenlimits` (je Gruppenname) und `limitanswers` wie in der Quelle. „ohne Wert“ lässt du bei `gruppenlimits` weg.
-4. Fehlen Gruppen, speichert `aendern` nichts und nennt sie. Frage die Lehrkraft, ob sie angelegt werden sollen (in Moodle von Hand oder mit `gruppierung_anlegen`, das Gruppen nur zusammen mit einer Gruppierung anlegt). Ohne Ja bleibt die Auswahl, wie sie ist; sag das ausdrücklich. Lass nie eine fehlende Gruppe einfach weg.
+4. Fehlen Gruppen, speichert `aendern` nichts und nennt sie. Frage die Lehrkraft, ob sie angelegt werden sollen (in Moodle von Hand oder mit `gruppierung_anlegen`, das Gruppen nur zusammen mit einer Gruppierung anlegt). Lass keine fehlende Gruppe stillschweigend weg.
 
 #### Bildergalerie (`lightboxgallery`)
 

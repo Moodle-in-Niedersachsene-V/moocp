@@ -604,21 +604,21 @@ void main() {
       expect(text, contains('Bilder und Dateien ändern wird nicht unterstützt'), reason: text);
       expect(extern.formularSpeicherungen, 0);
     });
-    test('$art: Anlegen über MCP bleibt gesperrt', () async {
-      await starten();
-      final liste = await client.call('tools/list');
-      final tool = (liste['tools'] as List).cast<Map>().singleWhere((t) => t['name'] == 'aktivitaet_anlegen');
-      final arten = ((tool['inputSchema'] as Map)['properties'] as Map)['typ'] as Map;
-      expect(arten['enum'], isNot(contains(art)));
-      final fehler = await client.call('tools/call', {
-        'name': 'aktivitaet_anlegen',
-        'arguments': {'kurs': 12, 'abschnitt_id': 1, 'typ': art, 'name': 'ZZ Probe', 'ordner': 'entwurf'},
-      }, -32602);
-      expect(fehler['message'], contains('at typ'));
-
-      expect(extern.formularSpeicherungen, 0);
-    });
   }
+
+  test('Bildergalerie: Anlegen über MCP bleibt gesperrt', () async {
+    await starten();
+    final liste = await client.call('tools/list');
+    final tool = (liste['tools'] as List).cast<Map>().singleWhere((t) => t['name'] == 'aktivitaet_anlegen');
+    final arten = ((tool['inputSchema'] as Map)['properties'] as Map)['typ'] as Map;
+    expect(arten['enum'], isNot(contains('lightboxgallery')));
+    final fehler = await client.call('tools/call', {
+      'name': 'aktivitaet_anlegen',
+      'arguments': {'kurs': 12, 'abschnitt_id': 1, 'typ': 'lightboxgallery', 'name': 'ZZ Probe', 'ordner': 'entwurf'},
+    }, -32602);
+    expect(fehler['message'], contains('at typ'));
+    expect(extern.formularSpeicherungen, 0);
+  });
 
   for (final art in ['choicegroup', 'lightboxgallery', 'collabora']) {
     test('$art: Voraussetzung setzen, ändern und entfernen', () async {

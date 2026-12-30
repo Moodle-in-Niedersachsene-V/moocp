@@ -401,24 +401,39 @@ void main() {
     }
   });
 
-  group('Neue Schreibwege: nur bestehende Aktivitäten, nur gemessene Aktionen (E3)', () {
+  group('Schreibwege für Aktivitäten mit eingeschränktem Ändern (E3)', () {
     final z = MoodleZugang(Protokoll());
     final speichern = Uri.parse('https://m.example/course/modedit.php');
-    bool post(String modul, {String? update}) => z.erlaubt('POST', speichern, [
+    bool post(String modul, {String? update, String? add, String? section}) => z.erlaubt('POST', speichern, [
       const MapEntry('course', '12'),
       MapEntry('modulename', modul),
       MapEntry('_qf__mod_${modul}_mod_form', '1'),
       if (update != null) MapEntry('update', update),
+      if (add != null) MapEntry('add', add),
+      if (section != null) MapEntry('section', section),
     ]);
 
     for (final modul in ['choicegroup', 'lightboxgallery']) {
-      test('$modul: Speichern nur mit der Nummer einer bestehenden Aktivität', () {
+      test('$modul: Bearbeiten braucht die Nummer einer bestehenden Aktivität', () {
         expect(post(modul, update: '7'), isTrue);
         expect(post(modul, update: '0'), isFalse, reason: 'update=0 ist kein Bearbeiten');
-        expect(post(modul), isFalse, reason: 'Anlegen ist für diesen Typ nicht erlaubt');
+        expect(post(modul), isFalse, reason: 'Ohne Anlegen oder Bearbeiten');
         expect(post(modul, update: 'x'), isFalse);
+        expect(post(modul, update: '7', add: modul, section: '0'), isFalse);
       });
     }
+
+    test('Nur Gruppenwahl: natives Anlegen in einem Kursabschnitt', () {
+      expect(post('choicegroup', add: 'choicegroup', section: '0'), isTrue);
+      expect(post('choicegroup', add: 'choicegroup', section: '0', update: '0'), isTrue);
+      expect(post('choicegroup', add: 'choicegroup'), isFalse);
+      expect(post('choicegroup', add: 'lightboxgallery', section: '0'), isFalse);
+      for (final modul in ['lightboxgallery', 'collabora']) {
+        expect(post(modul, add: modul, section: '0'), isFalse);
+        final neu = speichern.replace(queryParameters: {'add': modul, 'course': '12', 'section': '0'});
+        expect(z.erlaubt('GET', neu), isFalse);
+      }
+    });
 
     test('Voraussetzungen an jeder Aktivität nur für ihren eigenen Aufrufer, nur bestehend (#566)', () {
       List<MapEntry<String, String>> felder({String modul = 'lti', String? update = '7', String? add, bool feld = true}) => [

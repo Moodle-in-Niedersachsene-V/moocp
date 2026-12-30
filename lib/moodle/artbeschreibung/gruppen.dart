@@ -17,7 +17,7 @@ const gruppenwahl = Artbeschreibung(
   bezeichnung: 'Gruppenwahl',
   lesen: {'aktivitaet_lesen'},
   eigeneWerkzeuge: {},
-  anlegen: Anlegen.nein,
+  anlegen: Anlegen.aktivitaetAnlegen,
   aendern: Aendern.nurOptionen,
   einstellungen: {
     ...gruppenEinstellungen,
@@ -56,7 +56,7 @@ const gruppenwahl = Artbeschreibung(
   mitgeaendert: {
     '': {r'^serializedselectedgroups$', r'^group_\d+_limit$'},
   },
-  beleg: 'ndunand/moodle-mod_choicegroup: mod_form.php, lib.php (choicegroup_update_instance)',
+  beleg: 'ndunand/moodle-mod_choicegroup: mod_form.php, lib.php (choicegroup_add_instance, choicegroup_update_instance); Anlegen im Testkurs noch nicht gemessen',
 );
 
 const collabora = Artbeschreibung(

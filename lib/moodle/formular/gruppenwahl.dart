@@ -86,6 +86,15 @@ Gesetzt gruppenauswahlSetzen(dom.Element form, Felder f, Object? wert) {
         'Frage, ob sie angelegt werden sollen. Nach dem Ja: in Moodle von Hand, oder mit gruppierung_anlegen '
         '(legt Gruppen nur zusammen mit einer Gruppierung an), danach diesen Aufruf wiederholen.');
   }
+  // Das Formular zeigt nicht, ob die bisherige Option bereits gewählt wurde.
+  final bisher = wahlgruppenWerte(f)['serializedselectedgroups']!;
+  final weg = bisher.split(';').where((id) => id.isNotEmpty && !ids.contains(id));
+  if (weg.isNotEmpty) {
+    final bezeichnungen = weg.map((id) =>
+        gruppen.where((g) => g.id == id).firstOrNull?.name ?? 'Gruppe Nr. $id');
+    throw MoodleFehler('Gruppenauswahl: Die bisherigen Optionen müssen enthalten bleiben: '
+        '${bezeichnungen.join(', ')}. Das Formular zeigt nicht, ob sie bereits gewählt wurden. Nichts gespeichert.');
+  }
   final danach = [
     for (final g in gruppen)
       (
@@ -103,18 +112,6 @@ Gesetzt gruppenauswahlSetzen(dom.Element form, Felder f, Object? wert) {
   }
   final nachher = auswahlText(danach);
   return Gesetzt(gruppenauswahlSchluessel, 'Gruppenauswahl', auswahlText(gruppen), nachher);
-}
-
-/// Die Namen der Gruppen, die ausgewählt sind und nach [nachher] nicht mehr.
-List<String> abgewaehlteGruppen(dom.Element form, Felder nachher) {
-  final bleiben = {
-    for (final g in wahlgruppen(form, nachher) ?? const <Wahlgruppe>[])
-      if (g.gewaehlt) g.id,
-  };
-  return [
-    for (final g in wahlgruppen(form) ?? const <Wahlgruppe>[])
-      if (g.gewaehlt && !bleiben.contains(g.id)) g.name,
-  ];
 }
 
 /// [wert]: eine Zahl für alle ausgewählten Gruppen oder {Gruppenname: Zahl}.
@@ -179,3 +176,23 @@ bool gleicheWahlgruppen(Felder a, Felder b) =>
 
 bool gleicheWerte(Map<String, String> a, Map<String, String> b) =>
     a.length == b.length && a.entries.every((e) => b[e.key] == e.value);
+
+/// Was beim Setzen von Gruppenauswahl und Gruppenlimits nicht offensichtlich ist.
+String? gruppenlimitHinweis(Map<String, Object?> einstellungen, Felder nachher) {
+  final wert = einstellungen[gruppenlimitsSchluessel];
+  final begrenzt = wertIn(nachher, 'limitanswers') == '1';
+  final werte = [
+    if (wert is Map) ...wert.values else ?wert,
+    if (begrenzt && (einstellungen.containsKey(gruppenauswahlSchluessel) ||
+        einstellungen.containsKey('limitanswers')))
+      for (final e in wahlgruppenWerte(nachher).entries)
+        if (e.key != 'serializedselectedgroups') e.value,
+  ];
+  final hinweise = [
+    if (wert != null && !begrenzt)
+      'Hinweis: Die Limits wirken erst, wenn „limitanswers“ auf „Aktivieren“ steht.',
+    if (werte.any((w) => int.tryParse('$w'.trim()) == 0))
+      'Hinweis: Limit 0 heißt, in diese Gruppe kann sich niemand eintragen, solange die Begrenzung aktiv ist.',
+  ];
+  return hinweise.isEmpty ? null : hinweise.join('\n');
+}

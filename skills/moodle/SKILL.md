@@ -667,7 +667,7 @@ Textseite (`page`), Textfeld (`label`), Aufgabe (`assign`), Verzeichnis
 (`folder`), Datei (`resource`), Link (`url`), Unterabschnitt (`subsection`),
 Buch (`book`), Test (`quiz`), Fragensammlung (`qbank`), Fortschrittsliste
 (`checklist`), Befragung (`questionnaire`), Abstimmung (`choice`,
-`references/bearbeiten.md`), Feedback
+`references/bearbeiten.md`), Gruppenwahl (`choicegroup`, vorhandene Gruppen und Obergrenzen, `references/bearbeiten.md`), Feedback
 (`feedback`, seine Fragen mit `feedback_aendern`), Forum (`forum`),
 Glossar (`glossary`, `references/bearbeiten.md`), H5P (`h5pactivity`,
 `references/bearbeiten.md`), Lernpaket (`scorm`, `references/bearbeiten.md`),

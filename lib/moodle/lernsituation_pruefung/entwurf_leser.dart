@@ -213,6 +213,11 @@ class PruefEntwurfLeser {
     if (typ == 'choice' && !(optionen is List && optionen.isNotEmpty)) {
       befund(wo, 'Abstimmung ohne Antwortoptionen: "einstellungen": {"antwortoptionen": ["Ja", "Nein"]}');
     }
+    final gruppen = einst['gruppenauswahl'];
+    if (typ == 'choicegroup' &&
+        !(gruppen is List && gruppen.isNotEmpty && gruppen.every((g) => g is String && g.trim().isNotEmpty))) {
+      befund(wo, 'Gruppenwahl ohne Gruppenauswahl: "einstellungen": {"gruppenauswahl": ["Gruppe A", "Gruppe B"]}');
+    }
     if (d == null) return;
     final texte = <String>[];
     final intro = p.join(d, 'introeditor.html');
@@ -478,7 +483,7 @@ class PruefEntwurfLeser {
           befund(wo, 'ist kein Blatt und trägt keine Kennung -- der Name sagt, wozu die Aktivität da ist');
         }
       }
-      if (const {'url', 'subcourse', 'choice', 'feedback', 'lesson', 'workshop', 'data'}.contains(typ) && !pyWahr(o)) {
+      if (const {'url', 'subcourse', 'choice', 'choicegroup', 'feedback', 'lesson', 'workshop', 'data'}.contains(typ) && !pyWahr(o)) {
         weitereAktivitaet(typ, null, e, wo); // Diese Arten brauchen keinen Ordner
         continue;
       }

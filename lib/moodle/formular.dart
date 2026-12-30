@@ -35,10 +35,10 @@ export 'formular/seite.dart'
         wieBrowser;
 export 'formular/gruppenwahl.dart'
     show
-        abgewaehlteGruppen,
         gleicheWahlgruppen,
         gleicheWerte,
         gruppenauswahlSchluessel,
+        gruppenlimitHinweis,
         gruppenlimitsSchluessel,
         wahlgruppenWerte;
 export 'formular/lesen.dart'

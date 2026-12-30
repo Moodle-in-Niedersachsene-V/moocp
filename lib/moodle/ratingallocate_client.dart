@@ -189,8 +189,7 @@ class _Topics {
         submit == null ||
         actualAction == null ||
         ratingallocateRoute(actualAction, cmid, id) !=
-            RatingallocateRoute.save ||
-        actualAction.queryParameters['ratingallocateid'] != '$instance') {
+            RatingallocateRoute.save) {
       throw MoodleFehler('Moodle liefert kein passendes Themenformular.');
     }
     final fields = formularFelder(form);

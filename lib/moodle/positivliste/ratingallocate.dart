@@ -10,6 +10,9 @@ RatingallocateRoute? ratingallocateRoute(Uri uri, int cmid, int? choice) {
   if (uri.path != ratingallocatePath || uri.hasFragment || cmid < 1) {
     return null;
   }
+  // Moodle moves the parameters of a form action into hidden fields, so the
+  // topic form posts to the bare page.
+  if (!uri.hasQuery) return RatingallocateRoute.save;
   final q = uri.queryParameters;
   if (uri.queryParametersAll.values.any((values) => values.length != 1) ||
       q['id'] != '$cmid') {
@@ -21,8 +24,6 @@ RatingallocateRoute? ratingallocateRoute(Uri uri, int cmid, int? choice) {
     'edit_choice'
         when q.length == 3 && choice != null && q['choiceid'] == '$choice' =>
       RatingallocateRoute.edit,
-    'edit_choice' when q.length == 3 && istNummer(q['ratingallocateid']) =>
-      RatingallocateRoute.save,
     'delete_choice'
         when q.length == 4 &&
             choice != null &&
@@ -54,8 +55,7 @@ bool ratingallocateErlaubt(
   if (route != RatingallocateRoute.save ||
       method != 'POST' ||
       fields == null ||
-      instance == null ||
-      uri.queryParameters['ratingallocateid'] != '$instance') {
+      instance == null) {
     return false;
   }
   final grouped = <String, List<String>>{};
@@ -63,6 +63,9 @@ bool ratingallocateErlaubt(
     (grouped[entry.key] ??= []).add(entry.value);
   }
   const allowed = {
+    'id',
+    'ratingallocateid',
+    'action',
     'choiceid',
     'title',
     'explanation[text]',
@@ -90,7 +93,10 @@ bool ratingallocateErlaubt(
     return false;
   }
   final target = wertIn(fields, 'choiceid');
-  return (choice == null
+  return wertIn(fields, 'id') == '$cmid' &&
+      wertIn(fields, 'ratingallocateid') == '$instance' &&
+      wertIn(fields, 'action') == 'edit_choice' &&
+      (choice == null
           ? const {null, '', '0'}.contains(target)
           : target == '$choice') &&
       istGesetzt(wertIn(fields, 'sesskey')) &&

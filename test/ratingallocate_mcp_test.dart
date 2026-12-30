@@ -41,11 +41,10 @@ class _RatingDouble extends MoodleDoppel {
       }
     };
     formulare[_path] = SeitenFormular((q, fields) {
-      expect(q, {
-        'action': 'edit_choice',
-        'id': '$_cmid',
-        'ratingallocateid': '8',
-      });
+      expect(q, isEmpty);
+      expect(fields['id'], ['$_cmid']);
+      expect(fields['ratingallocateid'], ['8']);
+      expect(fields['action'], ['edit_choice']);
       final number = int.tryParse(fields['choiceid']!.single) ?? 52;
       topics[number] = (
         title: fields['title']!.single,
@@ -72,7 +71,8 @@ class _RatingDouble extends MoodleDoppel {
 
   String editor(int? id) {
     final topic = id == null ? null : topics[id]!;
-    return '<form action="$basis$_path?id=$_cmid&amp;ratingallocateid=8&amp;action=edit_choice" method="post">'
+    return '<form action="$basis$_path" method="post">'
+        '${_input('id', '$_cmid')}${_input('ratingallocateid', '8')}${_input('action', 'edit_choice')}'
         '${_input('_qf__modify_choice_form', '1')}${_input('sesskey', MoodleDoppel.sesskey)}'
         '${_input('choiceid', id?.toString() ?? '')}${_input('title', topic?.title ?? '')}'
         '${_input('maxsize', topic?.places.toString() ?? '')}<textarea name="explanation[text]"></textarea>'
@@ -193,6 +193,24 @@ void main() {
         sperrregelFuerVerteilung(uri, cmid: _cmid, choice: 51),
         isNotNull,
         reason: suffix,
+      );
+    }
+    // The bare page only takes the topic form, never a read or another action.
+    final bare = Uri.parse(_path);
+    expect(ratingallocateErlaubt('GET', bare, cmid: _cmid, deleting: false), isFalse);
+    for (final action in ['edit_choice', 'publish_allocations']) {
+      expect(
+        ratingallocateErlaubt('POST', bare, cmid: _cmid, instance: 8, deleting: false, fields: [
+          const MapEntry('id', '$_cmid'),
+          const MapEntry('ratingallocateid', '8'),
+          MapEntry('action', action),
+          const MapEntry('sesskey', 's'),
+          const MapEntry('_qf__modify_choice_form', '1'),
+          const MapEntry('submitbutton', 'Speichern'),
+          const MapEntry('attachments_filemanager', '1'),
+        ]),
+        action == 'edit_choice',
+        reason: action,
       );
     }
     final delete = Uri.parse(

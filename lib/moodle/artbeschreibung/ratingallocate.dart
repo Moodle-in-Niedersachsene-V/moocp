@@ -35,7 +35,7 @@ const ratingallocate = Artbeschreibung(
   },
   // Die Zahl der Stufen legt die Beschriftungsfelder an oder entfernt sie.
   mitgeaendert: {
-    'strategyopt[strategy_lickert][countlickert]': {r'^strategyopt\[strategy_lickert\]\[\d+\]$'},
+    'strategyopt[strategy_lickert][countlickert]': {r'^strategyopt\[strategy_lickert\]\[(\d+|default)\]$'},
   },
   inhaltsfelder: {},
   geheim: {},

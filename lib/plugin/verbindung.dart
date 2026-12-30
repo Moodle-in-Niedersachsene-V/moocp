@@ -187,10 +187,26 @@ WerkzeugBeschreibung aktionAlsWerkzeug(String kurzname, String pluginName, Plugi
 
 /// Eine Verbindung zu einem Plugin, mit seiner Werkzeugliste vom Start.
 class PluginVerbindung {
-  PluginVerbindung._(this._client, this._transport, this.werkzeuge, this.kiAktionen, this.zeitgrenzen);
+  PluginVerbindung._(this._client, this._transport, this.werkzeuge, this.kiAktionen, this.zeitgrenzen)
+    : _sitzung = _transport.sessionId;
 
   final McpClient _client;
   final StreamableHttpClientTransport _transport;
+
+  /// Die MCP-Sitzung, mit der diese Verbindung begann. Weist ein neu
+  /// gestartetes Plugin sie ab, beginnt mcp_dart von selbst eine neue und
+  /// wiederholt die Anfrage darin; nur an der anderen Sitzung sieht [lebt] den
+  /// Neustart.
+  final String? _sitzung;
+
+  /// Die Aufrufe und Aktionen, auf deren Antwort die App gerade wartet.
+  int _laufende = 0;
+
+  /// Wie viele Aufrufe und Aktionen das Plugin schon beantwortet hat.
+  int _beantwortet = 0;
+
+  /// Der noch unbeantwortete ping von [lebt].
+  Future<void>? _ping;
 
   /// Die Werkzeuge, wie das Plugin sie beim Start nannte, ergänzt um die
   /// Aktionen mit `fuerKi: true` (ohne Parameter). Die Liste gilt für diese
@@ -431,14 +447,14 @@ class PluginVerbindung {
     unawaited((abbruch ?? aufruf.abbruch).then((_) => steuerung.abort('Die KI wartet nicht mehr.')));
     final CallToolResult ergebnis;
     try {
-      ergebnis = await _client.request<CallToolResult>(
+      ergebnis = await _anfragen(
         JsonRpcCallToolRequest(
           id: -1,
           params: CallToolRequest(name: aufruf.name, arguments: aufruf.args).toJson(),
           meta: {metaProfil: aufruf.profil.mcpName, metaAufruf: aufruf.token},
         ),
         CallToolResult.fromJson,
-        RequestOptions(signal: steuerung.signal, timeoutEnabled: false),
+        steuerung.signal,
       );
     } catch (_) {
       // mcp_dart meldet den Abbruch mit dem Grund, den moocp mitgegeben hat;
@@ -477,7 +493,7 @@ class PluginVerbindung {
     final steuerung = BasicAbortController();
     unawaited(abbruch.then((_) => steuerung.abort('Die Aktion wurde abgebrochen.')));
     try {
-      return await _client.request<AktionAntwort>(
+      return await _anfragen(
         JsonRpcRequest(
           id: -1,
           method: methodeAktion,
@@ -485,11 +501,28 @@ class PluginVerbindung {
           meta: {metaProfil: profil.mcpName, metaAufruf: token},
         ),
         AktionAntwort.fromJson,
-        RequestOptions(signal: steuerung.signal, timeoutEnabled: false),
+        steuerung.signal,
       );
     } catch (_) {
       if (!steuerung.signal.aborted) rethrow;
       throw MoodleFehler('Abgebrochen: Die Aktion wurde abgebrochen.');
+    }
+  }
+
+  /// Schickt einen Aufruf oder eine Aktion und zählt sie mit, bis die Antwort
+  /// da ist, die Verbindung abreißt oder [abbruch] kommt ([lebt]).
+  Future<T> _anfragen<T extends BaseResultData>(
+    JsonRpcRequest anfrage,
+    T Function(Map<String, dynamic>) lesen,
+    AbortSignal abbruch,
+  ) async {
+    _laufende++;
+    try {
+      final antwort = await _client.request<T>(anfrage, lesen, RequestOptions(signal: abbruch, timeoutEnabled: false));
+      _beantwortet++;
+      return antwort;
+    } finally {
+      _laufende--;
     }
   }
 
@@ -524,15 +557,35 @@ class PluginVerbindung {
     }
   }
 
-  /// Ob das Plugin auf dieser Verbindung noch antwortet: ein `ping` binnen
-  /// [frist]. Ein Plugin, das neu gestartet wurde, kennt die Sitzung nicht
-  /// mehr und weist den ping ab; auch das heißt false.
-  Future<bool> lebt({Duration frist = const Duration(seconds: 2)}) async {
+  /// Ob das Plugin auf dieser Verbindung noch da ist: ein `ping` binnen
+  /// [frist], gemessen von [timer]. Ein Fehler heißt false.
+  ///
+  /// Eine ausbleibende Antwort heißt nur false, wenn kein Aufruf läuft und das
+  /// Plugin seit Beginn der Frist auch keinen beantwortet hat: Während eines
+  /// Aufrufs kann es gerade rechnen. Endet es dabei wirklich, scheitert der
+  /// Aufruf selbst, weil seine Verbindung abreißt. Der unbeantwortete ping
+  /// bleibt stehen, und das nächste [lebt] wartet weiter auf ihn: Sonst
+  /// sammelten sich bei einem Plugin, das minutenlang rechnet, immer mehr
+  /// offene Anfragen.
+  ///
+  /// Eine neue Sitzung heißt false, weil das Plugin neu gestartet wurde
+  /// ([_sitzung]); läuft in ihr schon ein Aufruf, erst nach dessen Ende.
+  Future<bool> lebt({Duration frist = const Duration(seconds: 2), Zeitgeber timer = Timer.new}) async {
+    final vorher = _beantwortet;
+    final abgelaufen = Completer<void>();
+    final uhr = timer(frist, abgelaufen.complete);
     try {
-      await _client.ping().timeout(frist);
-      return true;
+      await _vorFrist(
+        _ping ??= _client.ping(const RequestOptions(timeoutEnabled: false)).whenComplete(() => _ping = null),
+        abgelaufen,
+      );
+      return _laufende > 0 || _transport.sessionId == _sitzung;
+    } on TimeoutException {
+      return _laufende > 0 || _beantwortet != vorher;
     } catch (_) {
       return false;
+    } finally {
+      uhr.cancel();
     }
   }
 

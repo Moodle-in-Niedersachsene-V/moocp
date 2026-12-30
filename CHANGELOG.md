@@ -72,6 +72,7 @@
 - Abgeben aus Elementen: Die KI prüft und erneuert auf Wunsch alle Abgabebausteine eines Kurses, sagt, wo einer fehlt, und wenn Ihr Moodle damit nicht erprobt ist.
 
 ### 🐛 Fehlerbehebungen
+- Plugins entwickeln: Ein angehängtes Entwicklungs-Plugin, das bei einem Aufruf länger rechnet, trennt moocp nicht mehr mitten im Aufruf. Einen schnellen Neustart des Plugins bemerkt moocp wieder und liest die Werkzeuge neu.
 - Wiederherstellen und Übertragen: Gab es bei den geprüften Aktivitäten zusammen keine Bilder oder Anhänge zu vergleichen (etwa bei einem Wiki allein, dessen Bilder auf den Seiten liegen), meldet der Abschlussbericht „Anhänge und Bilder: keine Dateien zu vergleichen“ statt „verglichen, übereinstimmend“.
 - Datenschutz: Dateien aus Wikis liest ein Plugin nur noch, wenn es sie als Zusatzadresse angemeldet hat und Sie zugestimmt haben.
 - Schmales Fenster: Anmeldung und Protokoll stehen untereinander statt gequetscht nebeneinander, und der Fenstertitel bleibt in der Kopfzeile sichtbar.

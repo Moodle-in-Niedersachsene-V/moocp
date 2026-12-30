@@ -71,6 +71,7 @@
 - Abgeben aus Elementen: Die KI prüft und erneuert auf Wunsch alle Abgabebausteine eines Kurses, sagt, wo einer fehlt, und wenn Ihr Moodle damit nicht erprobt ist.
 
 ### 🐛 Fehlerbehebungen
+- Wiederherstellen und Übertragen: Gab es bei den geprüften Aktivitäten zusammen keine Bilder oder Anhänge zu vergleichen (etwa bei einem Wiki allein, dessen Bilder auf den Seiten liegen), meldet der Abschlussbericht „Anhänge und Bilder: keine Dateien zu vergleichen“ statt „verglichen, übereinstimmend“.
 - Datenschutz: Dateien aus Wikis liest ein Plugin nur noch, wenn es sie als Zusatzadresse angemeldet hat und Sie zugestimmt haben.
 - Schmales Fenster: Anmeldung und Protokoll stehen untereinander statt gequetscht nebeneinander, und der Fenstertitel bleibt in der Kopfzeile sichtbar.
 - Plugins unter Windows: Automatische Updates laufender Plugins nutzen jetzt die Windows-Prozessabfrage direkt statt wiederholter PowerShell-Aufrufe.

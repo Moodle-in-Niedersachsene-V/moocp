@@ -4422,7 +4422,7 @@
       },
       {
         "name": "mootimeter_seite_setzen",
-        "description": "Legt eine neue Mootimeter-Seite (verborgen) an, wenn seite fehlt, oder ändert eine bestehende Seite. modus: poll (Echtzeitbefragung) oder wordcloud (Wortwolke). Neue Seiten bleiben verborgen und anonym (anonym: true als Vorgabe); Ergebnisfreigabe bleibt aus – die Lehrkraft schaltet sie im Unterricht in Moodle frei. Bei poll sind für eine neue Seite mindestens 2 optionen nötig; bestehende Optionen werden nicht gelöscht. Bei wordcloud steuern max_eingaben und doppelte_erlaubt die Eingaben. Nach der ersten Antwort ist der Anonymmodus im Plugin festgeschrieben. verified stammt aus der Rückleseprobe.",
+        "description": "Legt eine neue Mootimeter-Seite (verborgen) an, wenn seite fehlt, oder ändert eine bestehende Seite. modus: poll (Echtzeitbefragung), wordcloud (Wortwolke) oder quiz (Live-Quiz mit richtiger Antwort). Neue Seiten bleiben verborgen und anonym (anonym: true als Vorgabe); Ergebnisfreigabe und Auflösung bleiben aus – die Lehrkraft schaltet sie im Unterricht in Moodle frei. Bei poll und quiz sind für eine neue Seite mindestens 2 optionen nötig (bei quiz mindestens eine mit richtig: true); bestehende Optionen werden nicht gelöscht. Bei wordcloud steuern max_eingaben und doppelte_erlaubt die Eingaben. Nach der ersten Antwort ist der Anonymmodus im Plugin festgeschrieben. verified stammt aus der Rückleseprobe.",
         "inputSchema": {
           "type": "object",
           "properties": {
@@ -4439,7 +4439,7 @@
               "type": "integer"
             },
             "modus": {
-              "description": "Modus der Seite: poll (Echtzeitbefragung) oder wordcloud (Wortwolke)",
+              "description": "Modus der Seite: poll (Echtzeitbefragung), wordcloud (Wortwolke) oder quiz (Live-Quiz)",
               "type": "string"
             },
             "frage": {
@@ -4451,7 +4451,7 @@
               "type": "boolean"
             },
             "optionen": {
-              "description": "Antwortoptionen für poll (bei neuer Seite mindestens 2; bestehende werden aktualisiert, zusätzliche angehängt, keine gelöscht)",
+              "description": "Antwortoptionen für poll und quiz (bei neuer Seite mindestens 2, bei quiz mindestens eine richtig: true; bestehende werden aktualisiert, zusätzliche angehängt, keine gelöscht)",
               "type": "array",
               "items": {
                 "type": "object",
@@ -4459,6 +4459,10 @@
                   "text": {
                     "description": "Text der Antwortoption (reiner Text)",
                     "type": "string"
+                  },
+                  "richtig": {
+                    "description": "Nur für quiz (Live-Quiz): markiert die Antwortoption als richtig",
+                    "type": "boolean"
                   }
                 },
                 "required": [
@@ -4467,11 +4471,11 @@
               }
             },
             "darstellung": {
-              "description": "Diagrammart für poll: saeulen, balken oder torte",
+              "description": "Diagrammart für poll und quiz: saeulen, balken oder torte",
               "type": "string"
             },
             "max_antworten": {
-              "description": "Maximale Antworten pro Person für poll (0 = unbegrenzt, Vorgabe: 1)",
+              "description": "Maximale Antworten pro Person für poll und quiz (0 = unbegrenzt, Vorgabe: 1)",
               "type": "integer"
             },
             "max_eingaben": {

@@ -16,11 +16,13 @@ const mootimeterStorePageDetailsService = 'mod_mootimeter_store_page_details';
 const mootimeterQuizNewOptionService = 'mootimetertool_quiz_new_answeroption';
 const mootimeterQuizStoreOptionTextService =
     'mootimetertool_quiz_store_answeroption_text';
+const mootimeterQuizStoreOptionCorrectService =
+    'mootimetertool_quiz_store_answeroption_is_correct';
 const mootimeterQuizStoreVisualizationService =
     'mootimetertool_quiz_store_visualizationtype';
 
 /// Supported Mootimeter subplugin tool names.
-const Set<String> mootimeterAllowedTools = {'poll', 'wordcloud'};
+const Set<String> mootimeterAllowedTools = {'poll', 'wordcloud', 'quiz'};
 
 /// Supported visualization IDs for poll/quiz (1 pillar, 2 bar, 4 pie).
 const Set<int> mootimeterAllowedVisualizations = {1, 2, 4};
@@ -41,6 +43,7 @@ const Set<String> mootimeterWriteServices = {
   mootimeterStorePageDetailsService,
   mootimeterQuizNewOptionService,
   mootimeterQuizStoreOptionTextService,
+  mootimeterQuizStoreOptionCorrectService,
   mootimeterQuizStoreVisualizationService,
 };
 
@@ -52,6 +55,7 @@ const Set<String> mootimeterCodeServices = {
   mootimeterStoreSettingService,
   mootimeterStorePageDetailsService,
   mootimeterQuizStoreOptionTextService,
+  mootimeterQuizStoreOptionCorrectService,
   mootimeterQuizStoreVisualizationService,
 };
 
@@ -139,6 +143,12 @@ Map<String, bool Function(Map a)> mootimeterServices(PositivStand stand) => {
           _positiveInt(a['pageid']) &&
           a['inputname'] == 'ao_text' &&
           a['inputvalue'] is String &&
+          _isAoidDataset(a['thisDataset']),
+      mootimeterQuizStoreOptionCorrectService: (a) =>
+          _onlyKeys(a, {'pageid', 'inputname', 'inputvalue', 'thisDataset'}) &&
+          _positiveInt(a['pageid']) &&
+          a['inputname'] == 'ao_iscorrect' &&
+          _boolFlagString(a['inputvalue']) &&
           _isAoidDataset(a['thisDataset']),
       mootimeterQuizStoreVisualizationService: (a) =>
           _onlyKeys(a, {'pageid', 'visuid'}) &&

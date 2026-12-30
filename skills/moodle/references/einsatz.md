@@ -114,18 +114,20 @@ veröffentlicht die Zuteilung in Moodle.
 
 ### Mootimeter (`mootimeter`)
 
-**Bewährt für** Echtzeitbefragungen und Wortwolken (wie Mentimeter) direkt im
-Moodle-Kurs – etwa ein Stimmungsbild zum Einstieg, Assoziationen und
-Vorwissen als Wortwolke oder eine schnelle Meinungsbildung im Plenum. **Am
-Gerät** stimmen Lernende live ab oder reichen Begriffe ein, während die
-Lehrkraft die Seite und danach das Diagramm bzw. die Wortwolke freischaltet.
-**Auf Papier** lassen sich dieselben Impulse als Moderationskarten,
-Begriffssammlung an der Tafel oder Handzeichen-Abfrage nutzen. **Gemischt**
-notieren Lernende zuerst eigene Begriffe oder ihre Einschätzung auf dem
-Arbeitsblatt und geben sie dann am Gerät ein, um das Kursbild gemeinsam
-auszuwerten. **Grenzen:** Neue Seiten bleiben verborgen und anonym (Vorgabe),
-Ergebnisfreigabe bleibt aus – die Lehrkraft steuert die Freigabe live in
-Moodle. Antworten und Namen liest die App nie.
+**Bewährt für** Echtzeitbefragungen, Wortwolken und ausgewertete Live-Quizze
+(wie Mentimeter) direkt im Moodle-Kurs – etwa ein Stimmungsbild zum Einstieg,
+Assoziationen als Wortwolke oder eine kurze Live-Wissensfrage mit gemeinsamer
+Auflösung im Plenum (für benotete oder ausführliche Selbsttests bleibt der
+Moodle-Test die passende Wahl). **Am Gerät** stimmen Lernende live ab, reichen
+Begriffe ein oder beantworten eine Quizfrage, während die Lehrkraft die Seite,
+das Ergebnisdiagramm bzw. die Wortwolke und beim Live-Quiz die Auflösung
+freischaltet. **Auf Papier** lassen sich dieselben Impulse als Moderationskarten,
+Begriffssammlung an der Tafel oder Abstimmkarten nutzen. **Gemischt** halten
+Lernende ihre Lösung oder Begriffe zuerst auf dem Arbeitsblatt fest und geben
+sie dann am Gerät ein, um das Kursbild gemeinsam auszuwerten. **Grenzen:** Neue
+Seiten bleiben verborgen und anonym (Vorgabe), Ergebnisfreigabe und Auflösung
+bleiben aus – die Lehrkraft steuert die Freigabe live in Moodle. Antworten und
+Namen liest die App nie.
 
 ### Dringende Frage (`hotquestion`)
 

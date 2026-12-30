@@ -30,7 +30,7 @@ typedef _ReadState = ({
 });
 
 /// Input for one poll/quiz option.
-typedef MootimeterOptionInput = ({String text});
+typedef MootimeterOptionInput = ({String text, bool? isCorrect});
 
 String _cleanPlainText(String value, String label) {
   final trimmed = value.trim();
@@ -60,11 +60,18 @@ Map<String, Object?> _pageToJson(_PageState page) => {
       if (page.maxInputs != null) 'max_eingaben': page.maxInputs,
       if (page.allowDuplicates != null)
         'doppelte_erlaubt': page.allowDuplicates,
-      if (page.tool == 'poll')
+      if (page.tool == 'poll' || page.tool == 'quiz')
         'optionen': [
-          for (final opt in page.options) {'id': opt.id, 'text': opt.text},
+          for (final opt in page.options)
+            {
+              'id': opt.id,
+              'text': opt.text,
+              if (page.tool == 'quiz') 'richtig': opt.isCorrect,
+            },
         ],
       'ergebnisse_freigegeben': page.resultsVisible,
+      if (page.tool == 'quiz')
+        'aufloesung_freigegeben': page.correctionVisible,
       if (page.anonymousLocked)
         'hinweis':
             'Es liegen bereits Antworten vor. Der Anonymmodus ist im Plugin '
@@ -137,7 +144,10 @@ Future<String> writeMootimeterPage(
       ? null
       : [
           for (var i = 0; i < options.length; i++)
-            (text: _cleanPlainText(options[i].text, 'Option ${i + 1}')),
+            (
+              text: _cleanPlainText(options[i].text, 'Option ${i + 1}'),
+              isCorrect: options[i].isCorrect,
+            ),
         ];
 
   int? visuId;
@@ -189,16 +199,32 @@ Future<String> writeMootimeterPage(
         'sich nicht auf „$mode“ umstellen.',
       );
     }
-    if (effectiveMode == 'poll') {
+    if (effectiveMode == 'poll' || effectiveMode == 'quiz') {
       if (maxInputs != null || allowDuplicates != null) {
         throw MoodleFehler(
           'max_eingaben und doppelte_erlaubt gelten nur für den Modus wordcloud.',
         );
       }
+      if (effectiveMode == 'poll' &&
+          cleanOptions != null &&
+          cleanOptions.any((o) => o.isCorrect != null)) {
+        throw MoodleFehler(
+          'richtig an Antwortoptionen gilt nur für den Modus quiz (Live-Quiz).',
+        );
+      }
       if (pageId == null && (cleanOptions == null || cleanOptions.length < 2)) {
         throw MoodleFehler(
-          'Eine neue Echtzeitbefragung braucht mindestens 2 Antwortoptionen '
+          'Eine neue ${effectiveMode == 'quiz' ? 'Live-Quiz-Seite' : 'Echtzeitbefragung'} '
+          'braucht mindestens 2 Antwortoptionen '
           '(Mootimeter legt beim Erstellen 2 leere Optionen an).',
+        );
+      }
+      if (effectiveMode == 'quiz' &&
+          pageId == null &&
+          !cleanOptions!.any((o) => o.isCorrect == true)) {
+        throw MoodleFehler(
+          'Eine neue Live-Quiz-Seite braucht mindestens eine richtige Antwort '
+          '(richtig: true).',
         );
       }
       if (existing != null &&
@@ -248,7 +274,7 @@ Future<String> writeMootimeterPage(
       cleanOptions ??
       [
         for (final opt in s.page?.options ?? const <_OptionState>[])
-          (text: opt.text),
+          (text: opt.text, isCorrect: opt.isCorrect),
       ];
 
   String expectedQuestion(_ReadState s) =>
@@ -285,7 +311,7 @@ Future<String> writeMootimeterPage(
           if (p.allowDuplicates != null)
             'doppelte_erlaubt': '${p.allowDuplicates}',
           'optionen': jsonEncode([
-            for (final o in p.options) [o.id, o.text],
+            for (final o in p.options) [o.id, o.text, o.isCorrect],
           ]),
         },
       },
@@ -296,11 +322,15 @@ Future<String> writeMootimeterPage(
           'frage': expectedQuestion(s),
           'anonym': '${expectedAnonymous(s)}',
           if (pageId == null) 'verborgen': 'true',
-          if (effectiveMode == 'poll') ...{
+          if (effectiveMode == 'poll' || effectiveMode == 'quiz') ...{
             if (expectedVisualization(s) case final v?) 'darstellung': '$v',
             'max_antworten': '${expectedMaxAnswers(s)}',
             'optionen': jsonEncode([
-              for (final o in expectedOptions(s)) o.text,
+              for (final o in expectedOptions(s))
+                if (effectiveMode == 'quiz')
+                  [o.text, o.isCorrect == true]
+                else
+                  o.text,
             ]),
           },
           if (effectiveMode == 'wordcloud') ...{
@@ -314,6 +344,7 @@ Future<String> writeMootimeterPage(
         final modeLabel = switch (effectiveMode) {
           'poll' => 'Echtzeitbefragung',
           'wordcloud' => 'Wortwolke',
+          'quiz' => 'Live-Quiz',
           _ => effectiveMode,
         };
         final anon = expectedAnonymous(s);
@@ -330,7 +361,8 @@ Future<String> writeMootimeterPage(
             await kursBezeichnung(moodle, s.activity.course),
             'Mootimeter „${s.activity.settings.name}“ (cmid $cmid)',
             if (pageId == null)
-              'Neue Seite ($modeLabel): bleibt verborgen; Ergebnisfreigabe bleibt aus.'
+              'Neue Seite ($modeLabel): bleibt verborgen; Ergebnisfreigabe '
+                  '${effectiveMode == 'quiz' ? 'und Auflösung bleiben' : 'bleibt'} aus.'
             else
               'Seite Nr. ${s.page!.pageNumber} (ID $pageId, $modeLabel)',
             if (s.page?.anonymousLocked == true)
@@ -339,11 +371,12 @@ Future<String> writeMootimeterPage(
             if (cleanQuestion != null) 'Frage: $cleanQuestion',
             if (pageId == null || anonymous != null)
               'Teilnahme: ${anon ? 'anonym' : 'NICHT anonym (namentlich)'}',
-            if (effectiveMode == 'poll' &&
+            if ((effectiveMode == 'poll' || effectiveMode == 'quiz') &&
                 visu != null &&
                 (pageId == null || visualization != null))
               'Darstellung: ${_visualizationLabels[visu] ?? visu}',
-            if (effectiveMode == 'poll' && (pageId == null || maxAnswers != null))
+            if ((effectiveMode == 'poll' || effectiveMode == 'quiz') &&
+                (pageId == null || maxAnswers != null))
               'Max. Antworten pro Person: '
                   '${expectedMaxAnswers(s) == 0 ? 'unbegrenzt' : expectedMaxAnswers(s)}',
             if (effectiveMode == 'wordcloud' &&
@@ -356,7 +389,7 @@ Future<String> writeMootimeterPage(
                   '${expectedAllowDuplicates(s) ? 'erlaubt' : 'nicht erlaubt'}',
             if (cleanOptions != null)
               'Antwortoptionen (${cleanOptions.length}): '
-                  '${cleanOptions.map((o) => o.text).join(' · ')}',
+                  '${cleanOptions.map((o) => effectiveMode == 'quiz' && o.isCorrect == true ? '${o.text} [richtig]' : o.text).join(' · ')}',
           ],
           vergleich: const [],
           ab: pageId == null
@@ -382,7 +415,7 @@ Future<String> writeMootimeterPage(
                 // Always hide newly created pages immediately (add_new_page
                 // uses the site's default_new_page_visibility).
                 await client.hidePage(targetPageId);
-                if (mode == 'poll') {
+                if (mode == 'poll' || mode == 'quiz') {
                   // Read back the newly created page to obtain the IDs of the
                   // two default empty options created by hook_after_new_page_created.
                   final created = await client.pageDetails((
@@ -443,6 +476,7 @@ Future<String> writeMootimeterPage(
                 );
               }
               if (cleanOptions != null) {
+                final effectiveMode = s.page?.tool ?? mode!;
                 final optionIds = [for (final o in currentOptions) o.id];
                 while (optionIds.length < cleanOptions.length) {
                   optionIds.add(await client.newAnswerOption(targetPageId));
@@ -453,6 +487,13 @@ Future<String> writeMootimeterPage(
                     optionIds[i],
                     cleanOptions[i].text,
                   );
+                  if (effectiveMode == 'quiz') {
+                    await client.storeOptionCorrect(
+                      targetPageId,
+                      optionIds[i],
+                      cleanOptions[i].isCorrect == true,
+                    );
+                  }
                 }
               }
             });
@@ -477,6 +518,9 @@ Future<String> writeMootimeterPage(
         }
         if (actual.resultsVisible) {
           diffs.add('Ergebnisfreigabe ist aktiv (soll aus bleiben)');
+        }
+        if (actual.tool == 'quiz' && actual.correctionVisible) {
+          diffs.add('Auflösung ist aktiv (soll aus bleiben)');
         }
         if (actual.question != expectedQuestion(s)) {
           diffs.add('Frage weicht ab');
@@ -512,6 +556,11 @@ Future<String> writeMootimeterPage(
             for (var i = 0; i < cleanOptions.length; i++) {
               if (actual.options[i].text != cleanOptions[i].text) {
                 diffs.add('Option ${i + 1}: Text weicht ab');
+              }
+              if (actual.tool == 'quiz' &&
+                  actual.options[i].isCorrect !=
+                      (cleanOptions[i].isCorrect == true)) {
+                diffs.add('Option ${i + 1}: Richtig-Markierung weicht ab');
               }
             }
           }

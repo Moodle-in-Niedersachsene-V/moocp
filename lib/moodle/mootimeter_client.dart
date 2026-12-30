@@ -8,7 +8,7 @@ typedef _PageListEntry = ({
   String tooltip,
 });
 
-typedef _OptionState = ({int id, String text});
+typedef _OptionState = ({int id, String text, bool isCorrect});
 
 typedef _PageState = ({
   int pageId,
@@ -123,6 +123,7 @@ class _MootimeterClient {
             (
               id: opt['aoid'] as int,
               text: opt['text'] is String ? opt['text'] as String : '',
+              isCorrect: opt['is_correct'] == true,
             ),
     ];
     final tool = data['tool'] is String && (data['tool'] as String).isNotEmpty
@@ -220,6 +221,15 @@ class _MootimeterClient {
       'pageid': pageId,
       'inputname': 'ao_text',
       'inputvalue': text,
+      'thisDataset': jsonEncode({'aoid': aoid}),
+    });
+  }
+
+  Future<void> storeOptionCorrect(int pageId, int aoid, bool isCorrect) async {
+    await moodle.dienst(mootimeterQuizStoreOptionCorrectService, {
+      'pageid': pageId,
+      'inputname': 'ao_iscorrect',
+      'inputvalue': isCorrect ? '1' : '0',
       'thisDataset': jsonEncode({'aoid': aoid}),
     });
   }

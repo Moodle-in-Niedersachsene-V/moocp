@@ -18,6 +18,7 @@ class _FakeOption {
 
   final int id;
   String text;
+  bool isCorrect = false;
 }
 
 class _FakePage {
@@ -44,6 +45,7 @@ class _FakePage {
   int maxInputs = 0;
   bool allowDuplicates = false;
   bool resultsVisible = false;
+  bool correctionVisible = false;
   final List<_FakeOption> options;
 }
 
@@ -136,6 +138,10 @@ class _MootimeterDouble extends MoodleDoppel {
         },
         'contentmenu': {
           'icon-eye': {'icon': page.resultsVisible ? 'fa-eye' : 'fa-eye-slash'},
+          if (page.tool == 'quiz')
+            'icon-check': {
+              'icon': page.correctionVisible ? 'fa-check-square-o' : 'fa-square-o',
+            },
         },
         if (editing) 'colsettings': _colsettingsFor(page),
       };
@@ -151,7 +157,7 @@ class _MootimeterDouble extends MoodleDoppel {
         id: id,
         tool: tool,
         visible: defaultNewPageVisible,
-        options: tool == 'poll'
+        options: tool == 'poll' || tool == 'quiz'
             ? [
                 _FakeOption(_nextOptionId++, ''),
                 _FakeOption(_nextOptionId++, ''),
@@ -222,6 +228,20 @@ class _MootimeterDouble extends MoodleDoppel {
       return {'code': 200, 'string': 'ok'};
     };
 
+    schreibdienste[mootimeterQuizStoreOptionCorrectService] = (args) {
+      if (failNextCode != null) {
+        final code = failNextCode!;
+        failNextCode = null;
+        return {'code': code, 'string': 'SECRET_CORRECT_TRACE'};
+      }
+      final page = pages.firstWhere((p) => p.id == args['pageid']);
+      final dataset = jsonDecode(args['thisDataset'] as String) as Map;
+      final aoid = dataset['aoid'] as int;
+      page.options.firstWhere((o) => o.id == aoid).isCorrect =
+          args['inputvalue'] == '1';
+      return {'code': 200, 'string': 'ok'};
+    };
+
     schreibdienste[mootimeterQuizStoreVisualizationService] = (args) {
       if (failNextCode != null) {
         final code = failNextCode!;
@@ -281,7 +301,7 @@ class _MootimeterDouble extends MoodleDoppel {
             'aoid': opt.id,
             'ispoll': page.tool == 'poll',
             'mtm-input-value': opt.text,
-            'mtm-cb-without-label-checked': '',
+            'mtm-cb-without-label-checked': opt.isCorrect ? 'checked' : '',
           },
       ],
       'visualization': [
@@ -573,6 +593,72 @@ void main() {
         ],
       });
       expect(badArgs, contains('gelten nicht für den Modus wordcloud'));
+    });
+
+    test('creates hidden anonymous live quiz with correct answer and keeps correction off (#872)', () async {
+      final server = _MootimeterDouble();
+      final stand = await SchreibPruefstand.starten(server);
+      addTearDown(stand.stoppen);
+
+      final created = await stand.mitFreigabe(
+        'mootimeter_seite_setzen',
+        {
+          'cmid': _cmid,
+          'name': _name,
+          'modus': 'quiz',
+          'frage': 'Auf welcher Schicht arbeitet ein Switch?',
+          'darstellung': 'balken',
+          'optionen': [
+            {'text': 'Schicht 1 (Bitübertragung)', 'richtig': false},
+            {'text': 'Schicht 2 (Sicherung)', 'richtig': true},
+            {'text': 'Schicht 3 (Vermittlung)', 'richtig': false},
+          ],
+        },
+        ja: true,
+      );
+
+      expect(created.antwort, contains('verified: true'));
+      expect(created.anfrage.punkte.join('\n'), contains('Auflösung bleiben aus'));
+      expect(server.pages, hasLength(1));
+      final page = server.pages.single;
+      expect(page.tool, 'quiz');
+      expect(page.visible, isFalse);
+      expect(page.anonymous, isTrue);
+      expect(page.correctionVisible, isFalse);
+      expect(page.options.map((o) => o.isCorrect), [false, true, false]);
+
+      final readJson = await stand.ohneFreigabe('mootimeter_lesen', {'cmid': _cmid});
+      final decoded = jsonDecode(readJson) as Map<String, Object?>;
+      expect(decoded['unterstuetzte_modi'], containsAll(['poll', 'wordcloud', 'quiz']));
+      final readPage = (decoded['seiten'] as List).single as Map<String, Object?>;
+      expect(readPage['modus'], 'quiz');
+      expect(readPage['aufloesung_freigegeben'], isFalse);
+      final readOptions = (readPage['optionen'] as List).cast<Map>();
+      expect(readOptions.map((o) => o['richtig']), [false, true, false]);
+
+      final missingCorrect = await stand.ohneFreigabe('mootimeter_seite_setzen', {
+        'cmid': _cmid,
+        'name': _name,
+        'modus': 'quiz',
+        'frage': 'Ohne richtige Antwort?',
+        'optionen': [
+          {'text': 'A', 'richtig': false},
+          {'text': 'B', 'richtig': false},
+        ],
+      });
+      expect(missingCorrect, contains('mindestens eine richtige Antwort'));
+
+      final pollWithCorrect = await stand.ohneFreigabe('mootimeter_seite_setzen', {
+        'cmid': _cmid,
+        'name': _name,
+        'modus': 'poll',
+        'frage': 'Umfrage mit richtig?',
+        'optionen': [
+          {'text': 'A', 'richtig': true},
+          {'text': 'B'},
+        ],
+      });
+      expect(pollWithCorrect, contains('gilt nur für den Modus quiz'));
     });
   });
 }

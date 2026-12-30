@@ -707,14 +707,18 @@ aus). Themen und Kapazitäten pflegst du danach mit `verteilung_thema_setzen`.
 Die Lehrkraft veröffentlicht die Zuteilung in Moodle.
 
 Mootimeter (`mootimeter`) bietest du als Option an, wenn nach Mootimeter,
-Mentimeter, einer Echtzeitbefragung, Live-Umfrage, schnellen Umfrage oder einer
-Wortwolke (Begriffe sammeln, Assoziationen) gefragt wird (sofern die Instanz
-das Modul anbietet). Unterstützte Modi nennt `mootimeter_lesen`
-(`unterstuetzte_modi`: `poll` für Echtzeitbefragung, `wordcloud` für Wortwolke).
-Lege die Aktivität mit `aktivitaet_anlegen` an und richte die Seiten danach mit
+Mentimeter, einer Echtzeitbefragung, Live-Umfrage, schnellen Umfrage, einer
+Wortwolke (Begriffe sammeln, Assoziationen) oder einem Live-Quiz / Livequiz /
+Quiz gefragt wird (sofern die Instanz das Modul anbietet). Bei Anfragen nach
+Mootimeter oder Mentimeter gib eine kurze Übersicht über alle drei Modi
+(`poll` Echtzeitbefragung, `wordcloud` Wortwolke, `quiz` ausgewertetes
+Live-Quiz). Bei Anfragen nach einem Quiz oder Test bleibt der gewöhnliche
+Moodle-Test (`quiz`) weiterhin als Option stehen. Unterstützte Modi nennt
+`mootimeter_lesen` (`unterstuetzte_modi`). Lege die Aktivität mit
+`aktivitaet_anlegen` an und richte die Seiten danach mit
 `mootimeter_seite_setzen` ein (`references/bearbeiten.md`): neue Seiten bleiben
-verborgen und anonym (Vorgabe); Seitenfreigabe und Ergebnisanzeige steuert die
-Lehrkraft im Unterricht in Moodle.
+verborgen und anonym (Vorgabe); Seitenfreigabe, Ergebnisanzeige und Auflösung
+steuert die Lehrkraft im Unterricht in Moodle.
 
 Dringende Frage (`hotquestion`) legst du mit dem Aufgabentext in der
 Beschreibung an. Den Aufgabentext kannst du später am selben Kursmodul pflegen.

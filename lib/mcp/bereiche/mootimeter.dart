@@ -35,19 +35,21 @@ void mootimeterRegistrieren(WerkzeugBereich bereich) {
     titel: 'Mootimeter-Seite einrichten',
     beschreibung:
         'Legt eine neue Mootimeter-Seite (verborgen) an, wenn seite fehlt, oder ändert eine '
-        'bestehende Seite. modus: poll (Echtzeitbefragung) oder wordcloud (Wortwolke). Neue '
-        'Seiten bleiben verborgen und anonym (anonym: true als Vorgabe); Ergebnisfreigabe bleibt '
-        'aus – die Lehrkraft schaltet sie im Unterricht in Moodle frei. Bei poll sind für eine '
-        'neue Seite mindestens 2 optionen nötig; bestehende Optionen werden nicht gelöscht. Bei '
-        'wordcloud steuern max_eingaben und doppelte_erlaubt die Eingaben. Nach der ersten '
-        'Antwort ist der Anonymmodus im Plugin festgeschrieben. verified stammt aus der Rückleseprobe.',
+        'bestehende Seite. modus: poll (Echtzeitbefragung), wordcloud (Wortwolke) oder quiz '
+        '(Live-Quiz mit richtiger Antwort). Neue Seiten bleiben verborgen und anonym (anonym: true '
+        'als Vorgabe); Ergebnisfreigabe und Auflösung bleiben aus – die Lehrkraft schaltet sie im '
+        'Unterricht in Moodle frei. Bei poll und quiz sind für eine neue Seite mindestens 2 '
+        'optionen nötig (bei quiz mindestens eine mit richtig: true); bestehende Optionen werden '
+        'nicht gelöscht. Bei wordcloud steuern max_eingaben und doppelte_erlaubt die Eingaben. '
+        'Nach der ersten Antwort ist der Anonymmodus im Plugin festgeschrieben. verified stammt aus '
+        'der Rückleseprobe.',
     parameter: {
       'cmid': cmidSchema,
       'name': nameSchema,
       'seite': seite,
       'modus': JsonSchema.string(
         description:
-            'Modus der Seite: poll (Echtzeitbefragung) oder wordcloud (Wortwolke)',
+            'Modus der Seite: poll (Echtzeitbefragung), wordcloud (Wortwolke) oder quiz (Live-Quiz)',
       ),
       'frage': JsonSchema.string(
         description: 'Fragetext (reiner Text, ohne HTML)',
@@ -62,19 +64,23 @@ void mootimeterRegistrieren(WerkzeugBereich bereich) {
             'text': JsonSchema.string(
               description: 'Text der Antwortoption (reiner Text)',
             ),
+            'richtig': JsonSchema.boolean(
+              description:
+                  'Nur für quiz (Live-Quiz): markiert die Antwortoption als richtig',
+            ),
           },
           required: ['text'],
         ),
         description:
-            'Antwortoptionen für poll (bei neuer Seite mindestens 2; bestehende werden aktualisiert, '
-            'zusätzliche angehängt, keine gelöscht)',
+            'Antwortoptionen für poll und quiz (bei neuer Seite mindestens 2, bei quiz mindestens '
+            'eine richtig: true; bestehende werden aktualisiert, zusätzliche angehängt, keine gelöscht)',
       ),
       'darstellung': JsonSchema.string(
-        description: 'Diagrammart für poll: saeulen, balken oder torte',
+        description: 'Diagrammart für poll und quiz: saeulen, balken oder torte',
       ),
       'max_antworten': JsonSchema.integer(
         description:
-            'Maximale Antworten pro Person für poll (0 = unbegrenzt, Vorgabe: 1)',
+            'Maximale Antworten pro Person für poll und quiz (0 = unbegrenzt, Vorgabe: 1)',
       ),
       'max_eingaben': JsonSchema.integer(
         description:
@@ -97,7 +103,16 @@ void mootimeterRegistrieren(WerkzeugBereich bereich) {
         parsedOptions = [
           for (final item in rawOptions)
             if (item is Map && item['text'] is String)
-              (text: item['text'] as String)
+              (
+                text: item['text'] as String,
+                isCorrect: item['richtig'] == null
+                    ? null
+                    : item['richtig'] is bool
+                        ? item['richtig'] as bool
+                        : throw MoodleFehler(
+                            'richtig an einer Option muss true oder false sein.',
+                          ),
+              )
             else
               throw MoodleFehler('Jede Option in optionen braucht ein Textfeld "text".'),
         ];

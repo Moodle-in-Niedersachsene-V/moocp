@@ -188,25 +188,24 @@ WerkzeugBeschreibung aktionAlsWerkzeug(String kurzname, String pluginName, Plugi
 /// Eine Verbindung zu einem Plugin, mit seiner Werkzeugliste vom Start.
 class PluginVerbindung {
   PluginVerbindung._(this._client, this._transport, this.werkzeuge, this.kiAktionen, this.zeitgrenzen)
-    : _sitzung = _transport.sessionId;
+    : _session = _transport.sessionId;
 
   final McpClient _client;
   final StreamableHttpClientTransport _transport;
 
-  /// Die MCP-Sitzung, mit der diese Verbindung begann. Weist ein neu
-  /// gestartetes Plugin sie ab, beginnt mcp_dart von selbst eine neue und
-  /// wiederholt die Anfrage darin; nur an der anderen Sitzung sieht [lebt] den
-  /// Neustart.
-  final String? _sitzung;
+  /// The MCP session this connection began with. When a restarted plugin
+  /// rejects it, mcp_dart begins a new one by itself and repeats the request
+  /// there; only the different session tells [lebt] about the restart.
+  final String? _session;
 
-  /// Die Aufrufe und Aktionen, auf deren Antwort die App gerade wartet.
-  int _laufende = 0;
+  /// The calls and actions the app is waiting for.
+  int _runningCalls = 0;
 
-  /// Wie viele Aufrufe und Aktionen das Plugin schon beantwortet hat.
-  int _beantwortet = 0;
+  /// How many calls and actions the plugin has answered.
+  int _answeredCalls = 0;
 
-  /// Der noch unbeantwortete ping von [lebt].
-  Future<void>? _ping;
+  /// The ping of [lebt] that has no answer yet, or that failed.
+  Future<void>? _openPing;
 
   /// Die Werkzeuge, wie das Plugin sie beim Start nannte, ergänzt um die
   /// Aktionen mit `fuerKi: true` (ohne Parameter). Die Liste gilt für diese
@@ -304,8 +303,9 @@ class PluginVerbindung {
           requestInit: {
             'headers': {'Authorization': 'Bearer $schluessel'},
           },
-          // Bricht die Verbindung ab, versucht moocp sie nicht im Hintergrund
-          // neu: Ein Aufruf meldet dann den Fehler.
+          // mcp_dart takes 0 as "no limit": it keeps trying to resume an SSE
+          // answer with event IDs every second. Any other broken answer fails
+          // the call at once.
           reconnectionOptions: const StreamableHttpReconnectionOptions(
             maxReconnectionDelay: 1000,
             initialReconnectionDelay: 1000,
@@ -447,7 +447,7 @@ class PluginVerbindung {
     unawaited((abbruch ?? aufruf.abbruch).then((_) => steuerung.abort('Die KI wartet nicht mehr.')));
     final CallToolResult ergebnis;
     try {
-      ergebnis = await _anfragen(
+      ergebnis = await _requestCounted(
         JsonRpcCallToolRequest(
           id: -1,
           params: CallToolRequest(name: aufruf.name, arguments: aufruf.args).toJson(),
@@ -493,7 +493,7 @@ class PluginVerbindung {
     final steuerung = BasicAbortController();
     unawaited(abbruch.then((_) => steuerung.abort('Die Aktion wurde abgebrochen.')));
     try {
-      return await _anfragen(
+      return await _requestCounted(
         JsonRpcRequest(
           id: -1,
           method: methodeAktion,
@@ -509,20 +509,20 @@ class PluginVerbindung {
     }
   }
 
-  /// Schickt einen Aufruf oder eine Aktion und zählt sie mit, bis die Antwort
-  /// da ist, die Verbindung abreißt oder [abbruch] kommt ([lebt]).
-  Future<T> _anfragen<T extends BaseResultData>(
-    JsonRpcRequest anfrage,
-    T Function(Map<String, dynamic>) lesen,
-    AbortSignal abbruch,
+  /// Sends a call or an action and counts it as running until it is answered,
+  /// fails or is cancelled by [signal] ([lebt]).
+  Future<T> _requestCounted<T extends BaseResultData>(
+    JsonRpcRequest request,
+    T Function(Map<String, dynamic>) parse,
+    AbortSignal signal,
   ) async {
-    _laufende++;
+    _runningCalls++;
     try {
-      final antwort = await _client.request<T>(anfrage, lesen, RequestOptions(signal: abbruch, timeoutEnabled: false));
-      _beantwortet++;
-      return antwort;
+      final result = await _client.request<T>(request, parse, RequestOptions(signal: signal, timeoutEnabled: false));
+      _answeredCalls++;
+      return result;
     } finally {
-      _laufende--;
+      _runningCalls--;
     }
   }
 
@@ -557,35 +557,38 @@ class PluginVerbindung {
     }
   }
 
-  /// Ob das Plugin auf dieser Verbindung noch da ist: ein `ping` binnen
-  /// [frist], gemessen von [timer]. Ein Fehler heißt false.
+  /// Whether the plugin is still there on this connection: a `ping` within
+  /// [frist], measured by [timer]. After false, the connection is of no more
+  /// use; the caller closes it.
   ///
-  /// Eine ausbleibende Antwort heißt nur false, wenn kein Aufruf läuft und das
-  /// Plugin seit Beginn der Frist auch keinen beantwortet hat: Während eines
-  /// Aufrufs kann es gerade rechnen. Endet es dabei wirklich, scheitert der
-  /// Aufruf selbst, weil seine Verbindung abreißt. Der unbeantwortete ping
-  /// bleibt stehen, und das nächste [lebt] wartet weiter auf ihn: Sonst
-  /// sammelten sich bei einem Plugin, das minutenlang rechnet, immer mehr
-  /// offene Anfragen.
+  /// A missing answer means false only if no call is running and the plugin
+  /// has not answered one since the limit began: during a call it may be
+  /// computing. The ping then stays open, and the next [lebt] goes on waiting
+  /// for it. That keeps requests from piling up while a plugin computes for
+  /// minutes, and an error that comes after the limit still counts. The latter
+  /// matters because a call does not always fail when the plugin ends: mcp_dart
+  /// keeps trying to resume an SSE answer with event IDs, and Windows reports a
+  /// refused connection only after about two seconds.
   ///
-  /// Eine neue Sitzung heißt false, weil das Plugin neu gestartet wurde
-  /// ([_sitzung]); läuft in ihr schon ein Aufruf, erst nach dessen Ende.
+  /// A different session means the plugin was restarted ([_session]); if a call
+  /// is already running in it, that counts only once the call has ended.
   Future<bool> lebt({Duration frist = const Duration(seconds: 2), Zeitgeber timer = Timer.new}) async {
-    final vorher = _beantwortet;
-    final abgelaufen = Completer<void>();
-    final uhr = timer(frist, abgelaufen.complete);
+    final answeredBefore = _answeredCalls;
+    final expired = Completer<void>();
+    final limit = timer(frist, expired.complete);
     try {
       await _vorFrist(
-        _ping ??= _client.ping(const RequestOptions(timeoutEnabled: false)).whenComplete(() => _ping = null),
-        abgelaufen,
+        // Cleared only on success: a failed ping stays for the next [lebt].
+        _openPing ??= _client.ping(const RequestOptions(timeoutEnabled: false)).then<void>((_) => _openPing = null),
+        expired,
       );
-      return _laufende > 0 || _transport.sessionId == _sitzung;
+      return _runningCalls > 0 || _transport.sessionId == _session;
     } on TimeoutException {
-      return _laufende > 0 || _beantwortet != vorher;
+      return _runningCalls > 0 || _answeredCalls != answeredBefore;
     } catch (_) {
       return false;
     } finally {
-      uhr.cancel();
+      limit.cancel();
     }
   }
 

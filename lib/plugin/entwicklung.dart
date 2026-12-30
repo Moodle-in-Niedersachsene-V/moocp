@@ -38,9 +38,11 @@
 // bei einem gestarteten Plugin, sondern nur vom Plugin selbst: alle
 // [AngehaengtesPlugin.intervall] ein `ping`. Ein neu gestartetes Plugin kennt
 // die alte Sitzung nicht; so merkt die App auch einen Neustart, der schneller
-// ging als ein Intervall. Solange ein Aufruf läuft, trennt eine ausbleibende
-// Antwort nicht: Das Plugin rechnet vielleicht gerade, und für den Aufruf gilt
-// seine Zeitgrenze (verbindung.dart, lebt).
+// ging als ein Intervall.
+//
+// While a call is running, a missing answer to the ping does not end the
+// connection: the plugin may be computing, and the call has its own time limit
+// (verbindung.dart, lebt).
 //
 // Die Datenschutzprüfung (datenschutz.dart) gilt hier wie bei einem
 // gestarteten Plugin: Die Namen, die das Plugin genannt hat, bleiben über das
@@ -185,11 +187,11 @@ class AngehaengtesPlugin {
   final Duration intervall;
 
   /// So lange darf ein Versuch dauern, bis das Plugin auf initialize und
-  /// tools/list antwortet; ebenso lange wartet die App auf die Antwort auf
-  /// einen `ping`.
+  /// tools/list antwortet.
   final Duration versuchsfrist;
 
-  /// Misst die Frist eines `ping`; ein Test löst sie damit selbst aus.
+  /// Measures the limit of a `ping` ([versuchsfrist]); a test lets it run out
+  /// itself.
   final Zeitgeber _timer;
 
   PluginVerbindung? _verbindung;

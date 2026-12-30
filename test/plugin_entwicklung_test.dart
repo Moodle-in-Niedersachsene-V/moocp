@@ -16,6 +16,7 @@ import 'package:moocp/freigabe.dart';
 import 'package:moocp/mcp/bruecke.dart';
 import 'package:moocp/mcp/kanal.dart';
 import 'package:moocp/mcp/mcp_dienst.dart';
+import 'package:moocp/mcp/werkzeugquelle.dart';
 import 'package:moocp/moodle/moodle_zugang.dart';
 import 'package:moocp/plugin/beschreibung.dart';
 import 'package:moocp/plugin/entwicklung.dart';
@@ -478,111 +479,178 @@ void main() {
       expect(l.entwicklung, (name: 'Beispiel', verbunden: false));
     });
 
-    group('Während eines Aufrufs (#877)', () {
-      late FakeZeit zeit;
-      late _LangesPlugin plugin;
+    group('During a call (#877)', () {
+      late FakeZeit clock;
+      late _SlowPlugin plugin;
 
       setUp(() async {
-        zeit = FakeZeit();
-        plugin = _LangesPlugin(port);
-        await plugin.starten();
-        stopps.add(plugin.stoppen);
+        clock = FakeZeit();
+        plugin = _SlowPlugin(port);
+        await plugin.start();
+        stopps.add(plugin.stop);
       });
 
-      Iterable<String> verloren() => zeilen().where((z) => z.startsWith('Verbindung zum Entwicklungs-Plugin'));
+      Iterable<String> lost() => zeilen().where((z) => z.startsWith('Verbindung zum Entwicklungs-Plugin'));
 
-      /// Lets the limit of the ping run out that the busy plugin holds back.
-      Future<void> pingFristAblaufen() async {
-        await bis(() => plugin.zurueckgehalten > 0, 'A ping arriving at the busy plugin');
-        await bis(() => zeit.timer.any((t) => t.faellig - zeit.jetzt == notbremse), 'The app waiting for the ping');
-        await zeit.vor(notbremse);
+      Future<(LaufendePlugins, McpTestClient)> attach() async {
+        final l = neueLaufende(timer: clock.fabrik);
+        await l.anhaengen(vorbereitet(), eingebaut: eingebaut);
+        return (l, await verbinden(einstellungen.profile.first, l));
       }
 
-      test('rechnet das Plugin länger als die Frist des ping, bleibt es verbunden; danach wacht die App weiter', () async {
-        final l = neueLaufende(timer: zeit.fabrik);
-        await l.anhaengen(vorbereitet(), eingebaut: eingebaut);
-        final client = await verbinden(einstellungen.profile.first, l);
+      /// Lets the limit of the ping run out that the busy plugin holds back.
+      Future<void> expirePing() async {
+        await bis(() => plugin.heldRequests > 0, 'A ping arriving at the busy plugin');
+        await bis(() => clock.timer.any((t) => t.faellig - clock.jetzt == notbremse), 'The app waiting for the ping');
+        await clock.vor(notbremse);
+      }
 
-        final antwort = aufruf(client, 'beispiel_rechnen');
+      test('a plugin computing longer than the ping limit stays connected; monitoring goes on afterwards', () async {
+        final (l, client) = await attach();
+
+        final answer = aufruf(client, 'beispiel_compute');
         for (var i = 0; i < 3; i++) {
-          await pingFristAblaufen();
+          await expirePing();
         }
-        expect(plugin.zurueckgehalten, 1, reason: 'one open ping, however long the plugin computes');
-        plugin.weiter();
+        expect(plugin.heldRequests, 1, reason: 'one open ping, however long the plugin computes');
+        plugin.answerHeld();
+        plugin.finishCalls();
 
-        expect(text(await antwort), 'fertig');
-        expect(verloren(), isEmpty);
+        expect(text(await answer), 'done');
+        expect(lost(), isEmpty);
         expect(l.entwicklung, (name: 'Beispiel', verbunden: true));
 
-        plugin.haengen();
-        await pingFristAblaufen();
-        await bis(() => verloren().isNotEmpty, 'The app noticing that the idle plugin no longer answers');
-        plugin.weiter();
+        plugin.holdRequests();
+        await expirePing();
+        await bis(() => lost().isNotEmpty, 'The app noticing that the idle plugin no longer answers');
+        plugin.answerHeld();
       });
 
-      test('nach der Zeitgrenze eines Aufrufs gilt die Frist des ping wieder, auch wenn das Plugin noch rechnet', () async {
-        final l = neueLaufende(timer: zeit.fabrik);
-        await l.anhaengen(vorbereitet(), eingebaut: eingebaut);
-        final client = await verbinden(einstellungen.profile.first, l);
+      test('after the time limit of a call the ping limit applies again, even if the plugin still computes', () async {
+        final (_, client) = await attach();
 
-        final antwort = aufruf(client, 'beispiel_rechnen');
-        await pingFristAblaufen();
-        expect(verloren(), isEmpty);
-        await zeit.vor(zeitgrenzeVorgabe);
+        final answer = aufruf(client, 'beispiel_compute');
+        await expirePing();
+        expect(lost(), isEmpty);
+        await clock.vor(zeitgrenzeVorgabe);
 
-        expect(text(await antwort), startsWith('Zeitgrenze überschritten'));
-        if (verloren().isEmpty) await pingFristAblaufen();
-        await bis(() => verloren().isNotEmpty, 'The app noticing that the plugin does not answer');
-        plugin.weiter();
+        expect(text(await answer), startsWith('Zeitgrenze überschritten'));
+        if (lost().isEmpty) await expirePing();
+        await bis(() => lost().isNotEmpty, 'The app noticing that the plugin does not answer');
+        plugin.answerHeld();
       });
 
-      test('endet das Plugin, scheitern alle Aufrufe mit der Meldung, auch wenn der ping keine Antwort bekommt', () async {
-        final l = neueLaufende(timer: zeit.fabrik);
-        await l.anhaengen(vorbereitet(), eingebaut: eingebaut);
-        final client = await verbinden(einstellungen.profile.first, l);
-        final antworten = [aufruf(client, 'beispiel_warten'), aufruf(client, 'beispiel_warten')];
-        await bis(() => plugin.wartende == 2, 'Both calls arriving at the plugin');
+      test('a ping that fails after its limit ends the connection, even if the call itself does not fail', () async {
+        final (_, client) = await attach();
+        final answer = aufruf(client, 'beispiel_compute');
+        await expirePing();
+        expect(lost(), isEmpty);
 
-        await plugin.stoppen();
+        plugin.answerHeld(accept: false);
+
+        final r = await answer;
+        expect(r['isError'], true);
+        expect(text(r), contains('gerade nicht verbunden'));
+        expect(lost(), hasLength(1));
+      });
+
+      test('when the plugin ends, all calls fail with the message, even if the ping gets no answer', () async {
+        final (_, client) = await attach();
+        final answers = [aufruf(client, 'beispiel_wait'), aufruf(client, 'beispiel_wait')];
+        await bis(() => plugin.receivedCalls == 2, 'Both calls arriving at the plugin');
+
+        await plugin.stop();
         // Windows reports the refused connection only after about two seconds,
         // as late as the limit of the ping; the limit may come first.
-        await zeit.vor(notbremse);
+        await clock.vor(notbremse);
 
-        for (final r in await Future.wait(antworten)) {
+        for (final r in await Future.wait(answers)) {
           expect(r['isError'], true);
           expect(text(r), contains('gerade nicht verbunden'));
         }
-        expect(verloren(), hasLength(1));
+        expect(lost(), hasLength(1));
       });
 
-      test('wird das Plugin sofort neu gestartet, scheitert der Aufruf mit der Meldung, und die App verbindet sich neu', () async {
-        final l = neueLaufende(timer: zeit.fabrik);
-        await l.anhaengen(vorbereitet(), eingebaut: eingebaut);
-        final client = await verbinden(einstellungen.profile.first, l);
-        final antwort = aufruf(client, 'beispiel_warten');
-        await bis(() => plugin.wartende == 1, 'The call arriving at the plugin');
+      test('when the plugin restarts at once, the call fails with the message and the app connects again', () async {
+        final (_, client) = await attach();
+        final answer = aufruf(client, 'beispiel_wait');
+        await bis(() => plugin.receivedCalls == 1, 'The call arriving at the plugin');
 
-        await plugin.stoppen();
-        await plugin.starten();
+        await plugin.stop();
+        await plugin.start();
 
-        final r = await antwort;
+        final r = await answer;
         expect(r['isError'], true);
         expect(text(r), contains('gerade nicht verbunden'));
         await bis(() => zeilen().any((z) => z.contains('wieder verbunden')), 'The app connecting again');
-        expect(verloren(), hasLength(1));
+        expect(lost(), hasLength(1));
+      });
+
+      group('the connection itself', () {
+        late PluginVerbindung connection;
+
+        setUp(() async {
+          connection = await PluginVerbindung.verbinden(
+            port: port,
+            schluessel: _schluessel,
+            kurzname: 'beispiel',
+            vergeben: const {},
+            frist: notbremse,
+          );
+          stopps.insert(0, connection.schliessen);
+        });
+
+        Future<String> call(String tool) => connection.aufrufen(
+          WerkzeugAufruf(
+            name: tool,
+            args: const {},
+            profil: einstellungen.profile.first,
+            token: 'token',
+            abbruch: Completer<void>().future,
+          ),
+        );
+
+        test('a call answered since the limit began shows that the plugin is there', () async {
+          final answer = call('beispiel_compute');
+          await bis(() => plugin.receivedCalls == 1, 'The call arriving at the plugin');
+          final alive = connection.lebt(frist: notbremse, timer: clock.fabrik);
+          await bis(() => plugin.heldRequests == 1, 'The ping arriving at the plugin');
+          plugin.finishCalls();
+          expect(await answer, 'done');
+
+          await clock.vor(notbremse);
+          expect(await alive, isTrue);
+
+          final aliveLater = connection.lebt(frist: notbremse, timer: clock.fabrik);
+          await clock.vor(notbremse);
+          expect(await aliveLater, isFalse, reason: 'nothing answered within this limit');
+          plugin.answerHeld();
+        });
+
+        test('a call already running in the session of a restarted plugin is not cut off', () async {
+          await plugin.stop();
+          await plugin.start();
+          final answer = call('beispiel_wait');
+          await bis(() => plugin.receivedCalls == 1, 'The call arriving at the restarted plugin');
+
+          expect(await connection.lebt(frist: notbremse), isTrue);
+          plugin.finishCalls();
+          expect(await answer, 'done');
+          expect(await connection.lebt(frist: notbremse), isFalse, reason: 'the plugin was restarted');
+        });
       });
     });
 
-    test('ein Neustart zwischen zwei ping fällt auf: Die App verbindet sich neu und liest die Werkzeuge neu', () async {
-      final erster = await _fremderServer(port, const ['beispiel_alt']);
+    test('a restart between two pings is noticed: the app connects again and reads the tools again', () async {
+      final first = await _fremderServer(port, const ['beispiel_old']);
       final l = neueLaufende();
       await l.anhaengen(vorbereitet(), eingebaut: eingebaut);
 
-      await erster();
-      stopps.add(await _fremderServer(port, const ['beispiel_neu']));
+      await first();
+      stopps.add(await _fremderServer(port, const ['beispiel_new']));
 
       await bis(
-        () => l.werkzeuge(einstellungen.profile.first).any((w) => w.name == 'beispiel_neu'),
+        () => l.werkzeuge(einstellungen.profile.first).any((w) => w.name == 'beispiel_new'),
         'The app reading the tools of the restarted plugin',
       );
     });
@@ -667,51 +735,53 @@ Future<Future<void> Function()> _sperrServer(int port, {String beschreibung = 'P
   return server.stop;
 }
 
-/// Ein MCP-Server an Stelle des Plugins, dessen Aufrufe dauern:
-/// `beispiel_rechnen` hält wie ein Plugin, das rechnet, jede weitere Anfrage
-/// zurück, bis [weiter] kommt; `beispiel_warten` antwortet nie und lässt andere
-/// Anfragen durch.
-class _LangesPlugin {
-  _LangesPlugin(this.port);
+/// An MCP server in place of the plugin whose calls run until [finishCalls].
+/// Like a computing plugin, `beispiel_compute` also holds back every further
+/// request until [answerHeld]; `beispiel_wait` lets other requests through.
+class _SlowPlugin {
+  _SlowPlugin(this.port);
 
   final int port;
   StreamableMcpServer? _server;
-  Completer<void>? _beschaeftigt;
+  Completer<bool>? _gate;
+  var _finished = Completer<void>();
 
-  /// Die Anfragen, die gerade zurückgehalten werden.
-  int zurueckgehalten = 0;
+  /// The requests held back right now.
+  int heldRequests = 0;
 
-  /// Die Aufrufe von `beispiel_warten`, die angekommen sind.
-  int wartende = 0;
+  /// The calls that have arrived.
+  int receivedCalls = 0;
 
-  void haengen() => _beschaeftigt = Completer<void>();
+  void holdRequests() => _gate = Completer<bool>();
 
-  void weiter() {
-    _beschaeftigt?.complete();
-    _beschaeftigt = null;
+  /// Lets the held requests through, or rejects them.
+  void answerHeld({bool accept = true}) {
+    _gate?.complete(accept);
+    _gate = null;
   }
 
-  Future<void> starten() async {
+  void finishCalls() {
+    _finished.complete();
+    _finished = Completer<void>();
+  }
+
+  Future<void> start() async {
     final server = _server = StreamableMcpServer(
       serverFactory: (_) {
-        final s = McpServer(const Implementation(name: 'lang', version: '1'));
-        void werkzeug(String name, Future<void> Function() dauer) => s.registerTool(
-          name,
-          description: 'Probe',
-          inputSchema: JsonSchema.object(properties: {}),
-          callback: (args, extra) async {
-            await dauer();
-            return CallToolResult.fromContent([const TextContent(text: 'fertig')]);
-          },
-        );
-        werkzeug('beispiel_rechnen', () {
-          haengen();
-          return _beschaeftigt!.future;
-        });
-        werkzeug('beispiel_warten', () {
-          wartende++;
-          return Completer<void>().future;
-        });
+        final s = McpServer(const Implementation(name: 'slow', version: '1'));
+        for (final tool in const ['beispiel_compute', 'beispiel_wait']) {
+          s.registerTool(
+            tool,
+            description: 'Probe',
+            inputSchema: JsonSchema.object(properties: {}),
+            callback: (args, extra) async {
+              receivedCalls++;
+              if (tool == 'beispiel_compute') holdRequests();
+              await _finished.future;
+              return CallToolResult.fromContent([const TextContent(text: 'done')]);
+            },
+          );
+        }
         return s;
       },
       host: '127.0.0.1',
@@ -719,11 +789,12 @@ class _LangesPlugin {
       path: '/mcp',
       enableJsonResponse: true,
       authenticator: (r) async {
-        final beschaeftigt = _beschaeftigt;
-        if (beschaeftigt != null) {
-          zurueckgehalten++;
-          await beschaeftigt.future;
-          zurueckgehalten--;
+        final gate = _gate;
+        if (gate != null) {
+          heldRequests++;
+          final accepted = await gate.future;
+          heldRequests--;
+          if (!accepted) return false;
         }
         return r.headers.value(HttpHeaders.authorizationHeader) == 'Bearer $_schluessel';
       },
@@ -731,8 +802,8 @@ class _LangesPlugin {
     await server.start();
   }
 
-  Future<void> stoppen() async {
-    if (_beschaeftigt != null) weiter();
+  Future<void> stop() async {
+    answerHeld();
     await _server?.stop();
     _server = null;
   }

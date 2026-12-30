@@ -107,6 +107,18 @@ Future<String> _aktivitaetDuplizieren(
   FormularGelesen? gelesen;
   String? herkunft;
 
+  // Wie beim Anlegen (E20): In einem verborgenen Abschnitt wird die Kopie nicht
+  // zusätzlich einzeln verborgen, außer das Original ist es oder sie klingt nach
+  // Lehrermaterial.
+  KursAbschnitt? folgt(_DuplizierenCmStand s) {
+    final kette = s.k.abschnittKette(zielAbschnittId ?? s.c.abschnittId);
+    if (!(s.unter?.sichtbar ?? s.c.sichtbar)) return null;
+    // Aus einem anderen Abschnitt verbirgt Moodle die Kopie eines Unterabschnitts beim Schieben.
+    if (s.unter != null && zielAbschnittId != null && zielAbschnittId != s.c.abschnittId) return null;
+    if (klingtNachLehrermaterial(s.c.name, kette.map((a) => a.titel))) return null;
+    return kette.where((a) => !a.sichtbar).firstOrNull;
+  }
+
   List<KursAktivitaet> neueIn(KursStruktur k, int stelle, Set<int> vorher, String modul) => [
         ...?k.nachId[stelle]?.aktivitaeten.where((x) => !vorher.contains(x.cmid) && x.modul == modul),
       ];
@@ -155,7 +167,7 @@ Future<String> _aktivitaetDuplizieren(
         'cmid': '${s.c.cmid}',
         'zielAbschnitt': '${zielAbschnittId ?? s.c.abschnittId}',
         'vorCmid': '${vorCmid ?? ''}',
-        'sichtbar': 'false',
+        'sichtbar': folgt(s) == null ? 'false' : 'folgt ${folgt(s)!.id}',
       },
       anfrage: (s) async {
         final c = s.c;
@@ -179,7 +191,9 @@ Future<String> _aktivitaetDuplizieren(
           punkte: [
             '${typName(c.modul)} „${c.name}" (cmid ${c.cmid}) in $kursText',
             'Die Kopie kommt ${zielAbschnittId == null ? 'direkt unter das Original' : 'nach „${s.ziel!.titel}"'}, '
-                'heißt „${c.name} (Kopie)" und wird verborgen.',
+                'heißt „${c.name} (Kopie)" und '
+                '${folgt(s) == null ? 'wird verborgen' : 'erscheint mit dem verborgenen ${kursAbschnittText(folgt(s)!)}'}.',
+            if (folgt(s) != null) folgtHinweis,
             'Am Original ändert sich nichts. Ohne Daten von Lernenden.',
           ],
           vergleich: const [],
@@ -191,7 +205,8 @@ Future<String> _aktivitaetDuplizieren(
       aktionen: (s) {
         final stelle = zielAbschnittId ?? s.c.abschnittId;
         final vorher = s.k.nachCmid.keys.toSet();
-        final mussVerbergen = s.unter != null ? s.unter!.sichtbar : s.c.sichtbar;
+        final folgtAbschnitt = folgt(s) != null;
+        final mussVerbergen = !folgtAbschnitt && (s.unter != null ? s.unter!.sichtbar : s.c.sichtbar);
         return [
           Schreibaktion(
             '${typName(s.c.modul)} „${s.c.name}" duplizieren',
@@ -211,6 +226,22 @@ Future<String> _aktivitaetDuplizieren(
               }
             },
           ),
+          // Moodle verbirgt die Kopie womöglich, wenn es sie in einen verborgenen
+          // Abschnitt schiebt (moveto_module). Unterabschnitte bleiben, wie sie sind.
+          if (folgtAbschnitt && s.unter == null)
+            Schreibaktion(
+              'Kopie von „${s.c.name}" dem Abschnitt folgen lassen',
+              () async {
+                final k = await kursLesen(moodle, kurs);
+                final neu = neueIn(k, stelle, vorher, s.c.modul);
+                // Nicht eindeutig oder der Abschnitt ist inzwischen sichtbar: nichts zeigen.
+                if (neu.length != 1 || neu.single.sichtbar || k.verborgenerAbschnitt(neu.single) == null) {
+                  return () async {};
+                }
+                kopieId = neu.single.cmid;
+                return () => kursAktion(moodle, kurs, 'cm_show', [kopieId!]);
+              },
+            ),
           if (mussVerbergen)
             Schreibaktion(
               'Kopie von „${s.c.name}" verbergen',
@@ -277,7 +308,12 @@ Future<String> _aktivitaetDuplizieren(
                 ? pos == liste.length - 1
                 : pos > 0 && liste[pos - 1] == s.c.cmid;
         probe.pruefe(erwartet, 'Position (${pos + 1} von ${liste.length})');
-        probe.pruefe(!(kopieUnterNachher?.sichtbar ?? kopie.sichtbar), 'verborgen');
+        if (folgt(s) == null) {
+          probe.pruefe(!(kopieUnterNachher?.sichtbar ?? kopie.sichtbar), 'verborgen');
+        } else {
+          probe.pruefe(k.verdeckt(kopie), 'Abschnitt noch verborgen');
+          if (s.unter == null) probe.pruefe(kopie.sichtbar, 'folgt dem Abschnitt');
+        }
         final origUnter = s.c.unterabschnittId == null ? null : k.nachId[s.c.unterabschnittId];
         if (origUnter != null && kopieUnterNachher != null) {
           kursInhaltVergleichen(probe, k, origUnter, kopieUnterNachher!, vorher);
@@ -318,7 +354,11 @@ Future<String> _aktivitaetDuplizieren(
         final istVerborgen = !(kopieUnterNachher?.sichtbar ?? kopieNachher!.sichtbar);
         return 'Dupliziert: ${typName(s.c.modul)} „${s.c.name}" (cmid ${s.c.cmid}) in $kursText. Kopie: „${kopieNachher!.name}", '
             'cmid $kopieId, in „${kNachher?.nachId[stelle]?.titel}", Position ${pos + 1} von $anzahl, '
-            '${istVerborgen ? 'verborgen' : 'SICHTBAR'}.';
+            '${istVerborgen
+                ? 'verborgen'
+                : kNachher?.verborgenerAbschnitt(kopieNachher!) != null
+                    ? 'folgt dem verborgenen Abschnitt'
+                    : 'SICHTBAR'}.';
       },
       nachsatz: (s) {
         if (ersterFehler != null) {
@@ -334,7 +374,9 @@ Future<String> _aktivitaetDuplizieren(
           if (origUnter != null && kopieUnterNachher != null && kNachher != null)
             kursZuordnung(kNachher!, origUnter, kopieUnterNachher!),
           'Die Kopie ist gelesen, zum Bearbeiten: ${gelesen!.ordner} (Name ändern mit aendern, Einstellung name). '
-              'Sichtbar machen mit sichtbarkeit_setzen, wenn sie fertig ist.',
+              '${folgt(s) != null && (kopieUnterNachher?.sichtbar ?? kopieNachher?.sichtbar ?? false)
+                  ? 'Sie erscheint mit dem Abschnitt. $folgtHinweis'
+                  : 'Sichtbar machen mit sichtbarkeit_setzen, wenn sie fertig ist.'}',
         ].join('\n');
       },
     ),

@@ -84,6 +84,17 @@ final loesungVerdacht = RegExp(
     r'lösung|loesung|solution|erwartungshorizont|musterl|klausur|lehrer|\bintern(e|es|er|en)?\b|handreichung',
     caseSensitive: false);
 
+/// Was nur für die Lehrkraft gedacht ist und deshalb einzeln verborgen bleibt,
+/// auch wenn sein Abschnitt sichtbar wird: der [loesungVerdacht], dazu die
+/// SchuCu-Tabelle, „für Lehrkräfte", Verlaufspläne und das Verzeichnis CLAUDE (kurshinweise.dart).
+final _lehrermaterial = RegExp(r'schucu|lehrkr|verlaufsplan|unterrichtsentwurf|^\s*claude(\.md)?\s*$', caseSensitive: false);
+
+/// Ob [name] oder einer der [abschnittTitel] nach Lehrermaterial klingt. Im
+/// Zweifel ja: Zu Unrecht Verborgenes nennt die Antwort, zu Unrecht Gezeigtes
+/// hätten Lernende schon gesehen.
+bool klingtNachLehrermaterial(String name, [Iterable<String> abschnittTitel = const []]) =>
+    [name, ...abschnittTitel].any((t) => loesungVerdacht.hasMatch(t) || _lehrermaterial.hasMatch(t));
+
 class KursAktivitaet {
   KursAktivitaet(this.cmid, this.modul, this.name, this.sichtbarkeit, this.einzug, this.abschnittId);
   final int cmid;
@@ -152,6 +163,32 @@ class KursStruktur {
         ]
       ];
 
+  /// Der Abschnitt [id] und die, in denen er liegt, von innen nach außen.
+  List<KursAbschnitt> abschnittKette(int id) {
+    final kette = <KursAbschnitt>[];
+    for (var a = nachId[id]; a != null && !kette.contains(a); a = nachId[a.elternId]) {
+      kette.add(a);
+    }
+    return kette;
+  }
+
+  /// Der nächste verborgene Abschnitt, in dem [c] liegt (direkt oder über
+  /// einen Unterabschnitt), oder null, wenn alle umschließenden sichtbar sind.
+  KursAbschnitt? verborgenerAbschnitt(KursAktivitaet c) =>
+      abschnittKette(c.abschnittId).where((a) => !a.sichtbar).firstOrNull;
+
+  /// Nicht einzeln verborgen, aber in einem verborgenen Abschnitt: erscheint auf
+  /// der Kursseite, sobald er sichtbar wird. Über ihre Adresse ist sie nach dem
+  /// Quelltext von Moodle (cm_info::is_stealth) schon vorher erreichbar.
+  bool folgtAbschnitt(KursAktivitaet c) => c.sichtbar && verborgenerAbschnitt(c) != null;
+
+  /// Nicht auf der Kursseite, weil einzeln oder mit ihrem Abschnitt verborgen.
+  bool verdeckt(KursAktivitaet c) => !c.sichtbar || verborgenerAbschnitt(c) != null;
+
+  /// Klingt [c] oder ein Abschnitt darum nach Lehrermaterial?
+  bool lehrermaterial(KursAktivitaet c) =>
+      klingtNachLehrermaterial(c.name, abschnittKette(c.abschnittId).map((a) => a.titel));
+
   /// Die cmids, die eine Auswahl bringt: die genannten Aktivitäten und alles in
   /// den genannten Abschnitten, bei einem Unterabschnitt samt seinem Inhalt.
   Set<int> auswahlInhalt(Iterable<int> aktivitaeten, Iterable<int> abschnitte) => {
@@ -187,7 +224,11 @@ class KursStruktur {
           '${a.istUnterabschnitt ? ' (Unterabschnitt)' : ''}'
           '${a.sichtbar ? '' : ' [verborgen]'}${a.eingeschraenkt ? ' [eingeschränkt]' : ''}');
       for (final c in a.aktivitaeten) {
-        final zustand = c.sichtbarkeit == Sichtbarkeit.sichtbar ? '' : ' [${c.sichtbarkeit.text}]';
+        final zustand = folgtAbschnitt(c)
+            ? ' [folgt dem verborgenen Abschnitt]'
+            : c.sichtbarkeit == Sichtbarkeit.sichtbar
+                ? ''
+                : ' [${c.sichtbarkeit.text}]';
         t.writeln('$einzug  ${'  ' * c.einzug}${c.cmid} ${c.modul} „${c.name}"$zustand');
         final u = c.unterabschnittId == null ? null : nachId[c.unterabschnittId];
         if (u != null) abschnitt(u, tiefe + 2);
@@ -206,7 +247,7 @@ class KursStruktur {
       t.writeln('\nACHTUNG, für Lernende erreichbar, obwohl es nach Lösung oder Lehrermaterial klingt:');
       for (final (c, a) in schutz) {
         t.writeln('  ${c.cmid} ${c.modul} „${c.name}" in „${a.titel}" [${c.sichtbarkeit.text}]'
-            '${c.sichtbarkeit == Sichtbarkeit.ohneLink ? ' -- nicht auf der Kursseite, aber per Link abrufbar' : ''}');
+            '${folgtAbschnitt(c) ? ' -- erscheint mit dem Abschnitt, über die Adresse schon jetzt abrufbar' : c.sichtbarkeit == Sichtbarkeit.ohneLink ? ' -- nicht auf der Kursseite, aber per Link abrufbar' : ''}');
       }
     }
     return t.toString();
@@ -309,9 +350,9 @@ Future<KursStruktur> kursLesen(MoodleZugang moodle, int kurs, {Future<void>? abb
 }
 
 /// Ab welcher Stufe das Füllen oder Ändern von [cmids] gefragt wird: „alle",
-/// wenn die App jede davon seit der Anmeldung selbst verborgen angelegt hat
-/// ([MoodleZugang.selbstAngelegt]) und sie noch verborgen ist. Dann gehört
-/// sie der Arbeitssitzung, Lernende haben sie nie gesehen, und sie zu füllen
+/// wenn die App jede davon seit der Anmeldung selbst angelegt hat
+/// ([MoodleZugang.selbstAngelegt]) und sie noch verborgen ist, einzeln oder mit
+/// ihrem Abschnitt. Dann gehört sie der Arbeitssitzung, und sie zu füllen
 /// ist Teil des Anlegens -- „mittel" fragt nur, was Bestehendes anfasst oder
 /// sofort sichtbar wird (E20). Sonst „mittel". Löschen, Sichtbarkeit und
 /// Verschieben fragen nicht hierüber, sondern immer.
@@ -333,9 +374,14 @@ Future<bool> untouchedSinceCreated(MoodleZugang moodle, int cmid, int? course) a
 
 /// [fuellenAb] an einer gelesenen Kursstruktur.
 Bestaetigungen fuellenAbIn(KursStruktur s, Set<int> selbstAngelegt, Iterable<int?> cmids) =>
-    cmids.isNotEmpty && cmids.every((c) => c != null && selbstAngelegt.contains(c) && s.nachCmid[c]?.sichtbar == false)
+    cmids.isNotEmpty && cmids.every((c) => c != null && selbstAngelegt.contains(c) && _verdeckt(s, c))
         ? Bestaetigungen.alle
         : Bestaetigungen.mittel;
+
+bool _verdeckt(KursStruktur s, int cmid) {
+  final c = s.nachCmid[cmid];
+  return c != null && s.verdeckt(c);
+}
 
 /// Ein Kurs der eigenen Kursliste.
 class MeinKurs {

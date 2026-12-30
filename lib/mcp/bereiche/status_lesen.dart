@@ -25,7 +25,7 @@ const _stufenText = {
   Bestaetigungen.mittel:
       'Freigabe vor Ändern, Verschieben, Sichtbarkeit, Löschen und sichtbarem '
       'Anlegen. Verborgen Anlegen, Duplizieren und Fragen importieren laufen ohne -- ebenso das Füllen und '
-      'Ändern dessen, was die App gerade selbst verborgen angelegt hat, solange es verborgen ist.',
+      'Ändern dessen, was die App gerade selbst angelegt hat, solange es oder sein Abschnitt verborgen ist.',
   Bestaetigungen.alle:
       'Freigabe vor JEDEM Vorgang, der in Moodle etwas schreibt -- auch verborgen '
       'Anlegen und das Füllen des gerade Angelegten, Duplizieren, Kategorie anlegen und Fragen importieren. Sag im Plan, wie viele '

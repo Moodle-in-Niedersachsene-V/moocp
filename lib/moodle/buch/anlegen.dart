@@ -11,7 +11,7 @@ import '../schreiben.dart';
 import '../schreibdatensatz.dart';
 import '../formular_transport.dart';
 
-typedef _Anlegestand = ({List<Kapitel> kapitel, int pagenum, int? kurs, String name, KursAktivitaet? buch});
+typedef _Anlegestand = ({List<Kapitel> kapitel, int pagenum, int? kurs, String name, KursAktivitaet? buch, bool verdeckt});
 
 Future<String> buchkapitelAnlegen(MoodleZugang moodle, Freigaben freigaben,
     {required int cmid,
@@ -34,8 +34,16 @@ Future<String> buchkapitelAnlegen(MoodleZugang moodle, Freigaben freigaben,
     }
     final f = await formularHolen(moodle, '/mod/book/edit.php?cmid=$cmid&pagenum=$pagenum');
     final kurs = f.kurs;
-    final buch = kurs == null ? null : (await kursLesen(moodle, kurs)).nachCmid[cmid];
-    return (kapitel: kapitel, pagenum: pagenum, kurs: kurs, name: buch?.name ?? f.name, buch: buch);
+    final struktur = kurs == null ? null : await kursLesen(moodle, kurs);
+    final buch = struktur?.nachCmid[cmid];
+    return (
+      kapitel: kapitel,
+      pagenum: pagenum,
+      kurs: kurs,
+      name: buch?.name ?? f.name,
+      buch: buch,
+      verdeckt: buch != null && struktur!.verdeckt(buch),
+    );
   }
 
   // Was beim Senden entsteht und die Rückleseprobe braucht.
@@ -145,7 +153,7 @@ Future<String> buchkapitelAnlegen(MoodleZugang moodle, Freigaben freigaben,
       stand: (s) => {
         'kapitel': buchGliederung(s.kapitel),
         'buch': s.name,
-        'sichtbarkeit': '${s.buch?.sichtbarkeit.name}',
+        'sichtbarkeit': '${s.buch?.sichtbarkeit.name}|${s.verdeckt}',
       },
       zielstand: (s) => {
         'neu': '$titel\n${s.pagenum}\n$unterkapitel',
@@ -156,7 +164,7 @@ Future<String> buchkapitelAnlegen(MoodleZugang moodle, Freigaben freigaben,
         // sichtbar: Dann fragt die App ab „mittel", sonst erst bei „alle".
         final buch = s.buch;
         final verborgen = wirdVerborgen(s);
-        final sofort = !verborgen && buch != null && buch.sichtbarkeit != Sichtbarkeit.verborgen;
+        final sofort = !verborgen && buch != null && !s.verdeckt;
         final wo = 'Buch „${s.name}" (cmid $cmid'
             '${s.kurs == null ? '' : ', ${await kursBezeichnung(moodle, s.kurs!)}'})';
         return FreigabeAnfrage(
@@ -170,7 +178,9 @@ Future<String> buchkapitelAnlegen(MoodleZugang moodle, Freigaben freigaben,
                 ? 'Das Buch ist für Lernende ${buch.sichtbarkeit.text} -- das Kapitel erscheint SOFORT.'
                 : buch == null
                     ? 'Ob das Buch für Lernende sichtbar ist, ließ sich nicht ermitteln.'
-                    : 'Das Buch ist für Lernende verborgen -- das Kapitel sieht niemand außer der Lehrkraft.',
+                    : buch.sichtbar
+                        ? 'Das Buch liegt in einem verborgenen Abschnitt und erscheint mit ihm.'
+                        : 'Das Buch ist für Lernende verborgen -- das Kapitel sieht niemand außer der Lehrkraft.',
           ],
           vergleich: const [],
           knopf: 'Anlegen',

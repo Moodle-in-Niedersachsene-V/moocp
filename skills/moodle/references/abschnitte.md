@@ -63,7 +63,7 @@ zweiten Schritt über seinen Abschnitt.
 Kommt sie als Entwurf aus dem Skill `lernsituation`, liegt alles bereit: `lernsituation.json` im Entwurfsordner nennt den Abschnitt und die Aktivitäten in ihrer Reihenfolge, mit Typ, Name und Einstellungen, und jeder Ordner darin hat den Inhalt schon als HTML in der Form, die die Werkzeuge nehmen. Nichts wird umgeschrieben oder neu erzeugt — du legst an, was dort steht. Die Reihenfolge vermeidet Nacharbeit:
 
 1. `abschnitt_anlegen(kurs, name, nach_abschnitt_id, ordner)` mit dem Namen aus `abschnitt.name` und dem Ordner aus `abschnitt.ordner` (darin `summary_editor.html`, die Kurzfassung der Handlungssituation), an der Stelle, die der Plan nennt.
-2. Die Einträge von `aktivitaeten` **in ihrer Reihenfolge** — neue Aktivitäten kommen ans Ende, so entsteht die Reihenfolge der Brücke ohne Verschieben: die Seite „SchuCu", die Lehrerhandreichung, die Handlungssituation, die Blätter, jede Lösung direkt hinter ihrem Blatt. Je Eintrag `aktivitaet_anlegen(kurs, abschnitt_id, typ, name, ordner: "<Entwurf>/<ordner>", einstellungen)`, alles verborgen. Interaktive Elemente in `dateien/` kommen dabei mit wie die Zeichnungen; den Kopf setzt die App ein. Steht eins auf einem Blatt, nimm nach dem Anlegen ein `bildschirmfoto` davon auf (`references/elemente.md`, „Prüfen und übergeben"). Zwei Sonderfälle:
+2. Die Einträge von `aktivitaeten` **in ihrer Reihenfolge** — neue Aktivitäten kommen ans Ende, so entsteht die Reihenfolge der Brücke ohne Verschieben: die Seite „SchuCu", die Lehrerhandreichung, die Handlungssituation, die Blätter, jede Lösung direkt hinter ihrem Blatt. Je Eintrag `aktivitaet_anlegen(kurs, abschnitt_id, typ, name, ordner: "<Entwurf>/<ordner>", einstellungen)`; bei SchuCu, Lehrerhandreichung und Lösungen mit `sichtbar: false`, bei allem für Lernende ohne `sichtbar`: Es folgt dem verborgenen Abschnitt. Interaktive Elemente in `dateien/` kommen dabei mit wie die Zeichnungen; den Kopf setzt die App ein. Steht eins auf einem Blatt, nimm nach dem Anlegen ein `bildschirmfoto` davon auf (`references/elemente.md`, „Prüfen und übergeben"). Zwei Sonderfälle:
    - **Buch** (`typ: "book"`): `aktivitaet_anlegen` ohne `ordner`, mit den Einstellungen des Eintrags; dann je Eintrag aus `kapitel.json`, in dieser Reihenfolge, `buchkapitel_anlegen(cmid, titel, unterkapitel, ordner: "<Entwurf>/<ordner>/kapitel-<id>")`. Kapitel mit `"verborgen": true` danach mit `buchkapitel_sichtbarkeit_setzen(…, sichtbar: false)` verbergen.
    - **Unterabschnitt** (`typ: "subsection"`, ohne Ordner): anlegen, seine Abschnitts-id aus `kurs_uebersicht` holen und die folgenden Einträge dort anlegen, bis zum nächsten Unterabschnitt.
    - **Weitere Aktivitäten** (`board`, `kanban`, `checklist`, `questionnaire`, `choice`, `choicegroup`, `lightboxgallery`, `collabora`, `feedback`, `forum`, `glossary`, `h5pactivity`, `scorm`, `lesson`, `workshop`, `data`, `wiki`, `quiz`, `learningmap`, `folder`, `resource`, `url`, `subcourse`): `aktivitaet_anlegen` mit dem Ordner — er bringt die Beschreibung aus `introeditor.html` und die Dateien aus `bereiche/files/` (H5P und Lernpaket: `bereiche/packagefile/`; das Lernpaket nur mit `code_ausnahme`) mit — und den Einstellungen des Eintrags. Link, Unterkurs, Abstimmung, Gruppenwahl, Bildergalerie, Feedback, Lektion, Workshop und Datenbank dürfen im Entwurf ohne `ordner` stehen. Beim Unterkurs ist der Zielkurs (`refcourse`) Pflicht. Bei einer Gruppenwahl enthält `gruppenauswahl` die Namen vorhandener Gruppen des Zielkurses. Kläre fehlende oder mehrdeutige Namen mit der Lehrkraft. Bei Collabora liegt die Vorlagendatei in `bereiche/initialfile_filemanager/`. Bei einer Abweichung im zurückgelesenen Stand prüfe mit der Lehrkraft das bereits angelegte Dokument. Dann füllen, wie die Datei im Ordner es sagt (Aufbau: Skill `lernsituation`, `references/vorlagen.md`). Was die App gerade verborgen angelegt hat, füllt sie bei „mittel" ohne Rückfrage; bei „alle" kommt je Aufruf eine.
@@ -105,9 +105,9 @@ Kommt sie als Entwurf aus dem Skill `lernsituation`, liegt alles bereit: `lernsi
    verborgen ist, und die Adresse des Abschnitts
    (`/course/view.php?id=<kurs>&section=<nummer>`).
 
-Alles entsteht verborgen. Was für Lernende sichtbar werden soll, steht im Plan
-und wird am Ende mit `sichtbarkeit_setzen` freigegeben — eine Freigabe je
-Objekt; ein sichtbarer Abschnitt mit verborgenen Lösungen darin ist dabei der
+Der Abschnitt entsteht verborgen, die Aktivitäten darin folgen ihm, nur Lehrermaterial ist einzeln verborgen. Was für Lernende sichtbar werden soll, steht im Plan
+und wird am Ende mit `sichtbarkeit_setzen` freigegeben — in der Regel genügt
+eine Freigabe für den Abschnitt; ein sichtbarer Abschnitt mit verborgenen Lösungen darin ist dabei der
 Normalfall.
 
 ## Umsortieren, verbergen, löschen
@@ -120,7 +120,7 @@ Normalfall.
 | Duplizieren | `duplizieren(kurs, abschnitt_id, name)` — direkt dahinter | `duplizieren(kurs, cmid, name, ziel_abschnitt_id?, vor_cmid?)` — unter das Original oder an die Zielstelle |
 | Löschen | `loeschen(kurs, abschnitt_id, name)` | `loeschen(kurs, cmid, name)` |
 
-Alles davon außer Duplizieren läuft über das Freigabefenster; Duplizieren legt verborgen an wie `aktivitaet_anlegen`. Geprüft wird hinterher an der Kursstruktur. `vor_cmid` heißt: direkt **vor** diese Aktivität; ohne
+Alles davon außer Duplizieren läuft über das Freigabefenster; Duplizieren legt verborgen an wie `aktivitaet_anlegen`, in einem verborgenen Abschnitt folgt die Kopie ihm. Geprüft wird hinterher an der Kursstruktur. `vor_cmid` heißt: direkt **vor** diese Aktivität; ohne
 kommt sie ans Ende des Zielabschnitts.
 
 Ein Nebeneffekt beim Umsortieren, der überrascht: Abschnitte mit

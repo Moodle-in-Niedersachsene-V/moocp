@@ -117,6 +117,18 @@ void main() {
     expect(moodle.schreibversuche, isEmpty);
   });
 
+  test('stays individually hidden inside a hidden section (#875)', () async {
+    final moodle = _GalleryDouble()..abschnittSichtbar = false;
+    final app = await SchreibPruefstand.starten(moodle, stufe: Bestaetigungen.mittel);
+    addTearDown(app.stoppen);
+    _writeDescription(app);
+
+    final answer = await app.ohneFreigabe('aktivitaet_anlegen', _creation);
+
+    expect(moodle.saved['visible'], '0', reason: answer);
+    expect(answer, contains('verified: true'));
+  });
+
   test('refuses visible creation, interaction overrides and file uploads before writing', () async {
     final moodle = _GalleryDouble();
     final app = await SchreibPruefstand.starten(moodle, stufe: Bestaetigungen.alle);

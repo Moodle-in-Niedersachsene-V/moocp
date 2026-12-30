@@ -543,6 +543,7 @@ Future<String> claudeSchreiben(
         abschnittId: o.abschnittId,
         typ: 'folder',
         name: claudeVerzeichnis,
+        sichtbar: false,
         arbeitsordner: arbeitsordner,
         ordner: q.path,
         einstellungen: const {'display': '1', 'showdescription': true});

@@ -434,7 +434,7 @@ _Englisch_: interactive element
 _Nicht zu verwechseln mit_: Aktivität (eine Moodle-Aktivität wie Test oder Board).
 
 **Verborgen / sichtbar**
-Die Moodle-Sichtbarkeit einer Aktivität oder eines Abschnitts. Verborgenes erscheint für Lernende nicht auf der Kursseite; Voraussetzungen können den Zugang zusätzlich einschränken.
+Die Moodle-Sichtbarkeit einer Aktivität oder eines Abschnitts. Verborgenes erscheint für Lernende nicht auf der Kursseite; Voraussetzungen können den Zugang zusätzlich einschränken. Eine Aktivität ist **einzeln verborgen** oder **folgt dem Abschnitt**: Dann ist nur ihr Abschnitt verborgen, und sie erscheint mit ihm.
 _Englisch_: hidden / visible
 
 **Sichtbarkeitswahl bei Wiederherstellungen**

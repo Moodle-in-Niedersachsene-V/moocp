@@ -33,9 +33,6 @@ MapEntry<String, List<int>> collaboraCreationTemplate(Map<String, Map<String, Li
   if (areas.length != 1) {
     throw MoodleFehler('Der einzige Dateibereich für Collabora ist $collaboraTemplateField. Nichts angelegt.');
   }
-  if (!isCollaboraTemplate(files.keys.single)) {
-    throw MoodleFehler('Collabora unterstützt diesen Vorlagentyp nicht. Nichts angelegt.');
-  }
   return files.entries.single;
 }
 

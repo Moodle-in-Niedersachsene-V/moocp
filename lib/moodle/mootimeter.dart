@@ -1,0 +1,452 @@
+// Tools mootimeter_lesen and mootimeter_seite_setzen for mod_mootimeter (#868).
+//
+// Reads and configures Mootimeter pages exclusively via the allowlisted AJAX
+// services while Moodle's editing mode is active (editing_mode.dart).
+// - New pages are always hidden immediately (store_page_details visible=0)
+//   and verified on read-back; teacher controls release live in Moodle.
+// - Anonymous participation is the default (anonymousmode='1'); once answers
+//   exist, Mootimeter silently ignores changes to anonymousmode and marks the
+//   checkbox disabled. The tool rejects changes when locked and verifies on
+//   read-back.
+// - Result release (showonteacherpermission) and answer correction remain off.
+
+import 'dart:convert';
+
+import '../freigabe.dart';
+import 'editing_mode.dart';
+import 'formular_transport.dart';
+import 'kurs.dart';
+import 'moodle_zugang.dart';
+import 'positivliste/mootimeter.dart';
+import 'schreibdatensatz.dart';
+import 'schreiben.dart';
+
+part 'mootimeter_client.dart';
+
+typedef _ReadState = ({
+  _MootimeterActivity activity,
+  List<_PageListEntry> entries,
+  _PageState? page,
+});
+
+/// Input for one poll/quiz option.
+typedef MootimeterOptionInput = ({String text});
+
+String _cleanPlainText(String value, String label) {
+  final trimmed = value.trim();
+  if (trimmed.isEmpty) {
+    throw MoodleFehler('$label darf nicht leer sein.');
+  }
+  if (RegExp(r'[<>]').hasMatch(trimmed)) {
+    throw MoodleFehler(
+      '$label muss reiner Text ohne HTML-Tags (< oder >) sein.',
+    );
+  }
+  return trimmed;
+}
+
+Map<String, Object?> _pageToJson(_PageState page) => {
+      'seite': page.pageId,
+      'nummer': page.pageNumber,
+      'modus': page.tool,
+      'verborgen': page.hidden,
+      'frage': page.question,
+      'anonym': page.anonymous,
+      'anonym_gesperrt': page.anonymousLocked,
+      if (page.visualization != null)
+        'darstellung': _idToVisualization[page.visualization] ??
+            '${page.visualization}',
+      if (page.maxAnswers != null) 'max_antworten': page.maxAnswers,
+      if (page.tool == 'poll')
+        'optionen': [
+          for (final opt in page.options) {'id': opt.id, 'text': opt.text},
+        ],
+      'ergebnisse_freigegeben': page.resultsVisible,
+      if (page.anonymousLocked)
+        'hinweis':
+            'Es liegen bereits Antworten vor. Der Anonymmodus ist im Plugin '
+            'festgeschrieben; Änderungen an Frage oder Optionen wirken auf '
+            'bestehende Antworten.',
+    };
+
+/// Reads the pages and settings of a Mootimeter activity (never learner
+/// answers or names).
+Future<String> readMootimeter(
+  MoodleZugang moodle,
+  int cmid, {
+  int? pageId,
+}) async {
+  if (pageId != null && pageId < 1) {
+    throw MoodleFehler('seite muss eine positive Seitennummer sein.');
+  }
+  final client = _MootimeterClient(moodle, cmid);
+  final activity = await client.activity();
+  final data = await client.readPages(activity.course, pageId: pageId);
+  return jsonEncode({
+    'cmid': cmid,
+    'name': activity.settings.name,
+    'unterstuetzte_modi': mootimeterAllowedTools.toList(),
+    'seiten': [
+      for (final entry in data.entries)
+        if (data.pages[entry.pageId] case final page?) _pageToJson(page),
+    ],
+  });
+}
+
+/// Creates a new hidden Mootimeter page or updates an existing one in place.
+Future<String> writeMootimeterPage(
+  MoodleZugang moodle,
+  Freigaben freigaben, {
+  required int cmid,
+  required String name,
+  int? pageId,
+  String? mode,
+  String? question,
+  bool? anonymous,
+  List<MootimeterOptionInput>? options,
+  String? visualization,
+  int? maxAnswers,
+}) async {
+  if (pageId != null && pageId < 1) {
+    throw MoodleFehler('seite muss eine positive Seitennummer sein.');
+  }
+  if (pageId == null && mode == null) {
+    throw MoodleFehler(
+      'Für eine neue Mootimeter-Seite muss modus angegeben werden '
+      '(${mootimeterAllowedTools.join(', ')}).',
+    );
+  }
+  if (mode != null && !mootimeterAllowedTools.contains(mode)) {
+    throw MoodleFehler(
+      'Modus „$mode“ wird nicht unterstützt. Erlaubt: '
+      '${mootimeterAllowedTools.join(', ')}.',
+    );
+  }
+  final cleanQuestion =
+      question == null ? null : _cleanPlainText(question, 'frage');
+  if (pageId == null && cleanQuestion == null) {
+    throw MoodleFehler('Eine neue Mootimeter-Seite braucht eine frage.');
+  }
+
+  final cleanOptions = options == null
+      ? null
+      : [
+          for (var i = 0; i < options.length; i++)
+            (text: _cleanPlainText(options[i].text, 'Option ${i + 1}')),
+        ];
+
+  int? visuId;
+  if (visualization != null) {
+    visuId = _visualizationToId[visualization];
+    if (visuId == null) {
+      throw MoodleFehler(
+        'darstellung „$visualization“ ist ungültig. Erlaubt: '
+        '${_visualizationToId.keys.join(', ')}.',
+      );
+    }
+  }
+  if (maxAnswers != null && maxAnswers < 0) {
+    throw MoodleFehler('max_antworten muss mindestens 0 sein (0 = unbegrenzt).');
+  }
+
+  if (pageId != null &&
+      cleanQuestion == null &&
+      anonymous == null &&
+      cleanOptions == null &&
+      visuId == null &&
+      maxAnswers == null) {
+    throw MoodleFehler(
+      'Mindestens eine Änderung (frage, anonym, optionen, darstellung oder '
+      'max_antworten) angeben.',
+    );
+  }
+
+  final client = _MootimeterClient(moodle, cmid);
+
+  Future<_ReadState> readState() async {
+    final activity = await client.activity();
+    final data = await client.readPages(activity.course, pageId: pageId);
+    final existing = pageId == null ? null : data.pages[pageId];
+    final effectiveMode = existing?.tool ?? mode!;
+    if (!mootimeterAllowedTools.contains(effectiveMode)) {
+      throw MoodleFehler(
+        'Seite $pageId hat den nicht unterstützten Modus „$effectiveMode“.',
+      );
+    }
+    if (existing != null && mode != null && mode != existing.tool) {
+      throw MoodleFehler(
+        'Der Modus einer bestehenden Seite ($pageId: ${existing.tool}) lässt '
+        'sich nicht auf „$mode“ umstellen.',
+      );
+    }
+    if (effectiveMode == 'poll') {
+      if (pageId == null && (cleanOptions == null || cleanOptions.length < 2)) {
+        throw MoodleFehler(
+          'Eine neue Echtzeitbefragung braucht mindestens 2 Antwortoptionen '
+          '(Mootimeter legt beim Erstellen 2 leere Optionen an).',
+        );
+      }
+      if (existing != null &&
+          cleanOptions != null &&
+          cleanOptions.length < existing.options.length) {
+        throw MoodleFehler(
+          'Antwortoptionen einer bestehenden Seite lassen sich über moocp '
+          'nicht entfernen (${existing.options.length} vorhanden, '
+          '${cleanOptions.length} angegeben), da dabei Antworten verloren '
+          'gehen können.',
+        );
+      }
+    }
+    if (existing != null &&
+        existing.anonymousLocked &&
+        anonymous != null &&
+        anonymous != existing.anonymous) {
+      throw MoodleFehler(
+        'Der Anonymmodus von Seite $pageId lässt sich nicht mehr ändern, '
+        'weil bereits Antworten vorliegen (aktuell: '
+        '${existing.anonymous ? 'anonym' : 'nicht anonym'}).',
+      );
+    }
+    return (activity: activity, entries: data.entries, page: existing);
+  }
+
+  bool expectedAnonymous(_ReadState s) =>
+      anonymous ?? s.page?.anonymous ?? true;
+
+  int? expectedVisualization(_ReadState s) => visuId ?? s.page?.visualization;
+
+  int expectedMaxAnswers(_ReadState s) =>
+      maxAnswers ?? s.page?.maxAnswers ?? 1;
+
+  List<MootimeterOptionInput> expectedOptions(_ReadState s) =>
+      cleanOptions ??
+      [
+        for (final opt in s.page?.options ?? const <_OptionState>[])
+          (text: opt.text),
+      ];
+
+  String expectedQuestion(_ReadState s) =>
+      cleanQuestion ?? s.page?.question ?? '';
+
+  int? savedPageId = pageId;
+
+  final result = await schreibvorgang(
+    moodle,
+    freigaben,
+    Schreibauftrag<_ReadState>(
+      ziel: Formularziel.inhalt(cmid),
+      name: NameGeprueft(
+        genannt: name,
+        inMoodle: (s) => s.activity.settings.name,
+        was: 'Mootimeter cmid $cmid',
+      ),
+      lesen: readState,
+      stand: (s) => {
+        'name': s.activity.settings.name,
+        'instanz': '${s.activity.instance}',
+        'seiten': jsonEncode([
+          for (final e in s.entries)
+            [e.pageId, e.tool, e.hidden, e.tooltip],
+        ]),
+        if (s.page case final p?) ...{
+          'frage': p.question,
+          'anonym': '${p.anonymous}',
+          'anonym_gesperrt': '${p.anonymousLocked}',
+          'verborgen': '${p.hidden}',
+          if (p.visualization != null) 'darstellung': '${p.visualization}',
+          if (p.maxAnswers != null) 'max_antworten': '${p.maxAnswers}',
+          'optionen': jsonEncode([
+            for (final o in p.options) [o.id, o.text],
+          ]),
+        },
+      },
+      zielstand: (s) => {
+        'modus': s.page?.tool ?? mode!,
+        'frage': expectedQuestion(s),
+        'anonym': '${expectedAnonymous(s)}',
+        if (pageId == null) 'verborgen': 'true',
+        if (expectedVisualization(s) case final v?) 'darstellung': '$v',
+        'max_antworten': '${expectedMaxAnswers(s)}',
+        'optionen': jsonEncode([
+          for (final o in expectedOptions(s)) o.text,
+        ]),
+      },
+      anfrage: (s) async {
+        final effectiveMode = s.page?.tool ?? mode!;
+        final modeLabel = effectiveMode == 'poll' ? 'Echtzeitbefragung' : effectiveMode;
+        final anon = expectedAnonymous(s);
+        final visu = visualization ??
+            (s.page?.visualization != null
+                ? _idToVisualization[s.page!.visualization]
+                : null);
+        return FreigabeAnfrage(
+          titel: pageId == null
+              ? 'Mootimeter-Seite anlegen?'
+              : 'Mootimeter-Seite ändern?',
+          testziel: Testziel(kurse: [s.activity.course]),
+          punkte: [
+            await kursBezeichnung(moodle, s.activity.course),
+            'Mootimeter „${s.activity.settings.name}“ (cmid $cmid)',
+            if (pageId == null)
+              'Neue Seite ($modeLabel): bleibt verborgen; Ergebnisfreigabe bleibt aus.'
+            else
+              'Seite Nr. ${s.page!.pageNumber} (ID $pageId, $modeLabel)',
+            if (s.page?.anonymousLocked == true)
+              'Achtung: Es liegen bereits Antworten vor. Änderungen an Frage '
+                  'oder Optionen wirken auf bestehende Antworten.',
+            if (cleanQuestion != null) 'Frage: $cleanQuestion',
+            if (pageId == null || anonymous != null)
+              'Teilnahme: ${anon ? 'anonym' : 'NICHT anonym (namentlich)'}',
+            if (visu != null && (pageId == null || visualization != null))
+              'Darstellung: ${_visualizationLabels[visu] ?? visu}',
+            if (pageId == null || maxAnswers != null)
+              'Max. Antworten pro Person: '
+                  '${expectedMaxAnswers(s) == 0 ? 'unbegrenzt' : expectedMaxAnswers(s)}',
+            if (cleanOptions != null)
+              'Antwortoptionen (${cleanOptions.length}): '
+                  '${cleanOptions.map((o) => o.text).join(' · ')}',
+          ],
+          vergleich: const [],
+          ab: pageId == null
+              ? await fuellenAb(moodle, s.activity.course, [cmid])
+              : Bestaetigungen.mittel,
+          knopf: pageId == null ? 'Anlegen' : 'Speichern',
+          ohneEntscheidung: 'wird nichts geändert',
+        );
+      },
+      aktionen: (s) => [
+        Schreibaktion(
+          pageId == null ? 'Mootimeter-Seite anlegen' : 'Mootimeter-Seite speichern',
+          () async => () async {
+            await sendWhileEditing(moodle, s.activity.course, () async {
+              late int targetPageId;
+              List<_OptionState> currentOptions;
+              if (pageId == null) {
+                targetPageId = await client.addNewPage(
+                  s.activity.instance,
+                  mode!,
+                );
+                savedPageId = targetPageId;
+                // Always hide newly created pages immediately (add_new_page
+                // uses the site's default_new_page_visibility).
+                await client.hidePage(targetPageId);
+                // Read back the newly created page to obtain the IDs of the
+                // two default empty options created by hook_after_new_page_created.
+                final created = await client.pageDetails((
+                  pageId: targetPageId,
+                  pageNumber: s.entries.length + 1,
+                  tool: mode,
+                  hidden: true,
+                  tooltip: '',
+                ));
+                currentOptions = created.options;
+              } else {
+                targetPageId = pageId;
+                savedPageId = targetPageId;
+                currentOptions = s.page!.options;
+              }
+
+              // Set anonymousmode BEFORE anything else on new pages (plugin
+              // default is off, and it locks after the first answer).
+              if (pageId == null || anonymous != null) {
+                await client.storeSetting(
+                  targetPageId,
+                  'anonymousmode',
+                  expectedAnonymous(s) ? '1' : '0',
+                );
+              }
+              if (cleanQuestion != null) {
+                await client.storeSetting(
+                  targetPageId,
+                  'question',
+                  cleanQuestion,
+                );
+              }
+              if (visuId != null) {
+                await client.storeVisualization(targetPageId, visuId);
+              }
+              if (maxAnswers != null) {
+                await client.storeSetting(
+                  targetPageId,
+                  'maxanswersperuser',
+                  '$maxAnswers',
+                );
+              }
+              if (cleanOptions != null) {
+                final optionIds = [for (final o in currentOptions) o.id];
+                while (optionIds.length < cleanOptions.length) {
+                  optionIds.add(await client.newAnswerOption(targetPageId));
+                }
+                for (var i = 0; i < cleanOptions.length; i++) {
+                  await client.storeOptionText(
+                    targetPageId,
+                    optionIds[i],
+                    cleanOptions[i].text,
+                  );
+                }
+              }
+            });
+          },
+        ),
+      ],
+      pruefen: (s) async {
+        final id = savedPageId;
+        if (id == null) {
+          return const Rueckprobe(abweichungen: ['Seitennummer fehlt']);
+        }
+        final after = await client.readPages(s.activity.course, pageId: id);
+        final actual = after.pages[id];
+        if (actual == null) {
+          return const Rueckprobe(
+            abweichungen: ['Seite fehlt nach dem Speichern'],
+          );
+        }
+        final diffs = <String>[];
+        if (pageId == null && !actual.hidden) {
+          diffs.add('Neue Seite ist nicht verborgen');
+        }
+        if (actual.resultsVisible) {
+          diffs.add('Ergebnisfreigabe ist aktiv (soll aus bleiben)');
+        }
+        if (actual.question != expectedQuestion(s)) {
+          diffs.add('Frage weicht ab');
+        }
+        if (actual.anonymous != expectedAnonymous(s)) {
+          diffs.add(
+            actual.anonymousLocked
+                ? 'Anonymmodus weicht ab (bereits durch Antworten gesperrt)'
+                : 'Anonymmodus weicht ab',
+          );
+        }
+        final expVisu = expectedVisualization(s);
+        if (expVisu != null && actual.visualization != expVisu) {
+          diffs.add('Darstellung weicht ab');
+        }
+        if (maxAnswers != null && actual.maxAnswers != maxAnswers) {
+          diffs.add('max_antworten weicht ab');
+        }
+        if (cleanOptions != null) {
+          if (actual.options.length != cleanOptions.length) {
+            diffs.add(
+              'Anzahl Antwortoptionen weicht ab '
+              '(${actual.options.length} statt ${cleanOptions.length})',
+            );
+          } else {
+            for (var i = 0; i < cleanOptions.length; i++) {
+              if (actual.options[i].text != cleanOptions[i].text) {
+                diffs.add('Option ${i + 1}: Text weicht ab');
+              }
+            }
+          }
+        }
+        return Rueckprobe(abweichungen: diffs);
+      },
+      meldung: (s, ok) => ok
+          ? 'Mootimeter-Seite $savedPageId in „${s.activity.settings.name}“ '
+              '${pageId == null ? 'verborgen angelegt' : 'gespeichert'}.'
+          : 'Mootimeter-Seite $savedPageId in „${s.activity.settings.name}“ '
+              'weicht vom Auftrag ab.',
+    ),
+  );
+  return result.text;
+}

@@ -191,6 +191,13 @@ final List<RegExp> _gesperrt = [
   // Only the core activity form is needed. Plugin pages contain participants'
   // questions and reactions. The view can also change the current round.
   RegExp(r'/mod/hotquestion/'),
+  // mod_mootimeter (#868): view.php is never loaded; configuration runs via
+  // narrow allowlisted AJAX services. Answer/delete services stay blocked.
+  RegExp(r'/mod/mootimeter/'),
+  RegExp(
+    r'[?&]info=(?:mod_mootimeter_(?:delete_|get_mootimeterstate|toggle_state|get_state)'
+    r'|mootimetertool_[a-z0-9_]+_(?:get_answers|store_answer(?:$|&)|remove_answeroption))',
+  ),
   _ratingallocateRule,
   _ueberschreibungsRegel,
   RegExp(r'/mod/quiz/(review|attempt|summary|startattempt|processattempt|comment|reviewquestion)\.php'),

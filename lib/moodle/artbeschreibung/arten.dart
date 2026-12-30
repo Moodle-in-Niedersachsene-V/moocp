@@ -17,6 +17,7 @@ import 'hot_question.dart';
 import 'inhalte.dart';
 import 'lektion.dart';
 import 'lernlandkarte.dart';
+import 'mootimeter.dart';
 import 'quiz.dart';
 import 'ratingallocate.dart';
 import 'scorm.dart';
@@ -60,6 +61,7 @@ final List<Artbeschreibung> artbeschreibungen = List.unmodifiable([
   etherpad,
   hotQuestion,
   ratingallocate,
+  mootimeter,
 ]);
 
 /// Null: unbekannte Aktivitätsart.

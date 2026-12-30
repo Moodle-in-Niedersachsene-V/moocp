@@ -121,6 +121,20 @@ Planungsblatts besprechen und anschließend in Moodle wählen. Vereinbare das
 Wahlverfahren und ob Moodle nach Fristende automatisch zuteilt. Die Lehrkraft
 veröffentlicht die Zuteilung in Moodle.
 
+### Mootimeter (`mootimeter`)
+
+**Bewährt für** Echtzeitbefragungen (wie Mentimeter) direkt im Moodle-Kurs –
+etwa ein Stimmungsbild zum Einstieg, eine Zwischenabfrage zum Verständnis oder
+eine schnelle Meinungsbildung im Plenum. **Am Gerät** stimmen Lernende live ab,
+während die Lehrkraft die Seite und danach die Auswertung als Säulen-, Balken-
+oder Tortendiagramm freischaltet. **Auf Papier** lassen sich dieselben Fragen
+und Antwortoptionen als Moderationskarten oder Handzeichen-Abfrage nutzen.
+**Gemischt** halten Lernende ihre Einschätzung zuerst auf dem Arbeitsblatt
+fest und stimmen dann am Gerät ab, um das Kursbild gemeinsam auszuwerten.
+**Grenzen:** Neue Seiten bleiben verborgen und anonym (Vorgabe), Ergebnisfreigabe
+bleibt aus – die Lehrkraft steuert die Freigabe live in Moodle. Antworten und
+Namen liest die App nie.
+
 ### Dringende Frage (`hotquestion`)
 
 **Bewährt für** offene Fragen nach einer Erkundung, die der Kurs sammelt und für

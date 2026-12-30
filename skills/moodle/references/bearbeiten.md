@@ -164,6 +164,26 @@ Freigabe zeigt es, sag es trotzdem vorher im Chat.
   Zuteilungen sind für die KI gesperrt. Themenanhänge pflegt die Lehrkraft in
   Moodle unter „Themen“ beim jeweiligen Thema.
 
+### Mootimeter (`mootimeter`)
+
+- Biete Mootimeter an, wenn die Lehrkraft nach Mootimeter, Mentimeter,
+  Echtzeitbefragung, Live-Umfrage oder schneller Umfrage fragt (sofern auf der
+  Instanz verfügbar). Berate zu den verfügbaren Visualisierungen (`saeulen`,
+  `balken`, `torte`) und zur Teilnahmeoption: anonyme Teilnahme (`anonym: true`)
+  ist Vorgabe; nicht-anonyme Teilnahme nur auf ausdrücklichen Wunsch.
+- Lege die Aktivität mit `aktivitaet_anlegen` (Name, optionale Beschreibung) an.
+  Seiten liest du mit `mootimeter_lesen` und richtest sie mit
+  `mootimeter_seite_setzen` ein (`modus: "poll"`, `frage`, mindestens 2
+  `optionen` als `[{"text": "…"}]`, optional `darstellung` und `max_antworten`
+  mit `0` = unbegrenzt).
+- Neue Seiten bleiben immer verborgen, Ergebnisfreigabe bleibt aus: die
+  Lehrkraft schaltet jede Seite und die Ergebnisse live im Unterricht in Moodle
+  frei.
+- Nach der ersten abgegebenen Antwort sperrt das Plugin den Anonymmodus
+  (`anonym_gesperrt: true`); Änderungen an Frage oder Optionen wirken dann auf
+  bestehende Antworten. Antwortoptionen und Seiten löscht die App nicht.
+  Antworten, Ergebnisse und Namen von Lernenden bleiben gesperrt.
+
 ### Dringende Frage (`hotquestion`)
 
 Lege die Aktivität mit `aktivitaet_anlegen` an. Der Aufgabentext steht in

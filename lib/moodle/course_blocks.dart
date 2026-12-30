@@ -16,6 +16,7 @@ import 'package:html/dom.dart' as dom;
 import 'package:html/parser.dart' as html_parser;
 
 import '../freigabe.dart';
+import 'editing_mode.dart';
 import 'formular.dart';
 import 'kurs.dart';
 import 'moodle_zugang.dart';
@@ -116,17 +117,13 @@ typedef _Page = ({bool editing, String format, int context, List<int> blocks});
 
 String _address(int course, [String more = '']) => '/course/view.php?id=$course$more';
 
-/// Of the course page: editing state, format, context and the numbers of the
-/// completion progress blocks. Its content is not looked at.
-Future<_Page> _page(MoodleZugang moodle, int course) async {
-  final response = await moodle.lesen(_address(course));
-  final document = html_parser.parse(response.text);
+_Page _parsePage(MoodleZugang moodle, int course, dom.Document document, {int status = 200}) {
   final classes = document.body?.classes ?? <String>{};
   int? number(String prefix) =>
       classes.map((c) => c.startsWith(prefix) ? int.tryParse(c.substring(prefix.length)) : null).nonNulls.firstOrNull;
   final context = number('context-');
   if (number('course-') != course || context == null) {
-    throw MoodleFehler('Kurs $course ist nicht zu lesen (HTTP ${response.status}). Kurs-ID prüfen (meine_kurse).');
+    throw MoodleFehler('Kurs $course ist nicht zu lesen (HTTP $status). Kurs-ID prüfen (meine_kurse).');
   }
   final blocks = [
     for (final element in document.querySelectorAll('[data-block="$_type"][data-instance-id]'))
@@ -143,57 +140,14 @@ Future<_Page> _page(MoodleZugang moodle, int course) async {
   );
 }
 
-/// The editing mode belongs to the whole Moodle session, so the steps that need
-/// it run one after the other.
-const _editingLock = 'kursblock-bearbeitungsmodus';
-
-/// Runs one step with editing on and switches it off again if it was off. Never
-/// around an approval (the teacher may take long, and the session may be renewed
-/// meanwhile) and never nested: the lock is not reentrant.
+/// Runs one step with editing on and switches it off again if it was off.
 Future<T> _whileEditing<T>(MoodleZugang moodle, int course, Future<T> Function(_Page page) step) =>
-    ordnerSperre(_editingLock, () async {
-      var page = await _page(moodle, course);
-      if (page.editing) return step(page);
-      Future<void> edit(int on) async =>
-          moodle.aufrufen(_address(course, '&edit=$on&sesskey=${await moodle.sesskey()}'));
-      await edit(1);
-      try {
-        page = await _page(moodle, course);
-        if (!page.editing) {
-          throw MoodleFehler('Der Bearbeitungsmodus lässt sich in Kurs $course nicht einschalten. Darf dieses Konto '
-              'den Kurs bearbeiten?');
-        }
-        return await step(page);
-      } finally {
-        try {
-          await edit(0);
-        } on MoodleFehler {
-          // Only the display preference of the app's session stays on; the
-          // result or error of the step matters more.
-        }
-      }
-    });
+    whileEditing(moodle, course, (document) => step(_parsePage(moodle, course, document)));
 
 /// Sends one write with editing on. If that cannot be switched on, nothing was
 /// sent, so there is no unclear outcome (E37).
-Future<void> _sendWhileEditing(MoodleZugang moodle, int course, Future<void> Function() send) async {
-  var sending = false;
-  try {
-    await _whileEditing(moodle, course, (_) {
-      sending = true;
-      return send();
-    });
-  } on SitzungAbgelaufen {
-    rethrow;
-  } on SsoSitzungAbgelaufen {
-    rethrow;
-  } on SchutzPruefung {
-    rethrow;
-  } on MoodleFehler catch (e) {
-    if (sending) rethrow;
-    throw FormularAbgelehnt(e.meldung);
-  }
-}
+Future<void> _sendWhileEditing(MoodleZugang moodle, int course, Future<void> Function() send) =>
+    sendWhileEditing(moodle, course, send);
 
 Future<bool> _addable(MoodleZugang moodle, _Page page) async {
   final answer = await moodle.dienst('core_block_fetch_addable_blocks', {

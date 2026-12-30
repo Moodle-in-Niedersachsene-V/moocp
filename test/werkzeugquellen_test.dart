@@ -118,6 +118,8 @@ const _eingebaut = [
   'galerie_aendern',
   'verteilung_themen_lesen',
   'verteilung_thema_setzen',
+  'mootimeter_lesen',
+  'mootimeter_seite_setzen',
   'bewertungsschema_lesen',
   'bewertungsschema_setzen',
   'abgabebaustein_setzen',

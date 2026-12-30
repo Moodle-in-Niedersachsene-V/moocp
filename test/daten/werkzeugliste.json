@@ -326,7 +326,7 @@
       },
       {
         "name": "aendern",
-        "description": "Schreibt einen gelesenen Ordner zurück (Aktivität, Abschnitt, Buchkapitel, Frage -- der Ordner weiß, was er ist): geänderte <feld>.html, neue oder geänderte Dateien in dateien/ (neue Bilder als src=\"@@PLUGINFILE@@/<name>\", interaktive Elemente als <iframe sandbox=\"allow-scripts\" src=\"@@PLUGINFILE@@/<name>.html\">, ihren Kopf setzt die App), Dateibereiche in bereiche/<feld>/ (hinzufügen, ersetzen, entfernen) und Einstellungen als Parameter. Prüft zuerst, dass Moodle noch den Stand vom Lesen zeigt, zeigt der Lehrkraft in der App eine Änderungsübersicht mit Zeilenvergleich und schreibt nur nach ihrer Freigabe. Danach Rückleseprobe (verified). Bei Ausgang unklar nicht wiederholen, sondern aendern_status mit der Vorgangsnummer aufrufen. Sichtbarkeit: sichtbarkeit_setzen. Gruppenwahl und Bildergalerie: nur Beschreibungstext, gemessene normale Optionen und Voraussetzungen (availabilityconditionsjson) bestehender Aktivitäten; Dateien einer Gruppenwahl ändern Sie in Moodle; Bilder einer Bildergalerie pflegt galerie_aendern. Etherpad Lite: Name, Beschreibung und Gruppenmodus ändern. Beim Abschalten des Gruppenmodus können Gruppen-Pads samt Texten verloren gehen; die App fragt auf jeder Stufe. Pad-Texte bleiben in Moodle. Gerechte Verteilung: Einstellungen am selben Kursmodul pflegen. Themen separat mit verteilung_thema_setzen. Dringende Frage: Aufgabentext in introeditor.html, anonymouspost und authorhide nur auf ausdrücklichen Wunsch ändern. Fragen und Reaktionen bleiben in Moodle. Lernlandkarte: nur Name, Beschreibung und Einstellungen, die Abschlussregel über completion und completiontype (Werte aus einstellungen.json); Bild, Orte und Wege bleiben. Gruppenwahl, nur auf ausdrücklichen Wunsch: einstellungen {\"gruppenauswahl\": [\"<Gruppenname>\", …]} ergänzt Kursgruppen. Die Liste enthält alle bisherigen und die neuen Wahloptionen. {\"gruppenlimits\": {\"<Gruppenname>\": 2}} oder {\"gruppenlimits\": 2} für alle ausgewählten setzt die Obergrenzen; 0 sperrt die Gruppe, wirksam mit limitanswers. Gesamtfeedback eines Tests: einstellungen {\"gesamtfeedback_grenzen\": [\"80%\", \"50%\"]} (Prozent) oder [8, 5] (Punkte), von oben nach unten; [] lässt nur eine Stufe. Zu n Grenzen gehören n+1 Texte feedbacktext[0].html bis feedbacktext[n].html (0 = beste Stufe), neue Dateien einfach anlegen. Antwortoptionen einer Abstimmung: einstellungen {\"antwortoptionen\": [{\"id\": 12, \"text\": \"Neu\", \"obergrenze\": 5}, \"Weitere Option\", {\"id\": 13, \"entfernen\": true}]} (id aus einstellungen.json; nicht genannte Optionen bleiben, die Reihenfolge lässt sich nicht ändern). Entfernen fragt auf jeder Stufe und geht nicht, sobald abgestimmt wurde. Collabora: nur groupmode, groupingid und availabilityconditionsjson bestehender Aktivitäten, keine Texte, Dateien, anderen Einstellungen oder unverändertes Neuspeichern; Optionen frisch aus dem Formular lesen. Gibt es die gewünschte Gruppierung im Kurs nicht, bricht das Werkzeug mit einer Rückfrage ab (gruppierung_anlegen). Aktivitäten einer Art, die moocp nicht kennt (etwa externes Tool): nur einstellungen {\"name\": \"…\"} und {\"groupmode\": \"Keine Gruppen\" | \"Getrennte Gruppen\" | \"Sichtbare Gruppen\"}, über Moodles Einzelaktionen; Texte und alle anderen Einstellungen ändert dort die Lehrkraft in Moodle.",
+        "description": "Schreibt einen gelesenen Ordner zurück (Aktivität, Abschnitt, Buchkapitel, Frage -- der Ordner weiß, was er ist): geänderte <feld>.html, neue oder geänderte Dateien in dateien/ (neue Bilder als src=\"@@PLUGINFILE@@/<name>\", interaktive Elemente als <iframe sandbox=\"allow-scripts\" src=\"@@PLUGINFILE@@/<name>.html\">, ihren Kopf setzt die App), Dateibereiche in bereiche/<feld>/ (hinzufügen, ersetzen, entfernen) und Einstellungen als Parameter. Prüft zuerst, dass Moodle noch den Stand vom Lesen zeigt, zeigt der Lehrkraft in der App eine Änderungsübersicht mit Zeilenvergleich und schreibt nur nach ihrer Freigabe. Danach Rückleseprobe (verified). Bei Ausgang unklar nicht wiederholen, sondern aendern_status mit der Vorgangsnummer aufrufen. Sichtbarkeit: sichtbarkeit_setzen. Gruppenwahl und Bildergalerie: nur Beschreibungstext, gemessene normale Optionen und Voraussetzungen (availabilityconditionsjson) bestehender Aktivitäten; Dateien einer Gruppenwahl ändern Sie in Moodle; Bilder einer Bildergalerie pflegt galerie_aendern. Etherpad Lite: Name, Beschreibung und Gruppenmodus ändern. Beim Abschalten des Gruppenmodus können Gruppen-Pads samt Texten verloren gehen; die App fragt auf jeder Stufe. Pad-Texte bleiben in Moodle. Gerechte Verteilung: Einstellungen am selben Kursmodul pflegen. Themen separat mit verteilung_thema_setzen. Mootimeter: Name und Beschreibung am Kursmodul pflegen. Seiten separat mit mootimeter_seite_setzen. Dringende Frage: Aufgabentext in introeditor.html, anonymouspost und authorhide nur auf ausdrücklichen Wunsch ändern. Fragen und Reaktionen bleiben in Moodle. Lernlandkarte: nur Name, Beschreibung und Einstellungen, die Abschlussregel über completion und completiontype (Werte aus einstellungen.json); Bild, Orte und Wege bleiben. Gruppenwahl, nur auf ausdrücklichen Wunsch: einstellungen {\"gruppenauswahl\": [\"<Gruppenname>\", …]} ergänzt Kursgruppen. Die Liste enthält alle bisherigen und die neuen Wahloptionen. {\"gruppenlimits\": {\"<Gruppenname>\": 2}} oder {\"gruppenlimits\": 2} für alle ausgewählten setzt die Obergrenzen; 0 sperrt die Gruppe, wirksam mit limitanswers. Gesamtfeedback eines Tests: einstellungen {\"gesamtfeedback_grenzen\": [\"80%\", \"50%\"]} (Prozent) oder [8, 5] (Punkte), von oben nach unten; [] lässt nur eine Stufe. Zu n Grenzen gehören n+1 Texte feedbacktext[0].html bis feedbacktext[n].html (0 = beste Stufe), neue Dateien einfach anlegen. Antwortoptionen einer Abstimmung: einstellungen {\"antwortoptionen\": [{\"id\": 12, \"text\": \"Neu\", \"obergrenze\": 5}, \"Weitere Option\", {\"id\": 13, \"entfernen\": true}]} (id aus einstellungen.json; nicht genannte Optionen bleiben, die Reihenfolge lässt sich nicht ändern). Entfernen fragt auf jeder Stufe und geht nicht, sobald abgestimmt wurde. Collabora: nur groupmode, groupingid und availabilityconditionsjson bestehender Aktivitäten, keine Texte, Dateien, anderen Einstellungen oder unverändertes Neuspeichern; Optionen frisch aus dem Formular lesen. Gibt es die gewünschte Gruppierung im Kurs nicht, bricht das Werkzeug mit einer Rückfrage ab (gruppierung_anlegen). Aktivitäten einer Art, die moocp nicht kennt (etwa externes Tool): nur einstellungen {\"name\": \"…\"} und {\"groupmode\": \"Keine Gruppen\" | \"Getrennte Gruppen\" | \"Sichtbare Gruppen\"}, über Moodles Einzelaktionen; Texte und alle anderen Einstellungen ändert dort die Lehrkraft in Moodle.",
         "inputSchema": {
           "type": "object",
           "properties": {
@@ -493,7 +493,7 @@
       },
       {
         "name": "aktivitaet_anlegen",
-        "description": "Legt eine Aktivität an: page (Textseite), label (Textfeld), assign (Aufgabe), folder (Verzeichnis), subsection (Unterabschnitt), book (Buch), quiz (Test), qbank (Fragensammlung), checklist (Fortschrittsliste), wiki (Wiki), board (Board), kanban (Kanban-Board), url (Link), resource (Datei), subcourse (Unterkurs), questionnaire (Befragung), choice (Abstimmung), feedback (Feedback), forum (Forum), glossary (Glossar), h5pactivity (H5P-Aktivität), scorm (Lernpaket), lesson (Lektion), workshop (Workshop), data (Datenbank), learningmap (Lernlandkarte), choicegroup (Gruppenwahl), collabora (Collabora), lightboxgallery (Bildergalerie), etherpadlite (Etherpad Lite), hotquestion (Dringende Frage), ratingallocate (Gerechte Verteilung). Inhalt aus einem Ordner im Arbeitsordner (optional; Textseite und Textfeld brauchen ihn): <feld>.html (Textseite: page.html; sonst introeditor.html für die Beschreibung, Aufgabe zusätzlich activityeditor.html für die Arbeitsanweisungen), eingebundene Bilder in dateien/ als src=\"@@PLUGINFILE@@/<name>\" (interaktive Elemente als <iframe sandbox=\"allow-scripts\" src=\"@@PLUGINFILE@@/<name>.html\">, ihren Kopf setzt die App), Dateibereiche in bereiche/<feld>/ (Verzeichnis: bereiche/files/, Aufgabe: bereiche/introattachments/, Datei: bereiche/files/, H5P: genau eine .h5p in bereiche/packagefile/, Pflicht, Lernpaket (scorm): genau eine .zip in bereiche/packagefile/, Pflicht, nur mit code_ausnahme). Eine Fragensammlung (qbank) legt Moodle immer im allgemeinen Abschnitt an, einerlei welcher angegeben ist. Ein Unterkurs (subcourse) verlangt seinen Zielkurs als einstellungen {\"refcourse\": {\"kurs\": 12, \"name\": \"Kursname\"}}, Nummer und Name wie in meine_kurse. Einstellungen wie Fristen als Parameter (Schlüssel: nach dem Anlegen in einstellungen.json; Pflichtangaben eines Typs meldet Moodle). Legt verborgen an, sichtbar nur nach Freigabe in der App. In einem verborgenen Abschnitt folgt die Aktivität ohne Angabe zu sichtbar dem Abschnitt und erscheint mit ihm; Lehrermaterial (Lösungen, Lehrerhandreichung, SchuCu-Tabelle, _Lehrerdateien) dort immer mit sichtbar: false anlegen. Eine Befragung wird anonym angelegt (respondenttype: anonymous), wenn einstellungen nichts anderes sagt; Fragen: befragung_aendern. Eine Gruppenwahl braucht einstellungen.gruppenauswahl mit den Namen vorhandener Kursgruppen. Genannte Obergrenzen als gruppenlimits je Gruppenname oder eine Zahl für alle, wirksam mit limitanswers. Liest die ausgewählten Gruppen und Obergrenzen zurück. Eine Bildergalerie wird nur verborgen angelegt, mit Beschreibung und Anzeigeoptionen aus dem Formular. Kommentare, öffentlicher Zugriff und RSS setzt die App auf Nein, soweit angeboten, und liest die Werte zurück. Galeriebilder pflegt anschließend galerie_aendern. Bildergalerie und Collabora legt die App auch in einem verborgenen Abschnitt einzeln verborgen an. Collabora wird nur verborgen angelegt und braucht genau eine Vorlagendatei in bereiche/initialfile_filemanager/ im Arbeitsordner. Die App wählt den Upload und vergleicht Namen und Bytes der gespeicherten Vorlage. Etherpad Lite wird verborgen angelegt, mit Name, optionaler Beschreibung (introeditor.html) und auf Wunsch Gruppenmodus (groupmode). Für den Rest gelten Moodle-Vorgaben. Rücklesen im Bearbeitungsformular. Gerechte Verteilung (ratingallocate) braucht einstellungen.strategy und die Wahlfristen accesstimestart und accesstimestop (JJJJ-MM-TT HH:MM nach Moodle-Uhrzeit). Automatische Zuteilung (runalgorithmbycron) bei der Anlage nur auf ausdrücklichen Wunsch. Themen danach mit verteilung_thema_setzen. Dringende Frage (hotquestion): Aufgabentext als Beschreibung in introeditor.html. Anonyme Beiträge (anonymouspost) und ausgeblendete Autorennamen (authorhide) nur auf ausdrücklichen Wunsch einschalten. Rücklesen im Bearbeitungsformular. Mit einrueckung (0 oder 1) rückt es die neue Aktivität direkt danach ein (ohne eigene Freigabe). Test mit mehreren Stufen Gesamtfeedback: einstellungen {\"gesamtfeedback_grenzen\": [\"80%\", \"50%\"]} und im Ordner feedbacktext[0].html bis feedbacktext[2].html (siehe aendern). Abstimmung: einstellungen {\"antwortoptionen\": [\"Ja\", \"Nein\"]}, mit Obergrenze {\"text\": \"Ja\", \"obergrenze\": 5} (wirksam mit limitanswers); Zeitraum timeopen und timeclose. Feedback: die Seite nach der Abgabe als page_after_submit_editor.html; die Fragen danach mit feedback_aendern. Lektion (lesson): die Aktivität und ihre Einstellungen, verlinkte Datei in bereiche/mediafile/; die Seiten danach mit lektion_aendern. Workshop: Anweisungen als instructauthorseditor.html, instructreviewerseditor.html und conclusioneditor.html; Phase wechseln und Beurteilungsbogen einrichten bleiben in Moodle, auf der Seite des Workshops. Datenbank (data): die Aktivität und ihre Einstellungen; Felder und Vorlagen danach mit datenbank_aendern. Lernlandkarten werden aus dem nativen Formular angelegt. Der Ordner braucht dafür lernlandkarte.json (ohne sie wird nichts angelegt): breite 800, orte (1–64, id p<Nummer>, x 0–800, y 0 bis zur Höhe des Bilds bei Breite 800, optional titel, beschriftung {dx, dy}, startort, zielort, ziel {cmid, name}: eine Aktivität desselben Kurses mit ihrem Namen wie in Moodle) und wege (von/nach, optional bogen {x, y}), dazu optional farben, anzeige und alternativtext (Einzelheiten: Skill moodle, references/lernlandkarte.md); SVG und placestore erzeugt die App; die Karte entsteht gleich mit den genannten Zielen (verborgen, Freigabe nur bei „alle“). Das Hintergrundbild (PNG, JPG oder SVG) liegt dann in bereiche/backgroundfile/. Eine vorhandene Karte ändert lernlandkarte_aendern, einzelne Ortsziele auch lernlandkarte_verknuepfungen_setzen. Liest danach Name, Kurs, Sichtbarkeit und Kartendaten zurück.",
+        "description": "Legt eine Aktivität an: page (Textseite), label (Textfeld), assign (Aufgabe), folder (Verzeichnis), subsection (Unterabschnitt), book (Buch), quiz (Test), qbank (Fragensammlung), checklist (Fortschrittsliste), wiki (Wiki), board (Board), kanban (Kanban-Board), url (Link), resource (Datei), subcourse (Unterkurs), questionnaire (Befragung), choice (Abstimmung), feedback (Feedback), forum (Forum), glossary (Glossar), h5pactivity (H5P-Aktivität), scorm (Lernpaket), lesson (Lektion), workshop (Workshop), data (Datenbank), learningmap (Lernlandkarte), choicegroup (Gruppenwahl), collabora (Collabora), lightboxgallery (Bildergalerie), etherpadlite (Etherpad Lite), hotquestion (Dringende Frage), ratingallocate (Gerechte Verteilung), mootimeter (Mootimeter). Inhalt aus einem Ordner im Arbeitsordner (optional; Textseite und Textfeld brauchen ihn): <feld>.html (Textseite: page.html; sonst introeditor.html für die Beschreibung, Aufgabe zusätzlich activityeditor.html für die Arbeitsanweisungen), eingebundene Bilder in dateien/ als src=\"@@PLUGINFILE@@/<name>\" (interaktive Elemente als <iframe sandbox=\"allow-scripts\" src=\"@@PLUGINFILE@@/<name>.html\">, ihren Kopf setzt die App), Dateibereiche in bereiche/<feld>/ (Verzeichnis: bereiche/files/, Aufgabe: bereiche/introattachments/, Datei: bereiche/files/, H5P: genau eine .h5p in bereiche/packagefile/, Pflicht, Lernpaket (scorm): genau eine .zip in bereiche/packagefile/, Pflicht, nur mit code_ausnahme). Eine Fragensammlung (qbank) legt Moodle immer im allgemeinen Abschnitt an, einerlei welcher angegeben ist. Ein Unterkurs (subcourse) verlangt seinen Zielkurs als einstellungen {\"refcourse\": {\"kurs\": 12, \"name\": \"Kursname\"}}, Nummer und Name wie in meine_kurse. Einstellungen wie Fristen als Parameter (Schlüssel: nach dem Anlegen in einstellungen.json; Pflichtangaben eines Typs meldet Moodle). Legt verborgen an, sichtbar nur nach Freigabe in der App. In einem verborgenen Abschnitt folgt die Aktivität ohne Angabe zu sichtbar dem Abschnitt und erscheint mit ihm; Lehrermaterial (Lösungen, Lehrerhandreichung, SchuCu-Tabelle, _Lehrerdateien) dort immer mit sichtbar: false anlegen. Eine Befragung wird anonym angelegt (respondenttype: anonymous), wenn einstellungen nichts anderes sagt; Fragen: befragung_aendern. Eine Gruppenwahl braucht einstellungen.gruppenauswahl mit den Namen vorhandener Kursgruppen. Genannte Obergrenzen als gruppenlimits je Gruppenname oder eine Zahl für alle, wirksam mit limitanswers. Liest die ausgewählten Gruppen und Obergrenzen zurück. Eine Bildergalerie wird nur verborgen angelegt, mit Beschreibung und Anzeigeoptionen aus dem Formular. Kommentare, öffentlicher Zugriff und RSS setzt die App auf Nein, soweit angeboten, und liest die Werte zurück. Galeriebilder pflegt anschließend galerie_aendern. Bildergalerie und Collabora legt die App auch in einem verborgenen Abschnitt einzeln verborgen an. Collabora wird nur verborgen angelegt und braucht genau eine Vorlagendatei in bereiche/initialfile_filemanager/ im Arbeitsordner. Die App wählt den Upload und vergleicht Namen und Bytes der gespeicherten Vorlage. Etherpad Lite wird verborgen angelegt, mit Name, optionaler Beschreibung (introeditor.html) und auf Wunsch Gruppenmodus (groupmode). Für den Rest gelten Moodle-Vorgaben. Rücklesen im Bearbeitungsformular. Gerechte Verteilung (ratingallocate) braucht einstellungen.strategy und die Wahlfristen accesstimestart und accesstimestop (JJJJ-MM-TT HH:MM nach Moodle-Uhrzeit). Automatische Zuteilung (runalgorithmbycron) bei der Anlage nur auf ausdrücklichen Wunsch. Themen danach mit verteilung_thema_setzen. Dringende Frage (hotquestion): Aufgabentext als Beschreibung in introeditor.html. Anonyme Beiträge (anonymouspost) und ausgeblendete Autorennamen (authorhide) nur auf ausdrücklichen Wunsch einschalten. Rücklesen im Bearbeitungsformular. Mootimeter (mootimeter): Aktivität mit Name und optionaler Beschreibung anlegen; Seiten danach mit mootimeter_seite_setzen (verborgen, anonym als Vorgabe). Mit einrueckung (0 oder 1) rückt es die neue Aktivität direkt danach ein (ohne eigene Freigabe). Test mit mehreren Stufen Gesamtfeedback: einstellungen {\"gesamtfeedback_grenzen\": [\"80%\", \"50%\"]} und im Ordner feedbacktext[0].html bis feedbacktext[2].html (siehe aendern). Abstimmung: einstellungen {\"antwortoptionen\": [\"Ja\", \"Nein\"]}, mit Obergrenze {\"text\": \"Ja\", \"obergrenze\": 5} (wirksam mit limitanswers); Zeitraum timeopen und timeclose. Feedback: die Seite nach der Abgabe als page_after_submit_editor.html; die Fragen danach mit feedback_aendern. Lektion (lesson): die Aktivität und ihre Einstellungen, verlinkte Datei in bereiche/mediafile/; die Seiten danach mit lektion_aendern. Workshop: Anweisungen als instructauthorseditor.html, instructreviewerseditor.html und conclusioneditor.html; Phase wechseln und Beurteilungsbogen einrichten bleiben in Moodle, auf der Seite des Workshops. Datenbank (data): die Aktivität und ihre Einstellungen; Felder und Vorlagen danach mit datenbank_aendern. Lernlandkarten werden aus dem nativen Formular angelegt. Der Ordner braucht dafür lernlandkarte.json (ohne sie wird nichts angelegt): breite 800, orte (1–64, id p<Nummer>, x 0–800, y 0 bis zur Höhe des Bilds bei Breite 800, optional titel, beschriftung {dx, dy}, startort, zielort, ziel {cmid, name}: eine Aktivität desselben Kurses mit ihrem Namen wie in Moodle) und wege (von/nach, optional bogen {x, y}), dazu optional farben, anzeige und alternativtext (Einzelheiten: Skill moodle, references/lernlandkarte.md); SVG und placestore erzeugt die App; die Karte entsteht gleich mit den genannten Zielen (verborgen, Freigabe nur bei „alle“). Das Hintergrundbild (PNG, JPG oder SVG) liegt dann in bereiche/backgroundfile/. Eine vorhandene Karte ändert lernlandkarte_aendern, einzelne Ortsziele auch lernlandkarte_verknuepfungen_setzen. Liest danach Name, Kurs, Sichtbarkeit und Kartendaten zurück.",
         "inputSchema": {
           "type": "object",
           "properties": {
@@ -540,7 +540,8 @@
                 "lightboxgallery",
                 "etherpadlite",
                 "hotquestion",
-                "ratingallocate"
+                "ratingallocate",
+                "mootimeter"
               ]
             },
             "name": {
@@ -4380,6 +4381,107 @@
         },
         "annotations": {
           "title": "Thema der Gerechten Verteilung pflegen",
+          "readOnlyHint": false,
+          "destructiveHint": true,
+          "idempotentHint": false,
+          "openWorldHint": false
+        },
+        "execution": {
+          "taskSupport": "forbidden"
+        }
+      },
+      {
+        "name": "mootimeter_lesen",
+        "description": "Liest die Seiten eines Mootimeters (Nummer, Modus, Sichtbarkeit, Frage, Anonymmodus, Darstellung, max. Antworten und Antwortoptionen) im Bearbeitungsmodus – nie Antworten, Ergebnisse oder Namen von Lernenden. Mit seite wird nur diese eine Seite gelesen. Nur lesen.",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "cmid": {
+              "description": "Aktivität: cmid, die Zahl hinter mod/<typ>/view.php?id= (oder aus kurs_uebersicht)",
+              "type": "integer"
+            },
+            "seite": {
+              "description": "Seitennummer (pageid) aus mootimeter_lesen",
+              "type": "integer"
+            }
+          },
+          "required": [
+            "cmid"
+          ]
+        },
+        "annotations": {
+          "title": "Mootimeter-Seiten lesen",
+          "readOnlyHint": true,
+          "destructiveHint": false,
+          "idempotentHint": false,
+          "openWorldHint": false
+        },
+        "execution": {
+          "taskSupport": "forbidden"
+        }
+      },
+      {
+        "name": "mootimeter_seite_setzen",
+        "description": "Legt eine neue Mootimeter-Seite (verborgen) an, wenn seite fehlt, oder ändert eine bestehende Seite. modus: poll (Echtzeitbefragung). Neue Seiten bleiben verborgen und anonym (anonym: true als Vorgabe); Ergebnisfreigabe bleibt aus – die Lehrkraft schaltet sie im Unterricht in Moodle frei. Bei poll sind für eine neue Seite mindestens 2 optionen nötig; bestehende Optionen werden nicht gelöscht. Nach der ersten Antwort ist der Anonymmodus im Plugin festgeschrieben. verified stammt aus der Rückleseprobe.",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "cmid": {
+              "description": "Aktivität: cmid, die Zahl hinter mod/<typ>/view.php?id= (oder aus kurs_uebersicht)",
+              "type": "integer"
+            },
+            "name": {
+              "description": "Der Name, wie er jetzt in Moodle steht (aus kurs_uebersicht). Passt er nicht zur Nummer, bricht das Werkzeug ab, bevor etwas geschieht.",
+              "type": "string"
+            },
+            "seite": {
+              "description": "Seitennummer (pageid) aus mootimeter_lesen",
+              "type": "integer"
+            },
+            "modus": {
+              "description": "Modus der Seite: poll (Echtzeitbefragung)",
+              "type": "string"
+            },
+            "frage": {
+              "description": "Fragetext (reiner Text, ohne HTML)",
+              "type": "string"
+            },
+            "anonym": {
+              "description": "Anonyme Teilnahme (Vorgabe: true; nach erster Antwort im Plugin fix)",
+              "type": "boolean"
+            },
+            "optionen": {
+              "description": "Antwortoptionen für poll (bei neuer Seite mindestens 2; bestehende werden aktualisiert, zusätzliche angehängt, keine gelöscht)",
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "text": {
+                    "description": "Text der Antwortoption (reiner Text)",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "text"
+                ]
+              }
+            },
+            "darstellung": {
+              "description": "Diagrammart für poll: saeulen, balken oder torte",
+              "type": "string"
+            },
+            "max_antworten": {
+              "description": "Maximale Antworten pro Person für poll (0 = unbegrenzt, Vorgabe: 1)",
+              "type": "integer"
+            }
+          },
+          "required": [
+            "cmid",
+            "name"
+          ]
+        },
+        "annotations": {
+          "title": "Mootimeter-Seite einrichten",
           "readOnlyHint": false,
           "destructiveHint": true,
           "idempotentHint": false,

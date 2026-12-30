@@ -1267,6 +1267,13 @@ final List<_Fall> _gute = [
     ]),
     r'OK --',
   ),
+  (
+    'a Mootimeter draft works without a description folder',
+    (o) => _weitere(o, [
+      ('zz-mootimeter', 'mootimeter', 'Stimmungsbild zum Einstieg', {}, {}),
+    ]),
+    r'OK --',
+  ),
   ('alle weiteren Aktivitäten', (o) => _weitere(o, _alleWeiteren), r'OK -- 26 Aktivitäten, 26 davon'),
   (
     'a Hot Question draft can include its prompt in the description',

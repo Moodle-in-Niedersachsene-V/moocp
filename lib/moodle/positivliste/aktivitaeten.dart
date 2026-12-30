@@ -30,7 +30,14 @@ const Set<String> schreibbareModule = {
 };
 
 /// Existing activities whose form is saved only for descriptions and settings.
-const Set<String> optionsModule = {'choicegroup', 'lightboxgallery', 'etherpadlite', 'hotquestion', 'ratingallocate'};
+const Set<String> optionsModule = {
+  'choicegroup',
+  'lightboxgallery',
+  'etherpadlite',
+  'hotquestion',
+  'ratingallocate',
+  'mootimeter',
+};
 
 /// Module whose existing forms can be saved for group settings (E33).
 const Set<String> nurGruppenModule = {'collabora'};
@@ -46,6 +53,7 @@ const Set<String> anlegbareModule = {
   'etherpadlite',
   'hotquestion',
   'ratingallocate',
+  'mootimeter',
 };
 
 final List<Erlaubt> aktivitaetRegeln = List.unmodifiable([

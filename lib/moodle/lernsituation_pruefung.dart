@@ -271,6 +271,7 @@ const weitereTypen = {
   'etherpadlite',
   'hotquestion',
   'ratingallocate',
+  'mootimeter',
   'feedback',
   'forum',
   'glossary',

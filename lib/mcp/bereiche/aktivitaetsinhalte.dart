@@ -12,6 +12,7 @@ import '../../moodle/fortschrittsliste.dart';
 import '../../moodle/lightbox_gallery.dart';
 import '../../moodle/wiki.dart';
 import '../werkzeug_bereich.dart';
+import 'mootimeter.dart';
 import 'ratingallocate.dart';
 
 /// Meldet die Werkzeuge für Fortschrittsliste, Wiki, Board, Kanban, Befragung
@@ -408,6 +409,7 @@ void aktivitaetsinhalteRegistrieren(WerkzeugBereich bereich) {
   );
 
   ratingallocateRegistrieren(bereich);
+  mootimeterRegistrieren(bereich);
 
   aufrufe.registrieren(
     server,

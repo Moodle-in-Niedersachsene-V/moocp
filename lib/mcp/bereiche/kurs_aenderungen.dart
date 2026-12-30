@@ -110,6 +110,7 @@ void kursAenderungenRegistrieren(
             'Beim Abschalten des Gruppenmodus können Gruppen-Pads samt Texten verloren gehen; die App fragt auf jeder Stufe. '
             'Pad-Texte bleiben in Moodle. '}'
         '${missing.contains('ratingallocate') ? '' : 'Gerechte Verteilung: Einstellungen am selben Kursmodul pflegen. Themen separat mit verteilung_thema_setzen. '}'
+        '${missing.contains('mootimeter') ? '' : 'Mootimeter: Name und Beschreibung am Kursmodul pflegen. Seiten separat mit mootimeter_seite_setzen. '}'
         '${missing.contains('hotquestion') ? '' : 'Dringende Frage: Aufgabentext in introeditor.html, '
             'anonymouspost und authorhide nur auf ausdrücklichen Wunsch ändern. Fragen und Reaktionen bleiben in Moodle. '}'
         '${missing.contains('learningmap') ? '' : 'Lernlandkarte: nur Name, Beschreibung und Einstellungen, die Abschlussregel '
@@ -387,6 +388,7 @@ void kursAenderungenRegistrieren(
         '${missing.contains('hotquestion') ? '' : 'Dringende Frage (hotquestion): Aufgabentext als Beschreibung in introeditor.html. '
             'Anonyme Beiträge (anonymouspost) und ausgeblendete Autorennamen (authorhide) nur auf ausdrücklichen Wunsch einschalten. '
             'Rücklesen im Bearbeitungsformular. '}'
+        '${missing.contains('mootimeter') ? '' : 'Mootimeter (mootimeter): Aktivität mit Name und optionaler Beschreibung anlegen; Seiten danach mit mootimeter_seite_setzen (verborgen, anonym als Vorgabe). '}'
         'Mit einrueckung (0 oder 1) rückt es die neue Aktivität direkt danach ein (ohne eigene Freigabe). $quizHint$choiceHint$feedbackHint$lessonHint$workshopHint$databaseHint${learningmapHint}Liest danach Name, Kurs, Sichtbarkeit und Kartendaten zurück.',
     parameter: {
       'kurs': kursSchema,

@@ -706,6 +706,15 @@ Moodle nach Wahlende automatisch zuteilen soll (`runalgorithmbycron`, Vorgabe
 aus). Themen und Kapazitäten pflegst du danach mit `verteilung_thema_setzen`.
 Die Lehrkraft veröffentlicht die Zuteilung in Moodle.
 
+Mootimeter (`mootimeter`) bietest du als Option an, wenn nach Mootimeter,
+Mentimeter, einer Echtzeitbefragung, Live-Umfrage oder schnellen Umfrage
+gefragt wird (sofern die Instanz das Modul anbietet). Unterstützte Modi nennt
+`mootimeter_lesen` (`unterstuetzte_modi`, aktuell `poll` für Echtzeitbefragung).
+Lege die Aktivität mit `aktivitaet_anlegen` an und richte die Seiten danach mit
+`mootimeter_seite_setzen` ein (`references/bearbeiten.md`): neue Seiten bleiben
+verborgen und anonym (Vorgabe); Seitenfreigabe und Ergebnisanzeige steuert die
+Lehrkraft im Unterricht in Moodle.
+
 Dringende Frage (`hotquestion`) legst du mit dem Aufgabentext in der
 Beschreibung an. Den Aufgabentext kannst du später am selben Kursmodul pflegen.
 Für die Optionen zur Namensanzeige lies `references/bearbeiten.md`.

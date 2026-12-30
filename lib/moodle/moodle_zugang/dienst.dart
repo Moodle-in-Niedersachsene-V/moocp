@@ -4,6 +4,7 @@
 import 'dart:convert';
 
 import '../moodle_antwort.dart';
+import '../mootimeter_filter.dart';
 import '../positivliste/dienste.dart' as moodle_dienste;
 import '../positivliste/kursbadges.dart';
 import 'sitzung.dart';
@@ -173,6 +174,9 @@ class MoodleDienst {
               if (w is Map) '${w['warningcode']}',
           ];
         }
+        final filteredMootimeter =
+            filterMootimeterServiceResponse(name, eintrag['data']);
+        if (filteredMootimeter != null) return filteredMootimeter;
         return eintrag['data'];
       }
       final code = fehler?['errorcode'] is String ? fehler!['errorcode'] as String : null;

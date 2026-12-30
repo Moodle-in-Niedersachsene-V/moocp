@@ -16,7 +16,7 @@ String? ordnerLimitHinweis(String? modul, Map<String, Object?> einstellungen, Fe
   if (modul == 'choice' && (einstellungen.containsKey(choiceOptionsKey) || einstellungen.containsKey('limitanswers'))) {
     return choiceLimitHint(nachher);
   }
-  return modul == 'choicegroup' ? gruppenlimitHinweis(einstellungen, nachher) : null;
+  return modul == 'choicegroup' ? groupLimitHint(einstellungen, nachher) : null;
 }
 
 // Auch unreferenzierte Dateien prüfen: Ein Galerie-Upload darf nicht als

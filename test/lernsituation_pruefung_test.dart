@@ -1097,7 +1097,7 @@ final List<_Fall> _faelle = [
   ('Unterkurs ohne Zielkurs', _eineWeitere(6, typ: 'subcourse'), r'Unterkurs ohne Zielkurs'),
   ('Abstimmung ohne Antwortoptionen', _eineWeitere(6, typ: 'choice'), r'Abstimmung ohne Antwortoptionen'),
   (
-    'Gruppenwahl ohne Gruppenauswahl',
+    'group choice without a group selection',
     (o) => _weitere(o, [('zz-gruppenwahl', 'choicegroup', 'Projektgruppe wählen', {}, {})]),
     r'Gruppenwahl ohne Gruppenauswahl',
   ),
@@ -1212,7 +1212,7 @@ final List<_Fall> _gute = [
     r'OK --',
   ),
   (
-    'Gruppenwahl mit vorhandenen Gruppen im Plan ohne Ordner',
+    'group choice with existing groups in a draft without a folder',
     (o) => _weitere(o, [
       ('zz-gruppenwahl', 'choicegroup', 'Projektgruppe wählen', {}, {
         'einstellungen': {'gruppenauswahl': ['Gruppe A', 'Gruppe B']},

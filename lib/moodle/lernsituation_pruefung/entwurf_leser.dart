@@ -213,9 +213,9 @@ class PruefEntwurfLeser {
     if (typ == 'choice' && !(optionen is List && optionen.isNotEmpty)) {
       befund(wo, 'Abstimmung ohne Antwortoptionen: "einstellungen": {"antwortoptionen": ["Ja", "Nein"]}');
     }
-    final gruppen = einst['gruppenauswahl'];
+    final groups = einst['gruppenauswahl'];
     if (typ == 'choicegroup' &&
-        !(gruppen is List && gruppen.isNotEmpty && gruppen.every((g) => g is String && g.trim().isNotEmpty))) {
+        !(groups is List && groups.isNotEmpty && groups.every((group) => group is String && group.trim().isNotEmpty))) {
       befund(wo, 'Gruppenwahl ohne Gruppenauswahl: "einstellungen": {"gruppenauswahl": ["Gruppe A", "Gruppe B"]}');
     }
     if (d == null) return;

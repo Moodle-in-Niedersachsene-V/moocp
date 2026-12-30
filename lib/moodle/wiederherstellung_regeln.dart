@@ -832,8 +832,7 @@ class LoeschHinweis {
   /// Beiträge, Versuche oder Bewertungen von Lernenden enthalten.
   final bool lernendendaten;
 
-  /// moocp unterstützt die Art nicht (kann sie weder anlegen noch ändern):
-  /// Ihren Inhalt kann die Lehrkraft in moocp nicht ansehen.
+  /// The type is outside the list of activities moocp can create.
   final bool nichtUnterstuetzt;
 
   bool get auffaellig => lernendendaten || nichtUnterstuetzt;
@@ -845,9 +844,8 @@ class LoeschHinweis {
       ].join('; ');
 }
 
-/// Bewertet die Art einer Aktivität für die Löschliste. „Unterstützt" sind die
-/// Arten, die moocp anlegen und ändern kann ([anlegbareArten]); die nur in
-/// Teilen änderbaren zeigen ihren Inhalt nicht.
+/// Flags activity types outside [anlegbareArten] in the deletion list.
+/// A type can be creatable even if editing it is restricted.
 LoeschHinweis loeschHinweis(String modul) => LoeschHinweis(
       lernendendaten: !_nurInhalte(modul),
       nichtUnterstuetzt: !anlegbareArten.contains(modul),

@@ -29,7 +29,7 @@ const Set<String> schreibbareModule = {
   'data',
 };
 
-/// Bestehende Formulare nur für Beschreibung und Einstellungen speichern.
+/// Existing activities whose form is saved only for descriptions and settings.
 const Set<String> optionsModule = {'choicegroup', 'lightboxgallery'};
 
 /// Speichern nur bestehender Formulare, mit Gruppenmodus und Gruppierung (E33).
@@ -101,16 +101,16 @@ final List<Erlaubt> aktivitaetRegeln = List.unmodifiable([
       if (modul == 'learningmap') {
         return wertIn(f, 'placestore') != null && istZahl(update ?? section);
       }
-      final nurGruppen = nurGruppenModule.contains(modul);
-      if (!optionsModule.contains(modul) && !nurGruppen) return false;
+      final groupsOnly = nurGruppenModule.contains(modul);
+      if (!optionsModule.contains(modul) && !groupsOnly) return false;
 
-      const leer = {null, '', '0'};
-      if (!leer.contains(add)) {
+      const unset = {null, '', '0'};
+      if (!unset.contains(add)) {
         return add == modul && anlegbareModule.contains(modul) &&
-            leer.contains(update) && istZahl(section);
+            unset.contains(update) && istZahl(section);
       }
       return istNummer(update) &&
-          (!nurGruppen ||
+          (!groupsOnly ||
               const {'0', '1', '2'}.contains(wertIn(f, 'groupmode')) &&
                   istZahl(wertIn(f, 'groupingid')));
     },

@@ -606,17 +606,17 @@ void main() {
     });
   }
 
-  test('Bildergalerie: Anlegen über MCP bleibt gesperrt', () async {
+  test('an image gallery cannot be created through MCP', () async {
     await starten();
-    final liste = await client.call('tools/list');
-    final tool = (liste['tools'] as List).cast<Map>().singleWhere((t) => t['name'] == 'aktivitaet_anlegen');
-    final arten = ((tool['inputSchema'] as Map)['properties'] as Map)['typ'] as Map;
-    expect(arten['enum'], isNot(contains('lightboxgallery')));
-    final fehler = await client.call('tools/call', {
+    final tools = await client.call('tools/list');
+    final tool = (tools['tools'] as List).cast<Map>().singleWhere((t) => t['name'] == 'aktivitaet_anlegen');
+    final types = ((tool['inputSchema'] as Map)['properties'] as Map)['typ'] as Map;
+    expect(types['enum'], isNot(contains('lightboxgallery')));
+    final error = await client.call('tools/call', {
       'name': 'aktivitaet_anlegen',
       'arguments': {'kurs': 12, 'abschnitt_id': 1, 'typ': 'lightboxgallery', 'name': 'ZZ Probe', 'ordner': 'entwurf'},
     }, -32602);
-    expect(fehler['message'], contains('at typ'));
+    expect(error['message'], contains('at typ'));
     expect(extern.formularSpeicherungen, 0);
   });
 

@@ -38,7 +38,7 @@ export 'formular/gruppenwahl.dart'
         gleicheWahlgruppen,
         gleicheWerte,
         gruppenauswahlSchluessel,
-        gruppenlimitHinweis,
+        groupLimitHint,
         gruppenlimitsSchluessel,
         wahlgruppenWerte;
 export 'formular/lesen.dart'

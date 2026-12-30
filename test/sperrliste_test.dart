@@ -401,7 +401,7 @@ void main() {
     }
   });
 
-  group('Schreibwege für Aktivitäten mit eingeschränktem Ändern (E3)', () {
+  group('write access for activities with restricted editing (E3)', () {
     final z = MoodleZugang(Protokoll());
     final speichern = Uri.parse('https://m.example/course/modedit.php');
     bool post(String modul, {String? update, String? add, String? section}) => z.erlaubt('POST', speichern, [
@@ -414,24 +414,24 @@ void main() {
     ]);
 
     for (final modul in ['choicegroup', 'lightboxgallery']) {
-      test('$modul: Bearbeiten braucht die Nummer einer bestehenden Aktivität', () {
+      test('$modul: editing requires the ID of an existing activity', () {
         expect(post(modul, update: '7'), isTrue);
         expect(post(modul, update: '0'), isFalse, reason: 'update=0 ist kein Bearbeiten');
-        expect(post(modul), isFalse, reason: 'Ohne Anlegen oder Bearbeiten');
+        expect(post(modul), isFalse, reason: 'Neither a creation nor an edit form');
         expect(post(modul, update: 'x'), isFalse);
         expect(post(modul, update: '7', add: modul, section: '0'), isFalse);
       });
     }
 
-    test('Nur Gruppenwahl: natives Anlegen in einem Kursabschnitt', () {
+    test('only group choice can be created through its native form', () {
       expect(post('choicegroup', add: 'choicegroup', section: '0'), isTrue);
       expect(post('choicegroup', add: 'choicegroup', section: '0', update: '0'), isTrue);
       expect(post('choicegroup', add: 'choicegroup'), isFalse);
       expect(post('choicegroup', add: 'lightboxgallery', section: '0'), isFalse);
       for (final modul in ['lightboxgallery', 'collabora']) {
         expect(post(modul, add: modul, section: '0'), isFalse);
-        final neu = speichern.replace(queryParameters: {'add': modul, 'course': '12', 'section': '0'});
-        expect(z.erlaubt('GET', neu), isFalse);
+        final create = speichern.replace(queryParameters: {'add': modul, 'course': '12', 'section': '0'});
+        expect(z.erlaubt('GET', create), isFalse);
       }
     });
 

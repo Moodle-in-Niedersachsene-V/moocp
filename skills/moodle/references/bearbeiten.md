@@ -168,7 +168,7 @@ Bei bestehenden Gruppenwahlen (`choicegroup`) und Bildergalerien (`lightboxgalle
 
 Eine Gruppenwahl legt `aktivitaet_anlegen` verborgen an. Gib in `einstellungen.gruppenauswahl` mindestens eine vorhandene Kursgruppe mit ihrem Namen an, etwa `["Gruppe A", "Gruppe B"]`. Fehlende oder mehrdeutige Namen meldet die App vor dem Speichern. Kläre sie mit der Lehrkraft.
 
-Übernimm Obergrenzen nur aus dem bestätigten Plan. `gruppenlimits` nimmt einzelne Grenzen wie `{"Gruppe A": 4}` oder eine Zahl für alle ausgewählten Gruppen. Die Grenzen wirken mit `limitanswers` auf „Aktivieren“. Bei eingeschalteter Begrenzung lässt eine Gruppe mit dem Speicherwert `0` keinen Beitritt zu. Kläre deshalb die Grenze für jede Gruppe, bevor du die Begrenzung einschaltest. `generallimitation` ist eine Ausfüllhilfe im Browser.
+Übernimm Obergrenzen nur aus dem bestätigten Plan. `gruppenlimits` nimmt einzelne Grenzen wie `{"Gruppe A": 4}` oder eine Zahl für alle ausgewählten Gruppen. Die Grenzen wirken mit `limitanswers` auf „Aktivieren“. Bei aktiver Begrenzung verhindert die Obergrenze `0` einen neuen Beitritt zur Gruppe. Kläre deshalb die Grenze für jede Gruppe, bevor du die Begrenzung einschaltest. `generallimitation` ist eine Ausfüllhilfe im Browser.
 
 Für die Pflege am selben Kursmodul liest du die Gruppenwahl frisch und benutzt `aendern`. Die App lässt Mitgliedschaften unberührt. Für eine Ergänzung enthält `gruppenauswahl` alle bisherigen und die neuen Optionen. Das Formular verrät nicht, ob eine Gruppe bereits gewählt wurde. Deshalb entfernt die App keine bisherige Option. Auswahl und Obergrenzen liest sie zurück.
 
@@ -178,6 +178,7 @@ Für die Pflege am selben Kursmodul liest du die Gruppenwahl frisch und benutzt 
 2. Aktivität übertragen (`uebertragen`), die neue Aktivität im Zielkurs frisch lesen.
 3. Ein `aendern` mit `gruppenauswahl`, `gruppenlimits` (je Gruppenname) und `limitanswers` wie in der Quelle. „ohne Wert“ lässt du bei `gruppenlimits` weg.
 4. Fehlen Gruppen, speichert `aendern` nichts und nennt sie. Frage die Lehrkraft, ob sie angelegt werden sollen (in Moodle von Hand oder mit `gruppierung_anlegen`, das Gruppen nur zusammen mit einer Gruppierung anlegt). Lass keine fehlende Gruppe stillschweigend weg.
+5. Enthält die übertragene Gruppenwahl im Ziel eine zusätzliche Wahloption, bricht `aendern` ab. Soll die Option entfallen, entfernt die Lehrkraft sie im Bearbeitungsformular in Moodle.
 
 #### Bildergalerie (`lightboxgallery`)
 

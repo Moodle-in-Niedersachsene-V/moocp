@@ -419,7 +419,7 @@ void main() {
       ...fields.entries,
     ]);
 
-    for (final modul in ['choicegroup', 'lightboxgallery', 'etherpadlite']) {
+    for (final modul in ['choicegroup', 'lightboxgallery', 'etherpadlite', 'hotquestion']) {
       test('$modul: editing requires the ID of an existing activity', () {
         expect(post(modul, update: '7'), isTrue);
         expect(post(modul, update: '0'), isFalse, reason: 'update=0 ist kein Bearbeiten');
@@ -430,7 +430,7 @@ void main() {
     }
 
     test('native creation is limited to the matching add forms of supported modules', () {
-      for (final modul in ['choicegroup', 'lightboxgallery', 'collabora', 'etherpadlite']) {
+      for (final modul in ['choicegroup', 'lightboxgallery', 'collabora', 'etherpadlite', 'hotquestion']) {
         final fields = switch (modul) {
           'collabora' => {'visible': '0', 'format': 'upload', 'initialfile_filemanager': '91'},
           'lightboxgallery' => {'visible': '0'},
@@ -455,6 +455,14 @@ void main() {
       expect(gesperrt(view), isTrue);
       expect(z.erlaubt('GET', view), isFalse);
       expect(z.erlaubt('GET', speichern.replace(queryParameters: {'update': '7'})), isTrue);
+    });
+
+    test('Hot Question pages with contributions and reactions stay blocked', () {
+      for (final script in ['view.php', 'whovoted.php']) {
+        final page = Uri.parse('https://m.example/mod/hotquestion/$script?id=7');
+        expect(gesperrt(page), isTrue);
+        expect(z.erlaubt('GET', page), isFalse);
+      }
     });
 
     test('Lightbox Gallery pages are restricted to the verified gallery caller (#862)', () {

@@ -184,6 +184,9 @@ final List<RegExp> _gesperrt = [
   // Opening the pad can create an Etherpad author and session. The activity
   // form is under /course/modedit.php, so no plugin page is needed.
   RegExp(r'/mod/etherpadlite/'),
+  // Only the core activity form is needed. Plugin pages contain participants'
+  // questions and reactions. The view can also change the current round.
+  RegExp(r'/mod/hotquestion/'),
   _ueberschreibungsRegel,
   RegExp(r'/mod/quiz/(review|attempt|summary|startattempt|processattempt|comment|reviewquestion)\.php'),
   RegExp(r'/mod/feedback/(show_entries|analysis)\.php'),

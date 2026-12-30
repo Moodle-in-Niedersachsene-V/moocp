@@ -306,7 +306,7 @@ Future<({String text, bool verified, bool executed})> aendernMitAusgang(
         anfrage: (a) async => FreigabeAnfrage(
             testziel: Testziel(kurse: [a.vorab.kurs], loescht: a.entfernt),
           titel: 'Änderung speichern?',
-          punkte: [a.kopf(), ...a.einzelheiten, 'Alles andere bleibt, wie es ist.'],
+          punkte: [a.kopf(), ...a.einzelheiten, if (!a.mayDeleteEtherpadGroupPads) 'Alles andere bleibt, wie es ist.'],
           vergleich: a.vergleich,
           ab: a.loescht ? Bestaetigungen.keine : await fuellenAb(moodle, a.vorab.kurs, [a.cmid]),
         ),

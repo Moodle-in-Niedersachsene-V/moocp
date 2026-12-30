@@ -109,6 +109,8 @@ void kursAenderungenRegistrieren(
         '${missing.contains('etherpadlite') ? '' : 'Etherpad Lite: Name, Beschreibung und Gruppenmodus ändern. '
             'Beim Abschalten des Gruppenmodus können Gruppen-Pads samt Texten verloren gehen; die App fragt auf jeder Stufe. '
             'Pad-Texte bleiben in Moodle. '}'
+        '${missing.contains('hotquestion') ? '' : 'Dringende Frage: Aufgabentext in introeditor.html, '
+            'anonymouspost und authorhide nur auf ausdrücklichen Wunsch ändern. Fragen und Reaktionen bleiben in Moodle. '}'
         '${missing.contains('learningmap') ? '' : 'Lernlandkarte: nur Name, Beschreibung und Einstellungen, die Abschlussregel '
             'über completion und completiontype (Werte aus einstellungen.json); Bild, Orte und Wege bleiben. '}'
         'Gruppenwahl, nur auf ausdrücklichen Wunsch: einstellungen '
@@ -378,6 +380,9 @@ void kursAenderungenRegistrieren(
             'in bereiche/initialfile_filemanager/ im Arbeitsordner. Die App wählt den Upload und vergleicht Namen und Bytes der gespeicherten Vorlage. '}'
         '${missing.contains('etherpadlite') ? '' : 'Etherpad Lite wird verborgen angelegt, mit Name, optionaler Beschreibung (introeditor.html) '
             'und auf Wunsch Gruppenmodus (groupmode). Für den Rest gelten Moodle-Vorgaben. Rücklesen im Bearbeitungsformular. '}'
+        '${missing.contains('hotquestion') ? '' : 'Dringende Frage (hotquestion): Aufgabentext als Beschreibung in introeditor.html. '
+            'Anonyme Beiträge (anonymouspost) und ausgeblendete Autorennamen (authorhide) nur auf ausdrücklichen Wunsch einschalten. '
+            'Rücklesen im Bearbeitungsformular. '}'
         'Mit einrueckung (0 oder 1) rückt es die neue Aktivität direkt danach ein (ohne eigene Freigabe). $quizHint$choiceHint$feedbackHint$lessonHint$workshopHint$databaseHint${learningmapHint}Liest danach Name, Kurs, Sichtbarkeit und Kartendaten zurück.',
     parameter: {
       'kurs': kursSchema,

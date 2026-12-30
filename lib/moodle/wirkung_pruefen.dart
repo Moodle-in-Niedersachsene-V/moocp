@@ -26,12 +26,16 @@ void einstellungenZulassen(String? modul, dom.Element form, Iterable<String> sch
   final ort = url == null
       ? 'Nach dem Anlegen in Moodle selbst: Bearbeitungsformular der Aktivität. Nichts angelegt.'
       : 'In Moodle selbst: Bearbeitungsformular der Aktivität, $url. Nichts gespeichert.';
+  final setupKeys = switch (modul) {
+    'etherpadlite' => {'groupmode', if (url != null) 'name'},
+    'hotquestion' => {'anonymouspost', 'authorhide', if (url != null) 'name'},
+    _ => null,
+  };
   for (final k in schluessel) {
     final wirkung = wirkungVon(art, k);
     final name = '„${zeilen[k]?.label ?? k}" ($k)';
-    if (modul == 'etherpadlite' && !const {'groupmode', 'name'}.contains(k)) {
-      throw MoodleFehler('Etherpad Lite: Die App setzt nur Name, Beschreibung und Gruppenmodus. '
-          'Diese Einstellung bleibt wie in Moodle: $name. $ort');
+    if (setupKeys != null && !setupKeys.contains(k)) {
+      throw MoodleFehler('${art.bezeichnung}: Diese Einstellung bleibt wie in Moodle: $name. $ort');
     }
     if (url != null && wirkung?.wirkung == Wirkung.gesperrt) {
       throw MoodleFehler('Die Einstellung $name setzt die App nicht an einer bestehenden Aktivität: '

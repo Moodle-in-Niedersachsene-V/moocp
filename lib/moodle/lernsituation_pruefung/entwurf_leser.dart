@@ -496,7 +496,7 @@ class PruefEntwurfLeser {
           befund(wo, 'ist kein Blatt und trägt keine Kennung -- der Name sagt, wozu die Aktivität da ist');
         }
       }
-      if (const {'url', 'subcourse', 'choice', 'choicegroup', 'lightboxgallery', 'etherpadlite', 'feedback', 'lesson', 'workshop', 'data'}
+      if (const {'url', 'subcourse', 'choice', 'choicegroup', 'lightboxgallery', 'etherpadlite', 'hotquestion', 'feedback', 'lesson', 'workshop', 'data'}
           .contains(typ) && !pyWahr(o)) {
         weitereAktivitaet(typ, null, e, wo); // Diese Arten brauchen keinen Ordner
         continue;

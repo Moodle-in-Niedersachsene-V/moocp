@@ -699,6 +699,10 @@ Lektion (`lesson`, ihre Seiten mit `lektion_aendern`, `references/bearbeiten.md`
 Lernlandkarte (`learningmap`), die du anlegst und umgestaltest
 (`references/lernlandkarte.md`).
 
+Dringende Frage (`hotquestion`) legst du mit dem Aufgabentext in der
+Beschreibung an. Den Aufgabentext kannst du später am selben Kursmodul pflegen.
+Für die Optionen zur Namensanzeige lies `references/bearbeiten.md`.
+
 Etherpad Lite (`etherpadlite`) legst du verborgen an. Name, Beschreibung und
 Gruppenmodus lassen sich auch am bestehenden Pad ändern. Lies dazu
 `references/bearbeiten.md`.

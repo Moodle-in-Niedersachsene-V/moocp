@@ -142,6 +142,19 @@ Datum nach der Frist.
 Fristen an bestehenden Aufgaben zu ändern trifft Lernende unmittelbar; die
 Freigabe zeigt es, sag es trotzdem vorher im Chat.
 
+### Dringende Frage (`hotquestion`)
+
+Lege die Aktivität mit `aktivitaet_anlegen` an. Der Aufgabentext steht in
+`introeditor.html`. Anonyme Beiträge und das Ausblenden von Autorennamen
+schlägst du im Plan nur auf ausdrücklichen Wunsch der Lehrkraft vor. Das sind
+zwei Entscheidungen. Die eine erlaubt anonyme neue Beiträge, die andere ändert
+die Anzeige der Namen für Lernende auch bei vorhandenen Beiträgen. Bei der
+Anlage sind beide ausgeschaltet, sofern die Lehrkraft nichts anderes wünscht.
+Lies für Änderungen zuerst mit `aktivitaet_lesen` frisch und speichere mit
+`aendern`. Die App liest die Einrichtung aus dem Formular zurück. Die Lehrkraft
+prüft die Namensanzeige vor dem Einsatz in Moodle und sieht Fragen und
+Reaktionen dort.
+
 ### Etherpad Lite (`etherpadlite`)
 
 Lege das Pad mit `aktivitaet_anlegen` verborgen an. Die Beschreibung steht bei

@@ -111,6 +111,17 @@ Wofür welcher Test und welcher Fragetyp taugt, steht im Skill `moodle-fragen` (
 
 **Bewährt für** den Vergleich mehrerer Ansichten, etwa von zwei Musteraufbauten zu demselben Versuch. **Denkbar auch** als Bildstrecke, zu der Lernende im Arbeitsblatt die Arbeitsschritte begründen. **Grenzen:** Die App legt die Galerie mit Beschreibung und Anzeigeoptionen verborgen an (Kommentare, öffentlicher Zugriff und RSS aus, soweit angeboten) und pflegt Bilder aus dem Arbeitsordner, Beschriftungen, Sortierung (`sortby`: Dateiname, Beschriftung oder natürlich; keine freie Einzelreihenfolge) sowie den reinen Betrachtungsmodus über `galerie_lesen` und `galerie_aendern`, solange Kommentare ausgeschaltet sind. Eine eigene Lösch-Operation gibt es nicht; Ersetzen löscht und lädt neu (Schlagwörter gehen verloren). Darstellung und Zugriff prüft die Lehrkraft vor dem Einsatz in Moodle. **Papier und Gerät:** Am Gerät die Bilder betrachten und die Beobachtungen auf einem Arbeitsblatt festhalten. Für eine reine Papierfassung die benötigten Ansichten nummeriert auf das Blatt setzen. **Im Plan** stehen Bildauswahl, Herkunft, Betrachtungsauftrag, Beschriftungen und Sortierung.
 
+### Dringende Frage (`hotquestion`)
+
+**Bewährt für** offene Fragen nach einer Erkundung, die der Kurs sammelt und für
+die nächste Stunde priorisiert. **Denkbar auch** als Fragensammlung zu Beginn
+eines Projekts. **Grenzen:** Die App richtet den Aufgabentext und auf Wunsch die
+Optionen zur Namensanzeige ein. Die Lehrkraft prüft die Anzeige in Moodle vorab
+und sieht die Beiträge dort. **Papier und Gerät:** Fragen zuerst einzeln auf
+Karten notieren, dann pro Tisch die offenen Fragen ins Modul übernehmen und
+am Gerät priorisieren. Ohne Geräte lassen sich die Karten sortieren und mit
+Klebepunkten priorisieren.
+
 ### Etherpad Lite (`etherpadlite`)
 
 **Bewährt für** einen kurzen gemeinsam geschriebenen Text, etwa eine

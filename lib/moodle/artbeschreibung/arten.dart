@@ -13,6 +13,7 @@ import 'gemeinsam.dart';
 import 'glossar.dart';
 import 'gruppen.dart';
 import 'h5p.dart';
+import 'hot_question.dart';
 import 'inhalte.dart';
 import 'lektion.dart';
 import 'lernlandkarte.dart';
@@ -56,6 +57,7 @@ final List<Artbeschreibung> artbeschreibungen = List.unmodifiable([
   collabora,
   bildergalerie,
   etherpad,
+  hotQuestion,
 ]);
 
 /// Null: unbekannte Aktivitätsart.

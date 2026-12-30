@@ -269,6 +269,7 @@ const weitereTypen = {
   'lightboxgallery',
   'collabora',
   'etherpadlite',
+  'hotquestion',
   'feedback',
   'forum',
   'glossary',

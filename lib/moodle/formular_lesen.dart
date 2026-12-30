@@ -201,6 +201,7 @@ class FormularGelesen implements GelesenerStand {
                     'choicegroup' => 'gruppenauswahl ergänzt vorhandene Kursgruppen und gruppenlimits setzt ihre Obergrenzen. Bilder und Dateien ändern Sie in Moodle.',
                     'lightboxgallery' => 'Galeriebilder, Beschriftungen, Sortierung und Betrachtungsmodus pflegen galerie_lesen und galerie_aendern.',
                     'etherpadlite' => 'Die App liest die Einrichtung des Pads. Pad-Texte sehen und bearbeiten Sie in Moodle.',
+                    'hotquestion' => 'Die App liest die Einrichtung. Fragen und Reaktionen sehen Sie in Moodle.',
                     _ => '',
                   }}'
             : 'Prüflücke: Typ „$modul" ändert aendern nur in Gruppenmodus (groupmode), Gruppierung '

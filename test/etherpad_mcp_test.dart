@@ -9,7 +9,7 @@ const _edit = '/course/modedit.php';
 const _view = '/mod/etherpadlite/view.php';
 
 String _groupMode(String value) =>
-    '<div class="fitem" id="fitem_id_groupmode"><label class="col-form-label">Gruppenmodus</label>'
+    '<div class="row fitem" id="fitem_id_groupmode"><label class="col-form-label">Gruppenmodus</label>'
     '<div class="felement" data-fieldtype="select"><select name="groupmode">'
     '<option value="0"${value == '0' ? ' selected' : ''}>Keine Gruppen</option>'
     '<option value="1"${value == '1' ? ' selected' : ''}>Getrennte Gruppen</option>'
@@ -58,6 +58,7 @@ void main() {
     final edit = {'ordner': 'cm-$_cmid', 'einstellungen': {'groupmode': 'Keine Gruppen'}};
     final denied = await app.mitFreigabe('aendern', edit, ja: false);
     expect(denied.anfrage.punkte.join('\n'), allOf(contains(pad), contains('Gruppen-Pads samt ihren Texten')));
+    expect(denied.anfrage.punkte, isNot(contains('Alles andere bleibt, wie es ist.')));
     expect(moodle.schreibversuche, hasLength(1));
     expect(groupMode, '1');
 

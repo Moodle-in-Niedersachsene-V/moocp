@@ -26,12 +26,16 @@ const ratingallocate = Artbeschreibung(
     ),
   },
   muster: {
-    r'^strategyopt\[[a-z]+\]\[[a-zA-Z0-9_]+\]$': Einstellung.personen(
+    r'^strategyopt\[[a-z_]+\]\[[a-zA-Z0-9_]+\]$': Einstellung.personen(
       'Ändert die Regeln des Wahlverfahrens.',
     ),
     r'^completion(vote|allocation)(?:_\w+)?$': Einstellung.personen(
       'Ändert die Regeln für den Aktivitätsabschluss.',
     ),
+  },
+  // Die Zahl der Stufen legt die Beschriftungsfelder an oder entfernt sie.
+  mitgeaendert: {
+    'strategyopt[strategy_lickert][countlickert]': {r'^strategyopt\[strategy_lickert\]\[\d+\]$'},
   },
   inhaltsfelder: {},
   geheim: {},

@@ -1,6 +1,7 @@
 import 'dart:convert';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:moocp/freigabe.dart';
 import 'package:moocp/moodle/moodle_zugang.dart';
 import 'package:moocp/moodle/positivliste/mootimeter.dart';
 import 'package:moocp/moodle/sperrliste.dart';
@@ -493,6 +494,39 @@ void main() {
         ],
       });
       expect(removeError, contains('nicht entfernen'));
+    });
+
+    test('asks even without approvals before answered options get new texts', () async {
+      final server = _MootimeterDouble();
+      server.pages.add(
+        _FakePage(
+          id: 41,
+          tool: 'poll',
+          visible: false,
+          question: 'Frage',
+          anonymous: true,
+          anonymousLocked: true,
+          options: [_FakeOption(201, 'A'), _FakeOption(202, 'B')],
+        ),
+      );
+      final stand = await SchreibPruefstand.starten(server, stufe: Bestaetigungen.keine);
+      addTearDown(stand.stoppen);
+
+      final result = await stand.mitFreigabe(
+        'mootimeter_seite_setzen',
+        {
+          'cmid': _cmid,
+          'name': _name,
+          'seite': 41,
+          'optionen': [
+            {'text': 'B'},
+            {'text': 'A'},
+          ],
+        },
+        ja: false,
+      );
+      expect(result.antwort, isNot(contains('verified: true')));
+      expect(server.pages.single.options.first.text, 'A');
     });
 
     test('reports verified: false if server silently ignores anonymousmode change', () async {

@@ -128,7 +128,8 @@ class _CreationDouble extends MoodleDoppel {
   );
 
   String _fields() =>
-      '${_row('strategy', 'select', _select('strategy', ['yesno', 'order']))}'
+      '${_row('strategy', 'select', _select('strategy', ['strategy_yesno', 'strategy_order']))}'
+      '${_row('strategyopt[strategy_yesno][maxcrossout]', 'text', '<input type="text" name="strategyopt[strategy_yesno][maxcrossout]" value="${saved['strategyopt[strategy_yesno][maxcrossout]'] ?? '0'}">')}'
       '${_select('visible', ['1', '0'])}'
       '${_date('accesstimestart')}${_date('accesstimestop')}${_date('publishdate', optional: true)}'
       '${_row('runalgorithmbycron', 'advcheckbox', _cron())}';
@@ -152,7 +153,8 @@ void main() {
       'typ': 'ratingallocate',
       'name': _name,
       'einstellungen': {
-        'strategy': 'order',
+        'strategy': 'strategy_order',
+        'strategyopt[strategy_yesno][maxcrossout]': '2',
         'accesstimestart': '2027-01-03 08:00',
         'accesstimestop': '2027-01-09 16:00',
       },
@@ -160,7 +162,8 @@ void main() {
     expect(answer, contains('verified: true'));
     expect(moodle.saved, containsPair('runalgorithmbycron', '0'));
     expect(moodle.saved, containsPair('visible', '0'));
-    expect(moodle.saved, containsPair('strategy', 'order'));
+    expect(moodle.saved, containsPair('strategy', 'strategy_order'));
+    expect(moodle.saved, containsPair('strategyopt[strategy_yesno][maxcrossout]', '2'));
     expect(moodle.saved, containsPair('accesstimestart[day]', '3'));
     expect(moodle.saved, containsPair('accesstimestop[day]', '9'));
     expect(moodle.saved, isNot(contains('publishdate[enabled]')));
@@ -229,7 +232,7 @@ void main() {
 
   test('creating an activity needs explicit strategy and valid deadlines and defaults cron off', () {
     const settings = {
-      'strategy': 'order',
+      'strategy': 'strategy_order',
       'accesstimestart': '2027-01-03 08:00',
       'accesstimestop': '2027-01-09 16:00',
     };
@@ -360,7 +363,7 @@ void main() {
         '${_input('instance', '8')}${_input('accesstimestart[year]', '${DateTime.now().year + 1}')}'
         '${_input('accesstimestart[month]', '1')}${_input('accesstimestart[day]', '1')}'
         '${_input('accesstimestart[hour]', '12')}${_input('accesstimestart[minute]', '0')}'
-        '<select name="strategy"><option value="order">Reihenfolge</option></select>';
+        '<select name="strategy"><option value="strategy_order">Reihenfolge</option></select>';
     final app = await SchreibPruefstand.starten(
       moodle,
       stufe: Bestaetigungen.keine,

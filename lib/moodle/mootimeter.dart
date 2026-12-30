@@ -288,6 +288,17 @@ Future<String> writeMootimeterPage(
           ];
   }
 
+  // Answers hang on the option, so a new text or mark reinterprets them.
+  bool reinterpretsAnswers(_ReadState s) {
+    final page = s.page;
+    if (page == null || !page.anonymousLocked || cleanOptions == null) return false;
+    final after = expectedOptions(s);
+    return page.options.indexed.any((o) =>
+        o.$1 < after.length &&
+        (after[o.$1].text != o.$2.text ||
+            (page.tool == 'quiz' && (after[o.$1].isCorrect == true) != (o.$2.isCorrect == true))));
+  }
+
   String expectedQuestion(_ReadState s) =>
       cleanQuestion ?? s.page?.question ?? '';
 
@@ -405,7 +416,9 @@ Future<String> writeMootimeterPage(
           vergleich: const [],
           ab: pageId == null
               ? await fuellenAb(moodle, s.activity.course, [cmid])
-              : Bestaetigungen.mittel,
+              : reinterpretsAnswers(s)
+                  ? Bestaetigungen.keine
+                  : Bestaetigungen.mittel,
           knopf: pageId == null ? 'Anlegen' : 'Speichern',
           ohneEntscheidung: 'wird nichts geändert',
         );

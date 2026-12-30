@@ -1254,6 +1254,19 @@ final List<_Fall> _gute = [
     ]),
     r'OK --',
   ),
+  (
+    'a fair allocation draft includes the strategy and both deadlines',
+    (o) => _weitere(o, [
+      ('zz-wahl', 'ratingallocate', 'Referatsthema wählen', {}, {
+        'einstellungen': {
+          'strategy': 'order',
+          'accesstimestart': '2027-01-03 08:00',
+          'accesstimestop': '2027-01-09 16:00',
+        },
+      }),
+    ]),
+    r'OK --',
+  ),
   ('alle weiteren Aktivitäten', (o) => _weitere(o, _alleWeiteren), r'OK -- 26 Aktivitäten, 26 davon'),
   (
     'a Hot Question draft can include its prompt in the description',

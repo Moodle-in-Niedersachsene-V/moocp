@@ -234,6 +234,11 @@ final Map<(String, String, String), ({int soll, String grund})> _adressbauAusnah
     'uri-bau',
     'Uri(scheme: basis.scheme, host: basis.host, port: basis.hasPort ? basis.port : null, path: pfad)'
   ): (soll: 1, grund: 'Kennung der Instanz samt Basispfad, bindet den Vorgang an sie'),
+  (
+    'ratingallocate_client.dart',
+    'uri-bau',
+    "Uri( path: ratingallocatePath, queryParameters: {'id': '\$cmid', 'action': action, ...extra}, )"
+  ): (soll: 1, grund: 'Baut nur den Moodle-Pfad für die Themenverwaltung; der Transport ergänzt die Instanz'),
   ('wiki.dart', 'resolve', "liste.adresse.resolve('view.php')"): (
     soll: 1,
     grund: 'nur Vergleich, nichts wird gesendet'

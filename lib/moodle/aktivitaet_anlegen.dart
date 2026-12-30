@@ -25,6 +25,7 @@ import 'lernlandkarte_entwurf.dart';
 import 'moodle_zugang.dart';
 import 'overall_feedback.dart';
 import 'restricted_activity_creation.dart';
+import 'ratingallocate_settings.dart';
 import 'schreibdatensatz.dart';
 import 'schreiben.dart';
 import 'schutzdienst_uebergabe.dart';
@@ -175,6 +176,7 @@ Future<(String, int?, bool)> aktivitaetAnlegenMitErgebnis(
         : 0;
     checkOverallFeedbackTexts(inhalt.felder, count);
   }
+  if (typ == 'ratingallocate') einstellungen = ratingallocateCreationSettings(einstellungen);
   final pflicht = artbeschreibung(typ)?.pflichtfeld;
   if (pflicht != null && (inhalt.felder[pflicht] ?? '').trim().isEmpty) {
     throw MoodleFehler(

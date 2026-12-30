@@ -17,6 +17,10 @@
 // der Aufgabentext, dieselbe Adresse mit &action=grading die
 // Bewertungsübersicht mit allen Namen.
 
+import 'positivliste/ratingallocate.dart' show ratingallocateRoute;
+
+final _ratingallocateRule = RegExp(r'/mod/ratingallocate/');
+
 /// Die Regel, die den ganzen Notenbereich sperrt. Sie steht einzeln da, weil
 /// sie -- und nur sie -- zwei Ausnahmen hat ([_bewertungsschema], [_letterSteps]).
 final RegExp _notenRegel = RegExp(r'/grade/');
@@ -187,6 +191,7 @@ final List<RegExp> _gesperrt = [
   // Only the core activity form is needed. Plugin pages contain participants'
   // questions and reactions. The view can also change the current round.
   RegExp(r'/mod/hotquestion/'),
+  _ratingallocateRule,
   _ueberschreibungsRegel,
   RegExp(r'/mod/quiz/(review|attempt|summary|startattempt|processattempt|comment|reviewquestion)\.php'),
   RegExp(r'/mod/feedback/(show_entries|analysis)\.php'),
@@ -311,6 +316,10 @@ String? sperrregelFuerKursbadge(Uri uri,
 String? sperrregelFuerBildergalerie(Uri uri, {required int cmid}) =>
     _sperrregel(uri, namenssperre: false, galleryCmid: cmid);
 
+/// Nur die Themenverwaltung für den gebundenen Aufrufer (E3).
+String? sperrregelFuerVerteilung(Uri uri, {required int cmid, int? choice}) =>
+    _sperrregel(uri, namenssperre: false, ratingallocate: ratingallocateRoute(uri, cmid, choice) != null);
+
 String? _sperrregel(Uri uri,
     {required bool namenssperre,
     int? gruppenId,
@@ -319,7 +328,8 @@ String? _sperrregel(Uri uri,
     int? newBadgeCourse,
     Set<int> related = const {},
     BadgeRemoval? removal,
-    int? galleryCmid}) {
+    int? galleryCmid,
+    bool ratingallocate = false}) {
   final u = uri.hasQuery ? '${uri.path}?${uri.query}' : uri.path;
   final einrichtung = _bewertungsschema.any((r) => r.hasMatch(u)) || _letterSteps.hasMatch(u);
   final sicherung = _sicherungDatei.hasMatch(u);
@@ -339,6 +349,7 @@ String? _sperrregel(Uri uri,
       RegExp('^/mod/lightboxgallery/view\\.php\\?id=$galleryCmid(&page=\\d+)?\$').hasMatch(u);
   for (final r in _gesperrt) {
     if (badge && identical(r, _badgeRule)) continue;
+    if (ratingallocate && identical(r, _ratingallocateRule)) continue;
     if (galleryView && identical(r, _lightboxGalleryViewRule)) continue;
     if (gruppe && identical(r, _ueberschreibungsRegel)) continue;
     if (einrichtung && identical(r, _notenRegel)) continue;

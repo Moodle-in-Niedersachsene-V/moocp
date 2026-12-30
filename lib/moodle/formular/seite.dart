@@ -243,6 +243,13 @@ Felder formularFelder(dom.Element form) {
   }
 
   besuche(form);
+  // Ratingallocate validates the stored strategy on every save, even when
+  // its select is disabled after the first choice (mod_form.php).
+  if (wertIn(aus, 'modulename') == 'ratingallocate' && wertIn(aus, 'strategy') == null) {
+    final frozen = form.querySelector('select[name="strategy"][disabled]');
+    final stored = frozen?.querySelector('option[selected]') ?? frozen?.querySelector('option');
+    if (stored?.attributes['value'] case final value?) aus.add(MapEntry('strategy', value));
+  }
   return aus;
 }
 
@@ -440,7 +447,11 @@ List<FormularZeile> formularZeilen(dom.Element form) {
       aus.add(FormularZeile(name, label.isEmpty ? name : label, 'radio', gruppe, hatKlasse(zeile, 'd-none')));
       continue;
     }
-    final schluessel = zeile.attributes['data-groupname'] ??
+    final control = steuer.length == 1 ? controlName(steuer.single) : null;
+    // Keep PHP's field names for strategy settings, regardless of the ID
+    // Moodle gives the row. The same names drive the pre-send comparison.
+    final strategyOption = control != null && control.startsWith('strategyopt[') ? control : null;
+    final schluessel = strategyOption ?? zeile.attributes['data-groupname'] ??
         (zeile.id.isNotEmpty
             ? zeile.id.replaceFirst(RegExp(r'^(fitem_fgroup_id_|fitem_id_|fgroup_id_)'), '')
             : controlName(steuer.first)!);

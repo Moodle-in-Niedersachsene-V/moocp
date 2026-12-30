@@ -46,6 +46,8 @@ Ob es schon Daten gibt, liest moocp nur am Formular ab, nie an den Daten selbst:
 
 Beim bestehenden Etherpad darf die Lehrkraft den Gruppenmodus abschalten. Moodle kann dabei je nach Plugin-Konfiguration die Gruppen-Pads samt Texten löschen. Die App warnt davor und verlangt auf jeder Stufe eine Freigabe. Die Rückleseprobe prüft die Einstellung im Bearbeitungsformular.
 
+Bei Gerechter Verteilung sind Themen über einen eigenen Zugang zur Themenverwaltung pflegbar. Er gleicht die Themennummer mit der Themenliste desselben Kursmoduls ab, weil das Plugin selbst diese Zugehörigkeit nicht prüft. Das Löschen fragt auf jeder Stufe. Die zusätzliche Bestätigung für den möglichen Verlust früherer Wahlen entfällt nur bei sicher zukünftigem Wahlbeginn oder einer in der aktuellen Sitzung neu angelegten, nie gezeigten Aktivität ([E20](0020-freigabestufen.md)). Die App lässt den Algorithmus beim Anlegen standardmäßig aus. Der voraussichtliche Veröffentlichungstermin ist eine Angabe für die Anzeige. Zugänge zu Einzelwahlen, zur Zuteilung, Gruppenbildung und Veröffentlichung bleiben gesperrt.
+
 **Letzte Kontrolle vor dem Absenden.** Der Moodle-Zugang vergleicht, was gesendet werden soll, mit dem frisch geladenen Formular. Weicht mehr ab als die Einstellungen, die geändert werden sollen, sendet er nicht. Diese Kontrolle hängt nicht am Werkzeug und fängt deshalb auch Fehler in moocp selbst ab.
 
 **Rückleseprobe für das ganze Formular.** Nach dem Speichern prüft moocp bei jeder Aktivitätsart auch, dass alle übrigen Einstellungen unverändert sind.

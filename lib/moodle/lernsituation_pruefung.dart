@@ -270,6 +270,7 @@ const weitereTypen = {
   'collabora',
   'etherpadlite',
   'hotquestion',
+  'ratingallocate',
   'feedback',
   'forum',
   'glossary',

@@ -116,6 +116,8 @@ const _eingebaut = [
   'lektion_aendern',
   'galerie_lesen',
   'galerie_aendern',
+  'verteilung_themen_lesen',
+  'verteilung_thema_setzen',
   'bewertungsschema_lesen',
   'bewertungsschema_setzen',
   'abgabebaustein_setzen',

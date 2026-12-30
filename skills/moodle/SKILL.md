@@ -699,6 +699,13 @@ Lektion (`lesson`, ihre Seiten mit `lektion_aendern`, `references/bearbeiten.md`
 Lernlandkarte (`learningmap`), die du anlegst und umgestaltest
 (`references/lernlandkarte.md`).
 
+Gerechte Verteilung (`ratingallocate`) braucht beim Anlegen das vereinbarte
+Wahlverfahren (`strategy`) sowie Beginn und Ende (`accesstimestart`,
+`accesstimestop`, `JJJJ-MM-TT HH:MM` in Moodle-Zeit). Besprich vorher, ob
+Moodle nach Wahlende automatisch zuteilen soll (`runalgorithmbycron`, Vorgabe
+aus). Themen und Kapazitäten pflegst du danach mit `verteilung_thema_setzen`.
+Die Lehrkraft veröffentlicht die Zuteilung in Moodle.
+
 Dringende Frage (`hotquestion`) legst du mit dem Aufgabentext in der
 Beschreibung an. Den Aufgabentext kannst du später am selben Kursmodul pflegen.
 Für die Optionen zur Namensanzeige lies `references/bearbeiten.md`.

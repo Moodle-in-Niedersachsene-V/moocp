@@ -142,6 +142,27 @@ Datum nach der Frist.
 Fristen an bestehenden Aufgaben zu ändern trifft Lernende unmittelbar; die
 Freigabe zeigt es, sag es trotzdem vorher im Chat.
 
+### Gerechte Verteilung (`ratingallocate`)
+
+- Plane das Wahlverfahren, Beginn und Ende, Thema und Kapazität je Angebot. Lass
+  dir die automatische Zuteilung (`runalgorithmbycron`) ausdrücklich bestätigen.
+  Schlage als Vorgabe „aus“ vor. `publishdate` ist ein voraussichtlicher Termin
+  für die Anzeige.
+- `aktivitaet_lesen` und `aendern` lesen und ändern die Einstellungen. Richte
+  dich nach den angebotenen Feldern. Moodle kann das Verfahren nach der ersten
+  Wahl sperren.
+- `verteilung_themen_lesen` liefert die Themennummern. Mit `thema` erhältst
+  du auch die ausgewählten und verfügbaren Gruppennummern. `verteilung_thema_setzen`
+  braucht für ein bestehendes Thema `thema` und `bisheriger_titel`.
+  `aktiv: false` blendet das Thema für die Verteilung aus, auch wenn es schon
+  gewählt wurde. `gruppen: []` hebt eine Gruppenbeschränkung auf.
+- Beim Löschen fragt die App immer. Bei möglichen früheren Wahlen muss die
+  Lehrkraft den unwiederbringlichen Verlust zusätzlich bestätigen.
+- Die Lehrkraft startet die Verteilung manuell, wenn die Automatik aus ist,
+  und veröffentlicht das Ergebnis in Moodle. Einzelwahlen und persönliche
+  Zuteilungen sind für die KI gesperrt. Themenanhänge pflegt die Lehrkraft in
+  Moodle unter „Themen“ beim jeweiligen Thema.
+
 ### Dringende Frage (`hotquestion`)
 
 Lege die Aktivität mit `aktivitaet_anlegen` an. Der Aufgabentext steht in

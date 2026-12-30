@@ -111,6 +111,16 @@ Wofür welcher Test und welcher Fragetyp taugt, steht im Skill `moodle-fragen` (
 
 **Bewährt für** den Vergleich mehrerer Ansichten, etwa von zwei Musteraufbauten zu demselben Versuch. **Denkbar auch** als Bildstrecke, zu der Lernende im Arbeitsblatt die Arbeitsschritte begründen. **Grenzen:** Die App legt die Galerie mit Beschreibung und Anzeigeoptionen verborgen an (Kommentare, öffentlicher Zugriff und RSS aus, soweit angeboten) und pflegt Bilder aus dem Arbeitsordner, Beschriftungen, Sortierung (`sortby`: Dateiname, Beschriftung oder natürlich; keine freie Einzelreihenfolge) sowie den reinen Betrachtungsmodus über `galerie_lesen` und `galerie_aendern`, solange Kommentare ausgeschaltet sind. Eine eigene Lösch-Operation gibt es nicht; Ersetzen löscht und lädt neu (Schlagwörter gehen verloren). Darstellung und Zugriff prüft die Lehrkraft vor dem Einsatz in Moodle. **Papier und Gerät:** Am Gerät die Bilder betrachten und die Beobachtungen auf einem Arbeitsblatt festhalten. Für eine reine Papierfassung die benötigten Ansichten nummeriert auf das Blatt setzen. **Im Plan** stehen Bildauswahl, Herkunft, Betrachtungsauftrag, Beschriftungen und Sortierung.
 
+### Gerechte Verteilung (`ratingallocate`)
+
+**Bewährt für** die Wahl von Referatsthemen oder Projektangeboten mit begrenzten
+Plätzen. **Am Gerät** können Lernende ihre Wünsche innerhalb einer vereinbarten
+Frist abgeben. **Auf Papier** kann die Themenliste mit Kapazitäten als
+Planungsblatt dienen. **Gemischt** kann die Klasse die Themen anhand des
+Planungsblatts besprechen und anschließend in Moodle wählen. Vereinbare das
+Wahlverfahren und ob Moodle nach Fristende automatisch zuteilt. Die Lehrkraft
+veröffentlicht die Zuteilung in Moodle.
+
 ### Dringende Frage (`hotquestion`)
 
 **Bewährt für** offene Fragen nach einer Erkundung, die der Kurs sammelt und für

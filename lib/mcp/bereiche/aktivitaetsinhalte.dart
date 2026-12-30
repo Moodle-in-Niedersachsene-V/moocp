@@ -12,6 +12,7 @@ import '../../moodle/fortschrittsliste.dart';
 import '../../moodle/lightbox_gallery.dart';
 import '../../moodle/wiki.dart';
 import '../werkzeug_bereich.dart';
+import 'ratingallocate.dart';
 
 /// Meldet die Werkzeuge für Fortschrittsliste, Wiki, Board, Kanban, Befragung
 /// und Bewertungsschema an.
@@ -405,6 +406,8 @@ void aktivitaetsinhalteRegistrieren(WerkzeugBereich bereich) {
       workingFolder: ao,
     ),
   );
+
+  ratingallocateRegistrieren(bereich);
 
   aufrufe.registrieren(
     server,

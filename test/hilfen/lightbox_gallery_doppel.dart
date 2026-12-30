@@ -40,6 +40,7 @@ class LightboxGalleryDoppel extends MoodleDoppel {
     this.autoResizeDisabled = '1',
     this.silentSkipOnAdd = false,
     this.ignoreDelete = false,
+    this.challengeAfterDelete = false,
     this.failAddSubmitStatus,
   }) {
     aktivitaet(galleryCmid, 'lightboxgallery', galleryName);
@@ -76,6 +77,10 @@ class LightboxGalleryDoppel extends MoodleDoppel {
   String autoResizeDisabled;
   bool silentSkipOnAdd;
   bool ignoreDelete;
+
+  /// The protection service answers every page read after a delete with a challenge.
+  bool challengeAfterDelete;
+  bool _deleted = false;
   int? failAddSubmitStatus;
   bool failUpload = false;
   bool overrideCaptionOnAdd = false;
@@ -229,12 +234,21 @@ class LightboxGalleryDoppel extends MoodleDoppel {
       if (img != null) img.caption = fields['caption']?.firstOrNull ?? '';
     } else if (tab == 'delete') {
       if (ignoreDelete) return;
+      _deleted = true;
       images.removeWhere((e) => e.filename == name);
     }
   }
 
   @override
   Future<bool> sonderAnfrage(HttpRequest request, String path, Map<String, String> query) async {
+    if (_deleted && challengeAfterDelete && request.method == 'GET') {
+      request.response
+        ..statusCode = HttpStatus.forbidden
+        ..headers.set('cf-mitigated', 'challenge')
+        ..write('ZZ Prüfung');
+      await request.response.close();
+      return true;
+    }
     if (request.method == 'POST' && path == _addPath && failAddSubmitStatus != null) {
       request.response
         ..statusCode = failAddSubmitStatus!

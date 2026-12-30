@@ -183,7 +183,7 @@ Eine Gruppenwahl legt `aktivitaet_anlegen` verborgen an. Gib in `einstellungen.g
 
 Übernimm Obergrenzen nur aus dem bestätigten Plan. `gruppenlimits` nimmt einzelne Grenzen wie `{"Gruppe A": 4}` oder eine Zahl für alle ausgewählten Gruppen. Die Grenzen wirken mit `limitanswers` auf „Aktivieren“. Bei aktiver Begrenzung verhindert die Obergrenze `0` einen neuen Beitritt zur Gruppe. Kläre deshalb die Grenze für jede Gruppe, bevor du die Begrenzung einschaltest. `generallimitation` ist eine Ausfüllhilfe im Browser.
 
-Für die Pflege am selben Kursmodul liest du die Gruppenwahl frisch und benutzt `aendern`. Die App lässt Mitgliedschaften unberührt. Für eine Ergänzung enthält `gruppenauswahl` alle bisherigen und die neuen Optionen. Das Formular verrät nicht, ob eine Gruppe bereits gewählt wurde. Deshalb entfernt die App keine bisherige Option. Auswahl und Obergrenzen liest sie zurück.
+Für die Pflege am selben Kursmodul liest du die Gruppenwahl frisch und benutzt `aendern`. Die App lässt Mitgliedschaften unberührt. Für eine Ergänzung enthält `gruppenauswahl` alle bisherigen und die neuen Optionen. Das Formular verrät nicht, ob eine Gruppe bereits gewählt wurde. Deshalb entfernt die App eine bisherige Option nur an einer Gruppenwahl, die in derselben Sitzung einzeln verborgen angelegt und nie sichtbar geschaltet wurde. Auswahl und Obergrenzen liest sie zurück.
 
 **Gruppenwahl in einen anderen Kurs übernehmen:**
 

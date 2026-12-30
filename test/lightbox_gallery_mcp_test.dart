@@ -351,6 +351,22 @@ void main() {
     expect(moodle.schreibversuche, isEmpty);
   });
 
+  test('ersetzen reports an unclear outcome and the backup once the old image is deleted', () async {
+    final moodle = LightboxGalleryDoppel(challengeAfterDelete: true);
+    final app = await SchreibPruefstand.starten(moodle, stufe: Bestaetigungen.keine);
+    addTearDown(app.stoppen);
+    _writeImage(app, 'ersatz.png', const [..._pngHeader, 77]);
+
+    final answer = await app.ohneFreigabe('galerie_aendern', {
+      'cmid': galleryCmid,
+      'name': galleryName,
+      'aktionen': [{'art': 'ersetzen', 'bild': 'alpha.png', 'datei': 'ersatz.png'}],
+    });
+
+    expect(answer, contains('Ausgang unklar'));
+    expect(answer, contains('galerie-$galleryCmid-sicherung'));
+  });
+
   test('ersetzen aborts when delete has no effect (HTTP 200 without removal)', () async {
     final moodle = LightboxGalleryDoppel(ignoreDelete: true);
     final app = await SchreibPruefstand.starten(moodle, stufe: Bestaetigungen.keine);

@@ -519,6 +519,10 @@ Future<String> changeGallery(
         return () async {
           final deleteResponse = await client.deleteImageForReplace(gallery, target);
           await checkHttpError(deleteResponse, '$label (Entfernen)', index, backupPath: backup.path);
+          // From here on the old image may be gone: a failing read-back (protection page,
+          // expired session) must not be reported as "nothing saved".
+          final partlyBefore = writeAction.teilweise;
+          writeAction.teilweise = true;
           // Verify deletion actually happened before submitting the replacement.
           final afterDeleteGallery = await client.open(cmid);
           final afterDeleteImages = await client.readImages(afterDeleteGallery, resolveHiddenCaptions: false);
@@ -527,9 +531,9 @@ Future<String> changeGallery(
                 'Nichts neu hochgeladen. Sicherung des Originals im Arbeitsordner: ${backup.path}';
             lines.add(msg);
             open[index] = msg;
+            writeAction.teilweise = partlyBefore;
             throw FormularAbgelehnt(msg);
           }
-          writeAction.teilweise = true;
           final addResponse = await client.submitAddForm(afterDeleteGallery, addForm);
           await checkHttpError(addResponse, '$label (Neu-Hochladen)', index, backupPath: backup.path);
           final afterAddGallery = await client.open(cmid);

@@ -42,7 +42,7 @@ void scormAustauschPruefen(MoodleZugang moodle, int cmid, [dom.Element? form, Fe
   if (!moodle.selbstAngelegt.contains(cmid) || moodle.gezeigt.contains(cmid)) {
     throw MoodleFehler('Lernpaket: Beim Austausch löscht Moodle die Versuchsdaten aller Teile, die im neuen Paket '
         'fehlen, und ob es Versuche gibt, zeigt das Formular nicht. moocp tauscht deshalb nur an einer Aktivität, die '
-        'es seit der Anmeldung verborgen angelegt und nicht sichtbar geschaltet hat. $_neu');
+        'es seit der Anmeldung einzeln verborgen (sichtbar: false) angelegt und nicht sichtbar geschaltet hat. $_neu');
   }
   if (form == null || felder == null) return;
   if (wertIn(felder, 'visible') != '0' || form.querySelector('[name="unlockcompletion"]') != null) {

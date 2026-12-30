@@ -70,6 +70,10 @@ class Formular {
   /// Dateien im Dateimanager) werden gegen sie aufgelöst ([linkPfad]).
   final Antwort antwort;
 
+  /// Nach dem Speichern durch [absenden]: warum Moodle die Aktivität dabei einzeln
+  /// verborgen hat und das nicht zurückzunehmen war. Die Rückleseprobe meldet es.
+  String? visibilityLost;
+
   /// Wohin das Formular gesendet wird (Pfad samt Query).
   final String aktion;
   final Seitenangaben seite;
@@ -475,7 +479,13 @@ Future<int?> _visibilityLostOnSave(MoodleZugang moodle, Formular f, Set<String>?
   final cmid = int.tryParse(wertIn(f.felder, 'update') ?? '') ?? 0;
   if (select == null || cmid == 0 || (aendert?.contains('visible') ?? false)) return null;
   if (select.querySelectorAll('option').any((o) => o.attributes['value'] != '0')) return null;
-  return await _shown(moodle, f.kurs, cmid) ? cmid : null;
+  try {
+    return await _shown(moodle, f.kurs, cmid) ? cmid : null;
+  } on MoodleFehler catch (x) {
+    if (fehlerfolge(x) != Fehlerfolge.offenHalten) rethrow;
+    // Only read so far: nothing was sent, so nothing may be locked (E37).
+    throw FormularAbgelehnt('Vor dem Speichern ließ sich die Sichtbarkeit nicht lesen (${x.meldung}). Nichts gesendet.');
+  }
 }
 
 /// Whether Moodle's course state shows the activity as not hidden on its own.
@@ -488,21 +498,21 @@ Future<bool> _shown(MoodleZugang moodle, int? course, int cmid) async {
       cms.any((c) => c is Map && '${c['id']}' == '$cmid' && const {true, 1, '1'}.contains(c['visible']));
 }
 
-Future<void> _restoreVisibility(MoodleZugang moodle, int course, int cmid) async {
+/// Shows the activity again; null, or why that failed. Never throws: the form is
+/// stored, so an error here must not read as an unclear save (E37).
+Future<String?> _restoreVisibility(MoodleZugang moodle, int course, int cmid) async {
+  const lost = 'Moodle hat die Aktivität beim Speichern einzeln verborgen; sie erscheint nicht mit ihrem Abschnitt. '
+      'sichtbarkeit_setzen stellt es richtig';
   try {
     await dienstSchreiben(moodle, 'core_courseformat_update_course', {
       'action': 'cm_show',
       'courseid': course,
       'ids': [cmid],
     });
-    if (await _shown(moodle, course, cmid)) return;
+    return await _shown(moodle, course, cmid) ? null : lost;
   } on MoodleFehler catch (x) {
-    // Not a refusal of the save: the form itself is already stored.
-    throw MoodleFehler('Gespeichert, aber Moodle hat die Aktivität dabei einzeln verborgen, und das ließ sich nicht '
-        'zurücknehmen (${x.meldung}). Sie erscheint nicht mit ihrem Abschnitt; sichtbarkeit_setzen stellt es richtig.');
+    return '$lost (${x.meldung})';
   }
-  throw MoodleFehler('Gespeichert, aber Moodle hat die Aktivität dabei einzeln verborgen. Sie erscheint nicht mit '
-      'ihrem Abschnitt; sichtbarkeit_setzen stellt es richtig.');
 }
 
 /// Sendet das Formular mit „Speichern" (bei Aktivitäten „Speichern und zum
@@ -543,7 +553,9 @@ Future<Antwort> absenden(
   final lost = await _visibilityLostOnSave(moodle, f, aendert);
   final antwort = await (senden ?? moodle.senden)(f.aktion, felder, aendert: aendert);
   if (moodle.umleitungsziel(antwort) != null) {
-    if ((lost, f.kurs) case (final cmid?, final course?)) await _restoreVisibility(moodle, course, cmid);
+    if ((lost, f.kurs) case (final cmid?, final course?)) {
+      f.visibilityLost = await _restoreVisibility(moodle, course, cmid);
+    }
     return antwort;
   }
   final d = html_parser.parse(antwort.text);

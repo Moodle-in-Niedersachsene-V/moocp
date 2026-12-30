@@ -113,6 +113,8 @@ Future<String> _aktivitaetDuplizieren(
   KursAbschnitt? folgt(_DuplizierenCmStand s) {
     final kette = s.k.abschnittKette(zielAbschnittId ?? s.c.abschnittId);
     if (!(s.unter?.sichtbar ?? s.c.sichtbar)) return null;
+    // Aus einem anderen Abschnitt verbirgt Moodle die Kopie eines Unterabschnitts beim Schieben.
+    if (s.unter != null && zielAbschnittId != null && zielAbschnittId != s.c.abschnittId) return null;
     if (klingtNachLehrermaterial(s.c.name, kette.map((a) => a.titel))) return null;
     return kette.where((a) => !a.sichtbar).firstOrNull;
   }

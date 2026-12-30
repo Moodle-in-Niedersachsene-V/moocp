@@ -625,6 +625,7 @@ Future<String> voraussetzungenSetzen(
   Voraussetzungsangebot? angebotDanach;
   // The form as it was sent, without the change: the read-back compares against it.
   Felder unveraendert = [];
+  Formular? gesendet;
 
   try {
     final ergebnis = await schreibvorgang<_Stand>(
@@ -667,6 +668,7 @@ Future<String> voraussetzungenSetzen(
             // Fresh form: sesskey and the rest as Moodle shows it now.
             final f = await formularHolen(moodle, ziel.adresse, mitFeld: _feld);
             unveraendert = [...f.felder];
+            gesendet = f;
             setze(f.felder, _feld, jsonEncode(danach ?? neu(s)));
             return () async {
               // Activities: every type (#566); sections go the usual way.
@@ -690,6 +692,7 @@ Future<String> voraussetzungenSetzen(
               aendert: const {_feld}, bereiche: f.bereiche.keys.toSet());
           return Rueckprobe(
             abweichungen: [
+              ?gesendet?.visibilityLost,
               if (gelesen != erwartet)
                 'Die Voraussetzungen in Moodle weichen vom Gewollten ab: ${baumText(baumLesen(gelesenJson!), angebotDanach ?? s.angebot)}',
               if (verloren.isNotEmpty)

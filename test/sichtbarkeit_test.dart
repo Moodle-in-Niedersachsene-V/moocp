@@ -293,6 +293,19 @@ void main() {
     });
   });
 
+  test('nur mit dem Abschnitt verborgenes Lehrermaterial verbirgt die App beim Zeigen wieder', () async {
+    // Moodle gibt der Lösung mit section_show die frühere Sichtbarkeit zurück (visibleold).
+    moodle.abschnittSichtbar = false;
+    moodle.cms[11] = (visible: false, stealth: false);
+    moodle.vorher[11] = (visible: true, stealth: false);
+    expect(await setzen(sichtbar: false), contains('Ob einzeln oder nur mit'));
+    final da = await setzen(abschnitt: 1, sichtbar: true);
+    expect(da, contains('verified: true'));
+    expect(moodle.aktionen, ['section_show 1', 'cm_hide 11']);
+    expect(moodle.cms[11]!.visible, isFalse);
+    expect(gefragt.single.punkte.join('\n'), contains('Bleibt verborgen, klingt nach Lehrermaterial'));
+  });
+
   group('Abschnitt mit auch_verborgene', () {
     setUp(() {
       moodle.cms[11] = (visible: false, stealth: false);

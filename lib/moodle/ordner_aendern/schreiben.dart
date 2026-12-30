@@ -225,6 +225,7 @@ Future<Probe> ordnerRueckleseProbe(
         ? ['Formular fehlt']
         : uebrigeFelderAbweichung(formularFelder(f.form), g.werte,
             aendert: a.aendert(f), bereiche: f.bereiche.keys.toSet());
+    probe.pruefe(f?.visibilityLost == null, f?.visibilityLost ?? 'Sichtbarkeit');
     probe.pruefe(g.modul == a.vorab.modul && g.kurs == a.vorab.kurs, 'Aktivitätsart und Kurs unverändert');
     probe.pruefe(
         anders.isEmpty,

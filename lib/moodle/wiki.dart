@@ -634,7 +634,7 @@ Future<String> wikiseiteSchreiben(MoodleZugang moodle, Freigaben freigaben,
         'Neue Seite „$name“ in $wo',
         s.sichtbar
             ? 'Das Wiki ist für Lernende sichtbar -- die Seite erscheint SOFORT.'
-            : 'Das Wiki ist für Lernende verborgen.',
+            : 'Das Wiki steht für Lernende nicht auf der Kursseite (es oder sein Abschnitt ist verborgen).',
         '${html.length} Zeichen HTML.',
         ?dateienZeile,
       ],

@@ -69,7 +69,7 @@ void main() {
   });
 
   test('Lehrermaterial wird am Namen oder am Abschnitt erkannt', () {
-    for (final name in ['SchuCu', 'Lösung zu Arbeitsblatt 1', 'Lehrerhandreichung', '_Lehrerdateien', 'CLAUDE']) {
+    for (final name in ['SchuCu', 'Lösung zu Arbeitsblatt 1', 'Lehrerhandreichung', '_Lehrerdateien', 'Hinweise für die Lehrkraft', 'CLAUDE']) {
       expect(klingtNachLehrermaterial(name), isTrue, reason: name);
     }
     expect(klingtNachLehrermaterial('Arbeitsblatt 1: Planung'), isFalse);

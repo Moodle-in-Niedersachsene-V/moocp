@@ -86,8 +86,8 @@ final loesungVerdacht = RegExp(
 
 /// Was nur für die Lehrkraft gedacht ist und deshalb einzeln verborgen bleibt,
 /// auch wenn sein Abschnitt sichtbar wird: der [loesungVerdacht], dazu die
-/// SchuCu-Tabelle und das Verzeichnis CLAUDE (kurshinweise.dart).
-final _lehrermaterial = RegExp(r'schucu|^\s*claude(\.md)?\s*$', caseSensitive: false);
+/// SchuCu-Tabelle, „für Lehrkräfte", Verlaufspläne und das Verzeichnis CLAUDE (kurshinweise.dart).
+final _lehrermaterial = RegExp(r'schucu|lehrkr|verlaufsplan|unterrichtsentwurf|^\s*claude(\.md)?\s*$', caseSensitive: false);
 
 /// Ob [name] oder einer der [abschnittTitel] nach Lehrermaterial klingt. Im
 /// Zweifel ja: Zu Unrecht Verborgenes nennt die Antwort, zu Unrecht Gezeigtes

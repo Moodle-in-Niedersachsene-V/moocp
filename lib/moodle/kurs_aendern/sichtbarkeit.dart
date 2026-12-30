@@ -46,7 +46,7 @@ List<KursAktivitaet> _ohneLink(KursStruktur k, List<KursAktivitaet> inhalt) => [
 /// Was Lernende sehen, wenn der Abschnitt [a] sichtbar wird und [mit] mitgeschaltet
 /// wird. Ob eine verborgene Aktivität einzeln oder nur mit dem Abschnitt verborgen
 /// wurde (visibleold), nennt Moodles Kursstatus nicht.
-List<String> _wirkungDesZeigens(MoodleZugang moodle, KursStruktur k, KursAbschnitt a, List<KursAktivitaet> mit) {
+List<String> _wirkungDesZeigens(KursStruktur k, KursAbschnitt a, List<KursAktivitaet> mit) {
   final mitIds = {for (final c in mit) c.cmid};
   final koepfe = {for (final c in k.inhalt(a)) c.unterabschnittId: c.cmid};
   bool offen(KursAktivitaet c) => k
@@ -56,18 +56,22 @@ List<String> _wirkungDesZeigens(MoodleZugang moodle, KursStruktur k, KursAbschni
   final inhalt = k.inhalt(a);
   final erscheint = [for (final c in inhalt) if ((c.sichtbar || mitIds.contains(c.cmid)) && offen(c)) c];
   final rest = [for (final c in inhalt) if (!erscheint.contains(c)) c];
-  // Von der App einzeln verborgen angelegt und seither nie gezeigt.
-  bool sicher(KursAktivitaet c) => moodle.selbstAngelegt.contains(c.cmid) && !moodle.gezeigt.contains(c.cmid);
   // Wieder sichtbar macht Moodle nur etwas in einem Abschnitt, den es jetzt zeigt.
   bool unberuehrt(KursAktivitaet c) => k.nachId[c.abschnittId]?.sichtbar ?? false;
-  final bleibt = [for (final c in rest) if (unberuehrt(c) || sicher(c)) c];
-  final unklar = [for (final c in rest) if (!bleibt.contains(c)) c];
+  final bleibt = [for (final c in rest) if (unberuehrt(c)) c];
+  final schutz = [for (final c in rest) if (!bleibt.contains(c) && !c.sichtbar && k.lehrermaterial(c)) c];
+  final unklar = [for (final c in rest) if (!bleibt.contains(c) && !schutz.contains(c)) c];
   final verdacht = [for (final c in [...erscheint, ...unklar]) if (k.lehrermaterial(c)) c];
+  final aussen = k.abschnittKette(a.id).skip(1).where((x) => !x.sichtbar).firstOrNull;
   return [
     if (inhalt.isEmpty) 'Der Abschnitt ist leer.',
-    if (erscheint.isNotEmpty) 'Lernende sehen danach auf der Kursseite (${erscheint.length}): ${kursAlleNamen(erscheint)}',
+    if (aussen != null) 'Auf der Kursseite erscheint alles erst mit dem verborgenen ${kursAbschnittText(aussen)}.',
+    if (erscheint.isNotEmpty) 'Lernende sehen ${aussen == null ? 'danach' : 'dann'} auf der Kursseite (${erscheint.length}): ${kursAlleNamen(erscheint)}',
     if (mit.isNotEmpty) 'Davon bisher einzeln verborgen und jetzt mitgeschaltet (${mit.length}): ${kursAlleNamen(mit)}',
     if (bleibt.isNotEmpty) 'Bleibt verborgen (${bleibt.length}): ${kursAlleNamen(bleibt)}',
+    if (schutz.isNotEmpty)
+      'Bleibt verborgen, klingt nach Lehrermaterial (${schutz.length}): ${kursAlleNamen(schutz)}. Zeigt Moodle etwas '
+          'davon mit dem Abschnitt, verbirgt die App es sofort wieder.',
     if (unklar.isNotEmpty)
       'Jetzt verborgen (${unklar.length}): ${kursAlleNamen(unklar)}. Einzeln Verborgenes bleibt es; was nur zusammen '
           'mit dem Abschnitt verborgen wurde, macht Moodle wieder sichtbar.',
@@ -114,13 +118,25 @@ Future<String> sichtbarkeitSetzen(MoodleZugang moodle, Freigaben freigaben,
     throw MoodleFehler('auch_verborgene gehört nur zu sichtbar: true und einem Abschnitt (abschnitt_id).');
   }
 
+  // Vom Beginn: Die Rückleseprobe leert den Merker, bevor sie die Listen unten vergleicht.
+  final ohneLinkZuvor = {...moodle.ohneLinkVorherVerborgen};
+
   // Was auch_verborgene mitschaltet: die verborgenen Aktivitäten des Abschnitts
   // außer Lehrermaterial und dem, was vorher „ohne Link" war.
   List<KursAktivitaet> mitzuschalten(_SichtbarkeitStand s) => !auchVerborgene || s.abschnitt == null
       ? const []
       : [
           for (final c in s.k.inhalt(s.abschnitt!))
-            if (!c.sichtbar && !s.k.lehrermaterial(c) && !moodle.ohneLinkVorherVerborgen.contains(c.cmid)) c,
+            if (!c.sichtbar && !s.k.lehrermaterial(c) && !ohneLinkZuvor.contains(c.cmid)) c,
+        ];
+
+  // Lehrermaterial, das vor dem Zeigen verborgen war: Erscheint es mit dem Abschnitt
+  // (visibleold), verbirgt die App es sofort wieder.
+  List<KursAktivitaet> zuSchuetzen(_SichtbarkeitStand s) => !sichtbar || s.abschnitt == null
+      ? const []
+      : [
+          for (final c in s.k.inhalt(s.abschnitt!))
+            if (!c.sichtbar && s.k.lehrermaterial(c) && !ohneLinkZuvor.contains(c.cmid)) c,
         ];
 
   Object? ersterFehler;
@@ -222,7 +238,7 @@ Future<String> sichtbarkeitSetzen(MoodleZugang moodle, Freigaben freigaben,
               punkte: [
                 '${s.was} in ${await kursBezeichnung(moodle, kurs)}',
                 if (sichtbar)
-                  ..._wirkungDesZeigens(moodle, s.k, a, mit)
+                  ..._wirkungDesZeigens(s.k, a, mit)
                 else ...[
                   kursInhaltText(s.k, a),
                   'Lernende sehen es danach nicht mehr auf der Kursseite, samt allem, was darin liegt.',
@@ -254,10 +270,20 @@ Future<String> sichtbarkeitSetzen(MoodleZugang moodle, Freigaben freigaben,
           }
           final erreicht = switch (ziel) {
             Sichtbarkeit.verborgen => jetzt == Sichtbarkeit.verborgen,
-            Sichtbarkeit.ohneLink => jetzt == Sichtbarkeit.ohneLink,
+            // In einem verborgenen Abschnitt meldet Moodle „ohne Link" für alles, was ihm folgt.
+            Sichtbarkeit.ohneLink => jetzt == Sichtbarkeit.ohneLink && verborgenVorher == null,
             _ => kursAufDerSeite(jetzt) || (jetzt == Sichtbarkeit.ohneLink && ohneLink != false),
           };
           if (erreicht) {
+            if (ziel == Sichtbarkeit.verborgen && verborgenVorher != null) {
+              // cm_hide does nothing to an activity that is already hidden (cmactions::set_visibility).
+              throw KursNichtsZuAendern(
+                '${s.was} ist schon verborgen -- nichts geändert. Ob einzeln oder nur mit dem verborgenen '
+                '${kursAbschnittText(verborgenVorher)}, nennt Moodle nicht: Im zweiten Fall erscheint sie mit ihm. Was '
+                'nach Lehrermaterial klingt, verbirgt sichtbarkeit_setzen beim Zeigen des Abschnitts wieder; anderes '
+                'danach einzeln verbergen.',
+              );
+            }
             if (ziel == Sichtbarkeit.sichtbar && verborgenVorher != null) {
               throw KursNichtsZuAendern(
                 '${s.was} ist nicht einzeln verborgen: Sie erscheint mit dem verborgenen '
@@ -287,7 +313,10 @@ Future<String> sichtbarkeitSetzen(MoodleZugang moodle, Freigaben freigaben,
             punkte: [
               '${s.was} in ${await kursBezeichnung(moodle, kurs)}',
               switch (ziel) {
-                Sichtbarkeit.verborgen => 'Lernende sehen es danach nicht mehr.',
+                Sichtbarkeit.verborgen => verborgenVorher == null
+                    ? 'Lernende sehen es danach nicht mehr.'
+                    : 'Es wird einzeln verborgen und bleibt es auch, wenn der verborgene '
+                        '${kursAbschnittText(verborgenVorher)} sichtbar wird.',
                 Sichtbarkeit.ohneLink =>
                   'Lernende sehen es danach nicht auf der Kursseite, aber jeder, der die Adresse kennt, kommt hin: '
                       'Das schützt nichts.${ohneLink == null ? ' So war es vor dem Verbergen.' : ''}',
@@ -347,6 +376,16 @@ Future<String> sichtbarkeitSetzen(MoodleZugang moodle, Freigaben freigaben,
                         rethrow;
                       }
                     };
+                  },
+                ),
+              if (zuSchuetzen(s) case final schutz when schutz.isNotEmpty)
+                Schreibaktion(
+                  'Lehrermaterial verborgen halten (${kursAlleNamen(schutz)})',
+                  () async {
+                    final k = await kursLesen(moodle, kurs);
+                    final offen = [for (final c in schutz) if (k.nachCmid[c.cmid]?.sichtbar == true) c.cmid];
+                    if (offen.isEmpty) return () async {};
+                    return () => kursAktion(moodle, kurs, 'cm_hide', offen);
                   },
                 ),
               if (sichtbar && wiederherzustellen.isNotEmpty)
@@ -472,6 +511,8 @@ Future<String> sichtbarkeitSetzen(MoodleZugang moodle, Freigaben freigaben,
             if (sichtbar && okAbschnitt) {
               final offen = [for (final c in mitzuschalten(s)) if (k.nachCmid[c.cmid]?.sichtbar != true) c];
               if (offen.isNotEmpty) abweichungen.add('nicht mitgeschaltet: ${kursAlleNamen(offen)}');
+              final erschienen = [for (final c in zuSchuetzen(s)) if (k.nachCmid[c.cmid]?.sichtbar == true) c];
+              if (erschienen.isNotEmpty) abweichungen.add('Lehrermaterial nicht verborgen: ${kursAlleNamen(erschienen)}');
               final aussen = a.elternId == null
                   ? null
                   : k.abschnittKette(a.elternId!).where((x) => !x.sichtbar).firstOrNull;

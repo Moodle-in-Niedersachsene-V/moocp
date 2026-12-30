@@ -142,6 +142,18 @@ Datum nach der Frist.
 Fristen an bestehenden Aufgaben zu ändern trifft Lernende unmittelbar; die
 Freigabe zeigt es, sag es trotzdem vorher im Chat.
 
+### Etherpad Lite (`etherpadlite`)
+
+Lege das Pad mit `aktivitaet_anlegen` verborgen an. Die Beschreibung steht bei
+Bedarf in `introeditor.html`. Einen gewünschten Gruppenmodus gibst du im Plan
+an. Für den Rest gelten Moodle-Vorgaben. Lies bei Änderungen zuerst die
+Einrichtung mit `aktivitaet_lesen` frisch und ändere Name, Beschreibung oder
+Gruppenmodus mit `aendern`. Kündige im Plan vor dem Abschalten des Gruppenmodus
+an, dass Moodle je nach Konfiguration die Gruppen-Pads samt Texten löscht. Die
+App verlangt dafür auf jeder Freigabestufe eine Bestätigung. Sie prüft die
+Einrichtung am Bearbeitungsformular. Die Lehrkraft prüft vor dem Einsatz, ob
+sich das Pad in Moodle öffnen lässt, und bearbeitet Pad-Texte dort.
+
 ### Collabora (`collabora`)
 
 Lege die Aktivität mit `aktivitaet_anlegen` verborgen an. In ihrem Ordner im

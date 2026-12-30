@@ -1245,6 +1245,15 @@ final List<_Fall> _gute = [
     ]),
     r'OK --',
   ),
+  (
+    'an Etherpad draft can name a group mode without a template folder',
+    (o) => _weitere(o, [
+      ('zz-pad', 'etherpadlite', 'Versuch gemeinsam protokollieren', {}, {
+        'einstellungen': {'groupmode': 'Getrennte Gruppen'},
+      }),
+    ]),
+    r'OK --',
+  ),
   ('alle weiteren Aktivitäten', (o) => _weitere(o, _alleWeiteren), r'OK -- 26 Aktivitäten, 26 davon'),
   (
     'a draft can include a gallery with display options and no description folder',

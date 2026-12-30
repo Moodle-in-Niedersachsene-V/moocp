@@ -44,6 +44,8 @@ moocp soll möglichst alle Aktivitätsarten unterstützen. Naheliegend wäre, je
 
 Ob es schon Daten gibt, liest moocp nur am Formular ab, nie an den Daten selbst: Bei der Abstimmung friert Moodle „Mehrfachauswahl“ ein, sobald jemand geantwortet hat. Kennt eine Aktivitätsart kein solches Zeichen, bleibt die Einstellung gesperrt. Ausnahme ist der Austausch eines H5P-Pakets: Moodle kann dabei angefangene Zwischenstände zurücksetzen, Versuche und Bewertungen bleiben; moocp fragt auf jeder Stufe, lehnt aber nicht ab.
 
+Beim bestehenden Etherpad darf die Lehrkraft den Gruppenmodus abschalten. Moodle kann dabei je nach Plugin-Konfiguration die Gruppen-Pads samt Texten löschen. Die App warnt davor und verlangt auf jeder Stufe eine Freigabe. Die Rückleseprobe prüft die Einstellung im Bearbeitungsformular.
+
 **Letzte Kontrolle vor dem Absenden.** Der Moodle-Zugang vergleicht, was gesendet werden soll, mit dem frisch geladenen Formular. Weicht mehr ab als die Einstellungen, die geändert werden sollen, sendet er nicht. Diese Kontrolle hängt nicht am Werkzeug und fängt deshalb auch Fehler in moocp selbst ab.
 
 **Rückleseprobe für das ganze Formular.** Nach dem Speichern prüft moocp bei jeder Aktivitätsart auch, dass alle übrigen Einstellungen unverändert sind.

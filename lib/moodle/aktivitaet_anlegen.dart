@@ -117,6 +117,10 @@ Future<(String, int?, bool)> aktivitaetAnlegenMitErgebnis(
   }
   final isGallery = typ == 'lightboxgallery';
   final isCollabora = typ == 'collabora';
+  final isEtherpad = typ == 'etherpadlite';
+  if (isEtherpad && sichtbar == true) {
+    throw MoodleFehler('Etherpad Lite wird verborgen angelegt. Schalte es anschließend mit sichtbarkeit_setzen sichtbar.');
+  }
   if (isCollabora) checkCollaboraCreation(sichtbar == true, einstellungen);
   if (isGallery) checkGalleryCreation(sichtbar == true, einstellungen);
   final groupChoice = typ == 'choicegroup' ? GroupChoiceCreation(einstellungen) : null;
@@ -273,7 +277,7 @@ Future<(String, int?, bool)> aktivitaetAnlegenMitErgebnis(
     }
     // Before the first upload: an unknown skeleton stops without a trace.
     if (map != null) readMapSkeleton(wertIn(f.felder, 'svgcode'), wertIn(f.felder, 'placestore'));
-    if (groupChoice != null || isGallery || isCollabora) {
+    if (groupChoice != null || isGallery || isCollabora || isEtherpad) {
       checkRestrictedAddForm(f, abschnitt, typ: typ, kurs: kurs, sichtbar: zeigen);
     }
     groupChoice?.checkBeforeSave(f);
@@ -380,12 +384,12 @@ Future<(String, int?, bool)> aktivitaetAnlegenMitErgebnis(
         Iterable<String> groupNotes = const [];
         final ungeprueft = ohneGepruefteWirkung(typ, einstellungen.keys);
         if (typ == 'subcourse' || typ == 'questionnaire' || typ == 'choice' || typ == 'forum' ||
-            typ == 'choicegroup' || isGallery || isCollabora ||
+            typ == 'choicegroup' || isGallery || isCollabora || isEtherpad ||
             carriesSubmissionBlock(blockIntro) || ungeprueft.isNotEmpty) {
           final probe = await formularHolen(
               moodle, '/course/modedit.php?add=$typ&type=&course=$kurs&section=${s.abschnitt.nummer}&return=0&sr=0');
           final probeFields = [...probe.felder];
-          if (groupChoice != null || isGallery || isCollabora) {
+          if (groupChoice != null || isGallery || isCollabora || isEtherpad) {
             checkRestrictedAddForm(probe, s.abschnitt, typ: typ, kurs: kurs, sichtbar: zeigen);
           }
           if (groupChoice == null && !isGallery) einstellungenZulassen(typ, probe.form, einstellungen.keys);
@@ -404,6 +408,8 @@ Future<(String, int?, bool)> aktivitaetAnlegenMitErgebnis(
             gallerySettings = prepareGallery(probe, einstellungen);
           } else if (template case final file?) {
             checkCollaboraUpload(probe, file.key);
+            einstellungenSetzen(probe.form, probeFields, einstellungen);
+          } else if (isEtherpad) {
             einstellungenSetzen(probe.form, probeFields, einstellungen);
           } else if (typ == 'forum') {
             // The site may preset a subscribing mode, so the form decides.

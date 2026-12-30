@@ -419,7 +419,7 @@ void main() {
       ...fields.entries,
     ]);
 
-    for (final modul in ['choicegroup', 'lightboxgallery']) {
+    for (final modul in ['choicegroup', 'lightboxgallery', 'etherpadlite']) {
       test('$modul: editing requires the ID of an existing activity', () {
         expect(post(modul, update: '7'), isTrue);
         expect(post(modul, update: '0'), isFalse, reason: 'update=0 ist kein Bearbeiten');
@@ -430,7 +430,7 @@ void main() {
     }
 
     test('native creation is limited to the matching add forms of supported modules', () {
-      for (final modul in ['choicegroup', 'lightboxgallery', 'collabora']) {
+      for (final modul in ['choicegroup', 'lightboxgallery', 'collabora', 'etherpadlite']) {
         final fields = switch (modul) {
           'collabora' => {'visible': '0', 'format': 'upload', 'initialfile_filemanager': '91'},
           'lightboxgallery' => {'visible': '0'},
@@ -448,6 +448,13 @@ void main() {
       expect(post('lightboxgallery', add: 'choicegroup', section: '0'), isFalse);
       expect(z.erlaubt('GET', Uri.parse('https://m.example/mod/lightboxgallery/view.php?id=7')), isFalse);
       expect(gesperrt(Uri.parse('https://m.example/mod/lightboxgallery/view.php?id=7')), isTrue);
+    });
+
+    test('Etherpad Lite can be configured without opening the pad', () {
+      final view = Uri.parse('https://m.example/mod/etherpadlite/view.php?id=7');
+      expect(gesperrt(view), isTrue);
+      expect(z.erlaubt('GET', view), isFalse);
+      expect(z.erlaubt('GET', speichern.replace(queryParameters: {'update': '7'})), isTrue);
     });
 
     test('Lightbox Gallery pages are restricted to the verified gallery caller (#862)', () {

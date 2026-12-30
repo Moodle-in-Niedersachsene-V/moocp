@@ -106,6 +106,9 @@ void kursAenderungenRegistrieren(
         'Gruppenwahl und Bildergalerie: nur Beschreibungstext, gemessene normale Optionen und Voraussetzungen '
         '(availabilityconditionsjson) bestehender Aktivitäten; '
         'Dateien einer Gruppenwahl ändern Sie in Moodle; Bilder einer Bildergalerie pflegt galerie_aendern. '
+        '${missing.contains('etherpadlite') ? '' : 'Etherpad Lite: Name, Beschreibung und Gruppenmodus ändern. '
+            'Beim Abschalten des Gruppenmodus können Gruppen-Pads samt Texten verloren gehen; die App fragt auf jeder Stufe. '
+            'Pad-Texte bleiben in Moodle. '}'
         '${missing.contains('learningmap') ? '' : 'Lernlandkarte: nur Name, Beschreibung und Einstellungen, die Abschlussregel '
             'über completion und completiontype (Werte aus einstellungen.json); Bild, Orte und Wege bleiben. '}'
         'Gruppenwahl, nur auf ausdrücklichen Wunsch: einstellungen '
@@ -373,6 +376,8 @@ void kursAenderungenRegistrieren(
         '${missing.contains('lightboxgallery') && missing.contains('collabora') ? '' : 'Bildergalerie und Collabora legt die App auch in einem verborgenen Abschnitt einzeln verborgen an. '}'
         '${missing.contains('collabora') ? '' : 'Collabora wird nur verborgen angelegt und braucht genau eine Vorlagendatei '
             'in bereiche/initialfile_filemanager/ im Arbeitsordner. Die App wählt den Upload und vergleicht Namen und Bytes der gespeicherten Vorlage. '}'
+        '${missing.contains('etherpadlite') ? '' : 'Etherpad Lite wird verborgen angelegt, mit Name, optionaler Beschreibung (introeditor.html) '
+            'und auf Wunsch Gruppenmodus (groupmode). Für den Rest gelten Moodle-Vorgaben. Rücklesen im Bearbeitungsformular. '}'
         'Mit einrueckung (0 oder 1) rückt es die neue Aktivität direkt danach ein (ohne eigene Freigabe). $quizHint$choiceHint$feedbackHint$lessonHint$workshopHint$databaseHint${learningmapHint}Liest danach Name, Kurs, Sichtbarkeit und Kartendaten zurück.',
     parameter: {
       'kurs': kursSchema,

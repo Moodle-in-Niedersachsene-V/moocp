@@ -111,6 +111,16 @@ Wofür welcher Test und welcher Fragetyp taugt, steht im Skill `moodle-fragen` (
 
 **Bewährt für** den Vergleich mehrerer Ansichten, etwa von zwei Musteraufbauten zu demselben Versuch. **Denkbar auch** als Bildstrecke, zu der Lernende im Arbeitsblatt die Arbeitsschritte begründen. **Grenzen:** Die App legt die Galerie mit Beschreibung und Anzeigeoptionen verborgen an (Kommentare, öffentlicher Zugriff und RSS aus, soweit angeboten) und pflegt Bilder aus dem Arbeitsordner, Beschriftungen, Sortierung (`sortby`: Dateiname, Beschriftung oder natürlich; keine freie Einzelreihenfolge) sowie den reinen Betrachtungsmodus über `galerie_lesen` und `galerie_aendern`, solange Kommentare ausgeschaltet sind. Eine eigene Lösch-Operation gibt es nicht; Ersetzen löscht und lädt neu (Schlagwörter gehen verloren). Darstellung und Zugriff prüft die Lehrkraft vor dem Einsatz in Moodle. **Papier und Gerät:** Am Gerät die Bilder betrachten und die Beobachtungen auf einem Arbeitsblatt festhalten. Für eine reine Papierfassung die benötigten Ansichten nummeriert auf das Blatt setzen. **Im Plan** stehen Bildauswahl, Herkunft, Betrachtungsauftrag, Beschriftungen und Sortierung.
 
+### Etherpad Lite (`etherpadlite`)
+
+**Bewährt für** einen kurzen gemeinsam geschriebenen Text, etwa eine
+Gruppenzusammenfassung nach dem Versuch. **Denkbar auch** für ein gemeinsames
+Protokoll, das die Gruppe in der Stunde ergänzt. **Grenzen:** Die App richtet
+das Pad ein. Die Lehrkraft prüft in Moodle vorab, ob sich das Pad für den Kurs
+oder die vorgesehenen Gruppen öffnen lässt. **Papier und Gerät:** Stichpunkte
+erst auf Papier sammeln und gemeinsam am Gerät zu einem Text verbinden. Für
+reine Papierarbeit genügt ein gemeinsames Blatt.
+
 ### Collabora (`collabora`)
 
 **Bewährt für** einen gemeinsamen Entwurf mit vorbereiteter Gliederung, etwa ein Versuchsprotokoll mit Feldern für Beobachtung und Auswertung. **Denkbar auch** für eine Tabelle, in der Gruppen Messreihen zusammentragen. **Grenzen:** Die App liest beim Anlegen die gespeicherte Vorlagendatei zurück. Die Lehrkraft prüft vor dem Einsatz das Öffnen des Dokuments, die Bearbeitung und den Zugriff der Gruppen. **Papier und Gerät:** Sammle Beobachtungen zuerst auf Papier und führe sie danach im gemeinsamen Dokument zusammen. Für eine reine Papierfassung dient die vorbereitete Gliederung als Arbeitsblatt. **Im Plan** stehen Auftrag, Inhalt und Format der Vorlage, wer sie bereitstellt oder erstellt, sowie der gewünschte Gruppenzugriff.

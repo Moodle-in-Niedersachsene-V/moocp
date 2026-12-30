@@ -699,6 +699,10 @@ Lektion (`lesson`, ihre Seiten mit `lektion_aendern`, `references/bearbeiten.md`
 Lernlandkarte (`learningmap`), die du anlegst und umgestaltest
 (`references/lernlandkarte.md`).
 
+Etherpad Lite (`etherpadlite`) legst du verborgen an. Name, Beschreibung und
+Gruppenmodus lassen sich auch am bestehenden Pad ändern. Lies dazu
+`references/bearbeiten.md`.
+
 Collabora (`collabora`) legst du verborgen mit einer Vorlagendatei an. An
 bestehenden Aktivitäten pflegst du Gruppenmodus, Gruppierung und Voraussetzungen
 (`references/bearbeiten.md`).

@@ -268,6 +268,7 @@ const weitereTypen = {
   'choicegroup',
   'lightboxgallery',
   'collabora',
+  'etherpadlite',
   'feedback',
   'forum',
   'glossary',

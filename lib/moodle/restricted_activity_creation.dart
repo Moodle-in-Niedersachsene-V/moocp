@@ -16,7 +16,8 @@ void checkRestrictedAddForm(Formular form, KursAbschnitt section, {
       (form.form.querySelector('select[name="visible"]') != null &&
           form.form.querySelector('select[name="visible"] option[value="$visibility"]') == null)) {
     throw MoodleFehler('Das Moodle-Formular für ${typName(typ)} passt nicht zum Auftrag, '
-        'zum Kursabschnitt oder zur Sichtbarkeit. Nichts angelegt.');
+        'zum Kursabschnitt oder zur Sichtbarkeit. Nichts angelegt.'
+        '${typ == 'etherpadlite' ? ' Prüfe in Moodle, ob Etherpad Lite und sein Pad-Server eingerichtet und erreichbar sind.' : ''}');
   }
 }
 

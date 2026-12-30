@@ -181,6 +181,9 @@ final List<RegExp> _gesperrt = [
   // open to the dedicated caller after freshly checking comments=0.
   RegExp(r'/mod/lightboxgallery/(comment|search)\.php'),
   _lightboxGalleryViewRule,
+  // Opening the pad can create an Etherpad author and session. The activity
+  // form is under /course/modedit.php, so no plugin page is needed.
+  RegExp(r'/mod/etherpadlite/'),
   _ueberschreibungsRegel,
   RegExp(r'/mod/quiz/(review|attempt|summary|startattempt|processattempt|comment|reviewquestion)\.php'),
   RegExp(r'/mod/feedback/(show_entries|analysis)\.php'),

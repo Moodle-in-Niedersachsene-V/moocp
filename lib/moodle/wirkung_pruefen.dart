@@ -29,6 +29,10 @@ void einstellungenZulassen(String? modul, dom.Element form, Iterable<String> sch
   for (final k in schluessel) {
     final wirkung = wirkungVon(art, k);
     final name = '„${zeilen[k]?.label ?? k}" ($k)';
+    if (modul == 'etherpadlite' && !const {'groupmode', 'name'}.contains(k)) {
+      throw MoodleFehler('Etherpad Lite: Die App setzt nur Name, Beschreibung und Gruppenmodus. '
+          'Diese Einstellung bleibt wie in Moodle: $name. $ort');
+    }
     if (url != null && wirkung?.wirkung == Wirkung.gesperrt) {
       throw MoodleFehler('Die Einstellung $name setzt die App nicht an einer bestehenden Aktivität: '
           '${wirkung!.folge} $ort');

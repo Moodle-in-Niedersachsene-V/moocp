@@ -144,7 +144,8 @@ Freigabe zeigt es, sag es trotzdem vorher im Chat.
 
 ### Gerechte Verteilung (`ratingallocate`)
 
-- Plane das Wahlverfahren, Beginn und Ende, Thema und Kapazität je Angebot. Lass
+- Plane das Wahlverfahren (`strategy`), Beginn (`accesstimestart`) und Ende
+  (`accesstimestop`), Thema und Kapazität je Angebot. Lass
   dir die automatische Zuteilung (`runalgorithmbycron`) ausdrücklich bestätigen.
   Schlage als Vorgabe „aus“ vor. `publishdate` ist ein voraussichtlicher Termin
   für die Anzeige.
@@ -168,8 +169,9 @@ Freigabe zeigt es, sag es trotzdem vorher im Chat.
 Lege die Aktivität mit `aktivitaet_anlegen` an. Der Aufgabentext steht in
 `introeditor.html`. Anonyme Beiträge und das Ausblenden von Autorennamen
 schlägst du im Plan nur auf ausdrücklichen Wunsch der Lehrkraft vor. Das sind
-zwei Entscheidungen. Die eine erlaubt anonyme neue Beiträge, die andere ändert
-die Anzeige der Namen für Lernende auch bei vorhandenen Beiträgen. Bei der
+zwei Entscheidungen. `anonymouspost` erlaubt anonyme neue Beiträge, `authorhide`
+ändert die Anzeige der Namen für Lernende auch bei vorhandenen Beiträgen.
+`viewaftertimeclose` entscheidet, ob die Fragen nach dem Ende lesbar sind. Bei der
 Anlage sind beide ausgeschaltet, sofern die Lehrkraft nichts anderes wünscht.
 Lies für Änderungen zuerst mit `aktivitaet_lesen` frisch und speichere mit
 `aendern`. Die App liest die Einrichtung aus dem Formular zurück. Die Lehrkraft

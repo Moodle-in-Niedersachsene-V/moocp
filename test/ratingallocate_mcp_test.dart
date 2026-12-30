@@ -33,7 +33,7 @@ class _RatingDouble extends MoodleDoppel {
           return '<form method="get" action="$basis$_path">'
               '${_input('id', '$_cmid')}${_input('action', 'edit_choice')}</form>'
               '${topics.isEmpty ? '' : '<table id="mod_ratingallocateshowoptions"><tbody>'
-                        '${topics.entries.map((entry) => row(entry.key, entry.value)).join()}</tbody></table>'}';
+                        '${topics.entries.map((entry) => row(entry.key, entry.value)).join()}<tr class="emptyrow"><td></td><td></td><td></td><td></td><td></td><td></td></tr></tbody></table>'}';
         case 'edit_choice':
           return editor(int.tryParse(q['choiceid'] ?? ''));
         default:
@@ -79,6 +79,7 @@ class _RatingDouble extends MoodleDoppel {
         '${_input('explanation[format]', '1')}${_input('attachments_filemanager', '211')}'
         '${_input('active', '0')}<input type="checkbox" name="active" value="1"'
         '${topic?.active == false ? '' : ' checked'}>${_input('usegroups', '0')}'
+        '${_input('groupselector', '_qf__force_multiselect_submission')}'
         '<input type="submit" name="submitbutton" value="Speichern"></form>';
   }
 }

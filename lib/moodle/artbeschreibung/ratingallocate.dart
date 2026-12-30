@@ -15,13 +15,14 @@ const ratingallocate = Artbeschreibung(
       'Ändert, ab wann Themen gewählt werden können.',
     ),
     'accesstimestop': Einstellung.personen(
-      'Ändert, bis wann Themen gewählt werden können.',
+      'Ändert, bis wann Themen gewählt werden können. Ist die automatische Zuteilung an, teilt Moodle nach dem Wahlende '
+          'selbst zu (ohne zu veröffentlichen), auch wenn das Ende in die Vergangenheit gelegt wird.',
     ),
     'publishdate': Einstellung.frei(
       folge: 'Zeigt den voraussichtlichen Termin an.',
     ),
     'runalgorithmbycron': Einstellung.personen(
-      'Mit dieser Option kann Moodle nach Wahlende automatisch zuteilen.',
+      'Mit dieser Option teilt Moodle nach dem Wahlende selbst zu; ist das Ende schon vorbei, beim nächsten Cron-Lauf.',
     ),
   },
   muster: {

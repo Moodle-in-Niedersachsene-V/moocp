@@ -72,6 +72,7 @@ bool ratingallocateErlaubt(
     'active',
     'usegroups',
     'groupselector[]',
+    'groupselector',
     'attachments_filemanager',
     '_qf__modify_choice_form',
     'sesskey',
@@ -82,7 +83,9 @@ bool ratingallocateErlaubt(
         !allowed.contains(e.key) ||
         (e.key == 'groupselector[]'
             ? !e.value.every(istNummer)
-            : e.value.length != 1),
+            : e.value.length != 1) ||
+        // Moodle's hidden placeholder for an empty multi-select.
+        (e.key == 'groupselector' && e.value.single != '_qf__force_multiselect_submission'),
   )) {
     return false;
   }

@@ -109,6 +109,8 @@ class _Topics {
     }
     final topics = <int, _Topic>{};
     for (final row in table.querySelectorAll('tbody tr')) {
+      // Moodle pads short tables up to the page size with empty rows.
+      if (row.classes.contains('emptyrow')) continue;
       final cells = row.querySelectorAll('td');
       final capacity = cells.length == 6
           ? int.tryParse(cells[2].text.trim())

@@ -155,7 +155,7 @@ void main() {
     expect(moodle.image('alpha.png').caption, 'ZZ Erstes Bild mit langer Beschriftung');
   });
 
-  test('ersetzen leaves existing image intact when draft upload fails', () async {
+  test('ersetzen leaves existing image intact when draft upload fails and creates no E37 lock (S3)', () async {
     final moodle = LightboxGalleryDoppel()..failUpload = true;
     final app = await SchreibPruefstand.starten(moodle, stufe: Bestaetigungen.keine);
     addTearDown(app.stoppen);
@@ -169,6 +169,123 @@ void main() {
 
     expect(answer, isNot(contains('verified: true')));
     expect(moodle.image('alpha.png').bytes, const [..._pngHeader, 1]);
+    expect(app.sperren, isEmpty);
+  });
+
+  test('hinzufuegen draft upload failure creates no E37 lock (S3)', () async {
+    final moodle = LightboxGalleryDoppel()..failUpload = true;
+    final app = await SchreibPruefstand.starten(moodle, stufe: Bestaetigungen.keine);
+    addTearDown(app.stoppen);
+    _writeImage(app, 'neu.png', const [..._pngHeader, 42]);
+
+    final answer = await app.ohneFreigabe('galerie_aendern', {
+      'cmid': galleryCmid,
+      'name': galleryName,
+      'aktionen': [{'art': 'hinzufuegen', 'datei': 'neu.png'}],
+    });
+
+    expect(answer, isNot(contains('verified: true')));
+    expect(app.sperren, isEmpty);
+  });
+
+  test('ersetzen automatically restores original image and caption when replacement upload is rejected (S4)', () async {
+    final moodle = LightboxGalleryDoppel()..skipNextAddOnly = true;
+    final app = await SchreibPruefstand.starten(moodle, stufe: Bestaetigungen.keine);
+    addTearDown(app.stoppen);
+    _writeImage(app, 'ersatz.png', const [..._pngHeader, 42]);
+
+    final answer = await app.ohneFreigabe('galerie_aendern', {
+      'cmid': galleryCmid,
+      'name': galleryName,
+      'aktionen': [{'art': 'ersetzen', 'bild': 'alpha.png', 'datei': 'ersatz.png'}],
+    });
+
+    expect(answer, contains('verified: false'));
+    expect(answer, contains('wiederhergestellt'));
+    expect(answer, contains('galerie-$galleryCmid-sicherung'));
+    expect(moodle.image('alpha.png').bytes, const [..._pngHeader, 1]);
+    expect(moodle.image('alpha.png').caption, 'ZZ Erstes Bild mit langer Beschriftung');
+  });
+
+  test('ersetzen creates unique backup names and reports backup path on success and server error (S5)', () async {
+    final moodle = LightboxGalleryDoppel();
+    final app = await SchreibPruefstand.starten(moodle, stufe: Bestaetigungen.keine);
+    addTearDown(app.stoppen);
+    _writeImage(app, 'ersatz1.png', const [..._pngHeader, 11]);
+    _writeImage(app, 'ersatz2.png', const [..._pngHeader, 22]);
+
+    final first = await app.ohneFreigabe('galerie_aendern', {
+      'cmid': galleryCmid,
+      'name': galleryName,
+      'aktionen': [{'art': 'ersetzen', 'bild': 'alpha.png', 'datei': 'ersatz1.png'}],
+    });
+    expect(first, contains('verified: true'));
+    expect(first, contains('galerie-$galleryCmid-sicherung'));
+
+    final second = await app.ohneFreigabe('galerie_aendern', {
+      'cmid': galleryCmid,
+      'name': galleryName,
+      'aktionen': [{'art': 'ersetzen', 'bild': 'alpha.png', 'datei': 'ersatz2.png'}],
+    });
+    expect(second, contains('verified: true'));
+    final backupDir = Directory('${app.arbeitsordner}/galerie-$galleryCmid-sicherung');
+    final backups = backupDir.listSync().whereType<File>().toList();
+    expect(backups, hasLength(2));
+  });
+
+  test('galerie_aendern does not fetch captions for untouched images via imageedit when captionfull=0 (S6)', () async {
+    final moodle = LightboxGalleryDoppel(captionFull: '0');
+    final app = await SchreibPruefstand.starten(moodle, stufe: Bestaetigungen.keine);
+    addTearDown(app.stoppen);
+
+    final answer = await app.ohneFreigabe('galerie_aendern', {
+      'cmid': galleryCmid,
+      'name': galleryName,
+      'aktionen': [{'art': 'beschriftung', 'bild': 'alpha.png', 'text': 'ZZ Aktualisiert'}],
+    });
+
+    expect(answer, contains('verified: true'));
+    expect(moodle.captionGetRequests, isNot(contains('beta.png')));
+  });
+
+  test('hinzufuegen rejects SVG containing script (codeInDatei nit)', () async {
+    final moodle = LightboxGalleryDoppel();
+    final app = await SchreibPruefstand.starten(moodle, stufe: Bestaetigungen.keine);
+    addTearDown(app.stoppen);
+    File('${app.arbeitsordner}/boese.svg')
+      ..createSync(recursive: true)
+      ..writeAsStringSync('<svg xmlns="http://www.w3.org/2000/svg"><script>alert(1)</script></svg>');
+
+    final answer = await app.ohneFreigabe('galerie_aendern', {
+      'cmid': galleryCmid,
+      'name': galleryName,
+      'aktionen': [{'art': 'hinzufuegen', 'datei': 'boese.svg'}],
+    });
+
+    expect(answer, contains('Code'));
+    expect(moodle.schreibversuche, isEmpty);
+  });
+
+  test('ersetzen treats .jpg and .jpeg as equivalent extensions (nit)', () async {
+    final moodle = LightboxGalleryDoppel();
+    moodle.images.add(ZzGalleryImage(
+      filename: 'foto.jpg',
+      bytes: const [0xFF, 0xD8, 0xFF, 0xE0, 1],
+      caption: 'ZZ Foto',
+    ));
+    final app = await SchreibPruefstand.starten(moodle, stufe: Bestaetigungen.keine);
+    addTearDown(app.stoppen);
+    const newJpeg = [0xFF, 0xD8, 0xFF, 0xE0, 99];
+    _writeImage(app, 'neu.jpeg', newJpeg);
+
+    final answer = await app.ohneFreigabe('galerie_aendern', {
+      'cmid': galleryCmid,
+      'name': galleryName,
+      'aktionen': [{'art': 'ersetzen', 'bild': 'foto.jpg', 'datei': 'neu.jpeg'}],
+    });
+
+    expect(answer, contains('verified: true'));
+    expect(moodle.image('foto.jpg').bytes, newJpeg);
   });
 
   test('ersetzen saves backup of original in working folder and reports path if re-upload fails', () async {
@@ -185,9 +302,10 @@ void main() {
 
     expect(answer, contains('verified: false'));
     expect(answer, contains('galerie-$galleryCmid-sicherung'));
-    final backup = File('${app.arbeitsordner}/galerie-$galleryCmid-sicherung/alpha.png');
-    expect(backup.existsSync(), isTrue);
-    expect(backup.readAsBytesSync(), const [..._pngHeader, 1]);
+    final backupDir = Directory('${app.arbeitsordner}/galerie-$galleryCmid-sicherung');
+    final backups = backupDir.listSync().whereType<File>().toList();
+    expect(backups, hasLength(1));
+    expect(backups.single.readAsBytesSync(), const [..._pngHeader, 1]);
   });
 
   test('ersetzen refuses mismatched extension and corrupt image bytes before deleting', () async {

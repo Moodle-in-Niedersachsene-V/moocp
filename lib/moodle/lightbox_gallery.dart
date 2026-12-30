@@ -14,6 +14,7 @@ import 'dart:io';
 import 'package:path/path.dart' as p;
 
 import '../freigabe.dart';
+import 'elemente.dart' show codeInDatei;
 import 'formular.dart';
 import 'formular_transport.dart';
 import 'kurs.dart';
@@ -125,6 +126,11 @@ String _resolveSortValue(VerifiedGallery gallery, Object? raw) {
   throw MoodleFehler('Unbekannte Sortierung „$requested“. Im Formular verfügbar: $choices.');
 }
 
+String _canonicalExtension(String pathOrName) {
+  final ext = p.extension(pathOrName).toLowerCase();
+  return ext == '.jpeg' ? '.jpg' : ext;
+}
+
 bool _matchesImageSignature(String ext, List<int> bytes) {
   switch (ext) {
     case '.png':
@@ -181,6 +187,12 @@ _PreparedImage _prepareImageFile(Object? rawPath, String workingFolder) {
       'Datei „${p.basename(candidate)}“ enthält kein gültiges ${ext.substring(1).toUpperCase()}-Bild.',
     );
   }
+  final codeFindings = codeInDatei(p.basename(candidate), bytes);
+  if (codeFindings.isNotEmpty) {
+    throw MoodleFehler(
+      'Datei „${p.basename(candidate)}“ enthält unzulässigen Code (${codeFindings.join(', ')}). Nichts hochgeladen.',
+    );
+  }
   return (sourcePath: candidate, sourceName: p.basename(candidate), bytes: bytes);
 }
 
@@ -210,6 +222,7 @@ Future<String> changeGallery(
   final preparedFiles = <int, _PreparedImage>{};
   final lines = <String>[];
   final notChecked = <String>[];
+  final backupPaths = <String>[];
   final open = List<String?>.generate(actions.length, (i) => 'Aktion ${i + 1}: nicht bestätigt');
   VerifiedGallery? finalGallery;
   List<GalleryImage>? finalImages;
@@ -232,12 +245,12 @@ Future<String> changeGallery(
     }
     if (kind == 'ersetzen') {
       final target = '${action['bild'] ?? ''}'.trim();
-      final targetExt = p.extension(target).toLowerCase();
-      final sourceExt = p.extension(preparedFiles[i]!.sourceName).toLowerCase();
+      final targetExt = _canonicalExtension(target);
+      final sourceExt = _canonicalExtension(preparedFiles[i]!.sourceName);
       if (targetExt.isNotEmpty && targetExt != sourceExt) {
         throw MoodleFehler(
           'Beim Ersetzen von „$target“ muss die neue Datei dieselbe Dateiendung ($targetExt) haben, '
-          'nicht $sourceExt. Nichts geändert.',
+          'nicht ${p.extension(preparedFiles[i]!.sourceName).toLowerCase()}. Nichts geändert.',
         );
       }
     }
@@ -253,7 +266,8 @@ Future<String> changeGallery(
     if (!needsImages) {
       return (gallery: gallery, images: null, captions: const <String, String>{});
     }
-    final images = await client.readImages(gallery);
+    // Never fetch captions for untouched images via imageedit in the write path (S6).
+    final images = await client.readImages(gallery, resolveHiddenCaptions: false);
     final captions = <String, String>{};
     final captionTargets = {
       for (final a in actions)
@@ -343,7 +357,7 @@ Future<String> changeGallery(
     }
   }
 
-  Future<String> backupOriginalImage(GalleryImage image) async {
+  Future<({String path, List<int> bytes})> backupOriginalImage(GalleryImage image) async {
     final response = await moodle.lesen(image.imagePath);
     if (response.status != 200 || response.bytes.isEmpty) {
       throw MoodleFehler(
@@ -352,8 +366,18 @@ Future<String> changeGallery(
       );
     }
     final dir = Directory(p.join(workingFolder, 'galerie-$cmid-sicherung'))..createSync(recursive: true);
-    final backupFile = File(p.join(dir.path, p.basename(image.filename)))..writeAsBytesSync(response.bytes);
-    return backupFile.path;
+    final baseName = p.basename(image.filename);
+    var seq = 1;
+    late File backupFile;
+    while (true) {
+      final prefix = seq.toString().padLeft(3, '0');
+      backupFile = File(p.join(dir.path, '${prefix}_$baseName'));
+      if (!backupFile.existsSync()) break;
+      seq++;
+    }
+    backupFile.writeAsBytesSync(response.bytes);
+    backupPaths.add(backupFile.path);
+    return (path: backupFile.path, bytes: response.bytes);
   }
 
   Future<Future<void> Function()> prepareAction(
@@ -428,8 +452,9 @@ Future<String> changeGallery(
         }
         final addForm = await client.readAddForm(gallery);
         final draftItemId = wertIn(addForm.felder, 'image')!;
+        // Draft upload runs during prepare so a rejected upload never sets an E37 lock (S3).
+        await hochladen(moodle, addForm, draftItemId, '/', file.sourceName, file.bytes);
         return () async {
-          await hochladen(moodle, addForm, draftItemId, '/', file.sourceName, file.bytes);
           final response = await client.submitAddForm(gallery, addForm);
           await checkHttpError(response, label, index);
           writeAction.teilweise = true;
@@ -482,35 +507,64 @@ Future<String> changeGallery(
         if (existing == null) {
           throw MoodleFehler('Bild „$target“ gibt es in der Galerie nicht.');
         }
-        final desiredCaption = customCaption ?? await client.readCaption(gallery, target);
-        // Download backup of the original image to the working folder BEFORE deleting anything.
-        final backupPath = await backupOriginalImage(existing);
-        // Upload the new file into a fresh draft area BEFORE deleting the existing image.
+        final originalCaption = await client.readCaption(gallery, target);
+        final desiredCaption = customCaption ?? originalCaption;
+        // Download backup of the original image to the working folder BEFORE deleting anything (S5).
+        final backup = await backupOriginalImage(existing);
+        // Upload the new file into a fresh draft area during prepare so a rejected upload
+        // leaves the gallery untouched and creates no E37 lock (S3).
         final addForm = await client.readAddForm(gallery);
         final draftItemId = wertIn(addForm.felder, 'image')!;
+        await hochladen(moodle, addForm, draftItemId, '/', target, file.bytes);
         return () async {
-          await hochladen(moodle, addForm, draftItemId, '/', target, file.bytes);
           final deleteResponse = await client.deleteImageForReplace(gallery, target);
-          await checkHttpError(deleteResponse, '$label (Entfernen)', index, backupPath: backupPath);
+          await checkHttpError(deleteResponse, '$label (Entfernen)', index, backupPath: backup.path);
           // Verify deletion actually happened before submitting the replacement.
           final afterDeleteGallery = await client.open(cmid);
           final afterDeleteImages = await client.readImages(afterDeleteGallery, resolveHiddenCaptions: false);
           if (afterDeleteImages.any((img) => img.filename == target)) {
             final msg = '$label: bisheriges Bild wurde von Moodle nicht entfernt (HTTP ${deleteResponse.status}). '
-                'Nichts neu hochgeladen.';
+                'Nichts neu hochgeladen. Sicherung des Originals im Arbeitsordner: ${backup.path}';
             lines.add(msg);
             open[index] = msg;
             throw FormularAbgelehnt(msg);
           }
           writeAction.teilweise = true;
           final addResponse = await client.submitAddForm(afterDeleteGallery, addForm);
-          await checkHttpError(addResponse, '$label (Neu-Hochladen)', index, backupPath: backupPath);
+          await checkHttpError(addResponse, '$label (Neu-Hochladen)', index, backupPath: backup.path);
           final afterAddGallery = await client.open(cmid);
           final afterImages = await client.readImages(afterAddGallery, resolveHiddenCaptions: false);
           final uploaded = afterImages.where((img) => img.filename == target).firstOrNull;
           if (uploaded == null) {
-            final msg = '$label: neues Bild erscheint nach dem Ersetzen nicht in der Galerie. '
-                'Sicherung des Originals im Arbeitsordner: $backupPath';
+            // Replacement was missing after submit (e.g. >40 MP or invalid dimensions rejected on POST):
+            // automatically restore original image and caption from the backup and read back (S4).
+            var restoreNote = 'Wiederherstellung des Originals fehlgeschlagen';
+            try {
+              final restoreForm = await client.readAddForm(afterAddGallery);
+              final restoreDraftId = wertIn(restoreForm.felder, 'image')!;
+              await hochladen(moodle, restoreForm, restoreDraftId, '/', target, backup.bytes);
+              final restoreResponse = await client.submitAddForm(afterAddGallery, restoreForm);
+              if (restoreResponse.status < 400) {
+                final afterRestoreGallery = await client.open(cmid);
+                final restoredImages = await client.readImages(afterRestoreGallery, resolveHiddenCaptions: false);
+                final restored = restoredImages.where((img) => img.filename == target).firstOrNull;
+                if (restored != null) {
+                  if (originalCaption != target) {
+                    await client.saveCaption(afterRestoreGallery, target, originalCaption);
+                  }
+                  final verifyRestoreGallery = await client.open(cmid);
+                  final restoredBytesOk = await verifyBytes(restored, backup.bytes, verifyRestoreGallery);
+                  final restoredCaption = await client.readCaption(verifyRestoreGallery, target);
+                  restoreNote = restoredBytesOk && restoredCaption == originalCaption
+                      ? 'Originalbild samt Beschriftung automatisch wiederhergestellt und zurückgelesen'
+                      : 'Originalbild wieder hochgeladen, Rückleseprüfung unvollständig';
+                }
+              }
+            } catch (_) {
+              restoreNote = 'Automatische Wiederherstellung des Originals fehlgeschlagen';
+            }
+            final msg = '$label: neues Bild erscheint nach dem Ersetzen nicht in der Galerie ($restoreNote). '
+                'Sicherung des Originals im Arbeitsordner: ${backup.path}';
             lines.add(msg);
             open[index] = msg;
             throw FormularAbgelehnt(msg);
@@ -518,14 +572,14 @@ Future<String> changeGallery(
           final bytesOk = await verifyBytes(uploaded, file.bytes, afterAddGallery);
           if (!bytesOk) {
             final msg = '$label: gespeicherte Bildbytes weichen von der hochgeladenen Datei ab. '
-                'Sicherung des Originals im Arbeitsordner: $backupPath';
+                'Sicherung des Originals im Arbeitsordner: ${backup.path}';
             lines.add(msg);
             open[index] = msg;
             throw FormularAbgelehnt(msg);
           }
           if (desiredCaption != target) {
             final capResponse = await client.saveCaption(afterAddGallery, target, desiredCaption);
-            await checkHttpError(capResponse, '$label (Beschriftung)', index, backupPath: backupPath);
+            await checkHttpError(capResponse, '$label (Beschriftung)', index, backupPath: backup.path);
           }
           // Always read back and compare the caption after replacing, even if desiredCaption == target.
           final afterCaptionGallery = await client.open(cmid);
@@ -538,10 +592,10 @@ Future<String> changeGallery(
           }
           final line = !captionOk
               ? '$label: Bild ersetzt, aber Beschriftung weicht ab („$readBackCaption“ statt „$desiredCaption“). '
-                  'Sicherung des Originals im Arbeitsordner: $backupPath'
+                  'Sicherung des Originals im Arbeitsordner: ${backup.path}'
               : afterAddGallery.resizesOnUpload
-                  ? '$label: ersetzt, vorhanden (Bildbytes wegen automatischer Größenänderung beim Hochladen nicht geprüft; Schlagwörter gehen beim Ersetzen verloren)'
-                  : '$label: ersetzt und zurückgelesen (Schlagwörter gehen beim Ersetzen verloren)';
+                  ? '$label: ersetzt, vorhanden (Bildbytes wegen automatischer Größenänderung beim Hochladen nicht geprüft; Schlagwörter gehen beim Ersetzen verloren; Sicherung: ${backup.path})'
+                  : '$label: ersetzt und zurückgelesen (Schlagwörter gehen beim Ersetzen verloren; Sicherung: ${backup.path})';
           lines.add(line);
           open[index] = captionOk ? null : line;
           if (!captionOk) throw FormularAbgelehnt(line);
@@ -644,13 +698,14 @@ Future<String> changeGallery(
       pruefen: (_) async {
         finalGallery = await client.open(cmid);
         if (needsImages && finalGallery!.commentsOff) {
-          finalImages = await client.readImages(finalGallery!);
+          finalImages = await client.readImages(finalGallery!, resolveHiddenCaptions: false);
         }
         return Rueckprobe(abweichungen: [...open.nonNulls], nichtGeprueft: [...notChecked]);
       },
       meldung: (_, ok) => 'Bildergalerie cmid $cmid ${ok ? 'geändert' : 'nicht wie geplant'}.',
       nachsatz: (_) => [
         ...lines,
+        if (backupPaths.isNotEmpty) 'Sicherung(en) im Arbeitsordner: ${backupPaths.join(', ')}',
         if (finalGallery case final g?) _formatViewOnlyStatus(g),
         if (finalGallery case final g?) _formatSortStatus(g),
         if (finalImages case final imgs?)

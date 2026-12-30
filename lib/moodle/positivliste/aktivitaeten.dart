@@ -110,6 +110,7 @@ final List<Erlaubt> aktivitaetRegeln = List.unmodifiable([
       if (!unset.contains(add)) {
         return add == modul && anlegbareModule.contains(modul) &&
             unset.contains(update) && istZahl(section) &&
+            (modul != 'lightboxgallery' || wertIn(f, 'visible') == '0') &&
             (modul != 'collabora' ||
                 wertIn(f, 'visible') == '0' && wertIn(f, 'format') == 'upload' &&
                 istNummer(wertIn(f, 'initialfile_filemanager')));

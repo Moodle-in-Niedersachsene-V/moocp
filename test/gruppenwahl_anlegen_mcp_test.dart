@@ -19,7 +19,13 @@ class _GroupChoiceDouble extends MoodleDoppel {
         '<input type="text" name="name"><select name="visible">'
         '<option value="1">Anzeigen</option><option value="0">Verbergen</option></select>'
         '${_choiceFields()}</form>';
-    modeditZusatz[_cmid] = _choiceFields;
+    modeditZusatz[_cmid] = () {
+      final visible = aktivitaeten[_cmid]?.sichtbar == true;
+      return '<select name="visible">'
+          '<option value="1"${visible ? ' selected' : ''}>Anzeigen</option>'
+          '<option value="0"${visible ? '' : ' selected'}>Verbergen</option></select>'
+          '${_choiceFields()}';
+    };
     formulare[_editPath] = SeitenFormular((_, fields) {
       selection = fields['serializedselectedgroups']!.single;
       redLimit = fields['group_41_limit']!.single;
@@ -140,6 +146,21 @@ void main() {
       final readBack = await app.ohneFreigabe('aktivitaet_lesen', {'cmid': _cmid});
       expect(readBack, contains('ZZ Rot: 7 · ZZ Blau: 0'));
       expect(moodle.schreibversuche, hasLength(1));
+    });
+
+    test('allows removing a choice option while untouched since hidden creation (S8)', () async {
+      moodle.selection = ';41;42';
+      moodle.redLimit = moodle.blueLimit = '5';
+      moodle.aktivitaet(_cmid, 'choicegroup', _name, sichtbar: false);
+      app.zugang.selbstAngelegt.add(_cmid);
+      app.freigaben.stufe = Bestaetigungen.keine;
+      await app.ohneFreigabe('aktivitaet_lesen', {'cmid': _cmid});
+      final answer = await app.ohneFreigabe('aendern', {
+        'ordner': 'cm-$_cmid',
+        'einstellungen': {'gruppenauswahl': ['ZZ Rot']},
+      });
+      expect(answer, allOf(contains('verified: true'), contains('cmid $_cmid')), reason: answer);
+      expect(moodle.selection, ';41');
     });
 
     test('refuses to remove an existing choice option and names the Moodle form', () async {

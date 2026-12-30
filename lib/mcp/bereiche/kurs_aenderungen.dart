@@ -105,7 +105,7 @@ void kursAenderungenRegistrieren(
         'mit der Vorgangsnummer aufrufen. Sichtbarkeit: sichtbarkeit_setzen. '
         'Gruppenwahl und Bildergalerie: nur Beschreibungstext, gemessene normale Optionen und Voraussetzungen '
         '(availabilityconditionsjson) bestehender Aktivitäten; '
-        'Bilder und Dateien ändern Sie in Moodle. '
+        'Dateien einer Gruppenwahl ändern Sie in Moodle; Bilder einer Bildergalerie pflegt galerie_aendern. '
         '${missing.contains('learningmap') ? '' : 'Lernlandkarte: nur Name, Beschreibung und Einstellungen, die Abschlussregel '
             'über completion und completiontype (Werte aus einstellungen.json); Bild, Orte und Wege bleiben. '}'
         'Gruppenwahl, nur auf ausdrücklichen Wunsch: einstellungen '
@@ -367,7 +367,7 @@ void kursAenderungenRegistrieren(
             'Liest die ausgewählten Gruppen und Obergrenzen zurück. '}'
         '${missing.contains('lightboxgallery') ? '' : 'Eine Bildergalerie wird nur verborgen angelegt, mit Beschreibung und Anzeigeoptionen aus dem Formular. '
             'Kommentare, öffentlicher Zugriff und RSS setzt die App auf Nein, soweit angeboten, und liest die Werte zurück. '
-            'Bilder und Dateien fügen Sie in Moodle hinzu. '}'
+            'Galeriebilder pflegt anschließend galerie_aendern. '}'
         '${missing.contains('collabora') ? '' : 'Collabora wird nur verborgen angelegt und braucht genau eine Vorlagendatei '
             'in bereiche/initialfile_filemanager/ im Arbeitsordner. Die App wählt den Upload und vergleicht Namen und Bytes der gespeicherten Vorlage. '}'
         'Mit einrueckung (0 oder 1) rückt es die neue Aktivität direkt danach ein (ohne eigene Freigabe). $quizHint$choiceHint$feedbackHint$lessonHint$workshopHint$databaseHint${learningmapHint}Liest danach Name, Kurs, Sichtbarkeit und Kartendaten zurück.',

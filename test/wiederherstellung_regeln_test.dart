@@ -376,11 +376,11 @@ void main() {
       }
     });
 
-    test('nicht unterstützt ist, was moocp weder anlegen noch ändern kann', () {
-      for (final m in ['lti', 'collabora', 'choicegroup', 'zzfremd']) {
+    test('nicht unterstützt ist, dessen Inhalt in moocp nicht einsehbar ist', () {
+      for (final m in ['lti', 'collabora', 'zzfremd']) {
         expect(loeschHinweis(m).nichtUnterstuetzt, isTrue, reason: m);
       }
-      for (final m in [...artenMit(Aendern.alleEinstellungen), 'learningmap']) {
+      for (final m in [...artenMit(Aendern.alleEinstellungen), 'learningmap', 'choicegroup', 'lightboxgallery']) {
         expect(loeschHinweis(m).nichtUnterstuetzt, isFalse, reason: m);
       }
     });

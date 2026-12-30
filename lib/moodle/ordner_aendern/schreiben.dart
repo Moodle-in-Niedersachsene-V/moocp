@@ -8,6 +8,7 @@ import '../formular_kontrolle.dart';
 import '../formular_lesen.dart';
 import '../formular_transport.dart';
 import '../fragen.dart';
+import '../kurs.dart' show untouchedSinceCreated;
 import '../moodle_zugang.dart';
 import '../overall_feedback.dart';
 import '../profilfeld_werte.dart';
@@ -134,7 +135,15 @@ Future<(Formular, List<Gesetzt>)> ordnerFormularFuerAenderungPruefen(
     if (!datensatz.offen) datensatz.beginnen(schreibStand(a.stand), ordnerNachherStand(a, const {}, a.gesetzt));
     return datensatz.hinweis;
   });
-  final gesetzt = einstellungenSetzen(f.form, f.felder, a.einstellungen);
+  final allowChoiceRemoval = a.vorab.modul == 'choicegroup' &&
+      a.ziel.art == Zielart.aktivitaet &&
+      await untouchedSinceCreated(moodle, a.ziel.id, f.kurs);
+  final gesetzt = einstellungenSetzen(
+    f.form,
+    f.felder,
+    a.einstellungen,
+    allowGroupChoiceRemoval: allowChoiceRemoval,
+  );
   if (a.ziel.art == Zielart.aktivitaet) {
     loeschenZulassen(a.vorab.modul, f.form, gesetzt, f.felder, url: '${moodle.basis}/course/modedit.php?update=${a.ziel.id}');
   }

@@ -56,7 +56,7 @@ String limitText(Iterable<Wahlgruppe> gruppen) => [
 /// [wert]: die Namen aller Gruppen, die danach ausgewählt sein sollen. Fehlt
 /// eine davon im Kurs, wird nichts gespeichert und die Meldung nennt alle
 /// fehlenden: Gruppen legt die App hier nie selbst an (E33).
-Gesetzt gruppenauswahlSetzen(dom.Element form, Felder f, Object? wert) {
+Gesetzt gruppenauswahlSetzen(dom.Element form, Felder f, Object? wert, {bool allowRemoval = false}) {
   final gruppen = wahlgruppen(form, f);
   if (gruppen == null) {
     throw MoodleFehler('Gruppenauswahl: Dieses Formular ist keine Gruppenwahl. Nichts gespeichert.');
@@ -87,9 +87,10 @@ Gesetzt gruppenauswahlSetzen(dom.Element form, Felder f, Object? wert) {
         '(legt Gruppen nur zusammen mit einer Gruppierung an), danach diesen Aufruf wiederholen.');
   }
   // The form does not show whether learners have used an existing choice option.
+  // Removing an option is only allowed while the group choice is untouched since hidden creation.
   final previous = wahlgruppenWerte(f)['serializedselectedgroups']!;
   final removed = previous.split(';').where((id) => id.isNotEmpty && !ids.contains(id));
-  if (removed.isNotEmpty) {
+  if (!allowRemoval && removed.isNotEmpty) {
     final labels = removed.map((id) =>
         gruppen.where((g) => g.id == id).firstOrNull?.name ?? 'Gruppe Nr. $id');
     throw MoodleFehler('Gruppenauswahl: Die bisherigen Optionen müssen enthalten bleiben: '

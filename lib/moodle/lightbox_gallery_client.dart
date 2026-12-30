@@ -212,7 +212,7 @@ class LightboxGalleryClient {
         .where((f) => f.querySelector('input[name="_qf__mod_lightboxgallery_imageadd_form"]') != null)
         .firstOrNull;
     if (formElement == null) {
-      throw MoodleFehler('Im Upload-Formular der Bildergalerie fehlt das expected Moodle-Formular.');
+      throw MoodleFehler('Im Upload-Formular der Bildergalerie fehlt das erwartete Moodle-Formular.');
     }
     final fields = formularFelder(formElement);
     final pageInfo = Seitenangaben.aus(response.text);

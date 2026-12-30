@@ -15,7 +15,7 @@ import 'package:path/path.dart' as p;
 import 'package:xml/xml.dart';
 
 import '../codewarnung.dart';
-import 'artbeschreibung/arten.dart' show Aendern, anlegbareArten, artbeschreibung, artenMit;
+import 'artbeschreibung/arten.dart' show Aendern, artbeschreibung, artenMit;
 import 'elemente.dart' show Feldart, codeImText, codeInDatei, elementFehler, hatKopf, istElementdatei;
 import 'instanzadresse.dart';
 import 'mbz_archiv.dart';
@@ -844,12 +844,15 @@ class LoeschHinweis {
       ].join('; ');
 }
 
-/// Flags activity types outside [anlegbareArten] in the deletion list.
-/// A type can be creatable even if editing it is restricted.
-LoeschHinweis loeschHinweis(String modul) => LoeschHinweis(
-      lernendendaten: !_nurInhalte(modul),
-      nichtUnterstuetzt: !anlegbareArten.contains(modul),
-    );
+/// Flags activity types whose content cannot be inspected in moocp in the
+/// deletion list (unknown types and group-only types like Collabora).
+LoeschHinweis loeschHinweis(String modul) {
+  final b = artbeschreibung(modul);
+  return LoeschHinweis(
+    lernendendaten: !_nurInhalte(modul),
+    nichtUnterstuetzt: b == null || b.aendern == Aendern.nurGruppen,
+  );
+}
 
 /// Die Adresse einer Aktivität in Moodle, damit die Lehrkraft sie vor dem
 /// Löschen öffnen kann. Die Art muss ein schlichter Modulname sein; sonst

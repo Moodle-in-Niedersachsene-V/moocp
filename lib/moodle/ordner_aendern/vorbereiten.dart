@@ -370,7 +370,15 @@ Future<Aenderung?> ordnerVorbereiten(
   };
   gruppierungPruefen(vorab.form, einstellungen['groupingid'], vorab.kurs);
   final probeFelder = [...vorab.felder];
-  final probeSetzen = einstellungenSetzen(vorab.form, probeFelder, einstellungen);
+  final allowChoiceRemoval = vorab.modul == 'choicegroup' &&
+      ziel.art == Zielart.aktivitaet &&
+      await untouchedSinceCreated(moodle, ziel.id, vorab.kurs);
+  final probeSetzen = einstellungenSetzen(
+    vorab.form,
+    probeFelder,
+    einstellungen,
+    allowGroupChoiceRemoval: allowChoiceRemoval,
+  );
   if (vorab.modul == 'assign' && (zuSchreiben.contains('introeditor') || einstellungen.isNotEmpty)) {
     checkSubmissionBlockSetup(vorab.form, probeFelder, lokal['introeditor'] ?? '', (file) => ordnerElementText(dateien[file]));
   }

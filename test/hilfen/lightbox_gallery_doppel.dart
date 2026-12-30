@@ -79,10 +79,12 @@ class LightboxGalleryDoppel extends MoodleDoppel {
   int? failAddSubmitStatus;
   bool failUpload = false;
   bool overrideCaptionOnAdd = false;
+  bool skipNextAddOnly = false;
 
   final images = <ZzGalleryImage>[];
   final draftFiles = <String, ({String filename, List<int> bytes})>{};
   final sentAddFields = <Map<String, List<String>>>[];
+  final captionGetRequests = <String>[];
   int viewRequests = 0;
   int _nextDraftId = 800;
 
@@ -164,6 +166,7 @@ class LightboxGalleryDoppel extends MoodleDoppel {
   String _editPage(Map<String, String> query) {
     final name = query['image'] ?? '';
     final tab = query['tab'] ?? 'caption';
+    if (tab == 'caption') captionGetRequests.add(name);
     final img = images.where((e) => e.filename == name).firstOrNull;
     if (img == null) return '<div class="alert alert-danger">Datei nicht gefunden</div>';
     if (tab == 'caption') {
@@ -197,6 +200,10 @@ class LightboxGalleryDoppel extends MoodleDoppel {
 
   void _saveAdd(Map<String, String> query, Map<String, List<String>> fields) {
     sentAddFields.add(fields);
+    if (skipNextAddOnly) {
+      skipNextAddOnly = false;
+      return;
+    }
     if (silentSkipOnAdd) return;
     final draftId = fields['image']?.firstOrNull;
     final uploaded = draftId == null ? null : draftFiles.remove(draftId);

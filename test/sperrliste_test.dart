@@ -431,15 +431,19 @@ void main() {
 
     test('native creation is limited to the matching add forms of supported modules', () {
       for (final modul in ['choicegroup', 'lightboxgallery', 'collabora']) {
-        final fields = modul == 'collabora'
-            ? {'visible': '0', 'format': 'upload', 'initialfile_filemanager': '91'}
-            : const <String, String>{};
+        final fields = switch (modul) {
+          'collabora' => {'visible': '0', 'format': 'upload', 'initialfile_filemanager': '91'},
+          'lightboxgallery' => {'visible': '0'},
+          _ => const <String, String>{},
+        };
         final create = speichern.replace(queryParameters: {'add': modul, 'course': '12', 'section': '0'});
         expect(z.erlaubt('GET', create), isTrue, reason: modul);
         expect(post(modul, add: modul, section: '0', fields: fields), isTrue, reason: modul);
         expect(post(modul, add: modul, section: '0', update: '0', fields: fields), isTrue, reason: modul);
         expect(post(modul, add: modul, fields: fields), isFalse, reason: modul);
       }
+      expect(post('lightboxgallery', add: 'lightboxgallery', section: '0', fields: {'visible': '1'}), isFalse);
+      expect(post('lightboxgallery', add: 'lightboxgallery', section: '0'), isFalse);
       expect(post('choicegroup', add: 'lightboxgallery', section: '0'), isFalse);
       expect(post('lightboxgallery', add: 'choicegroup', section: '0'), isFalse);
       expect(z.erlaubt('GET', Uri.parse('https://m.example/mod/lightboxgallery/view.php?id=7')), isFalse);

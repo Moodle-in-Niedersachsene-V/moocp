@@ -18,6 +18,7 @@ import 'package:moocp/mcp/kanal.dart';
 import 'package:moocp/mcp/mcp_dienst.dart';
 import 'package:moocp/mcp/werkzeugquelle.dart';
 import 'package:moocp/moodle/moodle_zugang.dart';
+import 'package:moocp/plugin/at_most_once_transport.dart';
 import 'package:moocp/plugin/beschreibung.dart';
 import 'package:moocp/plugin/entwicklung.dart';
 import 'package:moocp/plugin/laufende_plugins.dart';
@@ -217,10 +218,15 @@ void main() {
     /// listens, wrong key) retries until the limit runs out, so tests that
     /// expect that pass a short one; its expiry is then the expected outcome
     /// and races nothing.
-    LaufendePlugins neueLaufende({void Function()? gestartet, Duration frist = notbremse, Zeitgeber? timer}) {
+    LaufendePlugins neueLaufende({
+      void Function()? gestartet,
+      Duration frist = notbremse,
+      Duration interval = const Duration(milliseconds: 200),
+      Zeitgeber? timer,
+    }) {
       final l = LaufendePlugins(
         protokoll,
-        entwicklungsIntervall: const Duration(milliseconds: 200),
+        entwicklungsIntervall: interval,
         // With the default of 2 s the first connection to the real example
         // plugin missed it under load (#486).
         entwicklungsFrist: frist,
@@ -492,8 +498,11 @@ void main() {
 
       Iterable<String> lost() => zeilen().where((z) => z.startsWith('Verbindung zum Entwicklungs-Plugin'));
 
-      Future<(LaufendePlugins, McpTestClient)> attach() async {
-        final l = neueLaufende(timer: clock.fabrik);
+      /// With [monitored] false the app does not notice a restart by itself.
+      Future<(LaufendePlugins, McpTestClient)> attach({bool monitored = true}) async {
+        final l = monitored
+            ? neueLaufende(timer: clock.fabrik)
+            : neueLaufende(timer: clock.fabrik, interval: const Duration(hours: 1));
         await l.anhaengen(vorbereitet(), eingebaut: eingebaut);
         return (l, await verbinden(einstellungen.profile.first, l));
       }
@@ -503,6 +512,16 @@ void main() {
         await bis(() => plugin.heldRequests > 0, 'A ping arriving at the busy plugin');
         await bis(() => clock.timer.any((t) => t.faellig - clock.jetzt == notbremse), 'The app waiting for the ping');
         await clock.vor(notbremse);
+      }
+
+      const waitAction = [
+        {'id': 'wait_action', 'text': 'Wait', 'forAi': true},
+      ];
+
+      /// Changes the description file of the plugin.
+      void describe(Map<String, Object?> changes) {
+        final file = File(p.join(ordner, 'plugin.json'));
+        file.writeAsStringSync(jsonEncode({...jsonDecode(file.readAsStringSync()) as Map, ...changes}));
       }
 
       /// A connection of its own, without the monitoring of the app.
@@ -607,6 +626,56 @@ void main() {
         expect(lost(), hasLength(1));
       });
 
+      for (final (kind, tool) in const [('calls', 'beispiel_wait'), ('actions', 'beispiel_wait_action')]) {
+        test('two $kind after an unnoticed restart: one runs once, the other fails with a clear message', () async {
+          describe({'actions': waitAction});
+          final (_, client) = await attach(monitored: false);
+          await plugin.stop();
+          plugin.holdRequests();
+          await plugin.start();
+          final failed = Completer<Map>();
+          final answers = [
+            for (var i = 0; i < 2; i++)
+              aufruf(client, tool).then((r) {
+                if (r['isError'] == true) failed.complete(r);
+                return r;
+              }),
+          ];
+          await bis(() => plugin.heldRequests == 2, 'Both requests arriving before either is rejected');
+
+          plugin.answerHeld();
+
+          expect(text(await failed.future), sessionChangedText('Beispiel'));
+          await bis(() => plugin.receivedCalls == 1, 'The other request arriving');
+          plugin.finishCalls();
+          expect([for (final r in await Future.wait(answers)) text(r)], contains('done'));
+          expect(plugin.receivedCalls, 1);
+        });
+      }
+
+      test('a call cut off by a call that began a new session fails with a clear message', () async {
+        final restarted = _SlowPlugin(await freierPort());
+        await restarted.start();
+        stopps.add(restarted.stop);
+        final proxy = await _Proxy.start(port);
+        stopps.add(proxy.stop);
+        describe({'developmentPort': proxy.port});
+        final (_, client) = await attach(monitored: false);
+        final first = aufruf(client, 'beispiel_wait');
+        await bis(() => plugin.receivedCalls == 1, 'The first call arriving at the plugin');
+
+        await proxy.switchTo(restarted.port);
+        final second = aufruf(client, 'beispiel_wait');
+
+        final r = await first;
+        expect(r['isError'], true);
+        expect(text(r), sessionChangedText('Beispiel'));
+        await bis(() => restarted.receivedCalls == 1, 'The second call arriving at the restarted plugin');
+        restarted.finishCalls();
+        expect(text(await second), 'done');
+        expect((plugin.receivedCalls, restarted.receivedCalls), (1, 1));
+      });
+
       group('the plugin answers as a resumable stream (#879)', () {
         setUp(() async {
           await plugin.stop();
@@ -617,12 +686,7 @@ void main() {
 
         for (final (kind, tool) in const [('a call', 'beispiel_wait'), ('an action', 'beispiel_wait_action')]) {
           test('a restart during $kind: received once, fails with the message, the app connects again', () async {
-            final description = File(p.join(ordner, 'plugin.json'));
-            final m = jsonDecode(description.readAsStringSync()) as Map;
-            m['actions'] = [
-              {'id': 'wait_action', 'text': 'Wait', 'forAi': true},
-            ];
-            description.writeAsStringSync(jsonEncode(m));
+            describe({'actions': waitAction});
             final (l, client) = await attach();
             final answer = aufruf(client, tool);
             await bis(() => plugin.receivedCalls == 1, 'The request arriving at the plugin');
@@ -707,7 +771,7 @@ void main() {
           final proxy = await _Proxy.start(port);
           stopps.add(proxy.stop);
           final connection = await connect(proxy.port);
-          final answer = expectLater(connection.aufrufen(callOf('beispiel_wait')), throwsA(isA<McpError>()));
+          final answer = expectLater(connection.aufrufen(callOf('beispiel_wait')), throwsA(isA<InterruptedRequest>()));
           await bis(() => plugin.receivedCalls == 1, 'The call arriving at the plugin');
 
           await proxy.switchTo(restarted.port);

@@ -8,6 +8,21 @@ import 'verbindung.dart' show methodeAktion;
 /// Whether [method] may change something, so that running it twice does harm.
 bool _mustNotRepeat(String method) => method == Method.toolsCall || method == methodeAktion;
 
+/// A call or an action whose answer can no longer come: the connection broke, or
+/// the session changed. Whether the plugin ran it is unknown.
+class InterruptedRequest implements Exception {
+  const InterruptedRequest(this.session, this.cause);
+
+  /// The session the request was sent in.
+  final String? session;
+
+  /// What mcp_dart reported.
+  final Object cause;
+
+  @override
+  String toString() => '$cause';
+}
+
 /// Keeps mcp_dart from repeating a call or an action that may already have
 /// reached the plugin.
 ///
@@ -18,7 +33,11 @@ bool _mustNotRepeat(String method) => method == Method.toolsCall || method == me
 /// proves that the plugin did not take the request: its session was rejected
 /// before or instead of running it. The others come after sending, when the
 /// session changed in the meantime or when resuming the broken SSE answer was
-/// rejected. For those, [send] throws an error that the client passes on.
+/// rejected. For those, [send] throws [InterruptedRequest], which the client
+/// passes on.
+///
+/// This relies on the plugin using HTTP 404 as MCP defines it, for an unknown
+/// session only. A plugin that runs a call and then answers 404 gets it again.
 ///
 /// The harmless repetition stays: without it, the first call after a restart
 /// nobody noticed would fail although the restarted plugin could run it.
@@ -42,6 +61,7 @@ class AtMostOnceTransport extends StreamableHttpClientTransport {
         onResumptionToken: onResumptionToken,
       );
     }
+    final session = sessionId;
     var answerBegan = resumptionToken != null;
     try {
       await super.send(
@@ -55,12 +75,15 @@ class AtMostOnceTransport extends StreamableHttpClientTransport {
           onResumptionToken?.call(token);
         },
       );
-    } on StaleSessionError catch (e) {
+    } on StaleSessionError catch (e, stack) {
       if (!answerBegan && e.message == _rejected) rethrow;
-      throw McpError(
-        ErrorCode.connectionClosed.value,
-        'The plugin began a new session during the request; moocp does not repeat it.',
-      );
+      Error.throwWithStackTrace(InterruptedRequest(session, e), stack);
+    } on McpError catch (e, stack) {
+      // With any other code the plugin did answer, for example with HTTP 500.
+      if (e.code != ErrorCode.connectionClosed.value) rethrow;
+      Error.throwWithStackTrace(InterruptedRequest(session, e), stack);
+    } catch (e, stack) {
+      Error.throwWithStackTrace(InterruptedRequest(session, e), stack);
     }
   }
 

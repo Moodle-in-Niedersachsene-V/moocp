@@ -74,6 +74,13 @@ String fensterGeoeffnetText(String plugin) => 'Das Fenster des Plugins „$plugi
 /// Auch im Fehlerfall erreicht kein Text des Plugins die KI.
 String fensterNichtGeoeffnetText(String plugin) => 'Das Fenster des Plugins „$plugin“ konnte nicht geöffnet werden.';
 
+/// What the AI or the teacher gets when the plugin began a new session before
+/// it answered a call or an action. The restart may lie before the request, and
+/// a request that was rejected looks the same as one that was running.
+String sessionChangedText(String plugin) =>
+    'Das Plugin „$plugin“ hat eine neue Sitzung begonnen, meist nach einem Neustart, bevor es hier geantwortet hat. '
+    'moocp wiederholt den Aufruf nicht; ob das Plugin ihn schon ausgeführt hat, ist offen.';
+
 /// Die Zeichen eines Werkzeugnamens: Buchstaben, Ziffern, „_“ und „-“. MCP
 /// selbst ließe auch den Punkt zu, Claude Code nimmt ihn in Werkzeugnamen
 /// aber nicht an; ein Plugin soll in jedem KI-Werkzeug laufen (E21).
@@ -528,6 +535,10 @@ class PluginVerbindung {
       _runningCalls--;
     }
   }
+
+  /// Whether [error] of a call or an action comes from the plugin having begun a
+  /// new session ([sessionChangedText]).
+  bool sessionChanged(Object error) => error is InterruptedRequest && error.session != _transport.sessionId;
 
   /// Meldet dem Plugin das Ende der App (`notifications/moocp/ende`, E42).
   /// Antwortet das Plugin nicht mehr, wartet das höchstens [frist].

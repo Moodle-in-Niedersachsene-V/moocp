@@ -147,7 +147,7 @@ Future<({
   Map<String, Map<String, List<int>>> bereiche,
   Map<String, List<int>> dateien,
 })>
-quelleLesen(String? quelle, {required String kopf, String? modul}) async {
+quelleLesen(String? quelle, {required String kopf, String? modul, String? workingFolder}) async {
   if (quelle == null) {
     return (felder: <String, String>{}, bereiche: <String, Map<String, List<int>>>{}, dateien: <String, List<int>>{});
   }
@@ -160,7 +160,7 @@ quelleLesen(String? quelle, {required String kopf, String? modul}) async {
   // Code a package brings along is a finding too (E43); a wrong file is refused
   // before anyone is asked.
   if (artbeschreibung(modul)?.paket case final paket? when paket.mitCode) {
-    final dateien = bereicheIn(quelle)[paket.feld] ?? const <String, List<int>>{};
+    final dateien = bereicheIn(quelle, workingFolder: workingFolder)[paket.feld] ?? const <String, List<int>>{};
     paketPruefen(modul!, dateien);
     befunde.add(paketBefund('$ordnerName/bereiche/${paket.feld}${dateien.keys.single}', ordnerName));
   }
@@ -180,7 +180,7 @@ quelleLesen(String? quelle, {required String kopf, String? modul}) async {
       for (final n in eingebunden(h))
         n: File(lokaleDatei(p.join(quelle, 'dateien'), n)).readAsBytesSync(),
   };
-  final bereiche = bereicheIn(quelle);
+  final bereiche = bereicheIn(quelle, workingFolder: workingFolder);
   final elemente = {
     for (final h in felder.values)
       for (final r in elementRahmen(h)) r.datei,

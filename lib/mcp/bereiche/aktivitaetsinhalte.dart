@@ -9,6 +9,7 @@ import '../../moodle/lesson_pages.dart';
 import '../../moodle/bewertung.dart';
 import '../../moodle/board.dart';
 import '../../moodle/fortschrittsliste.dart';
+import '../../moodle/lightbox_gallery.dart';
 import '../../moodle/wiki.dart';
 import '../werkzeug_bereich.dart';
 
@@ -359,6 +360,49 @@ void aktivitaetsinhalteRegistrieren(WerkzeugBereich bereich) {
       cmid: zahl(a, 'cmid'),
       name: text(a, 'name'),
       actions: objekte(a['aktionen'], 'aktionen'),
+    ),
+  );
+
+  aufrufe.registrieren(
+    server,
+    'galerie_lesen',
+    titel: 'Bildergalerie lesen',
+    beschreibung:
+        'Liest frisch die Einstellungen einer Bildergalerie (lightboxgallery: reiner Betrachtungsmodus mit '
+        'Kommentaren, öffentlichem Zugriff und RSS; Sortierung sortby) und – nur bei frisch geprüftem '
+        'comments=0 (Datenschutz, A1) – die Bilderliste samt Beschriftungen. Bei eingeschalteten Kommentaren '
+        'bleibt die Bildliste gesperrt. Keine Aussage über frühere Beiträge oder Zugriffsprotokolle. Nur lesen.',
+    parameter: {'cmid': cmidDer},
+    pflicht: ['cmid'],
+    nurLesen: true,
+    ausfuehren: (a) => readGallery(moodle, zahl(a, 'cmid')),
+  );
+
+  aufrufe.registrieren(
+    server,
+    'galerie_aendern',
+    titel: 'Bildergalerie ändern',
+    beschreibung:
+        'Pflegt Bilder, Beschriftungen, Sortierung (sortby) und den reinen Betrachtungsmodus einer Bildergalerie '
+        '(lightboxgallery) nach EINER Freigabe (keine eigene Lösch-Operation). aktionen, je {art, …}: '
+        'hinzufuegen {datei (Bild im Arbeitsordner, kein ZIP), beschriftung?}; ersetzen {bild (Dateiname in der '
+        'Galerie), datei (Bild im Arbeitsordner), beschriftung?} (geht im Plugin nur als Löschen + Neu-Hochladen: '
+        'Freigabe ab „mittel“, bisherige Beschriftung und Schlagwörter gehen verloren, Beschriftung wird nach '
+        'Möglichkeit neu gesetzt); beschriftung {bild, text} (reiner Text); sortierung {nach: dateiname | '
+        'beschriftung | natuerlich oder Wert aus sortby} (das Plugin kennt keine freie Einzelreihenfolge); '
+        'betrachtungsmodus {} (schaltet Kommentare, öffentlichen Zugriff und RSS aus). Gleiche Dateinamen beim '
+        'Hinzufügen lehnt die App ab, weil Moodle sie still überspringt. Bildaktionen laufen nur bei frisch '
+        'geprüftem comments=0.',
+    parameter: {'cmid': cmidDer, 'name': nameSchema, 'aktionen': aktionenSchema},
+    pflicht: ['cmid', 'name', 'aktionen'],
+    zerstoerend: true,
+    ausfuehren: (a) => changeGallery(
+      moodle,
+      freigaben,
+      cmid: zahl(a, 'cmid'),
+      name: text(a, 'name'),
+      actions: objekte(a['aktionen'], 'aktionen'),
+      workingFolder: ao,
     ),
   );
 

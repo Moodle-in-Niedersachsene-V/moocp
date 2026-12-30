@@ -29,10 +29,10 @@ const Set<String> schreibbareModule = {
   'data',
 };
 
-/// Nur bestehende Formulare speichern: kein Anlegen.
+/// Existing activities whose form is saved only for descriptions and settings.
 const Set<String> optionsModule = {'choicegroup', 'lightboxgallery'};
 
-/// Speichern nur bestehender Formulare, mit Gruppenmodus und Gruppierung (E33).
+/// Module whose existing forms can be saved for group settings (E33).
 const Set<String> nurGruppenModule = {'collabora'};
 
 /// Module, die das allgemeine Werkzeug anlegen kann. Lernlandkarten
@@ -40,6 +40,9 @@ const Set<String> nurGruppenModule = {'collabora'};
 const Set<String> anlegbareModule = {
   ...schreibbareModule,
   'learningmap',
+  'choicegroup',
+  'lightboxgallery',
+  'collabora',
 };
 
 final List<Erlaubt> aktivitaetRegeln = List.unmodifiable([
@@ -91,23 +94,31 @@ final List<Erlaubt> aktivitaetRegeln = List.unmodifiable([
       final modul = wertIn(f, 'modulename');
       // Befragung: nie die Fragen einer Vorlage übernehmen (#26).
       if (modul == 'questionnaire' && (wertIn(f, 'create') ?? 'new-0') != 'new-0') return false;
-      return istZahl(wertIn(f, 'course')) &&
-          (schreibbareModule.contains(modul) &&
-                  wertIn(f, '_qf__mod_${modul}_mod_form') != null ||
-              optionsModule.contains(modul) &&
-                  wertIn(f, '_qf__mod_${modul}_mod_form') != null &&
-                  istNummer(wertIn(f, 'update')) ||
-              nurGruppenModule.contains(modul) &&
-                  wertIn(f, '_qf__mod_${modul}_mod_form') != null &&
-                  istNummer(wertIn(f, 'update')) &&
-                  const {'0', '1', '2'}.contains(wertIn(f, 'groupmode')) &&
-                  istZahl(wertIn(f, 'groupingid')) ||
-              modul == 'learningmap' &&
-                  wertIn(f, '_qf__mod_learningmap_mod_form') != null &&
-                  wertIn(f, 'placestore') != null &&
-                  (wertIn(f, 'update') == null
-                      ? istZahl(wertIn(f, 'section'))
-                      : istZahl(wertIn(f, 'update'))));
+      if (!istZahl(wertIn(f, 'course')) || wertIn(f, '_qf__mod_${modul}_mod_form') == null) return false;
+      if (schreibbareModule.contains(modul)) return true;
+
+      final update = wertIn(f, 'update');
+      final add = wertIn(f, 'add');
+      final section = wertIn(f, 'section');
+      if (modul == 'learningmap') {
+        return wertIn(f, 'placestore') != null && istZahl(update ?? section);
+      }
+      final groupsOnly = nurGruppenModule.contains(modul);
+      if (!optionsModule.contains(modul) && !groupsOnly) return false;
+
+      const unset = {null, '', '0'};
+      if (!unset.contains(add)) {
+        return add == modul && anlegbareModule.contains(modul) &&
+            unset.contains(update) && istZahl(section) &&
+            (modul != 'lightboxgallery' || wertIn(f, 'visible') == '0') &&
+            (modul != 'collabora' ||
+                wertIn(f, 'visible') == '0' && wertIn(f, 'format') == 'upload' &&
+                istNummer(wertIn(f, 'initialfile_filemanager')));
+      }
+      return istNummer(update) &&
+          (!groupsOnly ||
+              const {'0', '1', '2'}.contains(wertIn(f, 'groupmode')) &&
+                  istZahl(wertIn(f, 'groupingid')));
     },
   ),
 ]);

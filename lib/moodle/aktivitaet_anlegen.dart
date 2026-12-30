@@ -11,6 +11,7 @@ import '../freigabe.dart';
 import 'artbeschreibung/arten.dart' show anlegbareArten, artbeschreibung;
 import 'artbeschreibung/forum.dart' show subscribingModes;
 import 'choice_options.dart';
+import 'collabora_template.dart';
 import 'elemente.dart';
 import 'formular.dart';
 import 'formular_lesen.dart';
@@ -23,6 +24,7 @@ import 'lernlandkarte.dart' show checkLearningMapWarnings, mapImageKept, mapTarg
 import 'lernlandkarte_entwurf.dart';
 import 'moodle_zugang.dart';
 import 'overall_feedback.dart';
+import 'restricted_activity_creation.dart';
 import 'schreibdatensatz.dart';
 import 'schreiben.dart';
 import 'schutzdienst_uebergabe.dart';
@@ -113,13 +115,21 @@ Future<(String, int?, bool)> aktivitaetAnlegenMitErgebnis(
       '${anlegbareArten.map((t) => '$t (${typName(t)})').join(", ")}.',
     );
   }
+  final isGallery = typ == 'lightboxgallery';
+  final isCollabora = typ == 'collabora';
+  if (isCollabora) checkCollaboraCreation(sichtbar == true, einstellungen);
+  if (isGallery) checkGalleryCreation(sichtbar == true, einstellungen);
+  final groupChoice = typ == 'choicegroup' ? GroupChoiceCreation(einstellungen) : null;
   if (typ == 'subcourse' && !einstellungen.containsKey(targetCourseKey)) {
     throw MoodleFehler('Ein Unterkurs braucht seinen Zielkurs: einstellungen.refcourse als '
         '{"kurs": Kursnummer, "name": "Kursname"}. Nichts angelegt.');
   }
   final quelle = ordner == null ? null : imArbeitsordner(ordner, arbeitsordner);
   if (typ == 'scorm') scormAnlegenPruefen(einstellungen);
-  final inhalt = await quelleLesen(quelle, kopf: elementKopfFuer(moodle), modul: typ);
+  final inhalt = await quelleLesen(quelle, kopf: elementKopfFuer(moodle), modul: typ,
+      workingFolder: isCollabora ? arbeitsordner : null);
+  final template = isCollabora ? collaboraCreationTemplate(inhalt.bereiche) : null;
+  if (isGallery) checkGalleryFiles(inhalt.dateien.isNotEmpty, inhalt.bereiche.isNotEmpty);
   ({MapDraft draft, int height})? map;
   ({String svgcode, String placestore})? erwarteteKarte;
   // The names of the linked activities as Moodle shows them.
@@ -177,6 +187,7 @@ Future<(String, int?, bool)> aktivitaetAnlegenMitErgebnis(
   Map<String, String> geschrieben = const {};
   List<Gesetzt> gesetzt = const [];
   String? limitHinweis;
+  var gallerySettings = const <String, Object?>{};
   String? subscriptionNote;
   SchutzPruefung? angehalten;
   Object? sendeFehler;
@@ -220,7 +231,8 @@ Future<(String, int?, bool)> aktivitaetAnlegenMitErgebnis(
     lehrermaterial = sichtbar == null &&
         verborgenIn != null &&
         klingtNachLehrermaterial(name, kette.map((a) => a.titel));
-    zeigen = sichtbar ?? (verborgenIn != null && !lehrermaterial);
+    // Gallery and Collabora are always hidden on their own (#861, #864).
+    zeigen = !(isGallery || isCollabora) && (sichtbar ?? (verborgenIn != null && !lehrermaterial));
     final vorher = istSammlung
         ? (await fragensammlungenLesen(moodle, kurs)).map((s) => s.cmid).toSet()
         : struktur.nachCmid.keys.toSet();
@@ -261,6 +273,19 @@ Future<(String, int?, bool)> aktivitaetAnlegenMitErgebnis(
     }
     // Before the first upload: an unknown skeleton stops without a trace.
     if (map != null) readMapSkeleton(wertIn(f.felder, 'svgcode'), wertIn(f.felder, 'placestore'));
+    if (groupChoice != null || isGallery || isCollabora) {
+      checkRestrictedAddForm(f, abschnitt, typ: typ, kurs: kurs, sichtbar: zeigen);
+    }
+    groupChoice?.checkBeforeSave(f);
+    final effectiveSettings = isGallery ? prepareGallery(f, einstellungen) : einstellungen;
+    if (isGallery && (gallerySettings.length != effectiveSettings.length ||
+        !gallerySettings.keys.every(effectiveSettings.containsKey))) {
+      throw MoodleFehler('Die Einstellungen im Galerieformular haben sich seit der Vorbereitung geändert. Nichts angelegt.');
+    }
+    if (template case final file?) {
+      checkCollaboraUpload(f, file.key);
+      einstellungenZulassen(typ, f.form, einstellungen.keys);
+    }
     f = await withRepeatedFields(moodle, f, einstellungen, onUnclear: lockUnclear);
     final (neuGeschrieben, neuGesetzt, adressen) = await formularFuellen(
       moodle,
@@ -268,10 +293,11 @@ Future<(String, int?, bool)> aktivitaetAnlegenMitErgebnis(
       felder: felder,
       dateien: inhalt.dateien,
       bereiche: inhalt.bereiche,
-      einstellungen: einstellungen,
+      einstellungen: effectiveSettings,
       name: f.form.querySelector('input[name="name"]') != null ? name : null,
       was: 'einer ${typName(typ)}',
     );
+    if (isCollabora) setze(f.felder, 'format', 'upload');
     if (map case final upload?) {
       erwarteteKarte = lernlandkarteEntwurfErzeugen(
         upload.draft,
@@ -351,13 +377,18 @@ Future<(String, int?, bool)> aktivitaetAnlegenMitErgebnis(
         var anonymous = false;
         final blockIntro = typ == 'assign' ? inhalt.felder['introeditor'] ?? '' : '';
         String? subscribes;
+        Iterable<String> groupNotes = const [];
         final ungeprueft = ohneGepruefteWirkung(typ, einstellungen.keys);
         if (typ == 'subcourse' || typ == 'questionnaire' || typ == 'choice' || typ == 'forum' ||
+            typ == 'choicegroup' || isGallery || isCollabora ||
             carriesSubmissionBlock(blockIntro) || ungeprueft.isNotEmpty) {
           final probe = await formularHolen(
               moodle, '/course/modedit.php?add=$typ&type=&course=$kurs&section=${s.abschnitt.nummer}&return=0&sr=0');
           final probeFields = [...probe.felder];
-          einstellungenZulassen(typ, probe.form, einstellungen.keys);
+          if (groupChoice != null || isGallery || isCollabora) {
+            checkRestrictedAddForm(probe, s.abschnitt, typ: typ, kurs: kurs, sichtbar: zeigen);
+          }
+          if (groupChoice == null && !isGallery) einstellungenZulassen(typ, probe.form, einstellungen.keys);
           if (typ == 'subcourse') {
             einstellungenSetzen(probe.form, probeFields, {targetCourseKey: einstellungen[targetCourseKey]});
             targetCourse = targetCourseText(probe.form, probeFields);
@@ -366,6 +397,13 @@ Future<(String, int?, bool)> aktivitaetAnlegenMitErgebnis(
             checkSubmissionBlockSetup(
                 probe.form, probeFields, blockIntro, (file) => _elementText(inhalt.dateien[file]));
           } else if (typ == 'choice') {
+            einstellungenSetzen(probe.form, probeFields, einstellungen);
+          } else if (groupChoice != null) {
+            groupNotes = groupChoice.approve(probe);
+          } else if (isGallery) {
+            gallerySettings = prepareGallery(probe, einstellungen);
+          } else if (template case final file?) {
+            checkCollaboraUpload(probe, file.key);
             einstellungenSetzen(probe.form, probeFields, einstellungen);
           } else if (typ == 'forum') {
             // The site may preset a subscribing mode, so the form decides.
@@ -403,8 +441,11 @@ Future<(String, int?, bool)> aktivitaetAnlegenMitErgebnis(
             for (final e in inhalt.felder.entries)
               if (e.value.trim().isNotEmpty) '${e.key}: ${e.value.length} Zeichen',
             if (targetCourse != null) 'Zielkurs: $targetCourse',
+            ...groupNotes,
+            if (isGallery) ...galleryApprovalNotes(gallerySettings),
             for (final e in einstellungen.entries)
-              if (e.key != targetCourseKey || targetCourse == null)
+              if ((e.key != targetCourseKey || targetCourse == null) &&
+                  !(groupChoice?.showsInApproval(e.key) ?? false))
                 'Einstellung ${e.key}: ${e.key == choiceOptionsKey ? choiceOptionsText(e.value) : e.value}${ungeprueft.contains(e.key) ? ' (Wirkung nicht geprüft)' : ''}',
             if (typ == 'questionnaire')
               anonymous
@@ -412,6 +453,7 @@ Future<(String, int?, bool)> aktivitaetAnlegenMitErgebnis(
                   : 'Antworten NICHT anonym: Bei jeder Antwort steht, von wem sie ist.',
             ?subscribes,
             ?paket?.hinweis,
+            if (template case final file?) 'Vorlagendatei: ${file.key.substring(1)}',
             if (einrueckung != null) 'Einrückung: Stufe $einrueckung (gehört zum Anlegen)',
             if (map != null) ...[
               'Kartenvorlage: ${map.draft.places.length} Orte, ${map.draft.paths.length} Wege.',
@@ -448,12 +490,19 @@ Future<(String, int?, bool)> aktivitaetAnlegenMitErgebnis(
             try {
               while (true) {
                 try {
-                  await absenden(moodle, aktuell, aendert: {
-                    ...geaenderteFelder(aktuell.form,
-                        einstellungen: einstellungen.keys, editoren: geschrieben.keys, name: true),
-                    'visible',
-                    if (erwarteteKarte != null) ...['svgcode', 'placestore'],
-                  });
+                  await absenden(
+                    moodle,
+                    aktuell,
+                    knoepfe: isCollabora ? const ['submitbutton2'] : const ['submitbutton2', 'submitbutton'],
+                    aendert: {
+                      ...geaenderteFelder(aktuell.form,
+                          einstellungen: isGallery ? gallerySettings.keys : einstellungen.keys,
+                          editoren: geschrieben.keys, name: true),
+                      'visible',
+                      if (isCollabora) 'format',
+                      if (erwarteteKarte != null) ...['svgcode', 'placestore'],
+                    },
+                  );
                   return;
                 } on SitzungAbgelaufen catch (abgelaufen, stack) {
                   if (erneutAngemeldet) rethrow;
@@ -574,13 +623,21 @@ Future<(String, int?, bool)> aktivitaetAnlegenMitErgebnis(
           g,
           felder: geschrieben,
           dateien: inhalt.dateien,
-          bereiche: expectedAreas,
-          einstellungen: gesetzt,
+          bereiche: isCollabora ? const {} : expectedAreas,
+          einstellungen: isGallery
+              ? gesetzt.where((setting) => !isGalleryInteractionSetting(setting)).toList()
+              : gesetzt,
           // Der Name immer, sonst prüfte die Probe bei einer Aktivität ohne Text und
           // Einstellungen nichts, und „verified: true" hieße 0 von 0. Ein Textfeld
           // hat keinen eigenen Namen; Moodle bildet ihn aus dem Text.
           name: typ == 'label' ? null : name,
         );
+        if (template case final file?) {
+          probe.pruefe(await collaboraTemplateMatches(moodle, g, file),
+              'Vorlagendatei mit verlangtem Namen und Inhalt gespeichert');
+        }
+        groupChoice?.verify(probe, g.werte);
+        if (isGallery) verifyGallerySettings(probe, g.werte, gallerySettings);
         if (einrueckung != null) {
           final k = await kursLesen(moodle, kurs);
           struktur ??= k;
@@ -677,6 +734,7 @@ Future<(String, int?, bool)> aktivitaetAnlegenMitErgebnis(
           ?limitHinweis,
           ?subscriptionNote,
           ?paket?.nichtGeprueft,
+          if (isCollabora) 'Ob Collabora das Dokument öffnet, ist nicht geprüft.',
           ?imageNote,
           if (mapWarnings.isNotEmpty) 'Hinweise zur Lernlandkarte:\n- ${mapWarnings.join('\n- ')}',
           if (einrText != null) '$einrText.',

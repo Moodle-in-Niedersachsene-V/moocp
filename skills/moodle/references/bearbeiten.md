@@ -144,15 +144,28 @@ Freigabe zeigt es, sag es trotzdem vorher im Chat.
 
 ### Collabora (`collabora`)
 
+Lege die Aktivität mit `aktivitaet_anlegen` verborgen an. In ihrem Ordner im
+Arbeitsordner liegt genau eine Vorlagendatei unter `bereiche/initialfile_filemanager/`.
+Verwende die von der Lehrkraft bereitgestellte Datei. Fehlt sie, stimme Inhalt
+und Dateiformat im Dialog ab und erstelle sie mit einem passenden Skill oder
+Werkzeug deiner KI-Umgebung. Die Beschreibung in `introeditor.html` ist optional.
+Die App wählt den Upload im Moodle-Formular und vergleicht nach dem Speichern
+Dateinamen und Bytes der Vorlage. Die Lehrkraft prüft vor dem Einsatz, ob sich
+das Dokument in Collabora öffnen lässt und die vorgesehenen Gruppen Zugriff haben.
+Bei `verified: false` kann die Aktivität schon angelegt sein. Prüfe den gemeldeten
+Stand mit der Lehrkraft, bevor du über einen weiteren Anlegeversuch entscheidest.
+
 Bei bestehenden Collabora-Aktivitäten ändert `aendern` ausschließlich Gruppenmodus
 und Gruppierung; Voraussetzungen ändert `voraussetzungen_setzen`. Lies die Aktivität frisch und verwende die angebotenen Optionen
 aus dem Formular; eine Gruppierungsnummer aus einem anderen Kurs ist kein Beleg.
 Texte, Dateien, Name, andere Einstellungen und unverändertes Neuspeichern bleiben
-gesperrt. Dokumentinhalte werden damit nicht bearbeitet. Meldet das Zurücklesen `verified: false` mit „übrige Felder unverändert“, hat Moodle beim Speichern noch etwas anderes verändert: Sag es der Lehrkraft und lies die Aktivität neu, statt es zu überspielen.
+gesperrt. Die App öffnet die Collabora-Dokumentansicht nie. Meldet das Zurücklesen
+`verified: false` mit „übrige Felder unverändert“, hat Moodle beim Speichern noch
+etwas anderes verändert. Sag es der Lehrkraft und lies die Aktivität neu.
 
 ### Gruppenwahl und Bildergalerie
 
-Bei bestehenden Gruppenwahlen (`choicegroup`) und Bildergalerien (`lightboxgallery`) kannst du Beschreibungstext und gemessene normale Optionen mit `aendern` bearbeiten, Voraussetzungen mit `voraussetzungen_setzen`. Lies zuerst frisch und nutze die angebotenen Optionen; die App prüft den Stand und liest jede Änderung zurück. Gruppenauswahl und Obergrenzen bleiben unverändert, solange die Lehrkraft nichts anderes verlangt. `aktivitaet_lesen` zeigt unter „Gruppenlimits“ die Obergrenze je ausgewählter Gruppe. Setzen: `einstellungen: {"gruppenlimits": {"Gruppe C": 2}}` für einzelne Gruppen, `{"gruppenlimits": 2}` für alle ausgewählten. Die Limits wirken erst mit `limitanswers` auf „Aktivieren“; Limit `0` sperrt die Gruppe. Nenne vor dem Einschalten von `limitanswers` die Limits im Plan. `generallimitation` speichert Moodle nicht, darum lehnt `aendern` das Feld ab. Das Anlegen beider Arten wird nicht unterstützt.
+Bei bestehenden Gruppenwahlen (`choicegroup`) und Bildergalerien (`lightboxgallery`) kannst du Beschreibungstext und normale Optionen mit `aendern` bearbeiten, Voraussetzungen mit `voraussetzungen_setzen`. Lies zuerst frisch und nutze die angebotenen Optionen. Die App prüft den Stand und liest jede Änderung zurück.
 
 #### Gruppenwahl (`choicegroup`)
 
@@ -166,25 +179,39 @@ Bei bestehenden Gruppenwahlen (`choicegroup`) und Bildergalerien (`lightboxgalle
 | `timerestrict`, `timeopen`, `timeclose` | Zeitraum der Wahl |
 | `sortgroupsby`, `defaultgroupdescriptionstate` | Darstellung der Liste |
 
-Die ausgewählten Gruppen setzt `gruppenauswahl`: die Liste der Namen **aller** Gruppen, die danach gewählt sein sollen, etwa `{"gruppenauswahl": ["Gruppe A", "Gruppe B"]}`. Was nicht darin steht, fällt aus der Auswahl; nenne das im Plan.
+Eine Gruppenwahl legt `aktivitaet_anlegen` verborgen an. Gib in `einstellungen.gruppenauswahl` mindestens eine vorhandene Kursgruppe mit ihrem Namen an, etwa `["Gruppe A", "Gruppe B"]`. Fehlende oder mehrdeutige Namen meldet die App vor dem Speichern. Kläre sie mit der Lehrkraft.
+
+Übernimm Obergrenzen nur aus dem bestätigten Plan. `gruppenlimits` nimmt einzelne Grenzen wie `{"Gruppe A": 4}` oder eine Zahl für alle ausgewählten Gruppen. Die Grenzen wirken mit `limitanswers` auf „Aktivieren“. Bei aktiver Begrenzung verhindert die Obergrenze `0` einen neuen Beitritt zur Gruppe. Kläre deshalb die Grenze für jede Gruppe, bevor du die Begrenzung einschaltest. `generallimitation` ist eine Ausfüllhilfe im Browser.
+
+Für die Pflege am selben Kursmodul liest du die Gruppenwahl frisch und benutzt `aendern`. Die App lässt Mitgliedschaften unberührt. Für eine Ergänzung enthält `gruppenauswahl` alle bisherigen und die neuen Optionen. Das Formular verrät nicht, ob eine Gruppe bereits gewählt wurde. Deshalb entfernt die App eine bisherige Option nur an einer Gruppenwahl, die in derselben Sitzung einzeln verborgen angelegt und nie sichtbar geschaltet wurde. Auswahl und Obergrenzen liest sie zurück.
 
 **Gruppenwahl in einen anderen Kurs übernehmen:**
 
 1. Quelle mit `aktivitaet_lesen`: „Gruppenauswahl“, „Gruppenlimits“ und `limitanswers` notieren.
 2. Aktivität übertragen (`uebertragen`), die neue Aktivität im Zielkurs frisch lesen.
 3. Ein `aendern` mit `gruppenauswahl`, `gruppenlimits` (je Gruppenname) und `limitanswers` wie in der Quelle. „ohne Wert“ lässt du bei `gruppenlimits` weg.
-4. Fehlen Gruppen, speichert `aendern` nichts und nennt sie. Frage die Lehrkraft, ob sie angelegt werden sollen (in Moodle von Hand oder mit `gruppierung_anlegen`, das Gruppen nur zusammen mit einer Gruppierung anlegt). Ohne Ja bleibt die Auswahl, wie sie ist; sag das ausdrücklich. Lass nie eine fehlende Gruppe einfach weg.
+4. Fehlen Gruppen, speichert `aendern` nichts und nennt sie. Frage die Lehrkraft, ob sie angelegt werden sollen (in Moodle von Hand oder mit `gruppierung_anlegen`, das Gruppen nur zusammen mit einer Gruppierung anlegt). Lass keine fehlende Gruppe stillschweigend weg.
+5. Enthält die übertragene Gruppenwahl im Ziel eine zusätzliche Wahloption, bricht `aendern` ab. Soll die Option entfallen, entfernt die Lehrkraft sie im Bearbeitungsformular in Moodle.
 
 #### Bildergalerie (`lightboxgallery`)
 
+`aktivitaet_anlegen` legt die Galerie verborgen an, mit Beschreibung aus `introeditor.html` und den gewünschten Anzeigeoptionen. Welche Einstellungen und Werte möglich sind, entscheidet das Formular der Instanz. Die App setzt Kommentare, öffentlichen Zugriff und RSS beim Anlegen auf „Nein“, soweit das Formular die Schalter anbietet, und liest die gesetzten Werte zurück. Lass diese drei Schalter beim Anlegen in `einstellungen` weg. Beim Anlegen sind weder `dateien/` für Bilder in der Beschreibung noch `bereiche/` für Galeriebilder vorgesehen.
+
 | Schlüssel | Wofür, wann, was geschieht |
 |---|---|
-| `perpage`, `perrow`, `captionfull`, `captionpos`, `sortby`, `autoresizegroup`, `resize`, `extinfo` | Darstellung der Bilder; die Beschriftungen in Moodle genügen |
+| `perpage`, `perrow`, `captionfull`, `captionpos`, `sortby`, `autoresizegroup`, `resize`, `extinfo` | Darstellung der Bilder; die Beschriftungen in Moodle genügen. `sortby` legt die Sortierung fest (Dateiname, Beschriftung oder natürlich); das Plugin kennt keine freie Einzelreihenfolge |
 | `comments` | ob Teilnehmende Bilder kommentieren |
 | `ispublic` | macht die Bilder ohne Anmeldung abrufbar; nur auf ausdrücklichen Wunsch und bei freien Bildern |
 | `rss` | Bilder als Nachrichtenfeed abrufbar |
 
-Galeriebilder gehören nicht zum Beschreibungseditor. Ihr eigener Verwaltungsweg ist nicht unterstützt; versuche weder einen Upload als Beschreibung noch Dateiänderungen im gelesenen Ordner. Die App lehnt Bild- und Dateiänderungen vor dem Schreiben ab. Benenne diese Grenze der Lehrkraft nach A6, statt volle Galerieunterstützung zu behaupten.
+**Bilder, Beschriftungen, Sortierung und reiner Betrachtungsmodus (`galerie_lesen`, `galerie_aendern`):**
+
+- **Datenschutz (A1):** `galerie_lesen` und Bildaktionen in `galerie_aendern` laden die Galerieansicht (`view.php`) nur nach frisch geprüftem `comments=0`. Sind Kommentare eingeschaltet, bleibt die Bildliste gesperrt; schalte zuerst Kommentare aus (über `galerie_aendern` mit Aktion `betrachtungsmodus` oder über `aendern`).
+- **Reiner Betrachtungsmodus:** Leite ihn ausschließlich aus dem frisch gelesenen Stand ab (`comments` aus, `ispublic` aus, `rss` aus oder nicht angeboten). Behaupte nie etwas über frühere Beiträge oder Zugriffsprotokolle.
+- **Bilder hinzufügen (`hinzufuegen`):** Nur Bilddateien aus dem Arbeitsordner (PNG, JPG, GIF, SVG; kein ZIP). Gleiche Dateinamen lehnt die App vorab ab, weil Moodle sie beim Hochladen still überspringt.
+- **Bilder ersetzen (`ersetzen`):** Im Plugin nur als Löschen und Neu-Hochladen möglich. Die neue Datei braucht dieselbe Dateiendung wie das Zielbild; die App sichert das bisherige Bild vor dem Löschen im Arbeitsordner und nennt den Pfad im Fehlerfall. Die Freigabe fragt immer ab Stufe „mittel“ (wie Löschen) und warnt, dass bisherige Beschriftung und Schlagwörter verloren gehen; die Beschriftung setzt die App nach Möglichkeit wieder oder auf den neuen Text. Eine eigene Lösch-Operation ohne Ersatz bietet die App nicht an; einzelne Bilder löscht die Lehrkraft in Moodle.
+- **Beschriftungen (`beschriftung`)** sind reiner Text ohne HTML. **Reihenfolge (`sortierung`)** ändert ausschließlich `sortby` (Dateiname, Beschriftung oder natürlich) – versprich nie eine freie Sortierung.
+- **Nicht aus Sicht von Lernenden gemessen:** Anlegen, Bild-Upload, Ersetzen, Beschriftungen, `sortby` und der reine Betrachtungsmodus sind auf einer Testinstanz geprüft; Darstellung und Zugriff prüft die Lehrkraft vor dem Einsatz in Moodle.
 
 ### Gruppierungen nach der Wiederherstellung
 

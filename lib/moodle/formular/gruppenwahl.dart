@@ -56,7 +56,7 @@ String limitText(Iterable<Wahlgruppe> gruppen) => [
 /// [wert]: die Namen aller Gruppen, die danach ausgewählt sein sollen. Fehlt
 /// eine davon im Kurs, wird nichts gespeichert und die Meldung nennt alle
 /// fehlenden: Gruppen legt die App hier nie selbst an (E33).
-Gesetzt gruppenauswahlSetzen(dom.Element form, Felder f, Object? wert) {
+Gesetzt gruppenauswahlSetzen(dom.Element form, Felder f, Object? wert, {bool allowRemoval = false}) {
   final gruppen = wahlgruppen(form, f);
   if (gruppen == null) {
     throw MoodleFehler('Gruppenauswahl: Dieses Formular ist keine Gruppenwahl. Nichts gespeichert.');
@@ -86,6 +86,17 @@ Gesetzt gruppenauswahlSetzen(dom.Element form, Felder f, Object? wert) {
         'Frage, ob sie angelegt werden sollen. Nach dem Ja: in Moodle von Hand, oder mit gruppierung_anlegen '
         '(legt Gruppen nur zusammen mit einer Gruppierung an), danach diesen Aufruf wiederholen.');
   }
+  // The form does not show whether learners have used an existing choice option.
+  // Removing an option is only allowed while the group choice is untouched since hidden creation.
+  final previous = wahlgruppenWerte(f)['serializedselectedgroups']!;
+  final removed = previous.split(';').where((id) => id.isNotEmpty && !ids.contains(id));
+  if (!allowRemoval && removed.isNotEmpty) {
+    final labels = removed.map((id) =>
+        gruppen.where((g) => g.id == id).firstOrNull?.name ?? 'Gruppe Nr. $id');
+    throw MoodleFehler('Gruppenauswahl: Die bisherigen Optionen müssen enthalten bleiben: '
+        '${labels.join(', ')}. Das Formular zeigt nicht, ob sie bereits gewählt wurden. '
+        'Wenn diese Optionen entfallen sollen, entfernen Sie sie im Bearbeitungsformular in Moodle. Nichts gespeichert.');
+  }
   final danach = [
     for (final g in gruppen)
       (
@@ -103,18 +114,6 @@ Gesetzt gruppenauswahlSetzen(dom.Element form, Felder f, Object? wert) {
   }
   final nachher = auswahlText(danach);
   return Gesetzt(gruppenauswahlSchluessel, 'Gruppenauswahl', auswahlText(gruppen), nachher);
-}
-
-/// Die Namen der Gruppen, die ausgewählt sind und nach [nachher] nicht mehr.
-List<String> abgewaehlteGruppen(dom.Element form, Felder nachher) {
-  final bleiben = {
-    for (final g in wahlgruppen(form, nachher) ?? const <Wahlgruppe>[])
-      if (g.gewaehlt) g.id,
-  };
-  return [
-    for (final g in wahlgruppen(form) ?? const <Wahlgruppe>[])
-      if (g.gewaehlt && !bleiben.contains(g.id)) g.name,
-  ];
 }
 
 /// [wert]: eine Zahl für alle ausgewählten Gruppen oder {Gruppenname: Zahl}.
@@ -179,3 +178,24 @@ bool gleicheWahlgruppen(Felder a, Felder b) =>
 
 bool gleicheWerte(Map<String, String> a, Map<String, String> b) =>
     a.length == b.length && a.entries.every((e) => b[e.key] == e.value);
+
+/// Explains when group limits apply and what a limit of zero means.
+String? groupLimitHint(Map<String, Object?> settings, Felder fields) {
+  final requested = settings[gruppenlimitsSchluessel];
+  final limited = wertIn(fields, 'limitanswers') == '1';
+  final limits = [
+    if (requested is Map) ...requested.values else ?requested,
+    if (limited && (settings.containsKey(gruppenauswahlSchluessel) ||
+        settings.containsKey('limitanswers')))
+      for (final e in wahlgruppenWerte(fields).entries)
+        if (e.key != 'serializedselectedgroups') e.value,
+  ];
+  final notes = [
+    if (requested != null && !limited)
+      'Hinweis: Die Limits wirken erst, wenn „limitanswers“ auf „Aktivieren“ steht.',
+    // choicegroup_user_submit_response rejects a new membership above maxanswers.
+    if (limits.any((limit) => int.tryParse('$limit'.trim()) == 0))
+      'Hinweis: Bei aktiver Begrenzung verhindert Limit 0 einen neuen Beitritt zur Gruppe.',
+  ];
+  return notes.isEmpty ? null : notes.join('\n');
+}

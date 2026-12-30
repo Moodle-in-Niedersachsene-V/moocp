@@ -1097,6 +1097,36 @@ final List<_Fall> _faelle = [
   ('Unterkurs ohne Zielkurs', _eineWeitere(6, typ: 'subcourse'), r'Unterkurs ohne Zielkurs'),
   ('Abstimmung ohne Antwortoptionen', _eineWeitere(6, typ: 'choice'), r'Abstimmung ohne Antwortoptionen'),
   (
+    'group choice without a group selection',
+    (o) => _weitere(o, [('zz-gruppenwahl', 'choicegroup', 'Projektgruppe wählen', {}, {})]),
+    r'Gruppenwahl ohne Gruppenauswahl',
+  ),
+  (
+    'a Collabora draft without its template reports the missing file',
+    (o) => _weitere(o, [
+      ('zz-protokoll', 'collabora', 'Gemeinsames Protokoll', {'introeditor.html': '<p>Haltet eure Beobachtungen fest.</p>'}, {}),
+    ]),
+    r'Collabora braucht genau eine Vorlagendatei',
+  ),
+  (
+    'a draft reports an unsupported Collabora template type',
+    (o) => _weitere(o, [
+      ('zz-protokoll', 'collabora', 'Gemeinsames Protokoll', {
+        'bereiche/initialfile_filemanager/Protokoll.pdf': 'Beobachtungen',
+      }, {}),
+    ]),
+    r'Collabora unterstützt diesen Vorlagentyp nicht',
+  ),
+  (
+    'a draft reports files in a gallery creation folder',
+    (o) => _weitere(o, [
+      ('zz-galerie', 'lightboxgallery', 'Musteraufbauten vergleichen', {
+        'bereiche/gallery_images/muster.png': 'Bild',
+      }, {}),
+    ]),
+    r'Beim Anlegen einer Bildergalerie sind weder dateien/ noch bereiche/ erlaubt',
+  ),
+  (
     'Skript im Text',
     _r(_ab1, '<p>Erkläre in je einem Satz', '<script>los()</script>\n<p>Erkläre in je einem Satz'),
     r'Code im Text \(<script>\)',
@@ -1206,7 +1236,34 @@ final List<_Fall> _gute = [
     (o) => _weitere(o, [('zz-feedback', 'feedback', 'Rückmeldung zum Versuch', {}, {})]),
     r'OK --',
   ),
+  (
+    'group choice with existing groups in a draft without a folder',
+    (o) => _weitere(o, [
+      ('zz-gruppenwahl', 'choicegroup', 'Projektgruppe wählen', {}, {
+        'einstellungen': {'gruppenauswahl': ['Gruppe A', 'Gruppe B']},
+      }),
+    ]),
+    r'OK --',
+  ),
   ('alle weiteren Aktivitäten', (o) => _weitere(o, _alleWeiteren), r'OK -- 26 Aktivitäten, 26 davon'),
+  (
+    'a draft can include a gallery with display options and no description folder',
+    (o) => _weitere(o, [
+      ('zz-galerie', 'lightboxgallery', 'Musteraufbauten vergleichen', {}, {
+        'einstellungen': {'perpage': '25'},
+      }),
+    ]),
+    r'OK --',
+  ),
+  (
+    'a draft can include a Collabora activity with a template',
+    (o) => _weitere(o, [
+      ('zz-protokoll', 'collabora', 'Gemeinsames Protokoll', {
+        'bereiche/initialfile_filemanager/Protokoll.txt': 'Beobachtungen',
+      }, {}),
+    ]),
+    r'OK --',
+  ),
   (
     'learning map with a planned place',
     _eineWeitere(7, extra: {'ziele': Map.fromEntries(_karteZiele.entries.take(2))}),

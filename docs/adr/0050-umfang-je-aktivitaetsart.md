@@ -50,7 +50,7 @@ Ob es schon Daten gibt, liest moocp nur am Formular ab, nie an den Daten selbst:
 
 **Kennwortfelder** sind geheim, außer sie stehen in [E49](0049-wegwerfkennwoerter.md). Von geheimen erfährt die KI nur, ob sie gesetzt sind.
 
-**Artbeschreibung und Positivliste bleiben getrennt.** Eine Artbeschreibung öffnet keine Adresse. Welche Seiten moocp anfragen darf, sagen weiter nur Sperrliste und Positivliste (E3). Ein Fehler in einer Artbeschreibung kann so keine gesperrte Seite freigeben, und Änderungen an den Listen bleiben als Kern-Dateien sichtbar.
+**Artbeschreibung und Positivliste bleiben getrennt.** Eine Artbeschreibung öffnet keine Adresse. Die Positivliste unterscheidet beim Speichern, ob ein Formular eine Aktivität anlegt oder eine bestehende ändert. Eine Aktivität wie die Gruppenwahl kann anlegbar sein und für Änderungen weiterhin einen begrenzten Umfang haben. Welche Seiten moocp anfragen darf, sagen weiter nur Sperrliste und Positivliste (E3). Ein Fehler in einer Artbeschreibung kann so keine gesperrte Seite freigeben, und Änderungen an den Listen bleiben als Kern-Dateien sichtbar.
 
 **Unterstützt heißt weiterhin mehr als anlegbar.** Eine Artbeschreibung ersetzt weder den Abschnitt im Skill noch die Verwendbarkeit im Entwurf einer Lernsituation.
 

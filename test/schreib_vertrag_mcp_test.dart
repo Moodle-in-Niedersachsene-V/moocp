@@ -11,10 +11,11 @@ import 'hilfen/lesson_doppel.dart';
 import 'hilfen/fortschrittsliste_doppel.dart';
 import 'hilfen/glossar_doppel.dart';
 import 'hilfen/karten_doppel.dart';
+import 'hilfen/lightbox_gallery_doppel.dart';
 import 'hilfen/schreib_vertrag.dart';
 
 void main() {
-  for (final v in [_board, _kanban, _befragung, _fortschrittsliste, _feedback, _lektion, _datenbank, _glossar, _karte]) {
+  for (final v in [_board, _kanban, _befragung, _fortschrittsliste, _feedback, _lektion, _datenbank, _glossar, _karte, _galerie]) {
     pruefeVertrag(v);
   }
 }
@@ -281,5 +282,36 @@ final _lektion = Vertrag(
   mehrfach: [
     {'art': 'seite_neu', 'typ': 'freitext', 'titel': 'ZZ Erst', 'text': 'x'},
     {'art': 'seite_aendern', 'seite': 2, 'titel': 'ZZ Zuletzt', 'antworten': [{'nr': 1, 'punkte': 4}]},
+  ],
+);
+
+final _galerie = Vertrag(
+  werkzeug: 'galerie_aendern',
+  cmid: galleryCmid,
+  name: galleryName,
+  aufbau: () {
+    final d = LightboxGalleryDoppel(isPublic: '1');
+    return (
+      doppel: d,
+      vonHand: () => d.image('alpha.png').caption = 'ZZ Von Hand',
+      mehrfachStand: () {
+        expect(d.image('alpha.png').caption, 'ZZ Zuletzt');
+        expect(d.sortBy, '1');
+      },
+    );
+  },
+  wege: {
+    'Beschriftung': {'art': 'beschriftung', 'bild': 'alpha.png', 'text': 'ZZ Neu'},
+    'Sortierung': {'art': 'sortierung', 'nach': 'beschriftung'},
+    'Betrachtungsmodus': {'art': 'betrachtungsmodus'},
+  },
+  zwei: [
+    {'art': 'beschriftung', 'bild': 'alpha.png', 'text': 'ZZ Eins'},
+    {'art': 'beschriftung', 'bild': 'beta.png', 'text': 'ZZ Zwei'},
+  ],
+  mehrfach: [
+    {'art': 'beschriftung', 'bild': 'alpha.png', 'text': 'ZZ Erst'},
+    {'art': 'sortierung', 'nach': 'beschriftung'},
+    {'art': 'beschriftung', 'bild': 'alpha.png', 'text': 'ZZ Zuletzt'},
   ],
 );

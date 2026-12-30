@@ -133,7 +133,12 @@ String _setzeDatum(Felder f, FormularZeile z, Object? wert) {
 ///   Datum: „JJJJ-MM-TT SS:MM" oder „aus";
 ///   Zeile mit mehreren Steuerelementen: {Beschriftung: Wert, …}.
 /// Wirft MoodleFehler bei Unbekanntem -- dann wird gar nichts geschrieben.
-List<Gesetzt> einstellungenSetzen(dom.Element form, Felder f, Map<String, Object?> aenderungen) {
+List<Gesetzt> einstellungenSetzen(
+  dom.Element form,
+  Felder f,
+  Map<String, Object?> aenderungen, {
+  bool allowGroupChoiceRemoval = false,
+}) {
   // Questionnaire: no public or foreign templates, and nothing that lets Moodle
   // delete responses later.
   if (wertIn(f, 'modulename') == 'questionnaire') {
@@ -152,7 +157,7 @@ List<Gesetzt> einstellungenSetzen(dom.Element form, Felder f, Map<String, Object
   ];
   for (final a in geordnet) {
     if (a.key == gruppenauswahlSchluessel) {
-      aus.add(gruppenauswahlSetzen(form, f, a.value));
+      aus.add(gruppenauswahlSetzen(form, f, a.value, allowRemoval: allowGroupChoiceRemoval));
       continue;
     }
     if (a.key == gruppenlimitsSchluessel) {

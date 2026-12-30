@@ -24,6 +24,7 @@ import 'gruppenueberschreibungen.dart';
 import 'gruppierungen.dart';
 import 'kurs.dart';
 import 'kursbadges.dart';
+import 'lightbox_gallery.dart';
 import 'database.dart';
 import 'lesson.dart';
 import 'namenssperre.dart';
@@ -43,6 +44,7 @@ List<Erlaubt> moodlePositivliste(PositivStand stand) => [
   ...voraussetzungenRegeln,
   ...gruppenueberschreibungRegeln,
   ...kursbadgeRegeln,
+  ...lightboxGalleryRegeln,
   ...anmeldungRegeln,
   ...privilegeRegeln,
   ...kursRegeln(stand),
@@ -76,7 +78,7 @@ bool istErlaubt(
   Anhang? anhang,
 ]) {
   for (final e in regeln) {
-    if (e.nurNamenssperre || e.nurVoraussetzungen || e.nurGruppenueberschreibung || e.nurKursbadge) continue;
+    if (e.nurNamenssperre || e.nurVoraussetzungen || e.nurGruppenueberschreibung || e.nurKursbadge || e.nurBildergalerie) continue;
     if (e.methode != methode || !RegExp(e.pfad).hasMatch(uri.path)) continue;
     if (e.parameter != null && !e.parameter!(uri.queryParameters)) continue;
     if (e.formular != null && (formular == null || !e.formular!(formular))) {
@@ -94,7 +96,7 @@ bool istErlaubt(
 /// Die Positivliste eines Plugins (`MoodleZugang.erlaubtZumLesen`).
 bool istZumLesenErlaubt(List<Erlaubt> regeln, Uri uri) {
   for (final e in regeln) {
-    if (e.nurNamenssperre || e.nurGruppenueberschreibung || e.nurKursbadge || !e.lesend || e.methode != 'GET' || !RegExp(e.pfad).hasMatch(uri.path)) continue;
+    if (e.nurNamenssperre || e.nurGruppenueberschreibung || e.nurKursbadge || e.nurBildergalerie || !e.lesend || e.methode != 'GET' || !RegExp(e.pfad).hasMatch(uri.path)) continue;
     if (e.formular != null || e.anhang != null || e.inhalt != null) continue;
     if (e.parameter != null && !e.parameter!(uri.queryParameters)) continue;
     return true;

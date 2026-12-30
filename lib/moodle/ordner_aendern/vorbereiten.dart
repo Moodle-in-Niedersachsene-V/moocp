@@ -370,7 +370,15 @@ Future<Aenderung?> ordnerVorbereiten(
   };
   gruppierungPruefen(vorab.form, einstellungen['groupingid'], vorab.kurs);
   final probeFelder = [...vorab.felder];
-  final probeSetzen = einstellungenSetzen(vorab.form, probeFelder, einstellungen);
+  final allowChoiceRemoval = vorab.modul == 'choicegroup' &&
+      ziel.art == Zielart.aktivitaet &&
+      await untouchedSinceCreated(moodle, ziel.id, vorab.kurs);
+  final probeSetzen = einstellungenSetzen(
+    vorab.form,
+    probeFelder,
+    einstellungen,
+    allowGroupChoiceRemoval: allowChoiceRemoval,
+  );
   if (vorab.modul == 'assign' && (zuSchreiben.contains('introeditor') || einstellungen.isNotEmpty)) {
     checkSubmissionBlockSetup(vorab.form, probeFelder, lokal['introeditor'] ?? '', (file) => ordnerElementText(dateien[file]));
   }
@@ -473,13 +481,6 @@ Future<Aenderung?> ordnerVorbereiten(
   }
   final limitHinweis = ordnerLimitHinweis(vorab.modul, einstellungen, probeFelder);
   if (limitHinweis != null) einzelheiten.add(limitHinweis);
-  if (einstellungen.containsKey(gruppenauswahlSchluessel)) {
-    final weg = abgewaehlteGruppen(vorab.form, probeFelder);
-    if (weg.isNotEmpty) {
-      einzelheiten.add('Aus der Auswahl fallen: ${weg.join(', ')} -- dort nicht mehr wählbar; '
-          'die Gruppen selbst bleiben im Kurs.');
-    }
-  }
   if (neuSpeichern &&
       zuSchreiben.isEmpty &&
       bereiche.isEmpty &&

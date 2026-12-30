@@ -159,14 +159,18 @@ Map<String, String> felderIn(String ordner) {
 }
 
 /// Dateibereiche eines Ordners: Feld -> {„/pfad/name" -> Bytes}.
-Map<String, Map<String, List<int>>> bereicheIn(String ordner) {
+Map<String, Map<String, List<int>>> bereicheIn(String ordner, {String? workingFolder}) {
+  String checkedPath(String path) =>
+      workingFolder == null ? path : imArbeitsordner(path, workingFolder);
   final wurzel = Directory(p.join(ordner, 'bereiche'));
   if (!wurzel.existsSync()) return {};
+  checkedPath(wurzel.path);
   final aus = <String, Map<String, List<int>>>{};
   for (final b in wurzel.listSync().whereType<Directory>()) {
+    checkedPath(b.path);
     final dateien = <String, List<int>>{};
     for (final f in b.listSync(recursive: true).whereType<File>()) {
-      dateien['/${p.relative(f.path, from: b.path).replaceAll(r'\', '/')}'] = f
+      dateien['/${p.relative(f.path, from: b.path).replaceAll(r'\', '/')}'] = File(checkedPath(f.path))
           .readAsBytesSync();
     }
     aus[p.basename(b.path)] = dateien;

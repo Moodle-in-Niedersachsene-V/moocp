@@ -56,6 +56,7 @@ import 'moodle_zugang/sso.dart';
 import 'moodle_zugang/transport.dart';
 import 'positivliste/dienste.dart' as moodle_dienste;
 import 'positivliste/kursbadges.dart';
+import 'positivliste/lightbox_gallery.dart';
 import 'positivliste/namenssperre.dart' as namenssperre;
 import 'positivliste/positivliste.dart';
 import 'sitzungs_waechter.dart';
@@ -319,6 +320,11 @@ class MoodleZugang implements PositivStand {
         formular: formular,
         rumpf: rumpf,
       );
+
+  /// [lightboxGalleryErlaubt] (positivliste/lightbox_gallery.dart). Only the
+  /// dedicated Lightbox Gallery caller asks after checking `comments=0`.
+  bool erlaubtFuerBildergalerie(String methode, Uri uri, {required int cmid, Felder? formular}) =>
+      lightboxGalleryErlaubt(methode, uri, cmid: cmid, formular: formular);
 
   /// Ob die Regel für die Datenschutzprüfung ([Erlaubt.nurNamenssperre]) ein GET
   /// auf [uri] erlaubt. Nur der Aufrufer der Datenschutzprüfung fragt das.

@@ -401,24 +401,143 @@ void main() {
     }
   });
 
-  group('Neue Schreibwege: nur bestehende Aktivitäten, nur gemessene Aktionen (E3)', () {
+  group('write access for activities with restricted editing (E3)', () {
     final z = MoodleZugang(Protokoll());
     final speichern = Uri.parse('https://m.example/course/modedit.php');
-    bool post(String modul, {String? update}) => z.erlaubt('POST', speichern, [
+    bool post(String modul, {
+      String? update,
+      String? add,
+      String? section,
+      Map<String, String> fields = const {},
+    }) => z.erlaubt('POST', speichern, [
       const MapEntry('course', '12'),
       MapEntry('modulename', modul),
       MapEntry('_qf__mod_${modul}_mod_form', '1'),
       if (update != null) MapEntry('update', update),
+      if (add != null) MapEntry('add', add),
+      if (section != null) MapEntry('section', section),
+      ...fields.entries,
     ]);
 
     for (final modul in ['choicegroup', 'lightboxgallery']) {
-      test('$modul: Speichern nur mit der Nummer einer bestehenden Aktivität', () {
+      test('$modul: editing requires the ID of an existing activity', () {
         expect(post(modul, update: '7'), isTrue);
         expect(post(modul, update: '0'), isFalse, reason: 'update=0 ist kein Bearbeiten');
-        expect(post(modul), isFalse, reason: 'Anlegen ist für diesen Typ nicht erlaubt');
+        expect(post(modul), isFalse, reason: 'Neither a creation nor an edit form');
         expect(post(modul, update: 'x'), isFalse);
+        expect(post(modul, update: '7', add: modul, section: '0'), isFalse);
       });
     }
+
+    test('native creation is limited to the matching add forms of supported modules', () {
+      for (final modul in ['choicegroup', 'lightboxgallery', 'collabora']) {
+        final fields = switch (modul) {
+          'collabora' => {'visible': '0', 'format': 'upload', 'initialfile_filemanager': '91'},
+          'lightboxgallery' => {'visible': '0'},
+          _ => const <String, String>{},
+        };
+        final create = speichern.replace(queryParameters: {'add': modul, 'course': '12', 'section': '0'});
+        expect(z.erlaubt('GET', create), isTrue, reason: modul);
+        expect(post(modul, add: modul, section: '0', fields: fields), isTrue, reason: modul);
+        expect(post(modul, add: modul, section: '0', update: '0', fields: fields), isTrue, reason: modul);
+        expect(post(modul, add: modul, fields: fields), isFalse, reason: modul);
+      }
+      expect(post('lightboxgallery', add: 'lightboxgallery', section: '0', fields: {'visible': '1'}), isFalse);
+      expect(post('lightboxgallery', add: 'lightboxgallery', section: '0'), isFalse);
+      expect(post('choicegroup', add: 'lightboxgallery', section: '0'), isFalse);
+      expect(post('lightboxgallery', add: 'choicegroup', section: '0'), isFalse);
+      expect(z.erlaubt('GET', Uri.parse('https://m.example/mod/lightboxgallery/view.php?id=7')), isFalse);
+      expect(gesperrt(Uri.parse('https://m.example/mod/lightboxgallery/view.php?id=7')), isTrue);
+    });
+
+    test('Lightbox Gallery pages are restricted to the verified gallery caller (#862)', () {
+      const view = 'https://m.example/mod/lightboxgallery/view.php?id=7';
+      const viewPage = 'https://m.example/mod/lightboxgallery/view.php?id=7&page=1';
+      const otherView = 'https://m.example/mod/lightboxgallery/view.php?id=8';
+      const comment = 'https://m.example/mod/lightboxgallery/comment.php?id=7';
+      const search = 'https://m.example/mod/lightboxgallery/search.php?id=7';
+      const addGet = 'https://m.example/mod/lightboxgallery/imageadd.php?id=7';
+      const addPost = 'https://m.example/mod/lightboxgallery/imageadd.php';
+      const editCaption = 'https://m.example/mod/lightboxgallery/imageedit.php?id=7&image=a.png&tab=caption';
+      const editDeleteGet = 'https://m.example/mod/lightboxgallery/imageedit.php?id=7&image=a.png&tab=delete';
+      const editTag = 'https://m.example/mod/lightboxgallery/imageedit.php?id=7&image=a.png&tab=tag';
+      const editPost = 'https://m.example/mod/lightboxgallery/imageedit.php';
+
+      // General caller and plugins stay blocked.
+      for (final url in [view, viewPage, comment, search, addGet, editCaption, editTag]) {
+        expect(z.erlaubt('GET', Uri.parse(url)), isFalse, reason: url);
+        expect(z.erlaubtZumLesen(Uri.parse(url)), isFalse, reason: 'plugin: $url');
+      }
+      expect(gesperrt(Uri.parse(comment)), isTrue);
+      expect(gesperrt(Uri.parse(search)), isTrue);
+      expect(sperrregelFuerBildergalerie(Uri.parse(comment), cmid: 7), isNotNull);
+      expect(sperrregelFuerBildergalerie(Uri.parse(search), cmid: 7), isNotNull);
+
+      // Dedicated caller opens view.php only for the exact verified cmid.
+      expect(sperrregelFuerBildergalerie(Uri.parse(view), cmid: 7), isNull);
+      expect(sperrregelFuerBildergalerie(Uri.parse(viewPage), cmid: 7), isNull);
+      expect(sperrregelFuerBildergalerie(Uri.parse(otherView), cmid: 7), isNotNull);
+      expect(z.erlaubtFuerBildergalerie('GET', Uri.parse(view), cmid: 7), isTrue);
+      expect(z.erlaubtFuerBildergalerie('GET', Uri.parse(viewPage), cmid: 7), isTrue);
+      expect(z.erlaubtFuerBildergalerie('GET', Uri.parse(otherView), cmid: 7), isFalse);
+
+      // imageadd.php and imageedit.php stay narrow (GET only caption; POST only caption and delete).
+      expect(z.erlaubtFuerBildergalerie('GET', Uri.parse(addGet), cmid: 7), isTrue);
+      expect(z.erlaubtFuerBildergalerie('GET', Uri.parse(editCaption), cmid: 7), isTrue);
+      expect(z.erlaubtFuerBildergalerie('GET', Uri.parse(editDeleteGet), cmid: 7), isFalse);
+      expect(z.erlaubtFuerBildergalerie('GET', Uri.parse(editTag), cmid: 7), isFalse);
+      expect(
+        z.erlaubtFuerBildergalerie('POST', Uri.parse(addPost), cmid: 7, formular: const [
+          MapEntry('id', '7'),
+          MapEntry('_qf__mod_lightboxgallery_imageadd_form', '1'),
+          MapEntry('image', '42'),
+          MapEntry('sesskey', 'abc'),
+        ]),
+        isTrue,
+      );
+      expect(
+        z.erlaubtFuerBildergalerie('POST', Uri.parse(editPost), cmid: 7, formular: const [
+          MapEntry('id', '7'),
+          MapEntry('image', 'a.png'),
+          MapEntry('tab', 'caption'),
+          MapEntry('process', '1'),
+          MapEntry('caption', 'Neu'),
+          MapEntry('sesskey', 'abc'),
+        ]),
+        isTrue,
+      );
+      expect(
+        z.erlaubtFuerBildergalerie('POST', Uri.parse(editPost), cmid: 7, formular: const [
+          MapEntry('id', '7'),
+          MapEntry('image', 'a.png'),
+          MapEntry('tab', 'delete'),
+          MapEntry('process', '1'),
+          MapEntry('sesskey', 'abc'),
+        ]),
+        isTrue,
+      );
+      expect(
+        z.erlaubtFuerBildergalerie('POST', Uri.parse(editPost), cmid: 7, formular: const [
+          MapEntry('id', '7'),
+          MapEntry('image', 'a.png'),
+          MapEntry('tab', 'rotate'),
+          MapEntry('process', '1'),
+          MapEntry('sesskey', 'abc'),
+        ]),
+        isFalse,
+      );
+    });
+
+    test('Collabora only accepts a hidden add with a template and blocks the document view', () {
+      const fields = {'visible': '0', 'format': 'upload', 'initialfile_filemanager': '91'};
+      for (final invalid in [{'visible': '1'}, {'format': 'wordprocessor'}, {'initialfile_filemanager': '0'}]) {
+        expect(post('collabora', add: 'collabora', section: '0', fields: {...fields, ...invalid}), isFalse);
+      }
+      expect(post('collabora', add: 'collabora', section: '0', update: '7', fields: fields), isFalse);
+      for (final script in ['view', 'repair', 'callback']) {
+        expect(z.erlaubt('GET', Uri.parse('https://m.example/mod/collabora/$script.php?id=7')), isFalse);
+      }
+    });
 
     test('Voraussetzungen an jeder Aktivität nur für ihren eigenen Aufrufer, nur bestehend (#566)', () {
       List<MapEntry<String, String>> felder({String modul = 'lti', String? update = '7', String? add, bool feld = true}) => [

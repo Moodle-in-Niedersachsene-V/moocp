@@ -114,6 +114,8 @@ const _eingebaut = [
   'datenbank_aendern',
   'lektion_lesen',
   'lektion_aendern',
+  'galerie_lesen',
+  'galerie_aendern',
   'bewertungsschema_lesen',
   'bewertungsschema_setzen',
   'abgabebaustein_setzen',

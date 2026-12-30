@@ -29,6 +29,7 @@ class Erlaubt {
     this.nurVoraussetzungen = false,
     this.nurGruppenueberschreibung = false,
     this.nurKursbadge = false,
+    this.nurBildergalerie = false,
   });
   final String methode;
   final String pfad;
@@ -56,6 +57,11 @@ class Erlaubt {
   /// ([CourseBadge]). [MoodleZugang.erlaubt] and [MoodleZugang.erlaubtZumLesen]
   /// do not know it, so it never reaches a plugin.
   final bool nurKursbadge;
+
+  /// Whether the rule applies only to the dedicated Lightbox Gallery caller
+  /// after freshly checking `comments=0` (#862). Neither general tools nor
+  /// plugins can use it.
+  final bool nurBildergalerie;
 
   /// Ob die Regel eine Seite oder Datei nur liest: ein GET, das Inhalt oder
   /// Einstellungen zeigt, ohne in Moodle etwas zu ändern, und nicht nur als

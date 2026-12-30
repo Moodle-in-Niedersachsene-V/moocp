@@ -4,6 +4,7 @@ import 'pruefung.dart';
 import 'package:xml/xml.dart';
 import '../lernsituation_pruefung.dart';
 import '../befragung.dart' show checkQuestionnaireDraft;
+import '../collabora_template.dart' show collaboraTemplateField, isCollaboraTemplate;
 import '../kurshinweise.dart';
 import '../lernlandkarte_entwurf.dart';
 import '../lernsituation_html.dart';
@@ -213,6 +214,11 @@ class PruefEntwurfLeser {
     if (typ == 'choice' && !(optionen is List && optionen.isNotEmpty)) {
       befund(wo, 'Abstimmung ohne Antwortoptionen: "einstellungen": {"antwortoptionen": ["Ja", "Nein"]}');
     }
+    final groups = einst['gruppenauswahl'];
+    if (typ == 'choicegroup' &&
+        !(groups is List && groups.isNotEmpty && groups.every((group) => group is String && group.trim().isNotEmpty))) {
+      befund(wo, 'Gruppenwahl ohne Gruppenauswahl: "einstellungen": {"gruppenauswahl": ["Gruppe A", "Gruppe B"]}');
+    }
     if (d == null) return;
     final texte = <String>[];
     final intro = p.join(d, 'introeditor.html');
@@ -374,6 +380,18 @@ class PruefEntwurfLeser {
       }
     } else if (typ == 'learningmap') {
       karte(d, e, wo);
+    } else if (typ == 'collabora') {
+      final area = p.join(d, 'bereiche', collaboraTemplateField);
+      final files = fs.ordner(area) ? fs.walk(area).toList() : <(String, String)>[];
+      if (files.length != 1 || files.single.$1 != area) {
+        befund(wo, 'Collabora braucht genau eine Vorlagendatei direkt in ${rel(area)}/.');
+      } else if (!isCollaboraTemplate(files.single.$2)) {
+        befund(wo, 'Collabora unterstützt diesen Vorlagentyp nicht: ${files.single.$2}.');
+      }
+    } else if (typ == 'lightboxgallery') {
+      if (fs.ordner(p.join(d, 'dateien')) || fs.ordner(p.join(d, 'bereiche'))) {
+        befund(wo, 'Beim Anlegen einer Bildergalerie sind weder dateien/ noch bereiche/ erlaubt.');
+      }
     } else if (typ == 'h5pactivity') {
       final b = p.join(d, 'bereiche', 'packagefile');
       final dateien = fs.ordner(b) ? fs.walk(b).toList() : <(String, String)>[];
@@ -478,7 +496,8 @@ class PruefEntwurfLeser {
           befund(wo, 'ist kein Blatt und trägt keine Kennung -- der Name sagt, wozu die Aktivität da ist');
         }
       }
-      if (const {'url', 'subcourse', 'choice', 'feedback', 'lesson', 'workshop', 'data'}.contains(typ) && !pyWahr(o)) {
+      if (const {'url', 'subcourse', 'choice', 'choicegroup', 'lightboxgallery', 'feedback', 'lesson', 'workshop', 'data'}
+          .contains(typ) && !pyWahr(o)) {
         weitereAktivitaet(typ, null, e, wo); // Diese Arten brauchen keinen Ordner
         continue;
       }

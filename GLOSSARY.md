@@ -38,6 +38,14 @@ _Nicht zu verwechseln mit_: Unterabschnitt (ein Abschnitt innerhalb eines Abschn
 Eine benannte Zusammenstellung von Gruppen eines Kurses. Eine Aktivität kann auf eine Gruppierung beschränkt sein. Sicherungen ohne Nutzerdaten enthalten weder Gruppen noch Gruppierungen; die App liest nur Namen, nie Mitglieder.
 _Englisch_: grouping
 
+**Gruppenwahl**:
+Eine Moodle-Aktivität (`choicegroup`), über die Lernende einer der angebotenen Kursgruppen beitreten können. Die Einstellungen regeln, ob mehrere Gruppen gewählt werden dürfen und ob Obergrenzen gelten.
+_Englisch_: group choice
+
+**Wahloption**:
+Eine Kursgruppe, die in einer Gruppenwahl zur Wahl steht, mit ihrem gespeicherten Wert für die Obergrenze.
+_Englisch_: choice option
+
 **Schutzdienst**:
 Ein Dienst vor einer Moodle-Instanz (etwa Cloudflare), der Anfragen prüft oder abweist, bevor Moodle sie sieht. Er verlangt eine Prüfung, die nur ein Mensch im Browser besteht, oder weist die Anfrage gleich ab. Die App umgeht ihn nie.
 _Englisch_: protection service

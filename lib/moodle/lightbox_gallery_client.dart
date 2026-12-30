@@ -152,10 +152,8 @@ class LightboxGalleryClient {
   /// Reads the stored caption of [filename] via `imageedit.php?tab=caption`.
   Future<String> readCaption(VerifiedGallery gallery, String filename) async {
     final caller = _LightboxGalleryCaller(_moodle, cmid: gallery.cmid);
-    final uri = Uri(
-      path: '/mod/lightboxgallery/imageedit.php',
-      queryParameters: {'id': '${gallery.cmid}', 'image': filename, 'tab': 'caption'},
-    );
+    final uri = Uri.parse('/mod/lightboxgallery/imageedit.php?id=${gallery.cmid}'
+        '&image=${Uri.encodeQueryComponent(filename)}&tab=caption');
     final response = await _moodle.lesenAls(caller, uri);
     if (response.status != 200) {
       throw MoodleFehler('Beschriftung von „$filename“ ließ sich nicht lesen (HTTP ${response.status}).');
@@ -208,7 +206,7 @@ class LightboxGalleryClient {
   /// Reads the `imageadd.php` form and validates its draft filemanager.
   Future<Formular> readAddForm(VerifiedGallery gallery) async {
     final caller = _LightboxGalleryCaller(_moodle, cmid: gallery.cmid);
-    final uri = Uri(path: '/mod/lightboxgallery/imageadd.php', queryParameters: {'id': '${gallery.cmid}'});
+    final uri = Uri.parse('/mod/lightboxgallery/imageadd.php?id=${gallery.cmid}');
     final response = await _moodle.lesenAls(caller, uri);
     if (response.status != 200) {
       throw MoodleFehler('Upload-Formular der Bildergalerie ließ sich nicht lesen (HTTP ${response.status}).');

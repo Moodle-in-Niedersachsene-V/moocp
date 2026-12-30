@@ -17,8 +17,10 @@
 // der Aufgabentext, dieselbe Adresse mit &action=grading die
 // Bewertungsübersicht mit allen Namen.
 
+import 'positivliste/attendance.dart' show attendanceRoute;
 import 'positivliste/ratingallocate.dart' show ratingallocateRoute;
 
+final _attendanceRule = RegExp(r'/mod/attendance/');
 final _ratingallocateRule = RegExp(r'/mod/ratingallocate/');
 
 /// Die Regel, die den ganzen Notenbereich sperrt. Sie steht einzeln da, weil
@@ -199,6 +201,10 @@ final List<RegExp> _gesperrt = [
     r'|mootimetertool_[a-z0-9_]+_(?:get_answers|store_answer(?:$|&)|remove_answeroption))',
   ),
   _ratingallocateRule,
+  // mod_attendance (#869): take.php, reports, exports, user views and all
+  // other plugin pages stay blocked; only the dedicated attendance caller may
+  // reach manage.php, sessions.php (add/update) and preferences.php.
+  _attendanceRule,
   _ueberschreibungsRegel,
   RegExp(r'/mod/quiz/(review|attempt|summary|startattempt|processattempt|comment|reviewquestion)\.php'),
   RegExp(r'/mod/feedback/(show_entries|analysis)\.php'),
@@ -327,6 +333,21 @@ String? sperrregelFuerBildergalerie(Uri uri, {required int cmid}) =>
 String? sperrregelFuerVerteilung(Uri uri, {required int cmid, int? choice}) =>
     _sperrregel(uri, namenssperre: false, ratingallocate: ratingallocateRoute(uri, cmid, choice) != null);
 
+/// Nur Terminliste, Terminformular (anlegen/ändern) und Statussatz für den
+/// gebundenen Aufrufer (E3).
+String? sperrregelFuerAnwesenheit(
+  Uri uri, {
+  required int cmid,
+  int? sessionId,
+  int statusSet = 0,
+}) => _sperrregel(
+  uri,
+  namenssperre: false,
+  attendance:
+      attendanceRoute(uri, cmid, sessionId: sessionId, statusSet: statusSet) !=
+          null,
+);
+
 String? _sperrregel(Uri uri,
     {required bool namenssperre,
     int? gruppenId,
@@ -336,7 +357,8 @@ String? _sperrregel(Uri uri,
     Set<int> related = const {},
     BadgeRemoval? removal,
     int? galleryCmid,
-    bool ratingallocate = false}) {
+    bool ratingallocate = false,
+    bool attendance = false}) {
   final u = uri.hasQuery ? '${uri.path}?${uri.query}' : uri.path;
   final einrichtung = _bewertungsschema.any((r) => r.hasMatch(u)) || _letterSteps.hasMatch(u);
   final sicherung = _sicherungDatei.hasMatch(u);
@@ -357,6 +379,7 @@ String? _sperrregel(Uri uri,
   for (final r in _gesperrt) {
     if (badge && identical(r, _badgeRule)) continue;
     if (ratingallocate && identical(r, _ratingallocateRule)) continue;
+    if (attendance && identical(r, _attendanceRule)) continue;
     if (galleryView && identical(r, _lightboxGalleryViewRule)) continue;
     if (gruppe && identical(r, _ueberschreibungsRegel)) continue;
     if (einrichtung && identical(r, _notenRegel)) continue;

@@ -37,6 +37,7 @@ const Set<String> optionsModule = {
   'hotquestion',
   'ratingallocate',
   'mootimeter',
+  'attendance',
 };
 
 /// Module whose existing forms can be saved for group settings (E33).
@@ -54,6 +55,7 @@ const Set<String> anlegbareModule = {
   'hotquestion',
   'ratingallocate',
   'mootimeter',
+  'attendance',
 };
 
 final List<Erlaubt> aktivitaetRegeln = List.unmodifiable([

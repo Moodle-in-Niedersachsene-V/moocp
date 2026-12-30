@@ -220,6 +220,35 @@ App verlangt dafür auf jeder Freigabestufe eine Bestätigung. Sie prüft die
 Einrichtung am Bearbeitungsformular. Die Lehrkraft prüft vor dem Einsatz, ob
 sich das Pad in Moodle öffnen lässt, und bearbeitet Pad-Texte dort.
 
+### Anwesenheit (`attendance`)
+
+Lege die Aktivität mit `aktivitaet_anlegen` verborgen an (Name, optionale
+Beschreibung in `introeditor.html`, sonst Moodle-Vorgaben; `grade` bleibt auf
+Moodle-Vorgabe, `subnet` setzt die App nicht). Lies Termine und Statussatz mit
+`anwesenheit_lesen`; mit `termin`
+erhältst du Datum, Beginn, Ende, Dauer und eventuell aktive Zusatzoptionen eines
+einzelnen Termins.
+
+Einzelne gemeinsame Termine legst du mit `anwesenheit_termin_setzen` an (`datum`
+als `JJJJ-MM-TT`, `beginn` als `HH:MM`, `dauer_minuten`, optionale
+HTML-`beschreibung`) oder änderst sie mit `termin`. Mehrere Termine entstehen
+über einzelne Aufrufe, denn Serien legt die App nicht an. Gruppentermine und
+Aktivitäten im Modus „Getrennte Gruppen“ lehnt die App ab, Termine werden nicht
+gelöscht, und Kalender-Extras bleiben auf Moodle-Vorgabe. Bei neuen Terminen
+schaltet die App Selbsteintragung, Passwort, QR-Code, automatische Markierung
+und IP-Bereich immer aus, auch wenn die Instanz eine andere Vorgabe hat. Bei
+vorhandenen Terminen bleiben solche Optionen erhalten und stehen in Freigabe
+und Antwort.
+
+Statussätze (Vorgabe `statussatz: 0`) pflegst du mit
+`anwesenheit_status_setzen`: `aendern` ändert Kürzel (1–2 Zeichen), Beschreibung
+(1–30 Zeichen) oder Punkte vorhandener Status, `hinzufuegen` ergänzt einen
+neuen Status. Löschen und Ausblenden sind gesperrt. Weise im Plan darauf hin,
+dass Änderungen an bestehenden Status rückwirkend auf bereits erfasste Einträge
+wirken; an vorhandenen Aktivitäten fragt die App dafür auf jeder Freigabestufe.
+Das Erfassen der Anwesenheit und alle Auswertungen bleiben bei der Lehrkraft in
+Moodle.
+
 ### Collabora (`collabora`)
 
 Lege die Aktivität mit `aktivitaet_anlegen` verborgen an. In ihrem Ordner im

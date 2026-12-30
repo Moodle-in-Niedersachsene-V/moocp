@@ -13,7 +13,7 @@ import 'moodle_doppel.dart';
 const allChooserModules = {
   'assign', 'board', 'book', 'checklist', 'choice', 'choicegroup', 'collabora', 'data', 'feedback', 'folder', 'forum', 'glossary', 'h5pactivity', 'kanban', 'label', 'lesson', 'questionnaire', //
   'learningmap', 'lightboxgallery', 'page', 'quiz', 'resource', 'scorm', 'subcourse', 'url', 'wiki', 'workshop', //
-  'etherpadlite', 'hotquestion', 'mootimeter', 'ratingallocate',
+  'etherpadlite', 'hotquestion', 'mootimeter', 'ratingallocate', 'attendance',
 };
 
 class InstanceOfferDouble extends CourseBadgeDouble {

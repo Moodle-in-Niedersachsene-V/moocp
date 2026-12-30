@@ -12,6 +12,7 @@ import '../../moodle/fortschrittsliste.dart';
 import '../../moodle/lightbox_gallery.dart';
 import '../../moodle/wiki.dart';
 import '../werkzeug_bereich.dart';
+import 'attendance.dart';
 import 'mootimeter.dart';
 import 'ratingallocate.dart';
 
@@ -410,6 +411,7 @@ void aktivitaetsinhalteRegistrieren(WerkzeugBereich bereich) {
 
   ratingallocateRegistrieren(bereich);
   mootimeterRegistrieren(bereich);
+  attendanceRegistrieren(bereich);
 
   aufrufe.registrieren(
     server,

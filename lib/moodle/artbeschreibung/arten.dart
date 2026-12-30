@@ -1,6 +1,7 @@
 // Alle Artbeschreibungen (E50). Eine Art, die hier fehlt, ist unbekannt.
 import 'abstimmung.dart';
 import 'artbeschreibung.dart';
+import 'attendance.dart';
 import 'aufgabe.dart';
 import 'befragung.dart';
 import 'bildergalerie.dart';
@@ -62,6 +63,7 @@ final List<Artbeschreibung> artbeschreibungen = List.unmodifiable([
   hotQuestion,
   ratingallocate,
   mootimeter,
+  attendance,
 ]);
 
 /// Null: unbekannte Aktivitätsart.

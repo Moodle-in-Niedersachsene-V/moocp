@@ -202,7 +202,10 @@ class BestaetigungenFeld extends StatelessWidget {
                               x.text,
                               style: TextStyle(
                                 fontWeight: FontWeight.bold,
-                                color: x == Bestaetigungen.keine ? farbe.error : null,
+                                // Always set: the entries inherit the style of the
+                                // field, which is meant for its red background
+                                // when nothing is asked.
+                                color: x == Bestaetigungen.keine ? farbe.error : farbe.onSurface,
                               ),
                             ),
                             Text(_stufeKurz[x]!, style: Theme.of(context).textTheme.bodySmall),

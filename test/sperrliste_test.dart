@@ -455,6 +455,7 @@ void main() {
       const addGet = 'https://m.example/mod/lightboxgallery/imageadd.php?id=7';
       const addPost = 'https://m.example/mod/lightboxgallery/imageadd.php';
       const editCaption = 'https://m.example/mod/lightboxgallery/imageedit.php?id=7&image=a.png&tab=caption';
+      const editDeleteGet = 'https://m.example/mod/lightboxgallery/imageedit.php?id=7&image=a.png&tab=delete';
       const editTag = 'https://m.example/mod/lightboxgallery/imageedit.php?id=7&image=a.png&tab=tag';
       const editPost = 'https://m.example/mod/lightboxgallery/imageedit.php';
 
@@ -476,9 +477,10 @@ void main() {
       expect(z.erlaubtFuerBildergalerie('GET', Uri.parse(viewPage), cmid: 7), isTrue);
       expect(z.erlaubtFuerBildergalerie('GET', Uri.parse(otherView), cmid: 7), isFalse);
 
-      // imageadd.php and imageedit.php stay narrow (only caption and delete).
+      // imageadd.php and imageedit.php stay narrow (GET only caption; POST only caption and delete).
       expect(z.erlaubtFuerBildergalerie('GET', Uri.parse(addGet), cmid: 7), isTrue);
       expect(z.erlaubtFuerBildergalerie('GET', Uri.parse(editCaption), cmid: 7), isTrue);
+      expect(z.erlaubtFuerBildergalerie('GET', Uri.parse(editDeleteGet), cmid: 7), isFalse);
       expect(z.erlaubtFuerBildergalerie('GET', Uri.parse(editTag), cmid: 7), isFalse);
       expect(
         z.erlaubtFuerBildergalerie('POST', Uri.parse(addPost), cmid: 7, formular: const [

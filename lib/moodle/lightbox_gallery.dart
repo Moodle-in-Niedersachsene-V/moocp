@@ -125,6 +125,28 @@ String _resolveSortValue(VerifiedGallery gallery, Object? raw) {
   throw MoodleFehler('Unbekannte Sortierung „$requested“. Im Formular verfügbar: $choices.');
 }
 
+bool _matchesImageSignature(String ext, List<int> bytes) {
+  switch (ext) {
+    case '.png':
+      const sig = [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A];
+      return bytes.length >= sig.length &&
+          List.generate(sig.length, (i) => bytes[i] == sig[i]).every((ok) => ok);
+    case '.jpg' || '.jpeg':
+      return bytes.length >= 3 && bytes[0] == 0xFF && bytes[1] == 0xD8 && bytes[2] == 0xFF;
+    case '.gif':
+      if (bytes.length < 6) return false;
+      final header = ascii.decode(bytes.sublist(0, 6), allowInvalid: true);
+      return header == 'GIF87a' || header == 'GIF89a';
+    case '.svg':
+      // Reject gzipped SVGZ (0x1F 0x8B), which mod_lightboxgallery rejects.
+      if (bytes.length >= 2 && bytes[0] == 0x1F && bytes[1] == 0x8B) return false;
+      final text = utf8.decode(bytes, allowMalformed: true);
+      return text.toLowerCase().contains('<svg');
+    default:
+      return false;
+  }
+}
+
 _PreparedImage _prepareImageFile(Object? rawPath, String workingFolder) {
   final pathText = '$rawPath'.trim();
   if (pathText.isEmpty) {
@@ -154,6 +176,11 @@ _PreparedImage _prepareImageFile(Object? rawPath, String workingFolder) {
   if (bytes.isEmpty) {
     throw MoodleFehler('Bilddatei ist leer: ${p.basename(candidate)}.');
   }
+  if (!_matchesImageSignature(ext, bytes)) {
+    throw MoodleFehler(
+      'Datei „${p.basename(candidate)}“ enthält kein gültiges ${ext.substring(1).toUpperCase()}-Bild.',
+    );
+  }
   return (sourcePath: candidate, sourceName: p.basename(candidate), bytes: bytes);
 }
 
@@ -182,6 +209,7 @@ Future<String> changeGallery(
   final needsImages = _needsImageAccess(actions);
   final preparedFiles = <int, _PreparedImage>{};
   final lines = <String>[];
+  final notChecked = <String>[];
   final open = List<String?>.generate(actions.length, (i) => 'Aktion ${i + 1}: nicht bestätigt');
   VerifiedGallery? finalGallery;
   List<GalleryImage>? finalImages;
@@ -201,6 +229,17 @@ Future<String> changeGallery(
     }
     if (kind == 'hinzufuegen' || kind == 'ersetzen') {
       preparedFiles[i] = _prepareImageFile(action['datei'], workingFolder);
+    }
+    if (kind == 'ersetzen') {
+      final target = '${action['bild'] ?? ''}'.trim();
+      final targetExt = p.extension(target).toLowerCase();
+      final sourceExt = p.extension(preparedFiles[i]!.sourceName).toLowerCase();
+      if (targetExt.isNotEmpty && targetExt != sourceExt) {
+        throw MoodleFehler(
+          'Beim Ersetzen von „$target“ muss die neue Datei dieselbe Dateiendung ($targetExt) haben, '
+          'nicht $sourceExt. Nichts geändert.',
+        );
+      }
     }
     if (kind == 'beschriftung') {
       _validateCaption(action['text']);
@@ -291,16 +330,30 @@ Future<String> changeGallery(
     }
   }
 
-  Future<void> checkHttpError(Antwort response, String actionLabel, int index) async {
+  Future<void> checkHttpError(Antwort response, String actionLabel, int index, {String? backupPath}) async {
+    final backupNote = backupPath == null ? '' : ' Sicherung des Originals im Arbeitsordner: $backupPath';
     if (response.status >= 500) {
-      throw MoodleFehler('Moodle antwortete bei „$actionLabel“ mit HTTP ${response.status}.');
+      throw MoodleFehler('Moodle antwortete bei „$actionLabel“ mit HTTP ${response.status}.$backupNote');
     }
     if (response.status >= 400) {
-      final msg = 'Moodle lehnte „$actionLabel“ ab (HTTP ${response.status}).';
+      final msg = 'Moodle lehnte „$actionLabel“ ab (HTTP ${response.status}).$backupNote';
       lines.add('$actionLabel: $msg');
       open[index] = '$actionLabel: $msg';
       throw FormularAbgelehnt(msg);
     }
+  }
+
+  Future<String> backupOriginalImage(GalleryImage image) async {
+    final response = await moodle.lesen(image.imagePath);
+    if (response.status != 200 || response.bytes.isEmpty) {
+      throw MoodleFehler(
+        'Das bisherige Bild „${image.filename}“ ließ sich vor dem Ersetzen nicht als Sicherung herunterladen '
+        '(HTTP ${response.status}). Nichts gelöscht.',
+      );
+    }
+    final dir = Directory(p.join(workingFolder, 'galerie-$cmid-sicherung'))..createSync(recursive: true);
+    final backupFile = File(p.join(dir.path, p.basename(image.filename)))..writeAsBytesSync(response.bytes);
+    return backupFile.path;
   }
 
   Future<Future<void> Function()> prepareAction(
@@ -318,7 +371,8 @@ Future<String> changeGallery(
         return () async {
           final response = await client.saveCaption(gallery, target, caption);
           await checkHttpError(response, label, index);
-          final afterCaption = await client.readCaption(gallery, target);
+          final freshGallery = await client.open(cmid);
+          final afterCaption = await client.readCaption(freshGallery, target);
           final ok = afterCaption == caption;
           final line = ok
               ? '$label: „$caption“'
@@ -379,7 +433,8 @@ Future<String> changeGallery(
           final response = await client.submitAddForm(gallery, addForm);
           await checkHttpError(response, label, index);
           writeAction.teilweise = true;
-          final afterImages = await client.readImages(gallery, resolveHiddenCaptions: false);
+          final afterGallery = await client.open(cmid);
+          final afterImages = await client.readImages(afterGallery, resolveHiddenCaptions: false);
           final uploaded = afterImages.where((img) => img.filename == file.sourceName).firstOrNull;
           if (uploaded == null) {
             final msg = '$label: Bild erscheint nach dem Hochladen nicht in der Galerie (möglicherweise still übersprungen oder abgewiesen)';
@@ -387,7 +442,7 @@ Future<String> changeGallery(
             open[index] = msg;
             throw FormularAbgelehnt(msg);
           }
-          final bytesOk = await verifyBytes(uploaded, file.bytes, gallery);
+          final bytesOk = await verifyBytes(uploaded, file.bytes, afterGallery);
           if (!bytesOk) {
             final msg = '$label: gespeicherte Bildbytes weichen von der hochgeladenen Datei ab';
             lines.add(msg);
@@ -396,17 +451,22 @@ Future<String> changeGallery(
           }
           var captionOk = true;
           if (customCaption != null) {
-            final capResponse = await client.saveCaption(gallery, file.sourceName, customCaption);
+            final capResponse = await client.saveCaption(afterGallery, file.sourceName, customCaption);
             await checkHttpError(capResponse, '$label (Beschriftung)', index);
-            final readBackCaption = await client.readCaption(gallery, file.sourceName);
+            final capGallery = await client.open(cmid);
+            final readBackCaption = await client.readCaption(capGallery, file.sourceName);
             captionOk = readBackCaption == customCaption;
           }
-          final resizeNote = gallery.resizesOnUpload
-              ? ' (Bildbytes wegen automatischer Größenänderung beim Hochladen nicht exakt verglichen)'
-              : '';
-          final line = captionOk
-              ? '$label: hochgeladen und zurückgelesen$resizeNote'
-              : '$label: hochgeladen, aber Beschriftung weicht ab';
+          if (afterGallery.resizesOnUpload) {
+            notChecked.add(
+              'Bildinhalt von „${file.sourceName}“ wegen automatischer Größenänderung beim Hochladen nicht auf Byte-Gleichheit geprüft',
+            );
+          }
+          final line = !captionOk
+              ? '$label: hochgeladen, aber Beschriftung weicht ab'
+              : afterGallery.resizesOnUpload
+                  ? '$label: vorhanden (Bildbytes wegen automatischer Größenänderung beim Hochladen nicht geprüft)'
+                  : '$label: hochgeladen und zurückgelesen';
           lines.add(line);
           open[index] = captionOk ? null : line;
           if (!captionOk) throw FormularAbgelehnt(line);
@@ -418,48 +478,70 @@ Future<String> changeGallery(
         final customCaption = action['beschriftung'] is String ? _validateCaption(action['beschriftung']) : null;
         final gallery = await client.open(cmid);
         final beforeImages = await client.readImages(gallery, resolveHiddenCaptions: false);
-        if (!beforeImages.any((img) => img.filename == target)) {
+        final existing = beforeImages.where((img) => img.filename == target).firstOrNull;
+        if (existing == null) {
           throw MoodleFehler('Bild „$target“ gibt es in der Galerie nicht.');
         }
         final desiredCaption = customCaption ?? await client.readCaption(gallery, target);
+        // Download backup of the original image to the working folder BEFORE deleting anything.
+        final backupPath = await backupOriginalImage(existing);
         // Upload the new file into a fresh draft area BEFORE deleting the existing image.
         final addForm = await client.readAddForm(gallery);
         final draftItemId = wertIn(addForm.felder, 'image')!;
         return () async {
           await hochladen(moodle, addForm, draftItemId, '/', target, file.bytes);
           final deleteResponse = await client.deleteImageForReplace(gallery, target);
-          await checkHttpError(deleteResponse, '$label (Entfernen)', index);
+          await checkHttpError(deleteResponse, '$label (Entfernen)', index, backupPath: backupPath);
+          // Verify deletion actually happened before submitting the replacement.
+          final afterDeleteGallery = await client.open(cmid);
+          final afterDeleteImages = await client.readImages(afterDeleteGallery, resolveHiddenCaptions: false);
+          if (afterDeleteImages.any((img) => img.filename == target)) {
+            final msg = '$label: bisheriges Bild wurde von Moodle nicht entfernt (HTTP ${deleteResponse.status}). '
+                'Nichts neu hochgeladen.';
+            lines.add(msg);
+            open[index] = msg;
+            throw FormularAbgelehnt(msg);
+          }
           writeAction.teilweise = true;
-          final addResponse = await client.submitAddForm(gallery, addForm);
-          await checkHttpError(addResponse, '$label (Neu-Hochladen)', index);
-          final afterImages = await client.readImages(gallery, resolveHiddenCaptions: false);
+          final addResponse = await client.submitAddForm(afterDeleteGallery, addForm);
+          await checkHttpError(addResponse, '$label (Neu-Hochladen)', index, backupPath: backupPath);
+          final afterAddGallery = await client.open(cmid);
+          final afterImages = await client.readImages(afterAddGallery, resolveHiddenCaptions: false);
           final uploaded = afterImages.where((img) => img.filename == target).firstOrNull;
           if (uploaded == null) {
-            final msg = '$label: neues Bild erscheint nach dem Ersetzen nicht in der Galerie';
+            final msg = '$label: neues Bild erscheint nach dem Ersetzen nicht in der Galerie. '
+                'Sicherung des Originals im Arbeitsordner: $backupPath';
             lines.add(msg);
             open[index] = msg;
             throw FormularAbgelehnt(msg);
           }
-          final bytesOk = await verifyBytes(uploaded, file.bytes, gallery);
+          final bytesOk = await verifyBytes(uploaded, file.bytes, afterAddGallery);
           if (!bytesOk) {
-            final msg = '$label: gespeicherte Bildbytes weichen von der hochgeladenen Datei ab';
+            final msg = '$label: gespeicherte Bildbytes weichen von der hochgeladenen Datei ab. '
+                'Sicherung des Originals im Arbeitsordner: $backupPath';
             lines.add(msg);
             open[index] = msg;
             throw FormularAbgelehnt(msg);
           }
-          var captionOk = true;
           if (desiredCaption != target) {
-            final capResponse = await client.saveCaption(gallery, target, desiredCaption);
-            await checkHttpError(capResponse, '$label (Beschriftung)', index);
-            final readBackCaption = await client.readCaption(gallery, target);
-            captionOk = readBackCaption == desiredCaption;
+            final capResponse = await client.saveCaption(afterAddGallery, target, desiredCaption);
+            await checkHttpError(capResponse, '$label (Beschriftung)', index, backupPath: backupPath);
           }
-          final resizeNote = gallery.resizesOnUpload
-              ? ' (Bildbytes wegen automatischer Größenänderung beim Hochladen nicht exakt verglichen)'
-              : '';
-          final line = captionOk
-              ? '$label: ersetzt und zurückgelesen (Schlagwörter gehen beim Ersetzen verloren)$resizeNote'
-              : '$label: Bild ersetzt, aber Beschriftung weicht ab';
+          // Always read back and compare the caption after replacing, even if desiredCaption == target.
+          final afterCaptionGallery = await client.open(cmid);
+          final readBackCaption = await client.readCaption(afterCaptionGallery, target);
+          final captionOk = readBackCaption == desiredCaption;
+          if (afterAddGallery.resizesOnUpload) {
+            notChecked.add(
+              'Bildinhalt von „$target“ wegen automatischer Größenänderung beim Hochladen nicht auf Byte-Gleichheit geprüft',
+            );
+          }
+          final line = !captionOk
+              ? '$label: Bild ersetzt, aber Beschriftung weicht ab („$readBackCaption“ statt „$desiredCaption“). '
+                  'Sicherung des Originals im Arbeitsordner: $backupPath'
+              : afterAddGallery.resizesOnUpload
+                  ? '$label: ersetzt, vorhanden (Bildbytes wegen automatischer Größenänderung beim Hochladen nicht geprüft; Schlagwörter gehen beim Ersetzen verloren)'
+                  : '$label: ersetzt und zurückgelesen (Schlagwörter gehen beim Ersetzen verloren)';
           lines.add(line);
           open[index] = captionOk ? null : line;
           if (!captionOk) throw FormularAbgelehnt(line);
@@ -564,7 +646,7 @@ Future<String> changeGallery(
         if (needsImages && finalGallery!.commentsOff) {
           finalImages = await client.readImages(finalGallery!);
         }
-        return Rueckprobe(abweichungen: [...open.nonNulls]);
+        return Rueckprobe(abweichungen: [...open.nonNulls], nichtGeprueft: [...notChecked]);
       },
       meldung: (_, ok) => 'Bildergalerie cmid $cmid ${ok ? 'geändert' : 'nicht wie geplant'}.',
       nachsatz: (_) => [

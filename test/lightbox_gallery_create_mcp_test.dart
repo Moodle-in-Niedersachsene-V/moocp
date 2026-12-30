@@ -131,7 +131,7 @@ void main() {
     expect(comments, contains('schaltet die App Kommentare'));
     File('${app.arbeitsordner}/entwurf/bereiche/gallery_images/muster.png').createSync(recursive: true);
     final upload = await app.ohneFreigabe('aktivitaet_anlegen', _creation);
-    expect(upload, contains('in Moodle hinzu'));
+    expect(upload, contains('galerie_aendern'));
     expect(moodle.schreibversuche, isEmpty);
   });
 }

@@ -39,7 +39,7 @@ void checkGalleryCreation(bool visible, Map<String, Object?> settings) {
 void checkGalleryFiles(bool hasEditorFiles, bool hasFileAreas) {
   if (hasEditorFiles || hasFileAreas) {
     throw MoodleFehler('Beim Anlegen einer Bildergalerie sind weder dateien/ für Bilder in der Beschreibung '
-        'noch bereiche/ erlaubt. Die Galeriebilder fügst du in Moodle hinzu. Nichts angelegt.');
+        'noch bereiche/ erlaubt. Die Galeriebilder pflegst du anschließend mit galerie_aendern. Nichts angelegt.');
   }
 }
 

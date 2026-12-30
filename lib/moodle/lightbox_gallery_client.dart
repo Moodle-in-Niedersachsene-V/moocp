@@ -25,6 +25,7 @@ final class VerifiedGallery {
   String? get rss => wertIn(form.felder, 'rss');
   String? get sortBy => wertIn(form.felder, 'sortby');
   String? get captionPos => wertIn(form.felder, 'captionpos');
+  String? get captionFull => wertIn(form.felder, 'captionfull');
   String? get autoResize => wertIn(form.felder, 'autoresize');
   String? get autoResizeDisabled => wertIn(form.felder, 'autoresizedisabled');
 
@@ -127,7 +128,10 @@ class LightboxGalleryClient {
         throw MoodleFehler('Zu viele Seiten in der Bildergalerie cmid ${gallery.cmid}.');
       }
     }
-    if (resolveHiddenCaptions && gallery.captionPos == '2' && images.isNotEmpty) {
+    // When captions are hidden (captionpos=2) or potentially truncated on tiles
+    // (captionfull!=1, e.g. <=4.5.x truncates title to 13 chars + ellipsis),
+    // fetch the authoritative full caption via imageedit.php?tab=caption.
+    if (resolveHiddenCaptions && (gallery.captionPos == '2' || gallery.captionFull != '1') && images.isNotEmpty) {
       final resolved = <GalleryImage>[];
       for (final image in images) {
         final caption = await readCaption(gallery, image.filename);
@@ -228,11 +232,14 @@ class LightboxGalleryClient {
   }
 
   /// Submits the prepared `imageadd.php` form.
+  ///
+  /// Drops `resize` and `resizedisabled` (plus any `resizegroup*` fields):
+  /// `imageadd_form.php` disables `resize` only via JS (`disabledIf`), and
+  /// `imageadd.php` checks `isset($formdata->resize)` and shrinks the image if
+  /// `resize` is posted.
   Future<Antwort> submitAddForm(VerifiedGallery gallery, Formular addForm) async {
-    final fields = [...addForm.felder];
-    if (addForm.form.querySelector('input[name="resizedisabled"]') != null) {
-      _setField(fields, 'resizedisabled', '1');
-    }
+    final fields = [...addForm.felder]
+      ..removeWhere((e) => e.key == 'resize' || e.key == 'resizedisabled' || e.key.startsWith('resizegroup'));
     _setField(fields, 'id', '${gallery.cmid}');
     final caller = _LightboxGalleryCaller(_moodle, cmid: gallery.cmid);
     return _moodle.sendenAls(

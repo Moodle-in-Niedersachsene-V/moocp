@@ -35,9 +35,12 @@ class LightboxGalleryDoppel extends MoodleDoppel {
     this.rssAvailable = true,
     this.sortBy = '0',
     this.captionPos = '0',
+    this.captionFull = '1',
     this.autoResize = '0',
     this.autoResizeDisabled = '1',
     this.silentSkipOnAdd = false,
+    this.ignoreDelete = false,
+    this.failAddSubmitStatus,
   }) {
     aktivitaet(galleryCmid, 'lightboxgallery', galleryName);
     modeditKontext[galleryCmid] = '71';
@@ -49,8 +52,16 @@ class LightboxGalleryDoppel extends MoodleDoppel {
     formulare[_addPath] = SeitenFormular(_saveAdd, ziel: (_) => '$_viewPath?id=$galleryCmid');
     formulare[_editPath] = SeitenFormular(_saveEdit, ziel: (_) => '$_viewPath?id=$galleryCmid');
     images.addAll([
-      ZzGalleryImage(filename: 'alpha.png', bytes: const [137, 80, 78, 71, 1], caption: 'ZZ Erstes Bild'),
-      ZzGalleryImage(filename: 'beta.png', bytes: const [137, 80, 78, 71, 2], caption: 'ZZ Zweites Bild'),
+      ZzGalleryImage(
+        filename: 'alpha.png',
+        bytes: const [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 1],
+        caption: 'ZZ Erstes Bild mit langer Beschriftung',
+      ),
+      ZzGalleryImage(
+        filename: 'beta.png',
+        bytes: const [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 2],
+        caption: 'ZZ Zweites Bild',
+      ),
     ]);
   }
 
@@ -60,13 +71,18 @@ class LightboxGalleryDoppel extends MoodleDoppel {
   bool rssAvailable;
   String sortBy;
   String captionPos;
+  String captionFull;
   String autoResize;
   String autoResizeDisabled;
   bool silentSkipOnAdd;
+  bool ignoreDelete;
+  int? failAddSubmitStatus;
   bool failUpload = false;
+  bool overrideCaptionOnAdd = false;
 
   final images = <ZzGalleryImage>[];
   final draftFiles = <String, ({String filename, List<int> bytes})>{};
+  final sentAddFields = <Map<String, List<String>>>[];
   int viewRequests = 0;
   int _nextDraftId = 800;
 
@@ -93,6 +109,7 @@ class LightboxGalleryDoppel extends MoodleDoppel {
         '${rssAvailable ? _select('rss', 'RSS', yesNo, rss) : '<div id="fitem_id_rssdisabled">RSS aus</div>'}'
         '${_select('sortby', 'Sortieren nach', sortOptions, sortBy)}'
         '${_select('captionpos', 'Beschriftungsposition', captionPosOptions, captionPos)}'
+        '${_select('captionfull', 'Volle Beschriftung', yesNo, captionFull)}'
         '${_select('autoresize', 'Automatische Größe', resizeOptions, autoResize)}'
         '<input type="checkbox" name="autoresizedisabled" value="1"${autoResizeDisabled == '1' ? ' checked' : ''}>';
   }
@@ -107,6 +124,13 @@ class LightboxGalleryDoppel extends MoodleDoppel {
     return copy;
   }
 
+  String _tileCaption(String full) {
+    if (captionPos == '2') return '';
+    // <=4.5.x truncates title and caption to 13 chars + ellipsis when captionfull=0.
+    if (captionFull == '0' && full.length > 13) return '${full.substring(0, 13)}…';
+    return full;
+  }
+
   String _viewPage(Map<String, String> query) {
     viewRequests++;
     final tiles = [
@@ -114,10 +138,10 @@ class LightboxGalleryDoppel extends MoodleDoppel {
         '<div class="lightbox-gallery-image-container"><div class="lightbox-gallery-image-frame">'
             '<a class="lightbox-gallery-image-thumbnail" '
             'href="$basis/pluginfile.php/71/mod_lightboxgallery/gallery_images/0/${Uri.encodeComponent(img.filename)}" '
-            'rel="lightbox_gallery" title="${captionPos == '2' ? '' : _attr(img.caption)}">'
-            '<span class="visually-hidden">${_esc(img.caption.isEmpty ? img.filename : img.caption)}</span>'
+            'rel="lightbox_gallery" title="${_attr(_tileCaption(img.caption))}">'
+            '<span class="visually-hidden">${_esc(img.caption.isEmpty ? img.filename : _tileCaption(img.caption))}</span>'
             '</a>'
-            '<div class="lightbox-gallery-image-caption bottom">${captionPos == '2' ? '' : _esc(img.caption)}</div>'
+            '<div class="lightbox-gallery-image-caption bottom">${_esc(_tileCaption(img.caption))}</div>'
             '</div></div>',
     ].join();
     return '<div class="generalbox lightbox-gallery clearfix">$tiles</div>';
@@ -131,6 +155,8 @@ class LightboxGalleryDoppel extends MoodleDoppel {
         '<input type="hidden" name="id" value="$galleryCmid">'
         '<input type="hidden" name="_qf__mod_lightboxgallery_imageadd_form" value="1">'
         '<input type="hidden" name="image" value="$draftId">'
+        // Real mod_lightboxgallery_imageadd_form renders a JS-disabled select[name="resize"].
+        '<select name="resize"><option value="1" selected>1280x1024</option><option value="2">1024x768</option></select>'
         '<input type="checkbox" name="resizedisabled" value="1" checked>'
         '</form>';
   }
@@ -170,16 +196,21 @@ class LightboxGalleryDoppel extends MoodleDoppel {
   }
 
   void _saveAdd(Map<String, String> query, Map<String, List<String>> fields) {
+    sentAddFields.add(fields);
     if (silentSkipOnAdd) return;
     final draftId = fields['image']?.firstOrNull;
     final uploaded = draftId == null ? null : draftFiles.remove(draftId);
     if (uploaded == null) return;
     // Moodle silently skips files with an existing filename.
     if (images.any((img) => img.filename == uploaded.filename)) return;
+    // Real imageadd.php checks isset($formdata->resize) or gallery autoresize (2/3) and resizes the image!
+    final resized = fields.containsKey('resize') ||
+        (autoResizeDisabled != '1' && (autoResize == '2' || autoResize == '3'));
+    final storedBytes = resized ? [...uploaded.bytes, 0xFF] : uploaded.bytes;
     images.add(ZzGalleryImage(
       filename: uploaded.filename,
-      bytes: uploaded.bytes,
-      caption: uploaded.filename,
+      bytes: storedBytes,
+      caption: overrideCaptionOnAdd ? 'ZZ Unerwartete Beschriftung' : uploaded.filename,
     ));
   }
 
@@ -190,12 +221,20 @@ class LightboxGalleryDoppel extends MoodleDoppel {
       final img = images.where((e) => e.filename == name).firstOrNull;
       if (img != null) img.caption = fields['caption']?.firstOrNull ?? '';
     } else if (tab == 'delete') {
+      if (ignoreDelete) return;
       images.removeWhere((e) => e.filename == name);
     }
   }
 
   @override
   Future<bool> sonderAnfrage(HttpRequest request, String path, Map<String, String> query) async {
+    if (request.method == 'POST' && path == _addPath && failAddSubmitStatus != null) {
+      request.response
+        ..statusCode = failAddSubmitStatus!
+        ..write('Fehler beim Hinzufügen');
+      await request.response.close();
+      return true;
+    }
     if (request.method == 'POST' &&
         path == '/repository/repository_ajax.php' &&
         request.uri.queryParameters['action'] == 'upload') {

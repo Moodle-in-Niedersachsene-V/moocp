@@ -41,12 +41,12 @@ final List<Erlaubt> lightboxGalleryRegeln = List.unmodifiable([
   Erlaubt(
     'GET',
     r'^/mod/lightboxgallery/imageedit\.php$',
-    'Bildergalerie: Bildbeschriftung oder Löschformular lesen',
+    'Bildergalerie: Bildbeschriftung lesen',
     parameter: (q) =>
         nurSchluessel(q, {'id', 'image', 'tab', 'page'}) &&
         istNummer(q['id']) &&
         istGesetzt(q['image']) &&
-        _allowedEditTabs.contains(q['tab']) &&
+        q['tab'] == 'caption' &&
         (q['page'] == null || istZahl(q['page'])),
     nurBildergalerie: true,
   ),

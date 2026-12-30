@@ -592,6 +592,25 @@ void main() {
       expect(nachher.text, contains('verglichen'));
     });
 
+    test('activity without files: verified, the report says there was nothing to compare (#855)', () async {
+      final vg = Vorgaenge(ordner.path);
+      final v = await fertigerVorgang(vg, archiv: _seitenArchiv('<p>Nur Text</p>', const []));
+      final moodle = _Moodle({
+        '/course/modedit.php?update=2': _formularAntwort(
+          '/course/modedit.php?update=2',
+          '<form class="mform"><textarea name="page[text]">&lt;p&gt;Nur Text&lt;/p&gt;</textarea></form>',
+        ),
+      }, neueCmids: [(2, 'page', 'Infoblatt')]);
+
+      final text = await wiederherstellungStatus(moodle, vg, id: v.id);
+      final nachher = await vg.finde(v.id);
+
+      expect(nachher!.verified, isTrue, reason: nachher.text);
+      expect(text, contains('Anhänge und Bilder: keine Dateien zu vergleichen.'));
+      expect(nachher.text, contains('Anhänge und Bilder: keine Dateien zu vergleichen.'));
+      expect(nachher.text, isNot(contains('Anhänge und Bilder: verglichen, übereinstimmend.')));
+    });
+
     test('HTTP-Fehler beim Lesen einer Datei: nicht verified, Status nennt den Fehler', () async {
       final vg = Vorgaenge(ordner.path);
       final v = await fertigerVorgang(vg);

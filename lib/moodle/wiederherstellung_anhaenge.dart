@@ -51,7 +51,7 @@ typedef ZielAbruf = ({String name, bool entwurf, int? status, String? sha1});
 
 /// Ergebnis für eine Aktivität oder für alle zusammen.
 class AnhangPruefung {
-  AnhangPruefung(this.befunde, {required this.vollstaendig, this.abweichend = false});
+  AnhangPruefung(this.befunde, {required this.vollstaendig, this.abweichend = false, this.comparedFiles = 0});
 
   /// Mindestens ein Fund ist ein Unterschied zur Quelle (geändert, fremd, fehlend im Ziel,
   /// Fehlerstatus), nicht nur eine Prüflücke (unlesbar, Quelle fehlt, Dateimanager).
@@ -63,8 +63,15 @@ class AnhangPruefung {
   /// Nur wahr, wenn jede Datei mit der Quellaufnahme übereinstimmt und nichts fehlt.
   final bool vollstaendig;
 
+  /// Number of distinct file names the source lists for the checked activities. With zero
+  /// there was no file to compare; a complete result then rests on no comparison, and [text]
+  /// says so instead of claiming a match (#855).
+  final int comparedFiles;
+
   String get text => vollstaendig
-      ? 'Anhänge und Bilder: verglichen, übereinstimmend.'
+      ? comparedFiles == 0
+          ? 'Anhänge und Bilder: keine Dateien zu vergleichen.'
+          : 'Anhänge und Bilder: verglichen, übereinstimmend.'
       : 'Anhänge und Bilder nicht vollständig verifiziert: ${befunde.join('; ')}. '
           'Nichts wurde repariert; anhaenge_reparieren kann Fehlendes und Abweichendes nach Freigabe '
           'aus Dateien im Arbeitsordner ergänzen.';
@@ -478,7 +485,8 @@ AnhangPruefung vergleicheAnhaenge({required List<QuellDatei>? quelle, required L
           : '„$name": fehlend im Ziel');
     }
   }
-  return AnhangPruefung(befunde, vollstaendig: befunde.isEmpty, abweichend: abweichend);
+  return AnhangPruefung(befunde,
+      vollstaendig: befunde.isEmpty, abweichend: abweichend, comparedFiles: namen.length);
 }
 
 /// Ergebnis beim einmaligen Öffnen einer Sicherungsdatei für das Gegenlesen.
@@ -528,18 +536,21 @@ Future<AnhangPruefung> anhaengePruefen(
   final befunde = <String>[];
   var vollstaendig = true;
   var abweichend = false;
+  var comparedFiles = 0;
   for (final a in aktivitaeten) {
     final quellDateien = quelldateienAusArchiv(archiv, modul: a.modul, titel: a.titel);
     vorgaenge.pruefeBindung(vg);
     final ziel = await zielLesen(moodle, a.cmid);
     final pruefung = vergleicheAnhaenge(quelle: quellDateien, ziel: ziel.abrufe, formularFehler: ziel.fehler);
+    comparedFiles += pruefung.comparedFiles;
     if (!pruefung.vollstaendig) {
       vollstaendig = false;
       abweichend = abweichend || pruefung.abweichend;
       befunde.add('„${a.titel}": ${pruefung.befunde.join('; ')}');
     }
   }
-  return AnhangPruefung(befunde, vollstaendig: vollstaendig && aktivitaeten.isNotEmpty, abweichend: abweichend);
+  return AnhangPruefung(befunde,
+      vollstaendig: vollstaendig && aktivitaeten.isNotEmpty, abweichend: abweichend, comparedFiles: comparedFiles);
 }
 
 /// Wie [sicherungsArchivOeffnen], mit der Prüflücke als fertigem Satz für die Anhangsprüfung

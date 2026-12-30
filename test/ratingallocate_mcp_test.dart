@@ -213,6 +213,24 @@ void main() {
         reason: action,
       );
     }
+    // Module, instance and topic are bound by the fields, not by the address.
+    for (final (key, value) in [('id', '999'), ('ratingallocateid', '9'), ('choiceid', '52'), ('next', '1')]) {
+      final fields = <String, String>{
+        'id': '$_cmid',
+        'ratingallocateid': '8',
+        'action': 'edit_choice',
+        'sesskey': 's',
+        '_qf__modify_choice_form': '1',
+        'submitbutton': 'Speichern',
+        'attachments_filemanager': '1',
+        key: value,
+      };
+      expect(
+        ratingallocateErlaubt('POST', bare, cmid: _cmid, instance: 8, deleting: false, fields: fields.entries.toList()),
+        isFalse,
+        reason: key,
+      );
+    }
     final delete = Uri.parse(
       '$_path?id=$_cmid&action=delete_choice&choiceid=51&sesskey=session',
     );

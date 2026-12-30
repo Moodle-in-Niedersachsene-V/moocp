@@ -11,7 +11,8 @@ RatingallocateRoute? ratingallocateRoute(Uri uri, int cmid, int? choice) {
     return null;
   }
   // Moodle moves the parameters of a form action into hidden fields, so the
-  // topic form posts to the bare page.
+  // topic form posts to the bare page. The route alone permits nothing:
+  // ratingallocateErlaubt binds the fields.
   if (!uri.hasQuery) return RatingallocateRoute.save;
   final q = uri.queryParameters;
   if (uri.queryParametersAll.values.any((values) => values.length != 1) ||

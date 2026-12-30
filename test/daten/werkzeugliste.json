@@ -4519,7 +4519,7 @@
               "type": "integer"
             },
             "statussatz": {
-              "description": "Statussatz-Nummer (0-basiert, Standard 0)",
+              "description": "Nummer eines vorhandenen Statussatzes (0-basiert, Standard 0)",
               "type": "integer"
             }
           },
@@ -4604,7 +4604,7 @@
               "type": "string"
             },
             "statussatz": {
-              "description": "Statussatz-Nummer (0-basiert, Standard 0)",
+              "description": "Nummer eines vorhandenen Statussatzes (0-basiert, Standard 0)",
               "type": "integer"
             },
             "aendern": {

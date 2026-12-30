@@ -8,6 +8,37 @@ import 'moodle_zugang.dart';
 
 const collaboraTemplateField = 'initialfile_filemanager';
 
+/// Formats supported by Collabora's base_filesystem::get_accepted_types().
+bool isCollaboraTemplate(String filename) => const {
+  '.txt', '.rtf', '.doc', '.docx', '.odt', '.xls', '.xlsx', '.ods',
+  '.ppt', '.pptx', '.odp', '.odg',
+}.contains(p.extension(filename).toLowerCase());
+
+void checkCollaboraCreation(bool visible, Map<String, Object?> settings) {
+  if (visible) {
+    throw MoodleFehler('Die App legt Collabora-Aktivitäten nur verborgen an. Nichts angelegt.');
+  }
+  if (settings.keys.any(const {'format', 'initialtext', collaboraTemplateField}.contains)) {
+    throw MoodleFehler('Die App setzt das Collabora-Format über die Vorlagendatei. '
+        'Lass format, initialtext und $collaboraTemplateField in den Einstellungen weg. Nichts angelegt.');
+  }
+}
+
+MapEntry<String, List<int>> collaboraCreationTemplate(Map<String, Map<String, List<int>>> areas) {
+  final files = areas[collaboraTemplateField] ?? const <String, List<int>>{};
+  if (files.length != 1 || files.keys.single.lastIndexOf('/') != 0) {
+    throw MoodleFehler('Collabora braucht genau eine Vorlagendatei direkt in '
+        'bereiche/$collaboraTemplateField/ im Arbeitsordner. Nichts angelegt.');
+  }
+  if (areas.length != 1) {
+    throw MoodleFehler('Der einzige Dateibereich für Collabora ist $collaboraTemplateField. Nichts angelegt.');
+  }
+  if (!isCollaboraTemplate(files.keys.single)) {
+    throw MoodleFehler('Collabora unterstützt diesen Vorlagentyp nicht. Nichts angelegt.');
+  }
+  return files.entries.single;
+}
+
 /// Validates the add form before approval and again before uploading to its draft area.
 void checkCollaboraUpload(Formular form, String filename) {
   final format = form.form.querySelector('select[name="format"]');

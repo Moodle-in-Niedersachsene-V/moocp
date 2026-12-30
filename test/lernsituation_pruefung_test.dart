@@ -1109,6 +1109,24 @@ final List<_Fall> _faelle = [
     r'Collabora braucht genau eine Vorlagendatei',
   ),
   (
+    'a draft reports an unsupported Collabora template type',
+    (o) => _weitere(o, [
+      ('zz-protokoll', 'collabora', 'Gemeinsames Protokoll', {
+        'bereiche/initialfile_filemanager/Protokoll.pdf': 'Beobachtungen',
+      }, {}),
+    ]),
+    r'Collabora unterstützt diesen Vorlagentyp nicht',
+  ),
+  (
+    'a draft reports files in a gallery creation folder',
+    (o) => _weitere(o, [
+      ('zz-galerie', 'lightboxgallery', 'Musteraufbauten vergleichen', {
+        'bereiche/gallery_images/muster.png': 'Bild',
+      }, {}),
+    ]),
+    r'Beim Anlegen einer Bildergalerie sind weder dateien/ noch bereiche/ erlaubt',
+  ),
+  (
     'Skript im Text',
     _r(_ab1, '<p>Erkläre in je einem Satz', '<script>los()</script>\n<p>Erkläre in je einem Satz'),
     r'Code im Text \(<script>\)',

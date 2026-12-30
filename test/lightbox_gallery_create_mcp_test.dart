@@ -21,7 +21,7 @@ const _creation = {
 };
 
 class _GalleryDouble extends MoodleDoppel {
-  _GalleryDouble({this.rssAvailable = true}) : super(basispfad: '/schule') {
+  _GalleryDouble({this.rssAvailable = true, this.commentsFrozen = false}) : super(basispfad: '/schule') {
     seiten[_editPath] = (query) =>
         '<form class="mform" method="post" action="$basis$_editPath">'
         '${_hidden('sesskey', MoodleDoppel.sesskey)}${_hidden('modulename', 'lightboxgallery')}'
@@ -38,6 +38,7 @@ class _GalleryDouble extends MoodleDoppel {
   }
 
   final bool rssAvailable;
+  final bool commentsFrozen;
   Map<String, String> saved = {};
 
   String _hidden(String name, String value) => '<input type="hidden" name="$name" value="$value">';
@@ -56,7 +57,7 @@ class _GalleryDouble extends MoodleDoppel {
         '${_hidden('introeditor[format]', '1')}${_hidden('introeditor[itemid]', '9')}'
         '${_select('perpage', 'Bilder pro Seite', {'10': '10', '25': '25'}, '10')}'
         '${_select('sortby', 'Sortierung', {'0': 'Dateiname', '2': 'Natürlich'}, '0')}'
-        '${_select('comments', 'Kommentare', yesNo, '1')}'
+        '${commentsFrozen ? _hidden('comments', '1') : _select('comments', 'Kommentare', yesNo, '1')}'
         '${_select('ispublic', 'Öffentlicher Zugriff', yesNo, '1')}'
         '${rssAvailable ? _select('rss', 'RSS', yesNo, '1') : '<div id="fitem_id_rssdisabled">RSS deaktiviert</div>'}';
   }
@@ -102,6 +103,18 @@ void main() {
     expect(result.anfrage.punkte, isNot(contains('RSS: Nein')));
     expect(result.antwort, contains('verified: true'));
     expect(moodle.saved, isNot(contains('rss')));
+  });
+
+  test('refuses creation when Moodle freezes comments on', () async {
+    final moodle = _GalleryDouble(commentsFrozen: true);
+    final app = await SchreibPruefstand.starten(moodle, stufe: Bestaetigungen.alle);
+    addTearDown(app.stoppen);
+    _writeDescription(app);
+
+    final answer = await app.ohneFreigabe('aktivitaet_anlegen', _creation);
+
+    expect(answer, contains('Kommentare lässt sich im Formular nicht ausschalten'));
+    expect(moodle.schreibversuche, isEmpty);
   });
 
   test('refuses visible creation, interaction overrides and file uploads before writing', () async {

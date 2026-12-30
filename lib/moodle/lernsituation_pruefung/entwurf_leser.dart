@@ -4,7 +4,7 @@ import 'pruefung.dart';
 import 'package:xml/xml.dart';
 import '../lernsituation_pruefung.dart';
 import '../befragung.dart' show checkQuestionnaireDraft;
-import '../collabora_template.dart' show collaboraTemplateField;
+import '../collabora_template.dart' show collaboraTemplateField, isCollaboraTemplate;
 import '../kurshinweise.dart';
 import '../lernlandkarte_entwurf.dart';
 import '../lernsituation_html.dart';
@@ -385,6 +385,12 @@ class PruefEntwurfLeser {
       final files = fs.ordner(area) ? fs.walk(area).toList() : <(String, String)>[];
       if (files.length != 1 || files.single.$1 != area) {
         befund(wo, 'Collabora braucht genau eine Vorlagendatei direkt in ${rel(area)}/.');
+      } else if (!isCollaboraTemplate(files.single.$2)) {
+        befund(wo, 'Collabora unterstützt diesen Vorlagentyp nicht: ${files.single.$2}.');
+      }
+    } else if (typ == 'lightboxgallery') {
+      if (fs.ordner(p.join(d, 'dateien')) || fs.ordner(p.join(d, 'bereiche'))) {
+        befund(wo, 'Beim Anlegen einer Bildergalerie sind weder dateien/ noch bereiche/ erlaubt.');
       }
     } else if (typ == 'h5pactivity') {
       final b = p.join(d, 'bereiche', 'packagefile');

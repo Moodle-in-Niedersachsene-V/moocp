@@ -204,7 +204,7 @@ Für die Pflege am selben Kursmodul liest du die Gruppenwahl frisch und benutzt 
 | `ispublic` | macht die Bilder ohne Anmeldung abrufbar; nur auf ausdrücklichen Wunsch und bei freien Bildern |
 | `rss` | Bilder als Nachrichtenfeed abrufbar |
 
-Die Lehrkraft fügt die Galeriebilder in Moodle zur Galerie hinzu. Nenne diesen Schritt im Plan. Der Quellordner der Galerie enthält nur den Beschreibungstext. Die App lehnt Bild- und Dateiänderungen an der Galerie vor dem Schreiben ab.
+Die Lehrkraft fügt die Galeriebilder in Moodle zur Galerie hinzu. Nenne diesen Schritt im Plan. Der Quellordner der Galerie enthält nur den Beschreibungstext. Beim Anlegen sind weder `dateien/` für Bilder in der Beschreibung noch `bereiche/` für Galeriebilder vorgesehen.
 
 ### Gruppierungen nach der Wiederherstellung
 

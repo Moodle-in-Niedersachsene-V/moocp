@@ -385,7 +385,7 @@ Die App legt die Aktivität mit einem SCORM-Paket (`.zip`) aus dem Arbeitsordner
 
 Das Paket bringt Code mit, der in der Moodle-Sitzung der Betrachter läuft. Anlegen und Austauschen gehen nur mit `code_ausnahme` (Begründung) und zeigen die Codewarnung. Fordere sie nur an, wenn die Lehrkraft genau dieses Paket aus vertrauenswürdiger Quelle will, und nenne das im Plan. Nur hochgeladene Pakete: keine externe Adresse, kein AICC, kein Nachladen; Pakete von außen speichert die App gar nicht.
 
-**Austauschen** (Datei in `bereiche/packagefile/` ersetzen) geht nur an einer Aktivität, die du seit der Anmeldung verborgen angelegt und nicht sichtbar geschaltet hast: Moodle löscht beim Austausch die Versuchsdaten aller Teile, die im neuen Paket fehlen. Frag vorher, ob sie zwischendurch in Moodle selbst sichtbar war; das sieht die App nicht. Sonst lege eine neue Aktivität an (die alte verbergen) oder die Lehrkraft tauscht in Moodle.
+**Austauschen** (Datei in `bereiche/packagefile/` ersetzen) geht nur an einer Aktivität, die du seit der Anmeldung mit `sichtbar: false` angelegt und nicht sichtbar geschaltet hast: Moodle löscht beim Austausch die Versuchsdaten aller Teile, die im neuen Paket fehlen. Frag vorher, ob sie zwischendurch in Moodle selbst sichtbar war; das sieht die App nicht. Sonst lege eine neue Aktivität an (die alte verbergen) oder die Lehrkraft tauscht in Moodle.
 
 | Schlüssel | Wofür, wann, was geschieht |
 |---|---|
@@ -411,7 +411,7 @@ Die App legt die Lektion an und ändert ihre Einstellungen; die Seiten stehen ni
 
 Beispiel einer Verzweigung: `[{"art": "seite_neu", "typ": "inhaltsseite", "titel": "Start", "text": "…", "antworten": [{"text": "Zur Frage", "sprung": "@frage"}]}, {"art": "seite_neu", "typ": "multiple_choice", "verweis": "frage", "titel": "Frage 1", "text": "…", "antworten": [{"text": "richtig", "sprung": "ende"}, {"text": "falsch", "rueckmeldung": "…", "sprung": "@hilfe"}]}, {"art": "seite_neu", "typ": "inhaltsseite", "verweis": "hilfe", "titel": "Hilfe", "text": "…", "antworten": [{"text": "Noch einmal", "sprung": "@frage"}]}]`
 
-**Grenzen:** Seiten löschen (außer `zweigende`, `cluster`, `clusterende`), Antworten entfernen und Seiten mit `andere_antworten` ändern geht nur an einer Lektion, die du in dieser Sitzung verborgen angelegt hast und die nie sichtbar war (Moodle zeigt nicht, ob jemand geantwortet hat): **baue die Seiten fertig, bevor du sie sichtbar machst.** Bilder und Dateien auf Seiten lädt die App nicht hoch, Import und Duplizieren gibt es nicht.
+**Grenzen:** Seiten löschen (außer `zweigende`, `cluster`, `clusterende`), Antworten entfernen und Seiten mit `andere_antworten` ändern geht nur an einer Lektion, die du in dieser Sitzung mit `sichtbar: false` angelegt hast und die nie sichtbar war (Moodle zeigt nicht, ob jemand geantwortet hat; auch eine, die nur dem verborgenen Abschnitt folgt, war über ihre Adresse erreichbar): **baue die Seiten fertig, bevor du sie sichtbar machst.** Bilder und Dateien auf Seiten lädt die App nicht hoch, Import und Duplizieren gibt es nicht.
  Frag zuerst, ob ein Test oder ein Buch den Zweck erfüllt (`einsatz.md`, „Lektion“). Die Schalter der Einstellungen stehen als `1` (Ja) und `0` (Nein).
 
 | Schlüssel | Wofür, wann, was geschieht |
@@ -469,7 +469,7 @@ Beispiel, Felder und Eingabevorlage in einem Aufruf (Feld-Aktionen zuerst):
 ]
 ```
 
-**Grenzen:** Ein Feld löschen und Optionen entfernen oder umbenennen geht nur an einer Datenbank, die du in dieser Sitzung verborgen angelegt hast und die nie sichtbar war; Moodle zeigt nicht, ob es Einträge gibt. Sonst macht das die Lehrkraft in Moodle unter „Felder“. Umbenennen ersetzt die Platzhalter in Liste, Einzel, Suche, Eingabe und RSS, nicht in Listenkopf und -fuß. Zurücksetzen ersetzt die eigene Vorlage durch Moodles Standard; sag im Plan, was dabei verloren geht.
+**Grenzen:** Ein Feld löschen und Optionen entfernen oder umbenennen geht nur an einer Datenbank, die du in dieser Sitzung mit `sichtbar: false` angelegt hast und die nie sichtbar war (auch in einem verborgenen Abschnitt); Moodle zeigt nicht, ob es Einträge gibt. Sonst macht das die Lehrkraft in Moodle unter „Felder“. Umbenennen ersetzt die Platzhalter in Liste, Einzel, Suche, Eingabe und RSS, nicht in Listenkopf und -fuß. Zurücksetzen ersetzt die eigene Vorlage durch Moodles Standard; sag im Plan, was dabei verloren geht.
 
 **Einstellungen.** Sie ändern oder löschen keine Einträge.
 

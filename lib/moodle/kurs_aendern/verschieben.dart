@@ -19,6 +19,16 @@ typedef _VerschiebenAbschnittStand = ({
   KursAbschnitt? hinter,
 });
 
+/// Was in einem verborgenen Abschnitt liegt oder selbst verborgen ist und durch
+/// das Verschieben nach [ziel] sichtbar werden kann, samt dem Inhalt eines
+/// Unterabschnitts. Moodle stellt dabei die Sichtbarkeit wieder her, die eine
+/// Aktivität vor dem Verbergen ihres Abschnitts hatte (moveto_module).
+List<KursAktivitaet> _kannErscheinen(KursStruktur k, KursAktivitaet c, KursAbschnitt? ziel) {
+  if (ziel == null || ziel.id == c.abschnittId || k.abschnittKette(ziel.id).any((a) => !a.sichtbar)) return const [];
+  final unter = k.nachId[c.unterabschnittId];
+  return [for (final x in [c, if (unter != null) ...k.inhalt(unter)]) if (k.verdeckt(x)) x];
+}
+
 Future<String> verschieben(MoodleZugang moodle, Freigaben freigaben,
     {required int kurs,
     int? cmid,
@@ -105,6 +115,11 @@ Future<String> _aktivitaetVerschieben(
         stand: (s) => {
           'name': s.c.name,
           'abschnitt': '${s.c.abschnittId}',
+          'sichtbar': [
+            '${s.c.sichtbarkeit.name}|${s.k.verborgenerAbschnitt(s.c)?.id ?? ''}',
+            if (s.zielAbschnitt case final z?) '${s.k.abschnittKette(z.id).every((a) => a.sichtbar)}',
+            for (final x in _kannErscheinen(s.k, s.c, s.zielAbschnitt)) '${x.cmid}|${x.name}|${x.sichtbarkeit.name}',
+          ].join('\n'),
           'einzug': '${s.c.einzug}',
           'quelle': [
             for (final x in s.k.nachId[s.c.abschnittId]?.aktivitaeten ?? const <KursAktivitaet>[])
@@ -149,6 +164,15 @@ Future<String> _aktivitaetVerschieben(
               else
                 'von „${s.k.nachId[c.abschnittId]?.titel ?? '?'}" nach „${ziel.titel}", '
                     '${s.vor == null ? 'ans Ende' : 'vor „${s.vor!.name}"'}',
+              if (_kannErscheinen(s.k, c, ziel) case final l when l.isNotEmpty) ...[
+                if ([for (final x in l) if (x.sichtbar) x] case final sofort when sofort.isNotEmpty)
+                  'Damit für Lernende SOFORT SICHTBAR, bisher verbarg es nur der Abschnitt: ${kursAlleNamen(sofort)}',
+                if ([for (final x in l) if (!x.sichtbar) x] case final vielleicht when vielleicht.isNotEmpty)
+                  'Jetzt verborgen: ${kursAlleNamen(vielleicht)}. Wurde es nur zusammen mit seinem Abschnitt verborgen, '
+                      'macht Moodle es am Ziel wieder sichtbar.',
+                if ([for (final x in l) if (s.k.lehrermaterial(x)) x] case final v when v.isNotEmpty)
+                  'ACHTUNG, klingt nach Lehrermaterial: ${kursAlleNamen(v)}',
+              ],
               if (einrueckung != null && einrueckung != c.einzug) 'Einrückung von ${c.einzug} auf $einrueckung',
             ],
             vergleich: const [],
@@ -160,6 +184,8 @@ Future<String> _aktivitaetVerschieben(
             Schreibaktion(
               '${typName(s.c.modul)} „${s.c.name}" nach „${s.zielAbschnitt!.titel}" verschieben',
               () async => () async {
+                // Before sending: it may be visible even with an unclear outcome.
+                moodle.gezeigt.addAll([for (final x in _kannErscheinen(s.k, s.c, s.zielAbschnitt)) x.cmid]);
                 try {
                   await kursAktion(
                     moodle,
@@ -245,6 +271,17 @@ Future<String> _aktivitaetVerschieben(
             return '$ort; Einrückung von ${einzugVorher ?? s.c.einzug} auf $einrueckung gesetzt.';
           }
           return '$ort.';
+        },
+        nachsatz: (s) {
+          final k = kNachher;
+          if (k == null) return null;
+          final erschienen = [
+            for (final x in _kannErscheinen(s.k, s.c, s.zielAbschnitt))
+              if (k.nachCmid[x.cmid] case final n? when !k.verdeckt(n)) n,
+          ];
+          if (erschienen.isEmpty) return null;
+          return 'Durch das Verschieben jetzt für Lernende SICHTBAR: ${kursAlleNamen(erschienen)}.'
+              '${erschienen.any(k.lehrermaterial) ? ' ACHTUNG, darunter klingt etwas nach Lehrermaterial: der Lehrkraft nennen.' : ''}';
         },
       ),
     );

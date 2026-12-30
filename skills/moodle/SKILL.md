@@ -55,9 +55,28 @@ aber sie kennt den Auftrag nicht, du schon:
   die Arbeit (Abschnitt „Erst der Plan, dann das Schreiben"). Der Auftrag
   „erstelle eine Lernsituation X" ist der Anlass für den Plan, nicht die
   Freigabe.
-- **Neues legt die App verborgen an.** Sichtbar wird es erst mit
-  `sichtbarkeit_setzen` oder `sichtbar: true` beim Anlegen — beides nur nach
-  Freigabe in der App. Wiederhergestellte Inhalte sind die Ausnahme: Die App verlangt dort die Angabe `sichtbarkeit` (`wie_quelle` oder `verborgen`), eine Vorgabe gibt es nicht. Du fragst die Lehrkraft; eine Kursseite `CLAUDE.md` des Zielkurses kann einen Vorschlag machen. Die Wahl nennst du im Plan, und die Lehrkraft bestätigt sie (`references/sicherung.md`).
+- **Neues sehen Lernende erst, wenn die Lehrkraft es will.** In einem sichtbaren
+  Abschnitt legt die App verborgen an; sichtbar wird es mit
+  `sichtbarkeit_setzen` oder `sichtbar: true` beim Anlegen, beides nur nach
+  Freigabe in der App. **In einem verborgenen Abschnitt lässt du `sichtbar`
+  weg:** Die Aktivität folgt dem Abschnitt, und die Lehrkraft schaltet am Ende
+  nur ihn ein. Verbirg dort nichts vorsorglich einzeln, sonst müsste sie jede
+  Aktivität nachschalten und könnte nicht mehr erkennen, was für wen ist.
+  **Nur Lehrermaterial legst du immer mit `sichtbar: false` an**: Lösungen,
+  SchuCu-Tabelle, Lehrerhandreichung, `_Lehrerdateien`; anders nur, wenn die
+  Lehrkraft es ausdrücklich verlangt. Klingt ein Name danach, verbirgt die App
+  von selbst und sagt es; verlass dich nicht darauf. Bis der Abschnitt
+  sichtbar ist, sind folgende Aktivitäten über ihre Adresse erreichbar, und
+  Fristen können im Kalender der Lernenden stehen: Sag das, wenn etwas vorher
+  geheim bleiben muss (etwa eine Klassenarbeit), und leg es dann mit
+  `sichtbar: false` an.
+- **Einen Abschnitt sichtbar machen:** `sichtbarkeit_setzen` zeigt alles, was
+  ihm folgt, und nennt, was einzeln verborgen bleibt. Will die Lehrkraft auch
+  das für Lernende zeigen (etwa in älteren Abschnitten), schaltet
+  `auch_verborgene: true` es mit derselben Freigabe mit; Lehrermaterial bleibt
+  verborgen und steht in der Antwort. Eine Lösung zeigst du nur einzeln über
+  ihre cmid, auf ausdrücklichen Wunsch.
+- **Wiederhergestellte Inhalte** sind die Ausnahme: Die App verlangt dort die Angabe `sichtbarkeit` (`wie_quelle` oder `verborgen`), eine Vorgabe gibt es nicht. Du fragst die Lehrkraft; eine Kursseite `CLAUDE.md` des Zielkurses kann einen Vorschlag machen. Die Wahl nennst du im Plan, und die Lehrkraft bestätigt sie (`references/sicherung.md`).
 - **Den Zustand „verfügbar ohne Link“ erhält `sichtbarkeit_setzen` selbst:** Es merkt sich beim Verbergen, was so war (solange die App läuft), und stellt es beim Sichtbarmachen wieder her; die Freigabe nennt das vorher. Meldet das Werkzeug eine Abweichung (`verified: false`) oder dass es den früheren Zustand nicht kennt, sag es der Lehrkraft. `ohne_link: true` setzt den Zustand ausdrücklich, `ohne_link: false` macht ganz sichtbar. Bietet die Instanz den Zustand nicht an, bricht das Werkzeug vorher ab, ohne etwas zu ändern; frag dann die Lehrkraft, ob die Aktivität verborgen bleiben oder ganz sichtbar werden soll.
 - **Ändern, Verschieben, Sichtbarkeit, Löschen** gehen über das
   Freigabefenster der App: Es zeigt Kurs, Namen und bei Änderungen einen
@@ -174,7 +193,7 @@ Verschieben und Sichtbarkeit in Moodle. Die holt die App in ihrem Fenster ein
 Sag dem Nutzer vorher, dass eine Freigabe kommt und worauf er achten soll;
 ein Ja im Chat ersetzt sie nicht.
 
-Was du gerade selbst verborgen angelegt hast, ist dabei noch nichts Bestehendes: Es zu füllen oder zu ändern, solange es verborgen ist — die Spalten eines neuen Boards, die Fragen eines neuen Tests, die Links zwischen den Blättern einer neuen Lernsituation —, gehört zum Anlegen und fragt wie dieses erst bei „alle". Kopien zählen nicht dazu; bei ihnen zeigt die Freigabe, was sich gegenüber dem Original ändert.
+Was du gerade selbst verborgen oder in einem verborgenen Abschnitt angelegt hast, ist dabei noch nichts Bestehendes: Es zu füllen oder zu ändern, solange es oder sein Abschnitt verborgen ist — die Spalten eines neuen Boards, die Fragen eines neuen Tests, die Links zwischen den Blättern einer neuen Lernsituation —, gehört zum Anlegen und fragt wie dieses erst bei „alle". Kopien zählen nicht dazu; bei ihnen zeigt die Freigabe, was sich gegenüber dem Original ändert.
 
 **Wie viele Bestätigungen kommen, stellt die Lehrkraft in der App ein**, und `status` nennt die Stufe. Sieh dort nach, bevor du Freigaben ankündigst: Bei „alle" kommt eine vor jedem Schreibvorgang, auch vor verborgen Angelegtem, Kopien und importierten Fragen — dann gehört in den Plan, wie viele Fenster das werden (eines je Werkzeugaufruf; was ein Aufruf zusammen erledigt, bündelt die App). Bei „keine" entfallen Schreibfreigaben; Bildschirmfotos, das Löschen von Fragen, von Fragensammlungen und von Kursbadges und das Ersetzen eines Kursinhalts beim Wiederherstellen brauchen weiterhin eine Entscheidung in der App. Kündige nur die tatsächlich erforderlichen Dialoge an, und sag nach der Arbeit, was geschrieben wurde, statt auf eine Bestätigung zu verweisen. Die Stufe gehört allein der Lehrkraft: Schlag nie vor, sie zu senken, auch nicht, wenn viele Freigaben anstehen. Beim Plan ändert sie nichts — der kommt immer.
 <!-- >>> gemeinsam/plan.md -->
@@ -643,7 +662,8 @@ sagt, was gespeichert ist und was nicht.
 **Anlegen**: einen Ordner im Arbeitsordner mit dem Inhalt vorbereiten (für eine
 Textseite `page.html`, sonst `introeditor.html`; Bilder in `dateien/`), dann
 `aktivitaet_anlegen(kurs, abschnitt_id, typ, name, ordner, einstellungen)`. Die
-App legt verborgen an und liest zurück.
+App legt verborgen an, in einem verborgenen Abschnitt so, dass die Aktivität mit
+ihm erscheint, und liest zurück. Lehrermaterial: `sichtbar: false`.
 
 **Beim Ändern bestehender Inhalte**: ergänzen statt ersetzen. Wirkt ein
 gelesenes Feld unerwartet leer, halt an — es ist wahrscheinlicher, dass etwas
@@ -756,7 +776,7 @@ sichtbar mit Büchern oder spricht der Nutzer von „Buch", frag kurz nach.
 | Unterabschnitt anlegen | `aktivitaet_anlegen(…, typ: "subsection")` im Elternabschnitt |
 | Unterabschnitt löschen samt Inhalt | `loeschen(kurs, cmid des Kopfeintrags, name)` |
 | Beschreibung ändern | `abschnitt_lesen(abschnitt_id)`, `summary_editor.html` bearbeiten, `aendern` |
-| Sichtbarkeit | `sichtbarkeit_setzen(kurs, abschnitt_id, name, sichtbar)` |
+| Sichtbarkeit | `sichtbarkeit_setzen(kurs, abschnitt_id, name, sichtbar, auch_verborgene?)` |
 | Reihenfolge | `verschieben(kurs, abschnitt_id, name, nach_abschnitt_id)` |
 | Duplizieren samt Inhalt | `duplizieren(kurs, abschnitt_id, name)` |
 | Löschen samt Inhalt | `loeschen(kurs, abschnitt_id, name)` |
@@ -771,7 +791,7 @@ Beschreiben, als Ziel für Inhalte).
 Eine Lernsituation anzulegen heißt typischerweise: Abschnitt anlegen, benennen,
 beschreiben, darin als Erstes die Seite „SchuCu" und die Lehrerhandreichung,
 dann die Handlungssituation und die Inhalte in der Reihenfolge des
-Ablaufplans, jede Lösung hinter ihrem Blatt — alles verborgen; danach die Links zwischen
+Ablaufplans, jede Lösung hinter ihrem Blatt — der Abschnitt verborgen, SchuCu, Handreichung und Lösungen zusätzlich mit `sichtbar: false`; danach die Links zwischen
 den Blättern mit `links_setzen`, alle mit einer Freigabe (`references/abschnitte.md`). Am Ende melden, was angelegt wurde, was davon verborgen bleibt, und
 die Adresse des Abschnitts.
 
@@ -809,7 +829,7 @@ Der Skill `lernsituation` entwirft, der Skill `moodle` bringt den Entwurf in den
 | Lernweg durch die Aktivitäten des Abschnitts: Stationen, Pflicht und Wahl, Verzweigung | Lernlandkarte (learningmap) — Name ohne Kennung; jeder Ort verweist auf eine andere Aktivität des Abschnitts, deshalb entsteht die Karte zuletzt, gleich mit ihren Zielen | ja |
 | Quellen und fremde Inhalte | Abschnitt am Ende der Lehrerhandreichung | verborgen |
 
-**Von links nach rechts** (anlegen), in dieser Reihenfolge: die Seite „SchuCu", die Lehrerhandreichung, die Handlungssituation, dann die Aktivitäten des Ablaufplans, jede Lösung direkt hinter ihrem Blatt. SchuCu, Handreichung und Lösungen sind verborgen. Was für die Lehrkraft allein ist, steht vorn, damit sie es sofort sieht — die SchuCu-Seite zudem, damit sie bei einer Inspektion ohne Suchen zu finden ist; die Lösung steht beim Blatt, weil die Lehrkraft sie dort bei Bedarf für die Lernenden freigibt. Weil neue Aktivitäten ans Ende des Abschnitts kommen, entsteht die Reihenfolge beim Anlegen von selbst — ohne Verschieben und ohne Freigabe. Ob etwas davon später sichtbar wird, entscheidet die Lehrkraft in Moodle. Nummeriert der Kurs seine Aktivitäten, bekommen SchuCu, Handreichung und Lösungen keine Nummer; sie stehen außerhalb der Zählung, eine Lösung nennt im Namen ihr Blatt. Darüber hinaus führst du keine eigene Nummerierung ein. Vor der Übergabe `kurs_uebersicht` — es warnt, wenn etwas erreichbar ist, das nach Lösung klingt; die Lösungen sind der klassische Unfall, und „verfügbar ohne Link" (stealth) schützt sie nicht.
+**Von links nach rechts** (anlegen), in dieser Reihenfolge: die Seite „SchuCu", die Lehrerhandreichung, die Handlungssituation, dann die Aktivitäten des Ablaufplans, jede Lösung direkt hinter ihrem Blatt. SchuCu, Handreichung und Lösungen sind einzeln verborgen: Leg sie mit `sichtbar: false` an. Bei allem für Lernende lässt du `sichtbar` weg, dann folgt es dem verborgenen Abschnitt und erscheint mit ihm. So muss am Ende nur der Abschnitt sichtbar geschaltet werden, und in der Kursübersicht erkennt man am „verborgen", was für die Lehrkraft ist. Was für die Lehrkraft allein ist, steht vorn, damit sie es sofort sieht — die SchuCu-Seite zudem, damit sie bei einer Inspektion ohne Suchen zu finden ist; die Lösung steht beim Blatt, weil die Lehrkraft sie dort bei Bedarf für die Lernenden freigibt. Weil neue Aktivitäten ans Ende des Abschnitts kommen, entsteht die Reihenfolge beim Anlegen von selbst — ohne Verschieben und ohne Freigabe. Ob etwas davon später sichtbar wird, entscheidet die Lehrkraft in Moodle. Nummeriert der Kurs seine Aktivitäten, bekommen SchuCu, Handreichung und Lösungen keine Nummer; sie stehen außerhalb der Zählung, eine Lösung nennt im Namen ihr Blatt. Darüber hinaus führst du keine eigene Nummerierung ein. Vor der Übergabe `kurs_uebersicht` — es warnt, wenn etwas erreichbar ist, das nach Lösung klingt; die Lösungen sind der klassische Unfall, und „verfügbar ohne Link" (stealth) schützt sie nicht.
 
 **Maßgeblich ist, was in Moodle steht.** Der Entwurf ist nur der Weg dorthin: Er entsteht im Arbeitsordner der App, wird geprüft und gleich danach in den Kurs gebracht; danach braucht ihn niemand mehr, und die App leert den Arbeitsordner beim Beenden. Von da an gibt es die Lernsituation nur in Moodle. Die Lehrkraft sieht sie dort an und ändert dort, auch von Hand. Jede spätere Änderung beginnt deshalb mit frischem Lesen aus Moodle und ändert den gelesenen Quelltext. Nie wird eine Seite aus dem Entwurf, einer älteren Datei oder dem Gedächtnis neu erzeugt: Ein alter Stand überschriebe, was die Lehrkraft inzwischen geändert hat, und im Zeilenvergleich der Freigabe geht das leicht unter.
 
@@ -852,7 +872,7 @@ Verzeichnisse haben zwei sehr verschiedene Rollen, und die Verwechslung ist
 folgenreich:
 
 - **Lehrermaterial** — bearbeitbare Quelldateien, Lösungen, Zusatzinfos.
-  Gehört **verborgen**. Ein versehentlich sichtbarer Lösungsordner ist der
+  Gehört **verborgen**, immer mit `sichtbar: false` angelegt. Ein versehentlich sichtbarer Lösungsordner ist der
   klassische Unfall.
 - **Schülerdownload** — Arbeitsblätter, Vorlagen, Materialsammlungen. Sichtbar.
 

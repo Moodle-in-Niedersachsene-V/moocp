@@ -68,6 +68,14 @@ void main() {
     expect(k.nachCmid[7]!.unterabschnittId, 201);
   });
 
+  test('Lehrermaterial wird am Namen oder am Abschnitt erkannt', () {
+    for (final name in ['SchuCu', 'Lösung zu Arbeitsblatt 1', 'Lehrerhandreichung', '_Lehrerdateien', 'CLAUDE']) {
+      expect(klingtNachLehrermaterial(name), isTrue, reason: name);
+    }
+    expect(klingtNachLehrermaterial('Arbeitsblatt 1: Planung'), isFalse);
+    expect(klingtNachLehrermaterial('Datei 1', ['Für Lehrkräfte: Lehrermaterial']), isTrue);
+  });
+
   test('Füllen fragt erst bei „alle", solange die Aktivität der Arbeitssitzung gehört', () {
     final k = kursAuswerten(12, {
       'course': {
@@ -89,6 +97,15 @@ void main() {
     // Sichtbar oder erreichbar: Lernende können es sehen.
     expect(fuellenAbIn(k, selbst, [2]), Bestaetigungen.mittel);
     expect(fuellenAbIn(k, selbst, [4]), Bestaetigungen.mittel);
+    // In einem verborgenen Abschnitt gehört es weiter zum Anlegen (#875).
+    final verborgen = kursAuswerten(12, {
+      'section': [
+        {'id': '100', 'number': 1, 'title': 'A', 'visible': false, 'cmlist': ['2', '4']},
+      ],
+      'cm': [cm(2, 'kanban', 'Folgt', 100), cm(4, 'page', 'Folgt auch', 100, stealth: true)],
+    });
+    expect(fuellenAbIn(verborgen, selbst, [2, 4]), Bestaetigungen.alle);
+    expect(fuellenAbIn(verborgen, const {}, [2]), Bestaetigungen.mittel);
     // Nicht von der App angelegt: Bestehendes, wie immer ab „mittel".
     expect(fuellenAbIn(k, selbst, [3]), Bestaetigungen.mittel);
     // Mehrere zusammen nur, wenn jede dazugehört; ohne Aktivität (Abschnitt,

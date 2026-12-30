@@ -405,6 +405,14 @@ void _antwortPruefen(Antwort a, String beim) {
   if (a.status >= 400) throw MoodleFehler('Moodle antwortete beim $beim mit HTTP ${a.status}.');
 }
 
+/// Ob Lernende das Wiki auf der Kursseite sehen; was sich nicht lesen lässt, gilt als sichtbar.
+Future<bool> _fuerLernende(MoodleZugang moodle, int? kurs, int cmid) async {
+  if (kurs == null) return true;
+  final k = await kursLesen(moodle, kurs);
+  final c = k.nachCmid[cmid];
+  return c == null || !k.verdeckt(c);
+}
+
 typedef _Schreibstand = ({
   Formular einstellungen,
   Wiki wiki,
@@ -577,7 +585,7 @@ Future<String> wikiseiteSchreiben(MoodleZugang moodle, Freigaben freigaben,
       einstellungen: f0,
       wiki: w,
       seite: w.seiten.where((s) => s.titel == name).firstOrNull,
-      sichtbar: kurs == null ? true : ((await kursLesen(moodle, kurs)).nachCmid[cmid]?.sichtbar ?? true),
+      sichtbar: await _fuerLernende(moodle, kurs, cmid),
       dateien: dateien,
       fremde: bezuege.fremde,
     );

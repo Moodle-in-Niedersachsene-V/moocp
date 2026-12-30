@@ -57,17 +57,18 @@ bool kursAufDerSeite(Sichtbarkeit s) => s == Sichtbarkeit.sichtbar || s == Sicht
 /// Der nächste verborgene Abschnitt, in dem [c] liegt (direkt oder über
 /// einen Unterabschnitt), oder null, wenn alle umschließenden Abschnitte
 /// sichtbar sind.
-KursAbschnitt? kursVerborgenerAbschnitt(KursStruktur k, KursAktivitaet c) {
-  final besucht = <int>{};
-  int? id = c.abschnittId;
-  while (id != null && besucht.add(id)) {
-    final a = k.nachId[id];
-    if (a == null) break;
-    if (!a.sichtbar) return a;
-    id = a.elternId;
-  }
-  return null;
-}
+KursAbschnitt? kursVerborgenerAbschnitt(KursStruktur k, KursAktivitaet c) => k.verborgenerAbschnitt(c);
+
+/// „Abschnitt" oder „Unterabschnitt" mit Titel.
+String kursAbschnittText(KursAbschnitt a) => '${a.istUnterabschnitt ? 'Unterabschnitt' : 'Abschnitt'} „${a.titel}"';
+
+/// Was ein verborgener Abschnitt nicht verbirgt (cm_info::is_stealth und
+/// calendar/classes/local/event/container.php; gelesen, nicht gemessen).
+const folgtHinweis = 'Schon vorher ist sie über ihre Adresse erreichbar, und ihre Termine können im Kalender der '
+    'Lernenden stehen.';
+
+/// Alle Namen, ungekürzt: für Freigaben, die etwas sichtbar machen.
+String kursAlleNamen(Iterable<KursAktivitaet> l) => l.map((c) => '„${c.name}"').join(', ');
 
 class KursNichtsZuAendern implements Exception {
   const KursNichtsZuAendern(this.antwort);

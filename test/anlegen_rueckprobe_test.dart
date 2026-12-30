@@ -3,6 +3,7 @@
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:moocp/freigabe.dart';
 
 import 'hilfen/basispfad.dart';
 import 'hilfen/moodle_doppel.dart';
@@ -52,7 +53,7 @@ void _faelle(String basispfad) {
   });
   tearDown(() => stand.stoppen());
 
-  Future<String> create(String type) async {
+  Future<({FreigabeAnfrage anfrage, String antwort})> anlegen(String type, {String name = 'ZZ neu', bool? sichtbar}) async {
     String? folder;
     if (type == 'label') {
       folder = '${stand.arbeitsordner}/label';
@@ -60,13 +61,14 @@ void _faelle(String basispfad) {
         ..createSync(recursive: true)
         ..writeAsStringSync('<p>ZZ Text</p>');
     }
-    final result = await stand.mitFreigabe(
+    return stand.mitFreigabe(
         'aktivitaet_anlegen',
-        {'kurs': MoodleDoppel.kurs, 'abschnitt_id': 1, 'typ': type, 'name': 'ZZ neu', 'sichtbar': true,
+        {'kurs': MoodleDoppel.kurs, 'abschnitt_id': 1, 'typ': type, 'name': name, 'sichtbar': ?sichtbar,
           'ordner': ?folder},
         ja: true);
-    return result.antwort;
   }
+
+  Future<String> create(String type) async => (await anlegen(type, sichtbar: true)).antwort;
 
   for (final type in ['folder', 'label', 'subsection']) {
     test('$type as requested: verified', () async {
@@ -79,6 +81,41 @@ void _faelle(String basispfad) {
     final answer = await create('folder');
     expect(answer, contains('verified: false'));
     expect(answer, contains('Sichtbarkeit in der Kursstruktur'));
+  });
+
+  group('verborgener Abschnitt (#875)', () {
+    setUp(() {
+      doppel.abschnittSichtbar = false;
+      stand.freigaben.stufe = Bestaetigungen.alle;
+    });
+
+    test('ohne Angabe folgt die Aktivität dem Abschnitt, und das fragt erst auf „alle“', () async {
+      final a = await anlegen('folder');
+      expect(a.anfrage.ab, Bestaetigungen.alle);
+      expect(a.antwort, contains('folgt dem verborgenen Abschnitt „ZZ Abschnitt"'));
+      expect(a.antwort, contains('verified: true'));
+      expect(doppel.aktivitaeten[_neu]!.sichtbar, isTrue);
+    });
+
+    test('Lehrermaterial wird ohne Angabe einzeln verborgen, und die Antwort sagt es', () async {
+      final a = await anlegen('folder', name: 'ZZ Lösung zu Arbeitsblatt 1');
+      expect(a.antwort, contains('klingt'));
+      expect(a.antwort, contains('verified: true'));
+      expect(doppel.aktivitaeten[_neu]!.sichtbar, isFalse);
+    });
+
+    test('sichtbar: false verbirgt immer einzeln', () async {
+      final a = await anlegen('folder', sichtbar: false);
+      expect(a.antwort, contains('einzeln verborgen'));
+      expect(doppel.aktivitaeten[_neu]!.sichtbar, isFalse);
+    });
+  });
+
+  test('sichtbarer Abschnitt, ohne Angabe: verborgen wie bisher', () async {
+    stand.freigaben.stufe = Bestaetigungen.alle;
+    final a = await anlegen('folder');
+    expect(a.antwort, contains('verified: true'));
+    expect(doppel.aktivitaeten[_neu]!.sichtbar, isFalse);
   });
 
 }

@@ -464,6 +464,47 @@ void nameSetzen(dom.Element form, Felder f, String name) {
   f.removeWhere((e) => e.key == 'usedefaultname' && e.value != '0');
 }
 
+/// Textfeld und Unterabschnitt in einem verborgenen Abschnitt: Ihr
+/// Einstellungsformular bietet nur „verborgen" an (lib/form/modvisible.php),
+/// und jedes Speichern verbärge sie einzeln, sodass sie mit dem Abschnitt nicht
+/// mehr erschienen. Liefert ihre cmid, wenn sie jetzt nicht einzeln verborgen
+/// ist und das Speichern ihre Sichtbarkeit nicht ändern soll. Nach dem Quelltext
+/// von Moodle, ungemessen.
+Future<int?> _visibilityLostOnSave(MoodleZugang moodle, Formular f, Set<String>? aendert) async {
+  final select = f.form.querySelector('select[name="visible"]');
+  final cmid = int.tryParse(wertIn(f.felder, 'update') ?? '') ?? 0;
+  if (select == null || cmid == 0 || (aendert?.contains('visible') ?? false)) return null;
+  if (select.querySelectorAll('option').any((o) => o.attributes['value'] != '0')) return null;
+  return await _shown(moodle, f.kurs, cmid) ? cmid : null;
+}
+
+/// Whether Moodle's course state shows the activity as not hidden on its own.
+Future<bool> _shown(MoodleZugang moodle, int? course, int cmid) async {
+  if (course == null) return false;
+  final raw = await moodle.dienst('core_courseformat_get_state', {'courseid': course});
+  final state = raw is String ? jsonDecode(raw) : raw;
+  final cms = state is Map ? state['cm'] : null;
+  return cms is List &&
+      cms.any((c) => c is Map && '${c['id']}' == '$cmid' && const {true, 1, '1'}.contains(c['visible']));
+}
+
+Future<void> _restoreVisibility(MoodleZugang moodle, int course, int cmid) async {
+  try {
+    await dienstSchreiben(moodle, 'core_courseformat_update_course', {
+      'action': 'cm_show',
+      'courseid': course,
+      'ids': [cmid],
+    });
+    if (await _shown(moodle, course, cmid)) return;
+  } on MoodleFehler catch (x) {
+    // Not a refusal of the save: the form itself is already stored.
+    throw MoodleFehler('Gespeichert, aber Moodle hat die Aktivität dabei einzeln verborgen, und das ließ sich nicht '
+        'zurücknehmen (${x.meldung}). Sie erscheint nicht mit ihrem Abschnitt; sichtbarkeit_setzen stellt es richtig.');
+  }
+  throw MoodleFehler('Gespeichert, aber Moodle hat die Aktivität dabei einzeln verborgen. Sie erscheint nicht mit '
+      'ihrem Abschnitt; sichtbarkeit_setzen stellt es richtig.');
+}
+
 /// Sendet das Formular mit „Speichern" (bei Aktivitäten „Speichern und zum
 /// Kurs", das es bei jedem Typ gibt). Erfolg ist eine Umleitung; sonst
 /// sammelt die Meldung Moodles Hinweise aus dem Formular. Ist [pruefformular]
@@ -499,8 +540,12 @@ Future<Antwort> absenden(
       MapEntry(knopf.attributes['name']!, knopf.attributes['value'] ?? ''),
     );
   }
+  final lost = await _visibilityLostOnSave(moodle, f, aendert);
   final antwort = await (senden ?? moodle.senden)(f.aktion, felder, aendert: aendert);
-  if (moodle.umleitungsziel(antwort) != null) return antwort;
+  if (moodle.umleitungsziel(antwort) != null) {
+    if ((lost, f.kurs) case (final cmid?, final course?)) await _restoreVisibility(moodle, course, cmid);
+    return antwort;
+  }
   final d = html_parser.parse(antwort.text);
   if (pruefformular != null && antwort.status != 403) {
     final formular = d.querySelectorAll('form.mform').where(

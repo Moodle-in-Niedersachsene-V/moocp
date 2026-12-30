@@ -64,7 +64,7 @@ Was etwas ist und wie es als HTML dasteht — Überschrift, Hervorhebung, Liste,
 Nach der Brücke (Abschnitt „Die Brücke" im SKILL.md): Ein **Arbeitsblatt**
 wird eine Aufgabe (`assign`), wenn etwas abgegeben wird — der Blatttext
 wird der Aufgabentext —, sonst eine Textseite. Ein **Informationsblatt** wird
-eine Textseite. Angelegt wird wie immer verborgen.
+eine Textseite. Angelegt wird wie immer (Lösungen mit `sichtbar: false`).
 
 Das **Original** lädst du nicht zusätzlich hoch, außer der Nutzer will es:
 Zwei Fassungen desselben Blatts laufen auseinander, und niemand weiß später,

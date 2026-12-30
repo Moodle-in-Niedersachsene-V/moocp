@@ -9,7 +9,7 @@ aktivitaet_anlegen(kurs, abschnitt_id, typ: "quiz", name: "Klassenarbeit LF 3",
                    einstellungen: { "timeopen": "…", "attempts": "1", … })
 ```
 
-**Die App legt ihn verborgen an** — gut so, solange er noch keine Fragen hat.
+**Die App legt ihn verborgen an** (in einem verborgenen Abschnitt folgt er diesem und ist über seine Adresse schon erreichbar; eine Klassenarbeit legst du dort mit `sichtbar: false` an) — gut so, solange er noch keine Fragen hat.
 Ein leerer, sichtbarer Test verwirrt die Klasse, und bei einem Test mit
 Zeitfenster ist ein Versehen schnell folgenreich. Die Antwort nennt die cmid.
 

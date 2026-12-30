@@ -329,7 +329,7 @@ void _sichtbarkeitTests(String basispfad) {
       expect(stand.sperren, isEmpty);
     });
 
-    test('Aktivität in verborgenem Abschnitt sichtbar machen: Hinweis in Freigabe und Grund in Antwort (#382)',
+    test('Aktivität in verborgenem Abschnitt sichtbar machen: folgt dem Abschnitt, Freigabe und Antwort sagen es (#382)',
         () async {
       doppel._abschnitt(2).sichtbar = false;
       doppel.cmShowInVerborgenemAbschnitt = (sichtbar: true, stealth: true);
@@ -340,8 +340,8 @@ void _sichtbarkeitTests(String basispfad) {
         ja: true,
       );
       expect(a.anfrage.punkte.join(' '), contains('Abschnitt „ZZ Abschnitt 1" ist verborgen'));
-      expect(a.antwort, contains('verified: false'));
-      expect(a.antwort, contains('Abschnitt „ZZ Abschnitt 1" (id 2) ist verborgen'));
+      expect(a.antwort, contains('verified: true'));
+      expect(a.antwort, contains('folgt jetzt dem verborgenen Abschnitt „ZZ Abschnitt 1"'));
       expect(stand.sperren, isEmpty);
     });
   });
@@ -377,6 +377,18 @@ void _verschiebenTests(String basispfad) {
       expect(sec.antwort, contains('verified: true'));
       expect(doppel.abschnitte.map((a) => a.id).toList(), [1, 3, 2]);
       expect(stand.sperren, isEmpty);
+    });
+
+    test('aus einem verborgenen in einen sichtbaren Abschnitt: Freigabe und Antwort nennen, was erscheint', () async {
+      doppel._abschnitt(2).sichtbar = false;
+      doppel.cms[11]!.sichtbar = true;
+      final a = await stand.mitFreigabe(
+        'verschieben',
+        {'kurs': MoodleDoppel.kurs, 'cmid': 11, 'name': 'ZZ Seite A', 'ziel_abschnitt_id': 3},
+        ja: true,
+      );
+      expect(a.anfrage.punkte.join('\n'), contains('SOFORT SICHTBAR'));
+      expect(a.antwort, contains('SICHTBAR: „ZZ Seite A"'));
     });
 
     test('ohne Antwort: sperrt Kurs, kein Widerspruch, Folgeaufruf vor Freigabe blockiert', () async {

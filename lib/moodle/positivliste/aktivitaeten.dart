@@ -32,7 +32,7 @@ const Set<String> schreibbareModule = {
 /// Existing activities whose form is saved only for descriptions and settings.
 const Set<String> optionsModule = {'choicegroup', 'lightboxgallery'};
 
-/// Speichern nur bestehender Formulare, mit Gruppenmodus und Gruppierung (E33).
+/// Module whose existing forms can be saved for group settings (E33).
 const Set<String> nurGruppenModule = {'collabora'};
 
 /// Module, die das allgemeine Werkzeug anlegen kann. Lernlandkarten
@@ -42,6 +42,7 @@ const Set<String> anlegbareModule = {
   'learningmap',
   'choicegroup',
   'lightboxgallery',
+  'collabora',
 };
 
 final List<Erlaubt> aktivitaetRegeln = List.unmodifiable([
@@ -108,7 +109,10 @@ final List<Erlaubt> aktivitaetRegeln = List.unmodifiable([
       const unset = {null, '', '0'};
       if (!unset.contains(add)) {
         return add == modul && anlegbareModule.contains(modul) &&
-            unset.contains(update) && istZahl(section);
+            unset.contains(update) && istZahl(section) &&
+            (modul != 'collabora' ||
+                wertIn(f, 'visible') == '0' && wertIn(f, 'format') == 'upload' &&
+                istNummer(wertIn(f, 'initialfile_filemanager')));
       }
       return istNummer(update) &&
           (!groupsOnly ||

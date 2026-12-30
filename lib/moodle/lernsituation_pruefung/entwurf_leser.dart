@@ -4,6 +4,7 @@ import 'pruefung.dart';
 import 'package:xml/xml.dart';
 import '../lernsituation_pruefung.dart';
 import '../befragung.dart' show checkQuestionnaireDraft;
+import '../collabora_template.dart' show collaboraTemplateField;
 import '../kurshinweise.dart';
 import '../lernlandkarte_entwurf.dart';
 import '../lernsituation_html.dart';
@@ -379,6 +380,12 @@ class PruefEntwurfLeser {
       }
     } else if (typ == 'learningmap') {
       karte(d, e, wo);
+    } else if (typ == 'collabora') {
+      final area = p.join(d, 'bereiche', collaboraTemplateField);
+      final files = fs.ordner(area) ? fs.walk(area).toList() : <(String, String)>[];
+      if (files.length != 1 || files.single.$1 != area) {
+        befund(wo, 'Collabora braucht genau eine Vorlagendatei direkt in ${rel(area)}/.');
+      }
     } else if (typ == 'h5pactivity') {
       final b = p.join(d, 'bereiche', 'packagefile');
       final dateien = fs.ordner(b) ? fs.walk(b).toList() : <(String, String)>[];

@@ -59,14 +59,22 @@ const gruppenwahl = Artbeschreibung(
   beleg: 'ndunand/moodle-mod_choicegroup: mod_form.php, lib.php (choicegroup_add_instance, choicegroup_update_instance); Anlegen im Testkurs noch nicht gemessen',
 );
 
+const _collaboraDisplay = Einstellung.gesperrt('Die App setzt die Anzeige nur beim Anlegen.');
+
 const collabora = Artbeschreibung(
   modul: 'collabora',
   bezeichnung: 'Collabora',
   lesen: {'aktivitaet_lesen'},
   eigeneWerkzeuge: {},
-  anlegen: Anlegen.nein,
+  anlegen: Anlegen.aktivitaetAnlegen,
   aendern: Aendern.nurGruppen,
-  einstellungen: gruppenEinstellungen,
+  einstellungen: {
+    ...gruppenEinstellungen,
+    'display': _collaboraDisplay,
+    'height': _collaboraDisplay,
+    'displayname': _collaboraDisplay,
+    'displaydescription': _collaboraDisplay,
+  },
   muster: {},
   inhaltsfelder: {},
   geheim: {},
@@ -77,5 +85,6 @@ const collabora = Artbeschreibung(
   wichtig: [],
   sicherungstexte: [],
   ungeleseneTexte: null,
-  beleg: 'nur die Felder aus moodleform_mod; der Quelltext von mod_collabora ist nicht nachgesehen (E33)',
+  beleg: 'mod_collabora: mod_form.php (Format, Dateimanager und Link zur Vorlage), '
+      'lib.php (add_instance, update_instance, pluginfile). Anlegen im Testkurs noch nicht gemessen.',
 );

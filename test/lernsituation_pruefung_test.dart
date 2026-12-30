@@ -1102,6 +1102,13 @@ final List<_Fall> _faelle = [
     r'Gruppenwahl ohne Gruppenauswahl',
   ),
   (
+    'a Collabora draft without its template reports the missing file',
+    (o) => _weitere(o, [
+      ('zz-protokoll', 'collabora', 'Gemeinsames Protokoll', {'introeditor.html': '<p>Haltet eure Beobachtungen fest.</p>'}, {}),
+    ]),
+    r'Collabora braucht genau eine Vorlagendatei',
+  ),
+  (
     'Skript im Text',
     _r(_ab1, '<p>Erkläre in je einem Satz', '<script>los()</script>\n<p>Erkläre in je einem Satz'),
     r'Code im Text \(<script>\)',
@@ -1227,6 +1234,15 @@ final List<_Fall> _gute = [
       ('zz-galerie', 'lightboxgallery', 'Musteraufbauten vergleichen', {}, {
         'einstellungen': {'perpage': '25'},
       }),
+    ]),
+    r'OK --',
+  ),
+  (
+    'a draft can include a Collabora activity with a template',
+    (o) => _weitere(o, [
+      ('zz-protokoll', 'collabora', 'Gemeinsames Protokoll', {
+        'bereiche/initialfile_filemanager/Protokoll.txt': 'Beobachtungen',
+      }, {}),
     ]),
     r'OK --',
   ),

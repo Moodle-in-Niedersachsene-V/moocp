@@ -11,6 +11,7 @@ import '../freigabe.dart';
 import 'artbeschreibung/arten.dart' show anlegbareArten, artbeschreibung;
 import 'artbeschreibung/forum.dart' show subscribingModes;
 import 'choice_options.dart';
+import 'collabora_template.dart';
 import 'elemente.dart';
 import 'formular.dart';
 import 'formular_lesen.dart';
@@ -114,6 +115,14 @@ Future<(String, int?, bool)> aktivitaetAnlegenMitErgebnis(
     );
   }
   final isGallery = typ == 'lightboxgallery';
+  final isCollabora = typ == 'collabora';
+  if (isCollabora && sichtbar) {
+    throw MoodleFehler('Die App legt Collabora-Aktivitäten nur verborgen an. Nichts angelegt.');
+  }
+  if (isCollabora && einstellungen.keys.any(const {'format', 'initialtext', collaboraTemplateField}.contains)) {
+    throw MoodleFehler('Die App setzt das Collabora-Format über die Vorlagendatei. '
+        'Lass format, initialtext und $collaboraTemplateField in den Einstellungen weg. Nichts angelegt.');
+  }
   if (isGallery && sichtbar) {
     throw MoodleFehler('Die App legt Bildergalerien nur verborgen an. Nichts angelegt.');
   }
@@ -127,7 +136,20 @@ Future<(String, int?, bool)> aktivitaetAnlegenMitErgebnis(
   }
   final quelle = ordner == null ? null : imArbeitsordner(ordner, arbeitsordner);
   if (typ == 'scorm') scormAnlegenPruefen(einstellungen);
-  final inhalt = await quelleLesen(quelle, kopf: elementKopfFuer(moodle), modul: typ);
+  final inhalt = await quelleLesen(quelle, kopf: elementKopfFuer(moodle), modul: typ,
+      workingFolder: isCollabora ? arbeitsordner : null);
+  MapEntry<String, List<int>>? template;
+  if (isCollabora) {
+    final files = inhalt.bereiche[collaboraTemplateField] ?? const <String, List<int>>{};
+    if (files.length != 1 || files.keys.single.lastIndexOf('/') != 0) {
+      throw MoodleFehler('Collabora braucht genau eine Vorlagendatei direkt in '
+          'bereiche/$collaboraTemplateField/ im Arbeitsordner. Nichts angelegt.');
+    }
+    if (inhalt.bereiche.length != 1) {
+      throw MoodleFehler('Der einzige Dateibereich für Collabora ist $collaboraTemplateField. Nichts angelegt.');
+    }
+    template = files.entries.single;
+  }
   if (isGallery && (inhalt.bereiche.isNotEmpty || inhalt.dateien.isNotEmpty)) {
     throw MoodleFehler('Bilder und Dateien einer Bildergalerie fügst du in Moodle hinzu. Nichts angelegt.');
   }
@@ -312,6 +334,11 @@ Future<(String, int?, bool)> aktivitaetAnlegenMitErgebnis(
         !gallerySettings.keys.every(effectiveSettings.containsKey))) {
       throw MoodleFehler('Die Einstellungen im Galerieformular haben sich seit der Vorbereitung geändert. Nichts angelegt.');
     }
+    if (template case final file?) {
+      checkRestrictedAddForm(f, abschnitt);
+      checkCollaboraUpload(f, file.key);
+      einstellungenZulassen(typ, f.form, einstellungen.keys);
+    }
     f = await withRepeatedFields(moodle, f, einstellungen, onUnclear: lockUnclear);
     final (neuGeschrieben, neuGesetzt, adressen) = await formularFuellen(
       moodle,
@@ -323,6 +350,7 @@ Future<(String, int?, bool)> aktivitaetAnlegenMitErgebnis(
       name: f.form.querySelector('input[name="name"]') != null ? name : null,
       was: 'einer ${typName(typ)}',
     );
+    if (isCollabora) setze(f.felder, 'format', 'upload');
     if (map case final upload?) {
       erwarteteKarte = lernlandkarteEntwurfErzeugen(
         upload.draft,
@@ -404,7 +432,7 @@ Future<(String, int?, bool)> aktivitaetAnlegenMitErgebnis(
         List<Gesetzt> groupSettings = const [];
         final ungeprueft = ohneGepruefteWirkung(typ, einstellungen.keys);
         if (typ == 'subcourse' || typ == 'questionnaire' || typ == 'choice' || typ == 'forum' ||
-            typ == 'choicegroup' || isGallery ||
+            typ == 'choicegroup' || isGallery || isCollabora ||
             carriesSubmissionBlock(blockIntro) || ungeprueft.isNotEmpty) {
           final probe = await formularHolen(
               moodle, '/course/modedit.php?add=$typ&type=&course=$kurs&section=${s.abschnitt.nummer}&return=0&sr=0');
@@ -428,6 +456,10 @@ Future<(String, int?, bool)> aktivitaetAnlegenMitErgebnis(
             limitHinweis = groupLimitHint(einstellungen, probeFields);
           } else if (isGallery) {
             gallerySettings = prepareGallery(probe, s.abschnitt);
+          } else if (template case final file?) {
+            checkRestrictedAddForm(probe, s.abschnitt);
+            checkCollaboraUpload(probe, file.key);
+            einstellungenSetzen(probe.form, probeFields, einstellungen);
           } else if (typ == 'forum') {
             // The site may preset a subscribing mode, so the form decides.
             einstellungenSetzen(probe.form, probeFields, einstellungen);
@@ -466,6 +498,7 @@ Future<(String, int?, bool)> aktivitaetAnlegenMitErgebnis(
                   : 'Antworten NICHT anonym: Bei jeder Antwort steht, von wem sie ist.',
             ?subscribes,
             ?paket?.hinweis,
+            if (template case final file?) 'Vorlagendatei: ${file.key.substring(1)}',
             if (einrueckung != null) 'Einrückung: Stufe $einrueckung (gehört zum Anlegen)',
             if (map != null) ...[
               'Kartenvorlage: ${map.draft.places.length} Orte, ${map.draft.paths.length} Wege.',
@@ -502,13 +535,19 @@ Future<(String, int?, bool)> aktivitaetAnlegenMitErgebnis(
             try {
               while (true) {
                 try {
-                  await absenden(moodle, aktuell, aendert: {
-                    ...geaenderteFelder(aktuell.form,
-                        einstellungen: isGallery ? gallerySettings.keys : einstellungen.keys,
-                        editoren: geschrieben.keys, name: true),
-                    'visible',
-                    if (erwarteteKarte != null) ...['svgcode', 'placestore'],
-                  });
+                  await absenden(
+                    moodle,
+                    aktuell,
+                    knoepfe: isCollabora ? const ['submitbutton2'] : const ['submitbutton2', 'submitbutton'],
+                    aendert: {
+                      ...geaenderteFelder(aktuell.form,
+                          einstellungen: isGallery ? gallerySettings.keys : einstellungen.keys,
+                          editoren: geschrieben.keys, name: true),
+                      'visible',
+                      if (isCollabora) 'format',
+                      if (erwarteteKarte != null) ...['svgcode', 'placestore'],
+                    },
+                  );
                   return;
                 } on SitzungAbgelaufen catch (abgelaufen, stack) {
                   if (erneutAngemeldet) rethrow;
@@ -629,7 +668,7 @@ Future<(String, int?, bool)> aktivitaetAnlegenMitErgebnis(
           g,
           felder: geschrieben,
           dateien: inhalt.dateien,
-          bereiche: expectedAreas,
+          bereiche: isCollabora ? const {} : expectedAreas,
           einstellungen: isGallery
               ? gesetzt.where((setting) => !_galleryInteractionLabels.containsKey(setting.schluessel)).toList()
               : gesetzt,
@@ -638,6 +677,10 @@ Future<(String, int?, bool)> aktivitaetAnlegenMitErgebnis(
           // hat keinen eigenen Namen; Moodle bildet ihn aus dem Text.
           name: typ == 'label' ? null : name,
         );
+        if (template case final file?) {
+          probe.pruefe(await collaboraTemplateMatches(moodle, g, file),
+              'Vorlagendatei mit verlangtem Namen und Inhalt gespeichert');
+        }
         if (typ == 'choicegroup') {
           probe.pruefe(
             gleicheWerte(expectedGroupChoices, wahlgruppenWerte(g.werte)),
@@ -747,6 +790,7 @@ Future<(String, int?, bool)> aktivitaetAnlegenMitErgebnis(
           ?limitHinweis,
           ?subscriptionNote,
           ?paket?.nichtGeprueft,
+          if (isCollabora) 'Ob Collabora das Dokument öffnet, ist nicht geprüft.',
           ?imageNote,
           if (mapWarnings.isNotEmpty) 'Hinweise zur Lernlandkarte:\n- ${mapWarnings.join('\n- ')}',
           if (einrText != null) '$einrText.',

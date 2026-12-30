@@ -404,13 +404,19 @@ void main() {
   group('write access for activities with restricted editing (E3)', () {
     final z = MoodleZugang(Protokoll());
     final speichern = Uri.parse('https://m.example/course/modedit.php');
-    bool post(String modul, {String? update, String? add, String? section}) => z.erlaubt('POST', speichern, [
+    bool post(String modul, {
+      String? update,
+      String? add,
+      String? section,
+      Map<String, String> fields = const {},
+    }) => z.erlaubt('POST', speichern, [
       const MapEntry('course', '12'),
       MapEntry('modulename', modul),
       MapEntry('_qf__mod_${modul}_mod_form', '1'),
       if (update != null) MapEntry('update', update),
       if (add != null) MapEntry('add', add),
       if (section != null) MapEntry('section', section),
+      ...fields.entries,
     ]);
 
     for (final modul in ['choicegroup', 'lightboxgallery']) {
@@ -425,16 +431,29 @@ void main() {
 
     test('native creation is limited to the matching add forms of supported modules', () {
       for (final modul in ['choicegroup', 'lightboxgallery', 'collabora']) {
-        final canCreate = modul != 'collabora';
+        final fields = modul == 'collabora'
+            ? {'visible': '0', 'format': 'upload', 'initialfile_filemanager': '91'}
+            : const <String, String>{};
         final create = speichern.replace(queryParameters: {'add': modul, 'course': '12', 'section': '0'});
-        expect(z.erlaubt('GET', create), canCreate, reason: modul);
-        expect(post(modul, add: modul, section: '0'), canCreate, reason: modul);
-        expect(post(modul, add: modul, section: '0', update: '0'), canCreate, reason: modul);
-        expect(post(modul, add: modul), isFalse, reason: modul);
+        expect(z.erlaubt('GET', create), isTrue, reason: modul);
+        expect(post(modul, add: modul, section: '0', fields: fields), isTrue, reason: modul);
+        expect(post(modul, add: modul, section: '0', update: '0', fields: fields), isTrue, reason: modul);
+        expect(post(modul, add: modul, fields: fields), isFalse, reason: modul);
       }
       expect(post('choicegroup', add: 'lightboxgallery', section: '0'), isFalse);
       expect(post('lightboxgallery', add: 'choicegroup', section: '0'), isFalse);
       expect(z.erlaubt('GET', Uri.parse('https://m.example/mod/lightboxgallery/view.php?id=7')), isFalse);
+    });
+
+    test('Collabora only accepts a hidden add with a template and blocks the document view', () {
+      const fields = {'visible': '0', 'format': 'upload', 'initialfile_filemanager': '91'};
+      for (final invalid in [{'visible': '1'}, {'format': 'wordprocessor'}, {'initialfile_filemanager': '0'}]) {
+        expect(post('collabora', add: 'collabora', section: '0', fields: {...fields, ...invalid}), isFalse);
+      }
+      expect(post('collabora', add: 'collabora', section: '0', update: '7', fields: fields), isFalse);
+      for (final script in ['view', 'repair', 'callback']) {
+        expect(z.erlaubt('GET', Uri.parse('https://m.example/mod/collabora/$script.php?id=7')), isFalse);
+      }
     });
 
     test('Voraussetzungen an jeder Aktivität nur für ihren eigenen Aufrufer, nur bestehend (#566)', () {

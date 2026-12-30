@@ -144,11 +144,24 @@ Freigabe zeigt es, sag es trotzdem vorher im Chat.
 
 ### Collabora (`collabora`)
 
+Lege die Aktivität mit `aktivitaet_anlegen` verborgen an. In ihrem Ordner im
+Arbeitsordner liegt genau eine Vorlagendatei unter `bereiche/initialfile_filemanager/`.
+Verwende die von der Lehrkraft bereitgestellte Datei. Fehlt sie, stimme Inhalt
+und Dateiformat im Dialog ab und erstelle sie mit einem passenden Skill oder
+Werkzeug deiner KI-Umgebung. Die Beschreibung in `introeditor.html` ist optional.
+Die App wählt den Upload im Moodle-Formular und vergleicht nach dem Speichern
+Dateinamen und Bytes der Vorlage. Die Lehrkraft prüft vor dem Einsatz, ob sich
+das Dokument in Collabora öffnen lässt und die vorgesehenen Gruppen Zugriff haben.
+Bei `verified: false` kann die Aktivität schon angelegt sein. Prüfe den gemeldeten
+Stand mit der Lehrkraft, bevor du über einen weiteren Anlegeversuch entscheidest.
+
 Bei bestehenden Collabora-Aktivitäten ändert `aendern` ausschließlich Gruppenmodus
 und Gruppierung; Voraussetzungen ändert `voraussetzungen_setzen`. Lies die Aktivität frisch und verwende die angebotenen Optionen
 aus dem Formular; eine Gruppierungsnummer aus einem anderen Kurs ist kein Beleg.
 Texte, Dateien, Name, andere Einstellungen und unverändertes Neuspeichern bleiben
-gesperrt. Dokumentinhalte werden damit nicht bearbeitet. Meldet das Zurücklesen `verified: false` mit „übrige Felder unverändert“, hat Moodle beim Speichern noch etwas anderes verändert: Sag es der Lehrkraft und lies die Aktivität neu, statt es zu überspielen.
+gesperrt. Die App öffnet die Collabora-Dokumentansicht nie. Meldet das Zurücklesen
+`verified: false` mit „übrige Felder unverändert“, hat Moodle beim Speichern noch
+etwas anderes verändert. Sag es der Lehrkraft und lies die Aktivität neu.
 
 ### Gruppenwahl und Bildergalerie
 

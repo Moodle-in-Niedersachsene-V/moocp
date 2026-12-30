@@ -368,6 +368,8 @@ void kursAenderungenRegistrieren(
         '${missing.contains('lightboxgallery') ? '' : 'Eine Bildergalerie wird nur verborgen angelegt, mit Beschreibung und Anzeigeoptionen aus dem Formular. '
             'Kommentare, öffentlicher Zugriff und RSS setzt die App auf Nein, soweit angeboten, und liest die Werte zurück. '
             'Bilder und Dateien fügen Sie in Moodle hinzu. '}'
+        '${missing.contains('collabora') ? '' : 'Collabora wird nur verborgen angelegt und braucht genau eine Vorlagendatei '
+            'in bereiche/initialfile_filemanager/ im Arbeitsordner. Die App wählt den Upload und vergleicht Namen und Bytes der gespeicherten Vorlage. '}'
         'Mit einrueckung (0 oder 1) rückt es die neue Aktivität direkt danach ein (ohne eigene Freigabe). $quizHint$choiceHint$feedbackHint$lessonHint$workshopHint$databaseHint${learningmapHint}Liest danach Name, Kurs, Sichtbarkeit und Kartendaten zurück.',
     parameter: {
       'kurs': kursSchema,

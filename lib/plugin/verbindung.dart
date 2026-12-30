@@ -13,6 +13,7 @@ import 'package:mcp_dart/mcp_dart.dart';
 import '../mcp/werkzeugquelle.dart';
 import '../moodle/moodle_antwort.dart' show MoodleFehler;
 import '../profil.dart';
+import 'at_most_once_transport.dart';
 import 'beschreibung.dart';
 import 'schnittstelle.dart';
 import 'zeitgrenze.dart';
@@ -194,8 +195,8 @@ class PluginVerbindung {
   final StreamableHttpClientTransport _transport;
 
   /// The MCP session this connection began with. When a restarted plugin
-  /// rejects it, mcp_dart begins a new one by itself and repeats the request
-  /// there; only the different session tells [lebt] about the restart.
+  /// rejects it, mcp_dart begins a new one by itself and sends the rejected
+  /// request there; only the different session tells [lebt] about the restart.
   final String? _session;
 
   /// The calls and actions the app is waiting for.
@@ -297,7 +298,7 @@ class PluginVerbindung {
       if (weiter != null && !weiter()) {
         throw const PluginStartFehler('Das Programm des Plugins hat sich beim Start beendet.');
       }
-      final transport = StreamableHttpClientTransport(
+      final transport = AtMostOnceTransport(
         Uri.parse('http://127.0.0.1:$port/mcp'),
         opts: StreamableHttpClientTransportOptions(
           requestInit: {
@@ -432,7 +433,8 @@ class PluginVerbindung {
   /// Reicht einen Aufruf an das Plugin weiter, mit Profil und Token in
   /// `_meta`. Bricht der Client ab, geht `notifications/cancelled` an das
   /// Plugin. Ohne Zeitlimit: Wie lange ein Aufruf dauert, begrenzt der
-  /// Client (E21) und die Frist einer Freigabe (E4).
+  /// Client (E21) und die Frist einer Freigabe (E4). Der Aufruf erreicht das
+  /// Plugin höchstens einmal ([AtMostOnceTransport]).
   ///
   /// Zurück geht nur Text. Andere Inhalte (Bilder, Ressourcen) gibt moocp
   /// nicht an die KI weiter -- was ein KI-Werkzeug zu sehen bekommt, soll die
@@ -483,7 +485,8 @@ class PluginVerbindung {
 
   /// Sendet die MCP-Anfrage `moocp/aktion` für [kennung] mit Profil und Token
   /// in `_meta` (Schnittstelle v2, E42). Bricht [abbruch] ab, geht
-  /// `notifications/cancelled` an das Plugin.
+  /// `notifications/cancelled` an das Plugin. Auch die Aktion erreicht das
+  /// Plugin höchstens einmal ([AtMostOnceTransport]).
   Future<AktionAntwort> aktionAusloesen({
     required String kennung,
     required Profil profil,

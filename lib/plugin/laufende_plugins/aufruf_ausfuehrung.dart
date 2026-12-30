@@ -491,11 +491,12 @@ class PluginAufrufAusfuehrung {
       ]);
     } on MoodleFehler {
       rethrow;
-    } catch (_) {
+    } catch (x) {
       final weg = await l.abgestuerzt.future
           .then((_) => true)
           .timeout(const Duration(seconds: 2), onTimeout: () => false);
       if (weg) throw MoodleFehler(text());
+      if (l.verbindung.sessionChanged(x)) throw MoodleFehler(sessionChangedText(l.eintrag.anzeigename));
       rethrow;
     }
   }
@@ -515,11 +516,12 @@ class PluginAufrufAusfuehrung {
       ]);
     } on MoodleFehler {
       rethrow;
-    } catch (_) {
+    } catch (x) {
       final weg = await l.abgestuerzt.future
           .then((_) => true)
           .timeout(const Duration(seconds: 2), onTimeout: () => false);
       if (weg) throw MoodleFehler(text());
+      if (l.verbindung.sessionChanged(x)) throw MoodleFehler(sessionChangedText(l.eintrag.anzeigename));
       rethrow;
     }
   }

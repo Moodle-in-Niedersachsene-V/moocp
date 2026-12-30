@@ -37,8 +37,12 @@
 // Ob die Verbindung noch steht, erfährt die App nicht von einem Prozess wie
 // bei einem gestarteten Plugin, sondern nur vom Plugin selbst: alle
 // [AngehaengtesPlugin.intervall] ein `ping`. Ein neu gestartetes Plugin kennt
-// die alte Sitzung nicht und weist ihn ab; so merkt die App auch einen
-// Neustart, der schneller ging als ein Intervall.
+// die alte Sitzung nicht; so merkt die App auch einen Neustart, der schneller
+// ging als ein Intervall.
+//
+// While a call is running, a missing answer to the ping does not end the
+// connection: the plugin may be computing, and the call has its own time limit
+// (verbindung.dart, lebt).
 //
 // Die Datenschutzprüfung (datenschutz.dart) gilt hier wie bei einem
 // gestarteten Plugin: Die Namen, die das Plugin genannt hat, bleiben über das
@@ -58,6 +62,7 @@ import 'beschreibung.dart';
 import 'plugins.dart';
 import 'schnittstelle.dart';
 import 'verbindung.dart';
+import 'zeitgrenze.dart' show Zeitgeber;
 
 /// Der Schalter auf der Kommandozeile; danach steht der Ordner des Plugins.
 const pluginEntwicklungSchalter = '--plugin-entwicklung';
@@ -147,6 +152,7 @@ class AngehaengtesPlugin {
     required this.vergeben,
     this.intervall = const Duration(seconds: 3),
     this.versuchsfrist = const Duration(seconds: 2),
+    this._timer = Timer.new,
     this.adresse,
     this.beiWerkzeugen,
   }) {
@@ -183,6 +189,10 @@ class AngehaengtesPlugin {
   /// So lange darf ein Versuch dauern, bis das Plugin auf initialize und
   /// tools/list antwortet.
   final Duration versuchsfrist;
+
+  /// Measures the limit of a `ping` ([versuchsfrist]); a test lets it run out
+  /// itself.
+  final Zeitgeber _timer;
 
   PluginVerbindung? _verbindung;
   List<WerkzeugBeschreibung> _werkzeuge = const [];
@@ -225,7 +235,7 @@ class AngehaengtesPlugin {
       if (_beendet) return;
       final v = _verbindung;
       if (v != null) {
-        if (await v.lebt(frist: versuchsfrist)) continue;
+        if (await v.lebt(frist: versuchsfrist, timer: _timer)) continue;
         _verloren(v);
         if (_beendet) return;
       }
@@ -359,7 +369,7 @@ class AngehaengtesPlugin {
     } on MoodleFehler {
       rethrow;
     } catch (_) {
-      if (await v.lebt(frist: versuchsfrist)) {
+      if (await v.lebt(frist: versuchsfrist, timer: _timer)) {
         if (aktion != null && aktion.istFenster) {
           throw MoodleFehler(fensterNichtGeoeffnetText(plugin.name));
         }

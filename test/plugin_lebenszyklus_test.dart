@@ -663,6 +663,177 @@ void main() {
       }
     });
 
+    test('a crash during a call: the restarted plugin has a new port and key and does not get the call', () async {
+      final tmp = Directory.systemTemp.createTempSync('moocp_crash_once_');
+      final profil = beispielProfil('p1', 'moodle', 47898);
+      final protokoll = Protokoll();
+      final starts = <({int port, String key, StreamableMcpServer server, _FakeProzess process})>[];
+      final arrived = Completer<void>();
+      var received = 0;
+
+      try {
+        final prepared = await _pluginVorbereiten(wurzel: tmp, kurzname: 'crashp', profil: profil);
+        final laufende = LaufendePlugins(
+          protokoll,
+          starter: (programm, argumente, {required umgebung, required arbeitsordner}) async {
+            final port = int.parse(argumente[argumente.indexOf('--port') + 1]);
+            final key = umgebung[schluesselVariable]!;
+            final server = StreamableMcpServer(
+              serverFactory: (_) {
+                final s = McpServer(const Implementation(name: 'crashp', version: '1.0.0'));
+                s.registerTool(
+                  'crashp_wait',
+                  description: 'Never answers',
+                  inputSchema: JsonSchema.object(properties: {}),
+                  callback: (args, extra) {
+                    received++;
+                    arrived.complete();
+                    return Completer<CallToolResult>().future;
+                  },
+                );
+                return s;
+              },
+              host: '127.0.0.1',
+              port: port,
+              path: '/mcp',
+              // The answer mcp_dart would try to resume by itself.
+              enableJsonResponse: false,
+              eventStore: InMemoryEventStore(),
+              authenticator: (req) => req.headers.value(HttpHeaders.authorizationHeader) == 'Bearer $key',
+            );
+            await server.start();
+            final process = _FakeProzess();
+            starts.add((port: port, key: key, server: server, process: process));
+            return process;
+          },
+        );
+        await laufende.starten(prepared.plugins, eingebaut: const {});
+
+        final failure = expectLater(
+          laufende.aufrufen(
+            WerkzeugAufruf(
+              name: 'crashp_wait',
+              args: const {},
+              profil: profil,
+              token: aufrufToken(),
+              abbruch: Completer<void>().future,
+            ),
+          ),
+          throwsA(isA<MoodleFehler>().having((x) => x.meldung, 'meldung', contains('wird nicht wiederholt'))),
+        );
+        await arrived.future;
+        await starts.single.server.stop();
+        starts.single.process.beendenMit(1);
+
+        await failure;
+        await FakeZeit.bis(() => protokoll.eintraege.any((e) => e.text.contains('neu gestartet')));
+        expect(starts, hasLength(2));
+        expect(starts.last.port, isNot(starts.first.port));
+        expect(starts.last.key, isNot(starts.first.key));
+        expect(received, 1);
+
+        await laufende.beenden();
+      } finally {
+        for (final s in starts) {
+          await s.server.stop();
+        }
+        await ordnerLoeschen(tmp);
+      }
+    });
+
+    test('a new session while the program keeps running: call and action fail with a clear message, once each', () async {
+      final tmp = Directory.systemTemp.createTempSync('moocp_new_session_');
+      final profil = beispielProfil('p1', 'moodle', 47899);
+      late StreamableMcpServer server;
+      late Future<void> Function() startServer;
+      var received = 0;
+
+      try {
+        final prepared = await _pluginVorbereiten(
+          wurzel: tmp,
+          kurzname: 'sessp',
+          profil: profil,
+          aktionen: const [
+            {'id': 'pause', 'text': 'Pause'},
+          ],
+        );
+        final laufende = LaufendePlugins(
+          Protokoll(),
+          starter: (programm, argumente, {required umgebung, required arbeitsordner}) async {
+            final port = int.parse(argumente[argumente.indexOf('--port') + 1]);
+            final key = umgebung[schluesselVariable]!;
+            startServer = () {
+              server = StreamableMcpServer(
+                serverFactory: (_) {
+                  final s = McpServer(const Implementation(name: 'sessp', version: '1.0.0'));
+                  s.registerTool(
+                    'sessp_wait',
+                    description: 'Never answers',
+                    inputSchema: JsonSchema.object(properties: {}),
+                    callback: (args, extra) {
+                      received++;
+                      return Completer<CallToolResult>().future;
+                    },
+                  );
+                  s.server.setRequestHandler<JsonRpcRequest>(
+                    methodeAktion,
+                    (request, extra) {
+                      received++;
+                      return Completer<AktionAntwort>().future;
+                    },
+                    (id, params, meta) => JsonRpcRequest(id: id, method: methodeAktion, params: params, meta: meta),
+                  );
+                  return s;
+                },
+                host: '127.0.0.1',
+                port: port,
+                path: '/mcp',
+                enableJsonResponse: false,
+                eventStore: InMemoryEventStore(),
+                authenticator: (req) => req.headers.value(HttpHeaders.authorizationHeader) == 'Bearer $key',
+              );
+              return server.start();
+            };
+            await startServer();
+            return _FakeProzess();
+          },
+        );
+        await laufende.starten(prepared.plugins, eingebaut: const {});
+        final message = sessionChangedText(prepared.eintrag.anzeigename);
+
+        final call = expectLater(
+          laufende.aufrufen(
+            WerkzeugAufruf(
+              name: 'sessp_wait',
+              args: const {},
+              profil: profil,
+              token: aufrufToken(),
+              abbruch: Completer<void>().future,
+            ),
+          ),
+          throwsA(isA<MoodleFehler>().having((x) => x.meldung, 'meldung', message)),
+        );
+        await FakeZeit.bis(() => received == 1);
+        await server.stop();
+        await startServer();
+        await call;
+
+        final action = laufende.aktionAusfuehren(prepared.eintrag, 'pause', profil: profil);
+        await FakeZeit.bis(() => received == 2);
+        await server.stop();
+        await startServer();
+        final result = await action;
+        expect(result.ok, isFalse);
+        expect(result.text, message);
+        expect(received, 2);
+
+        await laufende.beenden();
+      } finally {
+        await server.stop();
+        await ordnerLoeschen(tmp);
+      }
+    });
+
     test('Wartezeit auf eine Datenschutzwarnung zählt nicht zur Zeitgrenze', () async {
       final tmp = Directory.systemTemp.createTempSync('moocp_zeitgrenze_ds_');
       final profil = beispielProfil('p1', 'moodle', 47896);

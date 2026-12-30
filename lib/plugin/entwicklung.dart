@@ -336,7 +336,8 @@ class AngehaengtesPlugin {
 
   /// Ein Aufruf beim Plugin. Ohne Verbindung kommt sofort der Fehler, der
   /// sagt, dass das Entwicklungs-Plugin nicht verbunden ist; ebenso, wenn die
-  /// Verbindung während des Aufrufs abreißt. Wiederholt wird nichts.
+  /// Verbindung während des Aufrufs abreißt. Das Plugin bekommt den Aufruf
+  /// höchstens einmal; nach einem Abriss wiederholt moocp ihn nicht.
   Future<String> aufrufen(WerkzeugAufruf aufruf, {Future<void>? abbruch}) async {
     final v = _verbindung;
     if (v == null) throw MoodleFehler(_nichtVerbundenText);
@@ -368,8 +369,10 @@ class AngehaengtesPlugin {
       return await v.aufrufen(aufruf, abbruch: wirksamerAbbruch);
     } on MoodleFehler {
       rethrow;
-    } catch (_) {
+    } catch (x) {
       if (await v.lebt(frist: versuchsfrist, timer: _timer)) {
+        // Another call is running in the new session; it keeps the connection.
+        if (v.sessionChanged(x)) throw MoodleFehler(sessionChangedText(plugin.name));
         if (aktion != null && aktion.istFenster) {
           throw MoodleFehler(fensterNichtGeoeffnetText(plugin.name));
         }

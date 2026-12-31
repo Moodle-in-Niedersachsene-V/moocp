@@ -8,6 +8,7 @@ import 'package:moocp/moodle/browserliste.dart';
 import 'package:moocp/moodle/instanzadresse.dart';
 import 'package:moocp/moodle/lernlandkarte_editor.dart';
 import 'package:moocp/moodle/moodle_zugang.dart';
+import 'package:moocp/moodle/positivliste/attendance.dart';
 import 'package:moocp/moodle/sperrliste.dart';
 import 'package:moocp/plugin/moodle_lesen.dart' show PluginAufrufer;
 import 'package:moocp/protokoll.dart';
@@ -1506,6 +1507,86 @@ void main() {
         expect(gesperrt(u(path)), isFalse, reason: '$path ← ${sperrregel(u(path))}');
         expect(z.erlaubt('GET', u(path)), isTrue, reason: path);
       }
+    });
+  });
+
+  group('mod_attendance (#869)', () {
+    Uri u(String path) => Uri.parse('https://m.example$path');
+
+    test('blocks all /mod/attendance/ pages for general callers and plugins', () {
+      final z = MoodleZugang(Protokoll());
+      for (final path in const [
+        '/mod/attendance/view.php?id=104',
+        '/mod/attendance/take.php?id=104&sessionid=10&grouptype=0',
+        '/mod/attendance/report.php?id=104',
+        '/mod/attendance/export.php?id=104',
+        '/mod/attendance/absentee.php?id=104',
+        '/mod/attendance/coursesummary.php?id=104',
+        '/mod/attendance/tempusers.php?id=104',
+        '/mod/attendance/manage.php?id=104&view=5',
+        '/mod/attendance/sessions.php?id=104&action=1',
+        '/mod/attendance/preferences.php?id=104',
+      ]) {
+        expect(gesperrt(u(path)), isTrue, reason: path);
+        expect(z.erlaubt('GET', u(path)), isFalse, reason: path);
+      }
+    });
+
+    test('dedicated attendance caller allows only narrow setup routes and safe POST fields', () {
+      expect(sperrregelFuerAnwesenheit(u('/mod/attendance/manage.php?id=104&view=5'), cmid: 104), isNull);
+      expect(sperrregelFuerAnwesenheit(u('/mod/attendance/manage.php?id=105&view=5'), cmid: 104), isNotNull);
+      expect(sperrregelFuerAnwesenheit(u('/mod/attendance/take.php?id=104&sessionid=10&grouptype=0'), cmid: 104), isNotNull);
+      expect(sperrregelFuerAnwesenheit(u('/mod/attendance/sessions.php?id=104&action=1'), cmid: 104), isNull);
+      expect(sperrregelFuerAnwesenheit(u('/mod/attendance/sessions.php?id=104&action=2&sessionid=10'), cmid: 104, sessionId: 10), isNull);
+      expect(sperrregelFuerAnwesenheit(u('/mod/attendance/sessions.php?id=104&action=2&sessionid=11'), cmid: 104, sessionId: 10), isNotNull);
+      expect(sperrregelFuerAnwesenheit(u('/mod/attendance/sessions.php?id=104&action=3&sessionid=10'), cmid: 104, sessionId: 10), isNotNull);
+      expect(sperrregelFuerAnwesenheit(u('/mod/attendance/preferences.php?id=104'), cmid: 104), isNull);
+      expect(sperrregelFuerAnwesenheit(u('/mod/attendance/preferences.php?id=104&action=2&statusid=1'), cmid: 104), isNotNull);
+      expect(sperrregelFuerAnwesenheit(u('/mod/attendance/preferences.php?id=104&action=3&statusid=1'), cmid: 104), isNotNull);
+
+      final baseAdd = <MapEntry<String, String>>[
+        const MapEntry('id', '104'),
+        const MapEntry('action', '1'),
+        const MapEntry('sesskey', 'abc'),
+        const MapEntry('_qf__mod_attendance_form_addsession', '1'),
+        const MapEntry('sessiontype', '0'),
+        const MapEntry('submitbutton', 'Hinzufügen'),
+      ];
+      expect(attendanceErlaubt('POST', u('/mod/attendance/sessions.php'), cmid: 104, fields: baseAdd), isTrue);
+      for (final forbidden in const [
+        MapEntry('studentscanmark', '1'),
+        MapEntry('includeqrcode', '1'),
+        MapEntry('rotateqrcode', '1'),
+        MapEntry('studentpassword', 'geheim'),
+        MapEntry('automark', '1'),
+        MapEntry('usedefaultsubnet', '1'),
+        MapEntry('subnet', '10.0.0.0/8'),
+        MapEntry('addmultiply', '1'),
+      ]) {
+        expect(
+          attendanceErlaubt('POST', u('/mod/attendance/sessions.php'), cmid: 104, fields: [...baseAdd, forbidden]),
+          isFalse,
+          reason: '${forbidden.key}=${forbidden.value}',
+        );
+      }
+
+      expect(
+        attendanceErlaubt(
+          'POST',
+          u('/mod/attendance/preferences.php'),
+          cmid: 104,
+          allowedStatusIds: {1},
+          fields: const [
+            MapEntry('id', '104'),
+            MapEntry('statusset', '0'),
+            MapEntry('sesskey', 'abc'),
+            MapEntry('action', '2'),
+            MapEntry('statusid', '1'),
+          ],
+        ),
+        isFalse,
+        reason: 'delete status must stay blocked',
+      );
     });
   });
 }

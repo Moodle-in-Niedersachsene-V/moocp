@@ -78,6 +78,7 @@ Kommt sie als Entwurf aus dem Skill `lernsituation`, liegt alles bereit: `lernsi
      - **Bildergalerie**: `aktivitaet_anlegen` legt Beschreibung und Anzeigeoptionen verborgen an (Kommentare, öffentlicher Zugriff und RSS aus, soweit angeboten). Danach die Galeriebilder aus `bilder/` im Entwurfsordner mit **einem** `galerie_aendern` (`hinzufuegen`, optional mit Beschriftung) hochladen und Sortierung (`sortby`) nach Plan setzen. Die Lehrkraft prüft die Ansicht vor der Freigabe.
      - **Gerechte Verteilung** (`themen.json`): je Thema, in der Reihenfolge der Datei, `verteilung_thema_setzen`.
      - **Mootimeter** (`mootimeter.json`): je Seite, in der Reihenfolge der Datei, `mootimeter_seite_setzen` ohne `seite`.
+     - **Anwesenheit**: zuerst mit `aktivitaet_anlegen` verborgen anlegen, dann geplante Statusanpassungen mit `anwesenheit_status_setzen` und die einzelnen gemeinsamen Termine aus dem Plan je Termin mit `anwesenheit_termin_setzen` einrichten.
      - **Feedback**: die Fragen aus dem Plan mit **einem** `feedback_aendern` (je Frage `frage_neu`).
 
    Ohne Entwurf gilt dieselbe Reihenfolge, und die Ordner entstehen beim Anlegen; bei Bedarf kommen `_Lehrerdateien` für Quelldateien (verborgen) und ein Verzeichnis (`folder`) mit Material für die Lernenden dazu.

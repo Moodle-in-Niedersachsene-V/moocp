@@ -272,6 +272,7 @@ const weitereTypen = {
   'hotquestion',
   'ratingallocate',
   'mootimeter',
+  'attendance',
   'feedback',
   'forum',
   'glossary',

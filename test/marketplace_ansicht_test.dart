@@ -13,6 +13,7 @@ import 'package:moocp/plugin/entscheidung.dart';
 import 'package:moocp/plugin/laufende_plugins.dart';
 import 'package:moocp/plugin/installationsablage.dart';
 import 'package:moocp/plugin/plugins.dart';
+import 'package:moocp/plugin/zustand.dart';
 import 'package:moocp/plugin_verwaltung.dart';
 import 'package:moocp/profil.dart';
 import 'package:moocp/protokoll.dart';
@@ -395,6 +396,134 @@ void main() {
     final text = find.textContaining('höchstens einmal täglich');
     expect(text, findsOneWidget);
     expect(tester.widget<Text>(text).data, allOf(contains('GitHub'), contains('IP-Adresse'), contains('Zeitpunkt')));
+  });
+
+  testWidgets('approved plugins place status, actions, notices and profiles above rights and script templates', (
+    tester,
+  ) async {
+    final secondProfile = Profil(
+      kennung: 'zweite',
+      name: 'Zweite Schule',
+      mcpName: 'zweite',
+      adresse: 'https://zweite.moodle.schule.example',
+      port: 20001,
+    );
+
+    Map<String, dynamic> manifestWithControls(String shortName, String name) => {
+      ...beispielBeschreibung(kurzname: shortName, name: name),
+      'program': 'start.sh',
+      'skills': const <String>[],
+      'actions': [
+        {'id': 'anmelden', 'text': 'Anmelden'},
+      ],
+      'scriptTemplates': [
+        {
+          'id': 'chat',
+          'name': 'ZZ Chat',
+          'description': 'Blendet einen Chat ein.',
+          'servers': ['chat.example.org'],
+          'placeholders': [
+            {'name': 'link', 'type': 'url'},
+          ],
+          'template': '<script data-link="{{link}}"></script>',
+        },
+      ],
+    };
+
+    final marketManifest = manifestWithControls('markt', 'Muster-Markt');
+    github.liste([
+      {
+        'shortName': 'aktiv',
+        'repository': _repo,
+        'discontinued': {'reason': 'Nachfolger verfügbar.'},
+      },
+      {'shortName': 'markt', 'repository': _zweites},
+    ]);
+    github.plugin(_zweites, marketManifest, archiv: pluginArchivBytes(marketManifest));
+
+    for (final (shortName, name) in [
+      ('aktiv', 'Muster-Aktiv'),
+      ('offen', 'Muster-Offen'),
+    ]) {
+      final dir = Directory(p.join(pluginsDir.path, shortName))..createSync();
+      File(p.join(dir.path, 'plugin.json')).writeAsStringSync(jsonEncode(manifestWithControls(shortName, name)));
+      File(p.join(dir.path, 'start.sh')).writeAsStringSync('#!/bin/sh\n');
+    }
+
+    final plugins = (await tester.runAsync(() async {
+      final loaded = await Plugins.laden(einstellungen, protokoll, pluginsDir);
+      await loaded.entscheiden(
+        loaded.eintraege.firstWhere((e) => e.ordner == 'aktiv'),
+        zugestimmt: true,
+        profile: {profil.kennung},
+      );
+      return loaded;
+    }))!;
+    plugins.vermerke = markt.vermerke;
+
+    final laufende = LaufendePlugins(protokoll);
+    laufende.zustaende.melden(
+      'aktiv',
+      const PluginZustandsmeldung(art: PluginZustandsart.inOrdnung, text: 'Angemeldet.'),
+    );
+
+    tester.view.physicalSize = const Size(1000, 1400);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: PluginsBereich(
+            plugins: plugins,
+            profile: [profil, secondProfile],
+            protokoll: protokoll,
+            pluginsOrdner: pluginsDir,
+            marketplace: markt,
+            einstellungen: einstellungen,
+            archivSystem: 'linux',
+            archivArch: 'x64',
+            laufende: laufende,
+          ),
+        ),
+      ),
+    );
+    await bisErfuellt(tester, () => markt.stand != MarketplaceStand.laedt, was: 'Stand des Marketplace');
+    await tester.pump();
+
+    double topY(Finder finder) => tester.getTopLeft(finder).dy;
+
+    // Approved plugin: notices, status, actions, run hint and profiles sit above rights and script templates.
+    await tester.tap(zeile('i:aktiv'));
+    await tester.pumpAndSettle();
+    final rightsY = topY(inDetails(find.text('Rechte')));
+    final templatesY = topY(inDetails(find.byKey(const Key('plugin-skript-vorlagen'))));
+    expect(topY(inDetails(find.byKey(const Key('plugin-eingestellt')))), lessThan(rightsY));
+    expect(topY(inDetails(find.byKey(const Key('plugin-zustand-aktiv')))), lessThan(rightsY));
+    expect(topY(inDetails(find.byKey(const Key('plugin-aktion-aktiv-anmelden')))), lessThan(rightsY));
+    expect(topY(inDetails(find.byKey(const Key('plugin-starten-aktiv')))), lessThan(rightsY));
+    expect(topY(inDetails(find.text('Eingeschaltet in:'))), lessThan(rightsY));
+    expect(rightsY, lessThan(templatesY));
+
+    // Open plugin: rights and script templates stay above actions and status note.
+    await tester.tap(zeile('i:offen'));
+    await tester.pumpAndSettle();
+    final openRightsY = topY(inDetails(find.text('Rechte')));
+    final openTemplatesY = topY(inDetails(find.byKey(const Key('plugin-skript-vorlagen'))));
+    expect(openRightsY, lessThan(openTemplatesY));
+    expect(openTemplatesY, lessThan(topY(inDetails(find.byKey(const Key('plugin-aktion-offen-anmelden'))))));
+    expect(openTemplatesY, lessThan(topY(inDetails(find.text('Über diesen Stand haben Sie noch nicht entschieden.')))));
+
+    // Marketplace plugin: static details stay below header and install button.
+    await tester.tap(zeile('m:markt'));
+    await tester.pumpAndSettle();
+    expect(
+      topY(inDetails(find.byKey(const Key('plugin-installieren')))),
+      lessThan(topY(inDetails(find.text('Rechte')))),
+    );
+    expect(
+      topY(inDetails(find.text('Rechte'))),
+      lessThan(topY(inDetails(find.byKey(const Key('plugin-skript-vorlagen'))))),
+    );
   });
 
   test('Menü und Zielgruppe überstehen Speichern und Laden; fremde Werte zählen nicht', () {

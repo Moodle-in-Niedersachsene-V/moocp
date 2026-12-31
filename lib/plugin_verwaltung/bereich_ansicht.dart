@@ -220,6 +220,73 @@ extension _PluginsBereichAnsicht on _PluginsBereichState {
     final quellen = widget.plugins.updateQuellen(e);
     final repository = angebot?.eintrag.repository ?? quellen.firstOrNull;
     final update = s.zustand == PluginZustand.zurueckgerufen ? null : _funde[e.ordner]?.neu;
+    final approved = s.zustand == PluginZustand.zugestimmt;
+    final operational = <Widget>[
+      ..._vermerkHinweise(s, theme),
+      if (meldung != null) _zustandsAnzeige(e, meldung, theme),
+      if (s.zustand != PluginZustand.zurueckgerufen && (e.beschreibung?.aktionen.isNotEmpty ?? false))
+        _aktionenLeiste(s, theme),
+      if (approved && laufende != null)
+        if (pluginLaufHinweis(laufende, e) case final h?)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 4),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(h.text, style: h.fehler ? TextStyle(color: theme.colorScheme.error) : klein),
+                if (pluginWartetAufStart(laufende, e))
+                  Padding(
+                    padding: const EdgeInsets.only(top: 6),
+                    child: OutlinedButton.icon(
+                      key: Key('plugin-starten-${e.ordner}'),
+                      icon: const Icon(Icons.restart_alt, size: 18),
+                      label: const Text('Plugin aktivieren'),
+                      onPressed: () => _neustartAnbieten(e),
+                    ),
+                  ),
+                if (laufende.ausgefallen(e))
+                  Padding(
+                    padding: const EdgeInsets.only(top: 6),
+                    child: OutlinedButton.icon(
+                      key: Key('plugin-neustarten-${e.ordner}'),
+                      icon: const Icon(Icons.refresh, size: 18),
+                      label: const Text('Neu starten'),
+                      onPressed: () => _neustarten(e),
+                    ),
+                  ),
+              ],
+            ),
+          ),
+      // Werkzeuge, deren Name mit einem langen Profilnamen davor zu lang
+      // wäre, fehlen in diesem Profil (laufende_plugins.dart).
+      for (final h in widget.laufende?.zuLangeWerkzeuge(e, widget.profile) ?? const <String>[])
+        Padding(
+          padding: const EdgeInsets.only(bottom: 4),
+          child: Text(h, style: TextStyle(color: theme.colorScheme.error)),
+        ),
+      switch (s.zustand) {
+        PluginZustand.nichtGeladen => Text(e.fehler!, style: TextStyle(color: theme.colorScheme.error)),
+        PluginZustand.zurueckgerufen => const SizedBox.shrink(),
+        PluginZustand.abgelehnt => Text('moocp nutzt dieses Plugin nicht.', style: klein),
+        PluginZustand.offen => Text('Über diesen Stand haben Sie noch nicht entschieden.', style: klein),
+        PluginZustand.zugestimmt when !mehrere => Text('Eingeschaltet.', style: klein),
+        PluginZustand.zugestimmt => Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text('Eingeschaltet in:', style: klein),
+              for (final profil in widget.profile)
+                CheckboxListTile(
+                  dense: true,
+                  contentPadding: EdgeInsets.zero,
+                  controlAffinity: ListTileControlAffinity.leading,
+                  value: s.profile.contains(profil.kennung),
+                  title: Text('${profil.name} (${profil.mcpName})'),
+                  onChanged: (an) => _schalten(s, profil, an == true),
+                ),
+            ],
+          ),
+      },
+    ];
     return Padding(
       padding: const EdgeInsets.only(bottom: 20),
       child: Column(
@@ -261,72 +328,20 @@ extension _PluginsBereichAnsicht on _PluginsBereichState {
               ),
             ),
           ?_readmeKnopf(repository),
-          if (e.beschreibung case final b?) ..._angaben(b, angebot),
-          const SizedBox(height: 12),
-          ..._vermerkHinweise(s, theme),
-          if (meldung != null) _zustandsAnzeige(e, meldung, theme),
-          if (s.zustand != PluginZustand.zurueckgerufen && (e.beschreibung?.aktionen.isNotEmpty ?? false))
-            _aktionenLeiste(s, theme),
-          if (s.zustand == PluginZustand.zugestimmt && laufende != null)
-            if (pluginLaufHinweis(laufende, e) case final h?)
-              Padding(
-                padding: const EdgeInsets.only(bottom: 4),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(h.text, style: h.fehler ? TextStyle(color: theme.colorScheme.error) : klein),
-                    if (pluginWartetAufStart(laufende, e))
-                      Padding(
-                        padding: const EdgeInsets.only(top: 6),
-                        child: OutlinedButton.icon(
-                          key: Key('plugin-starten-${e.ordner}'),
-                          icon: const Icon(Icons.restart_alt, size: 18),
-                          label: const Text('Plugin aktivieren'),
-                          onPressed: () => _neustartAnbieten(e),
-                        ),
-                      ),
-                    if (laufende.ausgefallen(e))
-                      Padding(
-                        padding: const EdgeInsets.only(top: 6),
-                        child: OutlinedButton.icon(
-                          key: Key('plugin-neustarten-${e.ordner}'),
-                          icon: const Icon(Icons.refresh, size: 18),
-                          label: const Text('Neu starten'),
-                          onPressed: () => _neustarten(e),
-                        ),
-                      ),
-                  ],
-                ),
-              ),
-          // Werkzeuge, deren Name mit einem langen Profilnamen davor zu lang
-          // wäre, fehlen in diesem Profil (laufende_plugins.dart).
-          for (final h in widget.laufende?.zuLangeWerkzeuge(e, widget.profile) ?? const <String>[])
-            Padding(
-              padding: const EdgeInsets.only(bottom: 4),
-              child: Text(h, style: TextStyle(color: theme.colorScheme.error)),
-            ),
-          switch (s.zustand) {
-            PluginZustand.nichtGeladen => Text(e.fehler!, style: TextStyle(color: theme.colorScheme.error)),
-            PluginZustand.zurueckgerufen => const SizedBox.shrink(),
-            PluginZustand.abgelehnt => Text('moocp nutzt dieses Plugin nicht.', style: klein),
-            PluginZustand.offen => Text('Über diesen Stand haben Sie noch nicht entschieden.', style: klein),
-            PluginZustand.zugestimmt when !mehrere => Text('Eingeschaltet.', style: klein),
-            PluginZustand.zugestimmt => Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text('Eingeschaltet in:', style: klein),
-                  for (final profil in widget.profile)
-                    CheckboxListTile(
-                      dense: true,
-                      contentPadding: EdgeInsets.zero,
-                      controlAffinity: ListTileControlAffinity.leading,
-                      value: s.profile.contains(profil.kennung),
-                      title: Text('${profil.name} (${profil.mcpName})'),
-                      onChanged: (an) => _schalten(s, profil, an == true),
-                    ),
-                ],
-              ),
-          },
+          // Approved plugins put daily controls above static rights and script
+          // templates; unapproved ones keep rights on top.
+          if (approved) ...[
+            const SizedBox(height: 12),
+            ...operational,
+            if (e.beschreibung case final b?) ...[
+              const Divider(height: 16),
+              ..._angaben(b, angebot),
+            ],
+          ] else ...[
+            if (e.beschreibung case final b?) ..._angaben(b, angebot),
+            const SizedBox(height: 12),
+            ...operational,
+          ],
           if (quellen.isNotEmpty) ...[
             const SizedBox(height: 8),
             Row(

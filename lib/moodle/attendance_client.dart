@@ -350,7 +350,12 @@ class _AttendanceClient {
       action: actualAction,
       fields: fields,
       isGroupSession: isGroup,
-      activeExtras: _detectActiveExtras(fields),
+      activeExtras: _detectActiveExtras(
+        fields,
+        frozenSelfMark: frozenSelfMark,
+        frozenAllowUpdate: frozenAllowUpdate,
+        frozenAutomark: frozenFields.contains('automark'),
+      ),
       canSelfMark: canSelfMark,
       canCalendar: canCalendar,
       canAbsenteeReport: canAbsenteeReport,
@@ -597,11 +602,18 @@ double _parseGrade(String raw) {
       (throw MoodleFehler('Ungültiger Punktewert im Statusformular: „$raw“.'));
 }
 
-List<String> _detectActiveExtras(Felder fields) {
+List<String> _detectActiveExtras(
+  Felder fields, {
+  bool? frozenSelfMark,
+  bool? frozenAllowUpdate,
+  bool frozenAutomark = false,
+}) {
   final extras = <String>[];
   bool isOn(String key) => wertIn(fields, key) == '1';
-  if (isOn('studentscanmark')) extras.add('Selbsteintragung der Lernenden');
-  if (isOn('allowupdatestatus')) {
+  if (frozenSelfMark ?? isOn('studentscanmark')) {
+    extras.add('Selbsteintragung der Lernenden');
+  }
+  if (frozenAllowUpdate ?? isOn('allowupdatestatus')) {
     extras.add('Nachträgliche Änderung durch Lernende');
   }
   if (isOn('autoassignstatus')) extras.add('Automatische Statuszuweisung');
@@ -612,7 +624,9 @@ List<String> _detectActiveExtras(Felder fields) {
   if (isOn('includeqrcode')) extras.add('QR-Code');
   if (isOn('rotateqrcode')) extras.add('Rotierender QR-Code');
   final automark = wertIn(fields, 'automark');
-  if (automark != null && automark.isNotEmpty && automark != '0') {
+  if (frozenAutomark) {
+    extras.add('Automatische Markierung (eingefroren)');
+  } else if (automark != null && automark.isNotEmpty && automark != '0') {
     extras.add('Automatische Markierung');
   }
   if ((wertIn(fields, 'subnet') ?? '').trim().isNotEmpty) {

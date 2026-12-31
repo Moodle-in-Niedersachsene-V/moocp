@@ -334,6 +334,13 @@ Future<String> writeAttendanceSession(
         : null;
 
     // Validate option consistency & instance support.
+    if (state.templateEditor != null &&
+        state.templateEditor!.frozenFields.contains('automark') &&
+        options.automark == null) {
+      throw MoodleFehler(
+        'Der Vorlagetermin hat eine abgeschlossene automatische Markierung; Moodle zeigt deren ursprünglichen Modus nicht mehr als Auswahlwert an. Bitte automatische_markierung beim neuen Termin ausdrücklich angeben (aus, ja, unmarkiert oder abschluss).',
+      );
+    }
     if (wantRotateQr &&
         ((options.studentPassword ?? '').isNotEmpty ||
             options.randomPassword == true ||
@@ -486,6 +493,9 @@ Future<String> writeAttendanceSession(
     Felder fields, {
     required String activitySubnet,
     bool generatedPassword = false,
+    bool? frozenSelfMark,
+    bool? frozenAllowUpdate,
+    bool frozenAutomark = false,
   }) {
     final d = _sessionDetailsFromFields(fields);
     final effectiveSubnet = d.useDefaultSubnet ? activitySubnet : d.subnet;
@@ -497,8 +507,8 @@ Future<String> writeAttendanceSession(
       'statussatz': '${d.statusSet}',
       'kalender': '${d.calendarEvent}',
       'abwesenheitsbericht': '${d.absenteeReport}',
-      'selbsteintragung': '${d.studentsCanMark}',
-      'status_aenderbar': '${d.allowUpdateStatus}',
+      'selbsteintragung': '${frozenSelfMark ?? d.studentsCanMark}',
+      'status_aenderbar': '${frozenAllowUpdate ?? d.allowUpdateStatus}',
       'vorlauf_sekunden': '${d.earlyOpenSeconds}',
       'automatische_zuweisung': '${d.autoAssignStatus}',
       'passwort': generatedPassword
@@ -506,9 +516,10 @@ Future<String> writeAttendanceSession(
           : d.studentPassword,
       'qr_code': '${d.includeQrCode}',
       'qr_code_rotierend': '${d.rotateQrCode}',
-      'automatische_markierung': '${d.automark}',
-      'automatische_markierung_aktivitaet':
-          '${d.automark == 3 ? d.automarkCmid : 0}',
+      'automatische_markierung': frozenAutomark ? 'eingefroren' : '${d.automark}',
+      'automatische_markierung_aktivitaet': frozenAutomark
+          ? 'eingefroren'
+          : '${d.automark == 3 ? d.automarkCmid : 0}',
       'subnet': effectiveSubnet,
       'ip_teilung': '${d.preventSharedIp}',
       'ip_teilung_minuten':
@@ -542,11 +553,22 @@ Future<String> writeAttendanceSession(
               entry.value.isGroupSession,
               vergleichbaresHtml(entry.value.descriptionHtml),
             ]),
-          ...stableSession(s.editor.fields, activitySubnet: actSub),
+          ...stableSession(
+            s.editor.fields,
+            activitySubnet: actSub,
+            frozenSelfMark: s.editor.frozenSelfMark,
+            frozenAllowUpdate: s.editor.frozenAllowUpdate,
+            frozenAutomark: s.editor.frozenFields.contains('automark'),
+          ),
           if (s.templateEditor != null)
             for (final e in stableSession(
               s.templateEditor!.fields,
               activitySubnet: actSub,
+              frozenSelfMark: s.templateEditor!.frozenSelfMark,
+              frozenAllowUpdate: s.templateEditor!.frozenAllowUpdate,
+              frozenAutomark: s.templateEditor!.frozenFields.contains(
+                'automark',
+              ),
             ).entries)
               'vorlage.${e.key}': e.value,
         };
@@ -559,12 +581,20 @@ Future<String> writeAttendanceSession(
           wantedFields,
           activitySubnet: actSub,
           generatedPassword: d.randomPassword || d.rotateQrCode,
+          frozenSelfMark: s.editor.frozenSelfMark,
+          frozenAllowUpdate: s.editor.frozenAllowUpdate,
+          frozenAutomark: s.editor.frozenFields.contains('automark'),
         );
       },
       anfrage: (s) async {
         final wantedFields = buildWantedFields(s);
         final wanted = _sessionDetailsFromFields(wantedFields);
-        final extras = _detectActiveExtras(wantedFields);
+        final extras = _detectActiveExtras(
+          wantedFields,
+          frozenSelfMark: s.editor.frozenSelfMark,
+          frozenAllowUpdate: s.editor.frozenAllowUpdate,
+          frozenAutomark: s.editor.frozenFields.contains('automark'),
+        );
         return FreigabeAnfrage(
           titel: sessionId == null
               ? 'Anwesenheitstermin anlegen?'
@@ -660,6 +690,9 @@ Future<String> writeAttendanceSession(
           wantedFields,
           activitySubnet: actSub,
           generatedPassword: genPw,
+          frozenSelfMark: s.editor.frozenSelfMark,
+          frozenAllowUpdate: s.editor.frozenAllowUpdate,
+          frozenAutomark: s.editor.frozenFields.contains('automark'),
         );
         // When Moodle generates a password, expected['passwort'] is '<erzeugt>'.
         if (genPw) {
@@ -669,6 +702,9 @@ Future<String> writeAttendanceSession(
           afterEditor.fields,
           activitySubnet: actSub,
           generatedPassword: genPw,
+          frozenSelfMark: afterEditor.frozenSelfMark,
+          frozenAllowUpdate: afterEditor.frozenAllowUpdate,
+          frozenAutomark: afterEditor.frozenFields.contains('automark'),
         );
         return Rueckprobe(
           abweichungen: [

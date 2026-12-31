@@ -852,6 +852,37 @@ void main() {
       'selbsteintragung': false,
     });
     expect(frozenErr, contains('eingefroren'));
+
+    // Reading a frozen session reports effective self-marking and frozen automark.
+    final frozenRead = jsonDecode(
+      await stand.ohneFreigabe('anwesenheit_lesen', {
+        'cmid': _cmid,
+        'termin': 10,
+      }),
+    ) as Map;
+    final frozenSession = (frozenRead['termine'] as List).single as Map;
+    expect(frozenSession['selbsteintragung'], isTrue);
+    expect(frozenSession['automatische_markierung'], 'eingefroren');
+
+    // Using a frozen session as template requires explicit automatische_markierung.
+    final tplMissing = await stand.ohneFreigabe('anwesenheit_termin_setzen', {
+      'cmid': _cmid,
+      'name': _name,
+      'vorlage_termin': 10,
+      'datum': '2027-07-01',
+    });
+    expect(tplMissing, contains('automatische_markierung'));
+
+    final tplOk = await stand.mitFreigabe('anwesenheit_termin_setzen', {
+      'cmid': _cmid,
+      'name': _name,
+      'vorlage_termin': 10,
+      'datum': '2027-07-01',
+      'automatische_markierung': 'ja',
+    }, ja: true);
+    expect(tplOk.antwort, contains('verified: true'));
+    expect(moodle.sessions[20]!.studentsCanMark, isTrue);
+    expect(moodle.sessions[20]!.automark, 1);
   });
 
   test('anwesenheit_status_setzen updates availability, setunmarked, visibility, and deletes unused status (always asks)', () async {

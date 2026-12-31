@@ -314,9 +314,14 @@ Future<String> readAttendance(
                   'qr_code': d.includeQrCode,
                   'qr_code_rotierend': d.rotateQrCode,
                   'automatische_markierung':
-                      _automarkNames[d.automark] ?? '${d.automark}',
-                  if (d.automarkCmid > 0)
+                      editor.frozenFields.contains('automark')
+                      ? 'eingefroren'
+                      : (_automarkNames[d.automark] ?? '${d.automark}'),
+                  if (!editor.frozenFields.contains('automark') &&
+                      d.automarkCmid > 0)
                     'automatische_markierung_aktivitaet': d.automarkCmid,
+                  if (editor.frozenFields.isNotEmpty)
+                    'eingefrorene_felder': [...editor.frozenFields]..sort(),
                   'standard_subnet': d.useDefaultSubnet,
                   'subnet': effectiveSubnet,
                   'ip_teilung':

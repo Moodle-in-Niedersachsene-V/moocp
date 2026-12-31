@@ -11,6 +11,7 @@ Ein **Wegwerfkennwort** ist ein Kennwort, das die Lehrkraft den Lernenden selbst
 | Kennwort eines Tests | `quizpassword`, bei einer Gruppenüberschreibung `password` |
 | Kennwort zum Beenden des Safe Exam Browser | `seb_quitpassword` |
 | Kennwort einer Lektion | `password` von `mod_lesson` |
+| Termin-Kennwort einer Anwesenheit | `studentpassword` von `mod_attendance` |
 
 **Warum das in Ordnung ist:**
 

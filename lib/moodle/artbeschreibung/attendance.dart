@@ -17,9 +17,7 @@ const attendance = Artbeschreibung(
     'grade': Einstellung.personen(
       'Ändert die Punkteinstellung der Anwesenheit.',
     ),
-    'subnet': Einstellung.gesperrt(
-      'IP-Beschränkungen werden über moocp nicht gesetzt.',
-    ),
+    'subnet': Einstellung.frei(),
   },
   muster: gemeinsameMuster,
   inhaltsfelder: {},
@@ -28,7 +26,7 @@ const attendance = Artbeschreibung(
   pflichtfeld: null,
   nurInhalte: false,
   inAktivitaetsauswahl: true,
-  wichtig: ['groupmode'],
+  wichtig: ['groupmode', 'subnet'],
   sicherungstexte: [],
   ungeleseneTexte:
       'Anwesenheitslisten, personenbezogene Einträge und deren Auswertung',
@@ -36,5 +34,5 @@ const attendance = Artbeschreibung(
       'danmarsden/moodle-mod_attendance (Commit 5cf9c60): mod_form.php, lib.php, '
       'manage.php, sessions.php, preferences.php, classes/form/addsession.php, '
       'classes/form/updatesession.php und classes/output/renderer.php. '
-      'Im Testkurs gemessen am 31.12.2026 (Anlegen, Termine und Status ändern, Rücklesen).',
+      'Im Testkurs gemessen am 31.12.2026 (Anlegen, subnet/grade, alle Terminoptionen inkl. QR/Passwort/Vorlage, Status-Optionen und Status löschen, Rücklesen).',
 );

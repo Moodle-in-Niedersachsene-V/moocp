@@ -59,6 +59,16 @@ typedef _SessionEditor = ({
   Felder fields,
   bool isGroupSession,
   List<String> activeExtras,
+  bool canSelfMark,
+  bool canCalendar,
+  bool canAbsenteeReport,
+  bool canAutomark,
+  bool hasRandomPassword,
+  Set<int> availableStatusSets,
+  Set<int> availableAutomarkCmids,
+  Set<String> frozenFields,
+  bool? frozenSelfMark,
+  bool? frozenAllowUpdate,
 });
 
 typedef _StatusEntry = ({
@@ -72,6 +82,7 @@ typedef _StatusEntry = ({
   bool availableBeforeSession,
   bool setUnmarked,
   bool visible,
+  bool deletable,
 });
 
 typedef _StatusPage = ({
@@ -268,11 +279,93 @@ class _AttendanceClient {
     final isGroup = sessionId == null
         ? wertIn(fields, 'sessiontype') == '1'
         : (knownSessions?[sessionId]?.isGroupSession ?? false);
+    final selfMarkBox = form.querySelector(
+      'input[type="checkbox"][name="studentscanmark"]',
+    );
+    final allowUpdateBox = form.querySelector(
+      'input[type="checkbox"][name="allowupdatestatus"]',
+    );
+    final frozenFields = <String>{};
+    bool? frozenSelfMark;
+    bool? frozenAllowUpdate;
+    if (sessionId != null) {
+      // Moodle's hardFreeze('automarkcmid,automark,studentscanmark,allowupdatestatus')
+      // renders frozen checkboxes as <input type="checkbox" disabled> (skipped by
+      // formularFelder) and frozen selects as plain static text (no <select>).
+      if (selfMarkBox != null && selfMarkBox.attributes.containsKey('disabled')) {
+        frozenFields.addAll(const [
+          'studentscanmark',
+          'allowupdatestatus',
+          'automark',
+          'automarkcmid',
+        ]);
+        frozenSelfMark = selfMarkBox.attributes.containsKey('checked');
+        frozenAllowUpdate =
+            allowUpdateBox?.attributes.containsKey('checked') ?? false;
+      } else if (allowUpdateBox != null &&
+          allowUpdateBox.attributes.containsKey('disabled')) {
+        frozenFields.add('allowupdatestatus');
+        frozenAllowUpdate = allowUpdateBox.attributes.containsKey('checked');
+      }
+      if (form.querySelector('select[name="automark"]') == null &&
+          (form.querySelector('#fitem_id_automark') != null ||
+              form.querySelector('input[type="hidden"][name="automark"]') !=
+                  null)) {
+        frozenFields.addAll(const ['automark', 'automarkcmid']);
+      }
+    }
+    final canSelfMark =
+        selfMarkBox != null && !selfMarkBox.attributes.containsKey('disabled');
+    final canCalendar =
+        form.querySelector('input[type="checkbox"][name="calendarevent"]') !=
+        null;
+    final canAbsenteeReport =
+        form.querySelector('input[type="checkbox"][name="absenteereport"]') !=
+        null;
+    final automarkSelect = form.querySelector('select[name="automark"]');
+    final canAutomark = automarkSelect != null;
+    final hasRandomPassword =
+        form.querySelector('input[type="checkbox"][name="randompassword"]') !=
+        null;
+    final availableStatusSets = <int>{};
+    final statusSetSelect = form.querySelector('select[name="statusset"]');
+    if (statusSetSelect != null) {
+      for (final opt in statusSetSelect.querySelectorAll('option[value]')) {
+        final v = int.tryParse(opt.attributes['value'] ?? '');
+        if (v != null && v >= 0) availableStatusSets.add(v);
+      }
+    } else {
+      final current = int.tryParse(wertIn(fields, 'statusset') ?? '0') ?? 0;
+      availableStatusSets.add(current);
+    }
+    final availableAutomarkCmids = <int>{};
+    final automarkCmidSelect = form.querySelector('select[name="automarkcmid"]');
+    if (automarkCmidSelect != null) {
+      for (final opt in automarkCmidSelect.querySelectorAll('option[value]')) {
+        final v = int.tryParse(opt.attributes['value'] ?? '');
+        if (v != null && v > 0) availableAutomarkCmids.add(v);
+      }
+    }
     return (
       action: actualAction,
       fields: fields,
       isGroupSession: isGroup,
-      activeExtras: _detectActiveExtras(fields),
+      activeExtras: _detectActiveExtras(
+        fields,
+        frozenSelfMark: frozenSelfMark,
+        frozenAllowUpdate: frozenAllowUpdate,
+        frozenAutomark: frozenFields.contains('automark'),
+      ),
+      canSelfMark: canSelfMark,
+      canCalendar: canCalendar,
+      canAbsenteeReport: canAbsenteeReport,
+      canAutomark: canAutomark,
+      hasRandomPassword: hasRandomPassword,
+      availableStatusSets: availableStatusSets,
+      availableAutomarkCmids: availableAutomarkCmids,
+      frozenFields: frozenFields,
+      frozenSelfMark: frozenSelfMark,
+      frozenAllowUpdate: frozenAllowUpdate,
     );
   }
 
@@ -434,6 +527,7 @@ class _AttendanceClient {
           false;
 
       var visible = true;
+      var deletable = false;
       for (final link in row.querySelectorAll('a[href]')) {
         final path = response.moodlePfadVon(link.attributes['href'] ?? '');
         if (path == null) continue;
@@ -443,8 +537,9 @@ class _AttendanceClient {
           continue;
         }
         final action = uri!.queryParameters['action'];
-        if (action == '4') visible = false;
-        if (action == '3') visible = true;
+        if (action == '$attendanceStatusActionDelete') deletable = true;
+        if (action == '$attendanceStatusActionShow') visible = false;
+        if (action == '$attendanceStatusActionHide') visible = true;
       }
 
       statuses.add((
@@ -458,6 +553,7 @@ class _AttendanceClient {
         availableBeforeSession: availableBefore,
         setUnmarked: setUnmarked,
         visible: visible,
+        deletable: deletable,
       ));
     }
     return (
@@ -506,11 +602,18 @@ double _parseGrade(String raw) {
       (throw MoodleFehler('Ungültiger Punktewert im Statusformular: „$raw“.'));
 }
 
-List<String> _detectActiveExtras(Felder fields) {
+List<String> _detectActiveExtras(
+  Felder fields, {
+  bool? frozenSelfMark,
+  bool? frozenAllowUpdate,
+  bool frozenAutomark = false,
+}) {
   final extras = <String>[];
   bool isOn(String key) => wertIn(fields, key) == '1';
-  if (isOn('studentscanmark')) extras.add('Selbsteintragung der Lernenden');
-  if (isOn('allowupdatestatus')) {
+  if (frozenSelfMark ?? isOn('studentscanmark')) {
+    extras.add('Selbsteintragung der Lernenden');
+  }
+  if (frozenAllowUpdate ?? isOn('allowupdatestatus')) {
     extras.add('Nachträgliche Änderung durch Lernende');
   }
   if (isOn('autoassignstatus')) extras.add('Automatische Statuszuweisung');
@@ -521,7 +624,9 @@ List<String> _detectActiveExtras(Felder fields) {
   if (isOn('includeqrcode')) extras.add('QR-Code');
   if (isOn('rotateqrcode')) extras.add('Rotierender QR-Code');
   final automark = wertIn(fields, 'automark');
-  if (automark != null && automark.isNotEmpty && automark != '0') {
+  if (frozenAutomark) {
+    extras.add('Automatische Markierung (eingefroren)');
+  } else if (automark != null && automark.isNotEmpty && automark != '0') {
     extras.add('Automatische Markierung');
   }
   if ((wertIn(fields, 'subnet') ?? '').trim().isNotEmpty) {

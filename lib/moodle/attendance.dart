@@ -108,19 +108,7 @@ String _formatGrade(double value) {
   return two.replaceFirst(RegExp(r'0+$'), '').replaceFirst(RegExp(r'\.$'), '');
 }
 
-double _validateGrade(Object? raw, String fieldName) {
-  final double value;
-  if (raw is num) {
-    value = raw.toDouble();
-  } else if (raw is String) {
-    final parsed = double.tryParse(raw.replaceAll(',', '.').trim());
-    if (parsed == null) {
-      throw MoodleFehler('$fieldName muss eine Zahl sein.');
-    }
-    value = parsed;
-  } else {
-    throw MoodleFehler('$fieldName muss eine Zahl sein.');
-  }
+double _validateGrade(double value, String fieldName) {
   if (value.isNaN || value.isInfinite || value < 0 || value > 999) {
     throw MoodleFehler('$fieldName muss zwischen 0 und 999 liegen.');
   }
@@ -178,9 +166,10 @@ Future<String> readAttendance(
             'datum_anzeige': s.dateLabel,
             'zeit_anzeige': s.timeLabel,
             'gruppentermin': s.isGroupSession,
-            'beschreibung': editor == null
-                ? (html.parseFragment(s.descriptionHtml).text ?? '').trim()
-                : _sessionDetailsFromFields(editor.fields).beschreibung,
+            if (editor == null)
+              'beschreibung_text': (html.parseFragment(s.descriptionHtml).text ?? '').trim()
+            else
+              'beschreibung': _sessionDetailsFromFields(editor.fields).beschreibung,
             if (editor != null) ...() {
               final details = _sessionDetailsFromFields(editor.fields);
               return {
@@ -406,6 +395,12 @@ Future<String> writeAttendanceSession(
             await kursBezeichnung(moodle, s.settings.kurs!),
             'Anwesenheit „${s.settings.name}“ (cmid $cmid)',
             if (sessionId != null) 'Termin Nr. $sessionId',
+            if (sessionId != null)
+              () {
+                final old = _sessionDetailsFromFields(s.editor.fields);
+                return 'Bisher: ${old.datum}, ${old.beginn}–${old.ende}, '
+                    'Beschreibung: ${(html.parseFragment(old.beschreibung).text ?? '').trim()}';
+              }(),
             'Datum: ${wanted.datum}, ${wanted.beginn}–${wanted.ende} (${wanted.dauerMinuten} Min.)',
             if (description != null)
               'Beschreibung: ${(html.parseFragment(description).text ?? '').trim()}',
@@ -453,7 +448,11 @@ Future<String> writeAttendanceSession(
         } else {
           targetId = sessionId;
           if (!after.containsKey(targetId)) {
-            return const Rueckprobe(abweichungen: ['Termin fehlt in der Liste']);
+            return const Rueckprobe(
+              abweichungen: [
+                'Termin fehlt in der Liste (liegt er vor dem Kursbeginn, blendet Moodle ihn aus)',
+              ],
+            );
           }
         }
         savedSessionId = targetId;
@@ -468,6 +467,9 @@ Future<String> writeAttendanceSession(
           abweichungen: [
             for (final entry in expected.entries)
               if (actual[entry.key] != entry.value) 'Termin $targetId: ${entry.key}',
+          ],
+          nichtGeprueft: [
+            if (preservedExtras.isNotEmpty) 'Einzelwerte der vorhandenen Zusatzoptionen',
           ],
         );
       },
@@ -535,7 +537,7 @@ Future<String> writeAttendanceStatuses(
       _validateStatusText(u.description!, name: 'beschreibung', maxLen: 30);
     }
     if (u.grade != null) {
-      _validateGrade(u.grade, 'punkte');
+      _validateGrade(u.grade!, 'punkte');
     }
     updateMap[u.id] = u;
   }
@@ -672,7 +674,11 @@ Future<String> writeAttendanceStatuses(
       },
       zielstand: (s) => expectedUpdatedMap(s.page.statuses),
       anfrage: (s) async {
-        final requiresAlways = updateMap.isNotEmpty && !s.untouched;
+        final highest = s.page.statuses
+            .where((st) => st.visible)
+            .fold(0.0, (max, st) => st.grade > max ? st.grade : max);
+        final raisesMaximum = add != null && add.grade > highest;
+        final requiresAlways = (updateMap.isNotEmpty || raisesMaximum) && !s.untouched;
         final byId = {for (final st in s.page.statuses) st.id: st};
         return FreigabeAnfrage(
           titel: updateMap.isNotEmpty
@@ -693,6 +699,8 @@ Future<String> writeAttendanceStatuses(
                     '(${(u.description ?? old.description).trim()}, '
                     '${_formatGrade(u.grade ?? old.grade)} Pkt.)';
               }(),
+            if (raisesMaximum)
+              'Warnung: Der neue Status hat mehr Punkte als alle bisherigen. Das verändert rückwirkend die Prozentwerte bereits erfasster Termine.',
             if (add != null)
               'Hinzufügen: ${add.acronym.trim()} (${add.description.trim()}, ${_formatGrade(add.grade)} Pkt.)',
           ],

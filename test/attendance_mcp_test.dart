@@ -361,8 +361,8 @@ class _AttendanceDouble extends MoodleDoppel {
 
   String _preferencesPage() =>
       '<select name="jump">'
-      '<option value="$basis$attendancePreferencesPath?id=$_cmid&amp;statusset=0" selected>Statussatz 1</option>'
-      '<option value="$basis$attendancePreferencesPath?id=$_cmid&amp;statusset=1">Neuer Statussatz</option>'
+      '<option value="$attendancePreferencesPath?id=$_cmid&amp;statusset=0" selected>Statussatz 1</option>'
+      '<option value="$attendancePreferencesPath?id=$_cmid&amp;statusset=1">Neuer Statussatz</option>'
       '</select>'
       '<form id="preferencesform" method="post" action="$basis$attendancePreferencesPath">'
       '<table><tbody>'

@@ -72,7 +72,6 @@ typedef _StatusEntry = ({
   bool availableBeforeSession,
   bool setUnmarked,
   bool visible,
-  bool hasLogs,
 });
 
 typedef _StatusPage = ({
@@ -92,9 +91,9 @@ class _AttendanceClient {
   Uri _uri(String path, Map<String, String> params) =>
       Uri(path: path, queryParameters: params);
 
-  Uri manageUri({bool all = true}) => _uri(attendanceManagePath, {
+  Uri manageUri() => _uri(attendanceManagePath, {
     'id': '$cmid',
-    if (all) 'view': '$attendanceViewAll',
+    'view': '$attendanceViewAll',
   });
 
   Uri sessionFormUri({int? sessionId}) => _uri(attendanceSessionsPath, {
@@ -360,7 +359,11 @@ class _AttendanceClient {
         expectedStatusSet;
     final offeredSets = <int>{};
     for (final option in doc.querySelectorAll('select option[value]')) {
-      final path = response.moodlePfadVon(option.attributes['value'] ?? '');
+      // url_select values are local to wwwroot, also below a subfolder.
+      final value = option.attributes['value'] ?? '';
+      final path = value.startsWith(attendancePreferencesPath)
+          ? value
+          : response.moodlePfadVon(value);
       if (path == null) continue;
       final uri = Uri.tryParse(path);
       if (uri?.path == attendancePreferencesPath &&
@@ -431,7 +434,6 @@ class _AttendanceClient {
           false;
 
       var visible = true;
-      var hasDeleteLink = false;
       for (final link in row.querySelectorAll('a[href]')) {
         final path = response.moodlePfadVon(link.attributes['href'] ?? '');
         if (path == null) continue;
@@ -443,7 +445,6 @@ class _AttendanceClient {
         final action = uri!.queryParameters['action'];
         if (action == '4') visible = false;
         if (action == '3') visible = true;
-        if (action == '2') hasDeleteLink = true;
       }
 
       statuses.add((
@@ -457,7 +458,6 @@ class _AttendanceClient {
         availableBeforeSession: availableBefore,
         setUnmarked: setUnmarked,
         visible: visible,
-        hasLogs: !hasDeleteLink,
       ));
     }
     return (
@@ -483,7 +483,8 @@ class _AttendanceClient {
     }
     if (response.status == 200) {
       final doc = html.parse(response.text);
-      if (doc.querySelector('.notifyproblem, .alert-danger') != null) {
+      final main = doc.querySelector('[role="main"]') ?? doc.body;
+      if (main?.querySelector('.notifyproblem, .alert-danger') != null) {
         throw FormularAbgelehnt(
           'Moodle hat die Statusänderung abgelehnt. Angaben (Kürzel, Beschreibung, Punkte) prüfen.',
         );

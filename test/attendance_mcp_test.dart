@@ -798,6 +798,24 @@ void main() {
     expect(rotConflict, contains('qr_code_rotierend'));
   });
 
+  test('anwesenheit_termin_setzen rejects implicit password override when existing session has rotateqrcode', () async {
+    final moodle = _AttendanceDouble();
+    moodle.sessions[10]!
+      ..studentsCanMark = true
+      ..rotateQrCode = true
+      ..studentPassword = 'rotpw10';
+    final stand = await SchreibPruefstand.starten(moodle);
+    addTearDown(stand.stoppen);
+
+    final err = await stand.ohneFreigabe('anwesenheit_termin_setzen', {
+      'cmid': _cmid,
+      'name': _name,
+      'termin': 10,
+      'passwort': 'festes-pw',
+    });
+    expect(err, contains('qr_code_rotierend: false'));
+  });
+
   test('anwesenheit_status_setzen updates availability, setunmarked, visibility, and deletes unused status (always asks)', () async {
     final moodle = _AttendanceDouble();
     final stand = await SchreibPruefstand.starten(moodle, stufe: Bestaetigungen.keine);

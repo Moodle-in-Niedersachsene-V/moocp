@@ -276,7 +276,7 @@ Future<String> readAttendance(
     if (activitySubnet.isNotEmpty) 'subnet': activitySubnet,
     if (groupMode == 1)
       'hinweis':
-          'Getrennte Gruppen aktiv: Neue Termine werden über moocp abgelehnt (nur gemeinsame Termine).',
+          'Getrennte Gruppen aktiv: Neue Termine brauchen gruppen (Gruppennummern aus gruppierungen_lesen).',
     'termine': [
       for (final s in sessions.values)
         if (sessionId == null || s.id == sessionId)
@@ -285,6 +285,8 @@ Future<String> readAttendance(
             'datum_anzeige': s.dateLabel,
             'zeit_anzeige': s.timeLabel,
             'gruppentermin': s.isGroupSession,
+            if (s.groupId != null && s.groupId! > 0) 'gruppe': s.groupId,
+            if (!s.editable) 'bearbeitbar': false,
             if (editor == null)
               'beschreibung_text':
                   (html.parseFragment(s.descriptionHtml).text ?? '').trim()

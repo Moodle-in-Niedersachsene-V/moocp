@@ -7,6 +7,7 @@ Future<String> writeAttendanceSession(
   required String name,
   int? sessionId,
   int? templateSessionId,
+  List<int>? groupIds,
   String? date,
   String? startTime,
   int? durationMinutes,
@@ -17,6 +18,31 @@ Future<String> writeAttendanceSession(
     throw MoodleFehler(
       'vorlage_termin lässt sich nur beim Anlegen eines neuen Termins angeben (nicht zusammen mit termin).',
     );
+  }
+  if (sessionId != null && groupIds != null) {
+    throw MoodleFehler(
+      'gruppen lässt sich nur beim Anlegen neuer Termine angeben; die Gruppe eines bestehenden Termins ist in Moodle fest.',
+    );
+  }
+  final List<int>? normalizedGroups;
+  if (groupIds != null) {
+    if (groupIds.isEmpty) {
+      throw MoodleFehler(
+        'gruppen muss mindestens eine positive Gruppennummer enthalten (oder weglassen für einen gemeinsamen Termin).',
+      );
+    }
+    final seenGroups = <int>{};
+    for (final gid in groupIds) {
+      if (gid < 1) {
+        throw MoodleFehler('Jede Gruppennummer in gruppen muss positiv sein.');
+      }
+      if (!seenGroups.add(gid)) {
+        throw MoodleFehler('Gruppe $gid darf in gruppen nur einmal stehen.');
+      }
+    }
+    normalizedGroups = List.unmodifiable(groupIds);
+  } else {
+    normalizedGroups = null;
   }
   if (sessionId == null && date == null) {
     throw MoodleFehler('Ein neuer Termin braucht datum (JJJJ-MM-TT).');
@@ -131,10 +157,17 @@ Future<String> writeAttendanceSession(
     final settings = await client.settings();
     final groupMode =
         int.tryParse(wertIn(settings.felder, 'groupmode') ?? '0') ?? 0;
-    if (sessionId == null && groupMode == 1) {
-      throw MoodleFehler(
-        'Die Anwesenheit steht auf „Getrennte Gruppen“. moocp legt nur gemeinsame Termine an.',
-      );
+    if (sessionId == null) {
+      if (groupMode == 0 && normalizedGroups != null) {
+        throw MoodleFehler(
+          'Die Anwesenheit steht auf „Keine Gruppen“. Gruppentermine sind nur im Modus „Getrennte Gruppen“ oder „Sichtbare Gruppen“ möglich.',
+        );
+      }
+      if (groupMode == 1 && normalizedGroups == null) {
+        throw MoodleFehler(
+          'Die Anwesenheit steht auf „Getrennte Gruppen“. Bitte gruppen (Gruppennummern aus gruppierungen_lesen) angeben.',
+        );
+      }
     }
     final sessions = await client.listSessions();
     if (sessionId != null) {
@@ -144,9 +177,9 @@ Future<String> writeAttendanceSession(
           'Termin $sessionId steht nicht in der Terminliste von cmid $cmid.',
         );
       }
-      if (summary.isGroupSession) {
+      if (!summary.editable) {
         throw MoodleFehler(
-          'Termin $sessionId ist ein Gruppentermin oder in Moodle nicht bearbeitbar. moocp ändert nur gemeinsame Termine.',
+          'Termin $sessionId ist in Moodle nicht bearbeitbar (z. B. Gruppe gelöscht).',
         );
       }
     }
@@ -158,6 +191,11 @@ Future<String> writeAttendanceSession(
           'Vorlagetermin $templateSessionId steht nicht in der Terminliste von cmid $cmid.',
         );
       }
+      if (!templateSummary.editable) {
+        throw MoodleFehler(
+          'Vorlagetermin $templateSessionId ist in Moodle nicht lesbar (z. B. Gruppe gelöscht).',
+        );
+      }
       templateEditor = await client.loadSessionForm(
         sessionId: templateSessionId,
         knownSessions: sessions,
@@ -167,9 +205,6 @@ Future<String> writeAttendanceSession(
       sessionId: sessionId,
       knownSessions: sessions,
     );
-    if (editor.isGroupSession) {
-      throw MoodleFehler('moocp legt und ändert nur gemeinsame Termine.');
-    }
     return (
       settings: settings,
       sessions: sessions,
@@ -206,11 +241,11 @@ Future<String> writeAttendanceSession(
     }
 
     if (sessionId == null) {
-      // Single common session; clear series controls.
-      setze(fields, 'sessiontype', '0');
+      // Single date (no series); common or group session(s).
       fields.removeWhere(
         (f) => const {
           'addmultiply',
+          'groups[]',
           'sdays[Mon]',
           'sdays[Tue]',
           'sdays[Wed]',
@@ -220,6 +255,24 @@ Future<String> writeAttendanceSession(
           'sdays[Sun]',
         }.contains(f.key),
       );
+      if (normalizedGroups != null) {
+        for (final gid in normalizedGroups) {
+          if (!editor.availableGroups.contains(gid)) {
+            final offered = editor.availableGroups.isEmpty
+                ? 'keine'
+                : ([...editor.availableGroups]..sort()).join(', ');
+            throw MoodleFehler(
+              'Gruppe $gid steht im Terminformular nicht zur Auswahl (verfügbar: $offered).',
+            );
+          }
+        }
+        setze(fields, 'sessiontype', '1');
+        for (final gid in normalizedGroups) {
+          fields.add(MapEntry('groups[]', '$gid'));
+        }
+      } else {
+        setze(fields, 'sessiontype', '0');
+      }
     }
 
     // Starting values for options:
@@ -528,8 +581,8 @@ Future<String> writeAttendanceSession(
     };
   }
 
-  int? savedSessionId = sessionId;
-  String? generatedPasswordValue;
+  List<int> savedSessionIds = [?sessionId];
+  final generatedPasswords = <int, String>{};
 
   final result = await schreibvorgang(
     moodle,
@@ -609,7 +662,12 @@ Future<String> writeAttendanceSession(
             'Anwesenheit „${s.settings.name}“ (cmid $cmid)',
             if (templateSessionId != null)
               'Vorlage: Termin Nr. $templateSessionId',
-            if (sessionId != null) 'Termin Nr. $sessionId',
+            if (normalizedGroups != null)
+              'Gruppentermine für Gruppe(n): ${normalizedGroups.join(', ')} (${normalizedGroups.length} ${normalizedGroups.length == 1 ? 'Termin' : 'Termine'})',
+            if (sessionId != null)
+              s.sessions[sessionId]!.isGroupSession
+                  ? 'Gruppentermin Nr. $sessionId${s.sessions[sessionId]!.groupId != null ? ' (Gruppe Nr. ${s.sessions[sessionId]!.groupId})' : ''}'
+                  : 'Termin Nr. $sessionId',
             if (sessionId != null)
               () {
                 final old = _sessionDetailsFromFields(s.editor.fields);
@@ -624,7 +682,9 @@ Future<String> writeAttendanceSession(
             if (wanted.beschreibung.trim().isNotEmpty)
               'Beschreibung: ${(html.parseFragment(wanted.beschreibung).text ?? '').trim()}',
             if (extras.isEmpty)
-              'Gemeinsamer Termin ohne Selbsteintragung, Passwort, QR-Code, automatische Markierung und IP-Bereich.'
+              normalizedGroups != null
+                  ? 'Gruppentermin ohne Selbsteintragung, Passwort, QR-Code, automatische Markierung und IP-Bereich.'
+                  : 'Gemeinsamer Termin ohne Selbsteintragung, Passwort, QR-Code, automatische Markierung und IP-Bereich.'
             else
               'Optionen: ${extras.join(', ')}.',
             if (wanted.studentPassword.isNotEmpty)
@@ -656,78 +716,99 @@ Future<String> writeAttendanceSession(
       ],
       pruefen: (s) async {
         final after = await client.listSessions();
-        final int targetId;
+        final List<int> targetIds;
+        final deviations = <String>[];
         if (sessionId == null) {
+          final expectedCount = normalizedGroups?.length ?? 1;
           final newIds = after.keys
               .where((id) => !s.sessions.containsKey(id))
-              .toList();
-          if (newIds.length != 1) {
+              .toList()
+            ..sort();
+          if (newIds.length != expectedCount) {
             throw MoodleFehler(
-              'Neuer Termin nicht eindeutig gefunden (${newIds.length} neue Nummern).',
+              'Neue Termine nicht eindeutig gefunden (erwartet: $expectedCount, gefunden: ${newIds.length}).',
             );
           }
-          targetId = newIds.single;
+          if (normalizedGroups != null) {
+            final actualGroups = {
+              for (final id in newIds)
+                if (after[id]?.groupId != null) after[id]!.groupId!,
+            };
+            if (actualGroups.length != normalizedGroups.length ||
+                !normalizedGroups.every(actualGroups.contains)) {
+              deviations.add(
+                'Gruppenzuordnung weicht ab (erwartet: ${normalizedGroups.join(', ')})',
+              );
+            }
+          }
+          targetIds = newIds;
         } else {
-          targetId = sessionId;
-          if (!after.containsKey(targetId)) {
+          if (!after.containsKey(sessionId)) {
             return const Rueckprobe(
               abweichungen: [
                 'Termin fehlt in der Liste (liegt er vor dem Kursbeginn, blendet Moodle ihn aus)',
               ],
             );
           }
+          targetIds = [sessionId];
         }
-        savedSessionId = targetId;
-        final afterEditor = await client.loadSessionForm(
-          sessionId: targetId,
-          knownSessions: after,
-        );
+        savedSessionIds = targetIds;
         final actSub = (wertIn(s.settings.felder, 'subnet') ?? '').trim();
         final wantedFields = buildWantedFields(s);
         final wantedDetails = _sessionDetailsFromFields(wantedFields);
         final genPw = wantedDetails.randomPassword || wantedDetails.rotateQrCode;
-        final afterDetails = _sessionDetailsFromFields(afterEditor.fields);
-        if (genPw && afterDetails.studentPassword.isNotEmpty) {
-          generatedPasswordValue = afterDetails.studentPassword;
+        for (final targetId in targetIds) {
+          final afterEditor = await client.loadSessionForm(
+            sessionId: targetId,
+            knownSessions: after,
+          );
+          final afterDetails = _sessionDetailsFromFields(afterEditor.fields);
+          if (genPw && afterDetails.studentPassword.isNotEmpty) {
+            generatedPasswords[targetId] = afterDetails.studentPassword;
+          }
+          final expected = stableSession(
+            wantedFields,
+            activitySubnet: actSub,
+            generatedPassword: genPw,
+            canAbsenteeReport: afterEditor.canAbsenteeReport,
+            frozenSelfMark: s.editor.frozenSelfMark,
+            frozenAllowUpdate: s.editor.frozenAllowUpdate,
+            frozenAutomark: s.editor.frozenFields.contains('automark'),
+          );
+          if (genPw) {
+            expected['passwort'] = '<erzeugt>';
+          }
+          final actual = stableSession(
+            afterEditor.fields,
+            activitySubnet: actSub,
+            generatedPassword: genPw,
+            canAbsenteeReport: afterEditor.canAbsenteeReport,
+            frozenSelfMark: afterEditor.frozenSelfMark,
+            frozenAllowUpdate: afterEditor.frozenAllowUpdate,
+            frozenAutomark: afterEditor.frozenFields.contains('automark'),
+          );
+          for (final entry in expected.entries) {
+            if (actual[entry.key] != entry.value) {
+              deviations.add('Termin $targetId: ${entry.key}');
+            }
+          }
         }
-        final expected = stableSession(
-          wantedFields,
-          activitySubnet: actSub,
-          generatedPassword: genPw,
-          canAbsenteeReport: afterEditor.canAbsenteeReport,
-          frozenSelfMark: s.editor.frozenSelfMark,
-          frozenAllowUpdate: s.editor.frozenAllowUpdate,
-          frozenAutomark: s.editor.frozenFields.contains('automark'),
-        );
-        // When Moodle generates a password, expected['passwort'] is '<erzeugt>'.
-        if (genPw) {
-          expected['passwort'] = '<erzeugt>';
-        }
-        final actual = stableSession(
-          afterEditor.fields,
-          activitySubnet: actSub,
-          generatedPassword: genPw,
-          canAbsenteeReport: afterEditor.canAbsenteeReport,
-          frozenSelfMark: afterEditor.frozenSelfMark,
-          frozenAllowUpdate: afterEditor.frozenAllowUpdate,
-          frozenAutomark: afterEditor.frozenFields.contains('automark'),
-        );
-        return Rueckprobe(
-          abweichungen: [
-            for (final entry in expected.entries)
-              if (actual[entry.key] != entry.value)
-                'Termin $targetId: ${entry.key}',
-          ],
-        );
+        return Rueckprobe(abweichungen: deviations);
       },
       meldung: (s, ok) {
         if (!ok) {
           return 'Terminänderung in „${s.settings.name}“ weicht vom Auftrag ab.';
         }
-        final pwNote = generatedPasswordValue == null
+        if (savedSessionIds.length == 1) {
+          final id = savedSessionIds.single;
+          final pw = generatedPasswords[id];
+          final pwNote = pw == null ? '' : ' Erzeugtes Passwort: $pw.';
+          return 'Termin Nr. $id in „${s.settings.name}“ gespeichert.$pwNote';
+        }
+        final pwNote = generatedPasswords.isEmpty
             ? ''
-            : ' Erzeugtes Passwort: $generatedPasswordValue.';
-        return 'Termin Nr. $savedSessionId in „${s.settings.name}“ gespeichert.$pwNote';
+            : ' Erzeugte Passwörter: ${generatedPasswords.entries.map((e) => 'Nr. ${e.key}=${e.value}').join(', ')}.';
+        return '${savedSessionIds.length} Gruppentermine (Nr. ${savedSessionIds.join(', ')}) in „${s.settings.name}“ gespeichert.$pwNote';
       },
     ),
   );

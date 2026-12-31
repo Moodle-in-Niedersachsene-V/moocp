@@ -4540,7 +4540,7 @@
       },
       {
         "name": "anwesenheit_termin_setzen",
-        "description": "Legt einen einzelnen gemeinsamen Termin an (wenn termin fehlt; braucht datum, sowie beginn und dauer_minuten oder vorlage_termin) oder ändert einen vorhandenen gemeinsamen Termin (wenn termin angegeben ist). Mit vorlage_termin übernimmt ein neuer Termin Uhrzeit, Dauer, Beschreibung und alle Optionen eines vorhandenen Termins derselben Aktivität; zusätzlich angegebene Parameter überschreiben die Vorlage. Alle Moodle-Terminoptionen sind setzbar (Kalender, Abwesenheitsbericht, Statussatz, Selbsteintragung, Statusänderung, Vorlauf, automatische Zuweisung, Passwort als Wegwerfkennwort, Zufallspasswort, QR-Code, rotierender QR-Code, automatische Markierung, IP-Bereich, IP-Teilung). Ohne Angabe bleiben Zusatzoptionen bei neuen Terminen aus (Kalender/Abwesenheitsbericht auf Moodle-Vorgabe) und bei bestehenden Terminen unverändert. Keine Serien, kein Löschen, keine Gruppentermine (bei getrennten Gruppen abgelehnt). verified stammt aus der Rückleseprobe.",
+        "description": "Legt einen gemeinsamen Termin oder Gruppentermine an (wenn termin fehlt; braucht datum, sowie beginn und dauer_minuten oder vorlage_termin; bei getrennten Gruppen zusätzlich gruppen mit Gruppennummern aus gruppierungen_lesen) oder ändert einen vorhandenen gemeinsamen oder Gruppentermin (wenn termin angegeben ist). Mit vorlage_termin übernimmt ein neuer Termin Uhrzeit, Dauer, Beschreibung und alle Optionen eines vorhandenen Termins derselben Aktivität; zusätzlich angegebene Parameter überschreiben die Vorlage. Alle Moodle-Terminoptionen sind setzbar (Kalender, Abwesenheitsbericht, Statussatz, Selbsteintragung, Statusänderung, Vorlauf, automatische Zuweisung, Passwort als Wegwerfkennwort, Zufallspasswort, QR-Code, rotierender QR-Code, automatische Markierung, IP-Bereich, IP-Teilung). Ohne Angabe bleiben Zusatzoptionen bei neuen Terminen aus (Kalender/Abwesenheitsbericht auf Moodle-Vorgabe) und bei bestehenden Terminen unverändert. Keine Terminserien (Moodle bietet danach keine gemeinsame Serienbearbeitung) und kein Termin-Löschen. verified stammt aus der Rückleseprobe.",
         "inputSchema": {
           "type": "object",
           "properties": {
@@ -4559,6 +4559,14 @@
             "vorlage_termin": {
               "description": "Vorhandene Terminnummer derselben Anwesenheit als Vorlage für einen neuen Termin (nicht mit termin kombinierbar)",
               "type": "integer"
+            },
+            "gruppen": {
+              "description": "Gruppennummern für Gruppentermine (nur beim Anlegen im Modus „Getrennte Gruppen“ oder „Sichtbare Gruppen“; erzeugt je Gruppe einen Termin)",
+              "type": "array",
+              "items": {
+                "description": "Gruppennummer (groupid) aus gruppierungen_lesen",
+                "type": "integer"
+              }
             },
             "datum": {
               "description": "Datum im Format JJJJ-MM-TT",

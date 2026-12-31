@@ -1,4 +1,4 @@
-# Buch, Fortschrittsliste, Befragung, Wiki, Board, Kanban, Bewertungsschema
+# Buch, Fortschrittsliste, Befragung, Wiki, Board, Kanban, Bewertungsschema, Kialo
 
 Typen mit eigenen Werkzeugen, weil ihr Inhalt nicht im Bearbeitungsformular steht. Ihre Einstellungen gehen wie bei jeder Aktivität über `aktivitaet_lesen` und `aendern` (`references/bearbeiten.md`).
 
@@ -207,3 +207,16 @@ Die Optionen sind fachliche Entscheidungen und gehören in den Plan wie die Krit
 **Vor dem Ändern einer Definition, die schon benutzt wird, fragen.** Eine
 geänderte Rubrik verschiebt die Bedeutung bereits vergebener Bewertungen. Die
 ausgefüllten Raster einzelner Personen liest die App nie.
+
+## Kialo Diskussion (mod_kialo): die Lehrkraft durch das Anlegen führen
+
+Anlegen kann die App eine Kialo-Diskussion nicht: Die Diskussion wird in einem Fenster von Kialo gewählt, das in Moodle eingebettet ist. Nur die Adresse einer Diskussion einzutragen reicht nicht, Moodle speichert das ohne Meldung und Lernende bekommen beim Öffnen einen Fehler von Kialo (auf der Testinstanz gemessen, Dezember 2026). Deshalb ist das eine Übergabe, bei der du die Lehrkraft durchführst, und kein Lückenbefund. Du öffnest Kialo nicht selbst, weder im Browser noch per Abruf.
+
+1. **Plan.** Schlag Name, These, Abschnitt und Kleingruppen (keine oder die Gruppen aus Moodle) mit Grund vor und warte auf das Ja.
+2. **Link zum Anlegeformular.** `<Moodle-Adresse>/course/modedit.php?add=kialo&course=<Kurs-ID>&section=<Abschnittsnummer>` — die Nummer des Abschnitts aus `kurs_uebersicht`, nicht seine id. Die Moodle-Adresse nimmst du aus einem Link, den die Lehrkraft genannt hat, sonst fragst du nach dem Kurslink. Meldet Moodle beim Öffnen einen Fehler, ist Kialo dort nicht eingerichtet.
+3. **Schritt für Schritt.** Name eintragen, „Diskussion auswählen“, dann eine vorhandene Diskussion wählen oder mit „New“ eine neue mit Name und These anlegen, „Select Discussion“, Kleingruppen festlegen und speichern. Zur Auswahl stehen die Diskussionen, bei denen das Konto Admin-Rechte hat, auch solche aus anderen Kursen. Vor dem Speichern stellt die Lehrkraft die **Verfügbarkeit auf verborgen**: Das Formular steht sonst auf sichtbar. Gib ihr Name und These zum Kopieren.
+4. **Diskussion einrichten.** Lies den Kurs mit `kurs_uebersicht`, prüf, dass die Aktivität da und verborgen ist, und gib den Link `<Moodle-Adresse>/mod/kialo/view.php?id=<cmid>`. Er öffnet die Diskussion; die Einstellungen darin nimmt die Lehrkraft vor. Nenne keine Schalter oder Menüpunkte von Kialo, die du nicht sicher kennst, sondern frag, was sie sieht.
+5. **Abschluss.** Umbenennen (`aendern`), Sichtbarkeit, Verschieben und Löschen gehen mit den üblichen Werkzeugen (auf der Testinstanz gemessen, Dezember 2026). Duplizieren ist für Kialo nicht gemessen.
+
+Führe in kleinen Schritten und warte jeweils, bis die Lehrkraft so weit ist: Eine lange Anleitung auf einmal erspart ihr wenig.
+

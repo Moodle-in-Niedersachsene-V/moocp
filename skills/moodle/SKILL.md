@@ -740,6 +740,8 @@ Aufrufe), Statussätze pflegst du mit `anwesenheit_status_setzen`
 (`references/bearbeiten.md`). Anwesenheitslisten, personenbezogene Einträge und
 Auswertungen bleiben in Moodle.
 
+**Kialo Diskussion** (`kialo`) legt die Lehrkraft in Moodle an, und du führst sie dabei: mit dem Link zum Anlegeformular und zur fertigen Diskussion. Lies vorher den Abschnitt „Kialo Diskussion“ in `references/aktivitaeten.md`.
+
 *Lesen* geht bei allen Typen. Für externes Tool und die übrigen Arten, die moocp nicht kennt, ändert `aendern` genau den Namen und den Gruppenmodus (`{"name": "…"}`, `{"groupmode": "Getrennte Gruppen"}`; auch „Keine Gruppen“, „Sichtbare Gruppen“), ohne das Formular zu speichern. Von den übrigen Feldern nennt `aktivitaet_lesen` nur die Beschriftung: Die ändert die Lehrkraft in Moodle unter „Einstellungen“ der Aktivität. Anlegen geht nicht („Typ … kann die App nicht anlegen"). Das ist eine **Lücke** (Abschnitt „Was der Skill nicht kann"). Offen bleiben die **Kursrahmen-Aktionen**: Ein von Hand angelegtes externes Tool darf verborgen, verschoben, dupliziert und gelöscht werden — sie sind typunabhängig. Nicht so die **Fragensammlung** (`qbank`): Sie steht nicht in der Kursstruktur, deshalb geht von diesen vieren nur `loeschen`; das fragt auf jeder Stufe, die Lehrkraft hakt jede Kategorie einzeln ab, und die App sichert vorher alle Fragen als XML (verborgene Fragen nie darin). Liste vor dem Aufruf jede Kategorie mit Fragenzahl im Chat auf und warte auf ein ausdrückliches Ja. Moodle legt sie außerdem immer im allgemeinen Abschnitt an, einerlei welchen du angibst.
 
 ### Einrückung auf der Kursseite

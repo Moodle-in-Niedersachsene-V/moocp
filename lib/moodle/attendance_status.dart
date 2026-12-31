@@ -285,7 +285,7 @@ Future<String> writeAttendanceStatuses(
         MapEntry('studentavailability[${st.id}]', avail.studentAvailability),
       );
       if (beforeSess) {
-        fields.add(MapEntry('availablebeforesession[${st.id}]', '1'));
+        fields.add(MapEntry('availablebeforesession[${st.id}]', 'on'));
       }
       if (unmarked) {
         fields.add(MapEntry('setunmarked', '${st.id}'));
@@ -437,28 +437,22 @@ Future<String> writeAttendanceStatuses(
       },
       aktionen: (s) {
         final visChanges = visibilityChanges(s.page);
-        final hasFormSave = needsFormSave(s.page);
+        final byId = {for (final st in s.page.statuses) st.id: st};
+        // Moodle's ACTION_HIDE/ACTION_SHOW calls attendance_update_status with
+        // default availablebeforesession=false and setunmarked=false, resetting
+        // both fields. Run visibility toggles BEFORE ACTION_SAVE, and also run
+        // ACTION_SAVE whenever a toggled status had either flag set.
+        final visResetsFlags = visChanges.any((v) {
+          final st = byId[v.id]!;
+          return st.availableBeforeSession || st.setUnmarked;
+        });
+        final hasFormSave = needsFormSave(s.page) || visResetsFlags;
         var needReload = false;
         Future<_StatusPage> currentPage() async => needReload
             ? client.loadStatuses(statusSet: s.page.statusSet)
             : s.page;
 
         return [
-          if (hasFormSave)
-            Schreibaktion('Status aktualisieren', () async {
-              final page = await currentPage();
-              final caller = _AttendanceCaller(
-                moodle,
-                cmid,
-                statusSet: page.statusSet,
-                allowedStatusIds: page.statuses.map((st) => st.id).toSet(),
-              );
-              final fields = buildSaveFields(page);
-              needReload = true;
-              return () async => client.checkPreferencesSaveAnswer(
-                await moodle.sendenAls(caller, page.action, fields),
-              );
-            }),
           for (final v in visChanges)
             Schreibaktion(
               v.show ? 'Status ${v.id} einblenden' : 'Status ${v.id} ausblenden',
@@ -477,6 +471,23 @@ Future<String> writeAttendanceStatuses(
                 );
               },
             ),
+          if (hasFormSave)
+            Schreibaktion('Status aktualisieren', () async {
+              final page = await currentPage();
+              final caller = _AttendanceCaller(
+                moodle,
+                cmid,
+                statusSet: page.statusSet,
+                allowedStatusIds: page.statuses.map((st) => st.id).toSet(),
+              );
+              // Use s.page as base for unchanged flags so ACTION_HIDE/SHOW
+              // resets do not wipe existing availableBeforeSession/setUnmarked.
+              final fields = buildSaveFields(s.page);
+              needReload = true;
+              return () async => client.checkPreferencesSaveAnswer(
+                await moodle.sendenAls(caller, page.action, fields),
+              );
+            }),
           if (add != null)
             Schreibaktion('Status hinzufügen', () async {
               final page = await currentPage();

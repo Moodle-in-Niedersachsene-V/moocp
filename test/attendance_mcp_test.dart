@@ -274,7 +274,7 @@ class _AttendanceDouble extends MoodleDoppel {
                 ? '0'
                 : (avail.isEmpty ? '' : stuAvail)
             ..availableBeforeSession =
-                fields['availablebeforesession[${st.id}]']?.single == '1'
+                fields['availablebeforesession[${st.id}]']?.single == 'on'
             ..setUnmarked = unmarked == st.id;
         }
       } else if (action == '$attendanceStatusActionAdd') {
@@ -292,10 +292,17 @@ class _AttendanceDouble extends MoodleDoppel {
         statuses.removeWhere((st) => st.id == sid);
       } else if (action == '$attendanceStatusActionHide') {
         final sid = int.parse(fields['statusid']!.single);
-        statuses.firstWhere((st) => st.id == sid).visible = false;
+        statuses.firstWhere((st) => st.id == sid)
+          ..visible = false
+          // Mirror mod_attendance/locallib.php:559-565 (hide resets both).
+          ..availableBeforeSession = false
+          ..setUnmarked = false;
       } else if (action == '$attendanceStatusActionShow') {
         final sid = int.parse(fields['statusid']!.single);
-        statuses.firstWhere((st) => st.id == sid).visible = true;
+        statuses.firstWhere((st) => st.id == sid)
+          ..visible = true
+          ..availableBeforeSession = false
+          ..setUnmarked = false;
       } else {
         fail('Unexpected POST action on preferences.php: $action');
       }

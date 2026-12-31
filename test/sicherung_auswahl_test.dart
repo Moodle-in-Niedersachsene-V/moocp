@@ -180,7 +180,7 @@ void main() {
   group('Inhaltslücken je Modultyp', () {
     test('nennt nur die Typen, die Lernende füllen, ohne Doppelte', () {
       final l = inhaltsLuecken(['glossary', 'label', 'page', 'glossary', 'forum']);
-      expect(l, ['Glossar: Einträge der Lernenden', 'Forum: alle Beiträge']);
+      expect(l, ['Glossar: alle Einträge', 'Forum: alle Beiträge']);
     });
   });
 

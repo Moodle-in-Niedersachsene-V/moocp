@@ -256,6 +256,7 @@ Future<String> aktivitaetSichern(
         'Sicherung der Aktivität „${a.name}" (cmid $cmid, $kursText)',
         ..._nutzerdatenPunkte(s4.felder),
         gruppierungsHinweis,
+        for (final l in inhaltsLuecken([a.modul])) '$contentGapPrefix$l',
         'Datei: Sicherungsordner der App${ziel.isEmpty ? '' : '/$ziel'}, Name $dateiName',
       ]);
 }
@@ -505,7 +506,7 @@ Future<String> auswahlSichern(
         if (art != AuswahlArt.ganzerKurs) 'Nicht enthalten: alle übrigen Abschnitte und Aktivitäten des Kurses',
         ..._nutzerdatenPunkte(s4.felder),
         gruppierungsHinweis,
-        for (final l in luecken) 'Nicht mitgesichert, weil ohne Nutzerdaten: $l',
+        for (final l in luecken) '$contentGapPrefix$l',
         'Datei: Sicherungsordner der App${ziel.isEmpty ? '' : '/$ziel'}, Name $dateiName',
       ]);
 }

@@ -367,6 +367,7 @@ Future<String> whGegenlesen(
     if (neuerKurs && !zuordnungUnveraendert)
       'Die Aktivitäten ließen sich nicht eindeutig der Sicherung zuordnen; bitte prüfen.',
     gruppierungsHinweis,
+    ?missingContentNote(erwartet.map((a) => a.modul)),
     ?fuellAbschnitteText,
     ?loeschText,
     if (ersetzt)

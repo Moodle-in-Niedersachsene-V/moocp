@@ -4506,7 +4506,7 @@
       },
       {
         "name": "anwesenheit_lesen",
-        "description": "Liest Termine (Nummer, Anzeige von Datum/Zeit, gemeinsamer oder Gruppentermin, Beschreibung) und den Statussatz (Nummer, Kürzel, Beschreibung, Punkte, Sichtbarkeit) einer Anwesenheit (mod_attendance). Mit termin liest es zusätzlich Datum, Beginn, Ende, Dauer und eventuell aktive Zusatzoptionen (Selbsteintragung, Passwort, QR, automatische Markierung, IP-Bereich) dieses Termins. Anwesenheitslisten, personenbezogene Einträge und deren Auswertung bleiben gesperrt.",
+        "description": "Liest Termine (Nummer, Anzeige von Datum/Zeit, gemeinsamer oder Gruppentermin, Beschreibung) und den Statussatz (Nummer, Kürzel, Beschreibung, Punkte, Sichtbarkeit, Löschbarkeit, Verfügbarkeit, Nichtmarkierung) einer Anwesenheit (mod_attendance). Mit termin liest es zusätzlich alle Einstellungen dieses Termins (Datum, Beginn, Ende, Dauer, Statussatz, Kalender, Abwesenheitsbericht, Selbsteintragung, Passwort als Wegwerfkennwort, QR-Code, automatische Markierung, IP-Bereich und IP-Teilung), auch zur Nutzung als Vorlage. Anwesenheitslisten, personenbezogene Einträge und deren Auswertung bleiben gesperrt.",
         "inputSchema": {
           "type": "object",
           "properties": {
@@ -4540,7 +4540,7 @@
       },
       {
         "name": "anwesenheit_termin_setzen",
-        "description": "Legt einen einzelnen gemeinsamen Termin an (wenn termin fehlt; braucht datum, beginn und dauer_minuten) oder ändert einen vorhandenen gemeinsamen Termin (wenn termin angegeben ist). Keine Serien (mehrere Termine = mehrere Aufrufe), kein Löschen, keine Gruppentermine (bei getrennten Gruppen abgelehnt). Neue Termine schalten Selbsteintragung, Passwort, QR-Code, automatische Markierung und IP-Bereich immer aus; Kalender-Extras bleiben auf Moodle-Vorgabe. Bei vorhandenen Terminen bleiben solche Optionen erhalten und werden genannt. verified stammt aus der Rückleseprobe.",
+        "description": "Legt einen einzelnen gemeinsamen Termin an (wenn termin fehlt; braucht datum, sowie beginn und dauer_minuten oder vorlage_termin) oder ändert einen vorhandenen gemeinsamen Termin (wenn termin angegeben ist). Mit vorlage_termin übernimmt ein neuer Termin Uhrzeit, Dauer, Beschreibung und alle Optionen eines vorhandenen Termins derselben Aktivität; zusätzlich angegebene Parameter überschreiben die Vorlage. Alle Moodle-Terminoptionen sind setzbar (Kalender, Abwesenheitsbericht, Statussatz, Selbsteintragung, Statusänderung, Vorlauf, automatische Zuweisung, Passwort als Wegwerfkennwort, Zufallspasswort, QR-Code, rotierender QR-Code, automatische Markierung, IP-Bereich, IP-Teilung). Ohne Angabe bleiben Zusatzoptionen bei neuen Terminen aus (Kalender/Abwesenheitsbericht auf Moodle-Vorgabe) und bei bestehenden Terminen unverändert. Keine Serien, kein Löschen, keine Gruppentermine (bei getrennten Gruppen abgelehnt). verified stammt aus der Rückleseprobe.",
         "inputSchema": {
           "type": "object",
           "properties": {
@@ -4554,6 +4554,10 @@
             },
             "termin": {
               "description": "Terminnummer (sessionid) aus anwesenheit_lesen",
+              "type": "integer"
+            },
+            "vorlage_termin": {
+              "description": "Vorhandene Terminnummer derselben Anwesenheit als Vorlage für einen neuen Termin (nicht mit termin kombinierbar)",
               "type": "integer"
             },
             "datum": {
@@ -4571,6 +4575,74 @@
             "beschreibung": {
               "description": "HTML-Beschreibung des Termins (leer entfernt die Beschreibung)",
               "type": "string"
+            },
+            "statussatz": {
+              "description": "Nummer eines vorhandenen Statussatzes (0-basiert, Standard 0)",
+              "type": "integer"
+            },
+            "kalender": {
+              "description": "Kalendereintrag für den Termin anlegen",
+              "type": "boolean"
+            },
+            "abwesenheitsbericht": {
+              "description": "Termin im Abwesenheitsbericht einschließen",
+              "type": "boolean"
+            },
+            "selbsteintragung": {
+              "description": "Teilnehmende dürfen ihre Anwesenheit selbst eintragen",
+              "type": "boolean"
+            },
+            "status_aenderbar": {
+              "description": "Teilnehmende dürfen den eigenen Status nachträglich ändern (braucht selbsteintragung)",
+              "type": "boolean"
+            },
+            "vorlauf_minuten": {
+              "description": "Minuten vor Terminbeginn, ab denen die Selbsteintragung öffnet (ab 0)",
+              "type": "integer"
+            },
+            "automatische_zuweisung": {
+              "description": "Höchstmöglichen verfügbaren Status automatisch zuweisen (braucht selbsteintragung)",
+              "type": "boolean"
+            },
+            "passwort": {
+              "description": "Termin-Kennwort für die Selbsteintragung (Wegwerfkennwort, leer entfernt es)",
+              "type": "string"
+            },
+            "zufallspasswort": {
+              "description": "Zufälliges Termin-Kennwort erzeugen (nur beim Anlegen, nicht mit passwort oder qr_code_rotierend)",
+              "type": "boolean"
+            },
+            "qr_code": {
+              "description": "QR-Code für die Selbsteintragung anzeigen (braucht selbsteintragung)",
+              "type": "boolean"
+            },
+            "qr_code_rotierend": {
+              "description": "Rotierenden QR-Code verwenden (erzeugt Passwort selbst; nicht mit passwort/zufallspasswort/qr_code)",
+              "type": "boolean"
+            },
+            "automatische_markierung": {
+              "description": "Automatische Markierung: aus, ja, unmarkiert oder abschluss",
+              "type": "string"
+            },
+            "automatische_markierung_aktivitaet": {
+              "description": "cmid der Kursaktivität für automatische_markierung „abschluss“",
+              "type": "integer"
+            },
+            "standard_subnet": {
+              "description": "Standard-IP-Bereich der Aktivität/Instanz verwenden",
+              "type": "boolean"
+            },
+            "subnet": {
+              "description": "Eigener IP-Bereich für den Termin (leer hebt Einschränkung auf; setzt standard_subnet aus)",
+              "type": "string"
+            },
+            "ip_teilung": {
+              "description": "Gemeinsame IP-Adresse verhindern: aus, minuten oder dauerhaft",
+              "type": "string"
+            },
+            "ip_teilung_minuten": {
+              "description": "Sperrzeit in Minuten bei ip_teilung „minuten“ (ab 1)",
+              "type": "integer"
             }
           },
           "required": [
@@ -4591,7 +4663,7 @@
       },
       {
         "name": "anwesenheit_status_setzen",
-        "description": "Ändert Kürzel (max. 2 Zeichen), Beschreibung (max. 30 Zeichen) oder Punkte vorhandener Status eines Statussatzes (aendern) und/oder ergänzt einen neuen Status (hinzufuegen). Kein Löschen, kein Ausblenden. Änderungen an bestehenden Status wirken rückwirkend auf bereits erfasste Einträge; sie und ein neuer Status mit neuem Höchstwert fragen an bestehenden Aktivitäten auf jeder Freigabestufe. verified stammt aus der Rückleseprobe.",
+        "description": "Ändert Kürzel (1–2 Zeichen), Beschreibung (1–30 Zeichen), Punkte, Verfügbarkeit, Nichtmarkierung oder Sichtbarkeit vorhandener Status eines Statussatzes (aendern), ergänzt einen neuen Status (hinzufuegen) und/oder löscht einen ungenutzten Status (loeschen). Das Löschen eines Status fragt auf jeder Freigabestufe und ist nur möglich, solange keine Einträge daran hängen. Änderungen an bestehenden Status wirken rückwirkend auf bereits erfasste Einträge; sie und ein neuer Status mit neuem Höchstwert fragen an bestehenden Aktivitäten ebenfalls auf jeder Freigabestufe. verified stammt aus der Rückleseprobe.",
         "inputSchema": {
           "type": "object",
           "properties": {
@@ -4628,6 +4700,26 @@
                   "punkte": {
                     "description": "Neue Punkte (ab 0)",
                     "type": "number"
+                  },
+                  "verfuegbarkeit": {
+                    "description": "Selbsteintragung verfügbar: immer, nie oder minuten",
+                    "type": "string"
+                  },
+                  "verfuegbar_minuten": {
+                    "description": "Minuten ab Terminbeginn bei verfuegbarkeit „minuten“ (ab 1)",
+                    "type": "integer"
+                  },
+                  "vor_termin_verfuegbar": {
+                    "description": "Status bereits vor Terminbeginn verfügbar",
+                    "type": "boolean"
+                  },
+                  "automatisch_unmarkiert": {
+                    "description": "Automatisch setzen, wenn nicht markiert (höchstens ein Status je Satz)",
+                    "type": "boolean"
+                  },
+                  "sichtbar": {
+                    "description": "Status ein- oder ausblenden (Ausblenden nur ohne Einträge)",
+                    "type": "boolean"
                   }
                 },
                 "required": [
@@ -4656,6 +4748,10 @@
                 "kuerzel",
                 "beschreibung"
               ]
+            },
+            "loeschen": {
+              "description": "Statusnummer eines ungenutzten Status zum unwiederbringlichen Löschen (fragt auf jeder Freigabestufe)",
+              "type": "integer"
             }
           },
           "required": [
@@ -4664,7 +4760,7 @@
           ]
         },
         "annotations": {
-          "title": "Anwesenheitsstatus ändern oder ergänzen",
+          "title": "Anwesenheitsstatus ändern, ergänzen oder löschen",
           "readOnlyHint": false,
           "destructiveHint": true,
           "idempotentHint": false,

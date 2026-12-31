@@ -1553,15 +1553,25 @@ void main() {
         const MapEntry('submitbutton', 'Hinzufügen'),
       ];
       expect(attendanceErlaubt('POST', u('/mod/attendance/sessions.php'), cmid: 104, fields: baseAdd), isTrue);
-      for (final forbidden in const [
+      for (final allowedExtra in const [
         MapEntry('studentscanmark', '1'),
         MapEntry('includeqrcode', '1'),
         MapEntry('rotateqrcode', '1'),
-        MapEntry('studentpassword', 'geheim'),
+        MapEntry('studentpassword', 'konf2027'),
         MapEntry('automark', '1'),
         MapEntry('usedefaultsubnet', '1'),
         MapEntry('subnet', '10.0.0.0/8'),
+        MapEntry('preventsharedip', '2'),
+      ]) {
+        expect(
+          attendanceErlaubt('POST', u('/mod/attendance/sessions.php'), cmid: 104, fields: [...baseAdd, allowedExtra]),
+          isTrue,
+          reason: '${allowedExtra.key}=${allowedExtra.value}',
+        );
+      }
+      for (final forbidden in const [
         MapEntry('addmultiply', '1'),
+        MapEntry('unknown_field', '1'),
       ]) {
         expect(
           attendanceErlaubt('POST', u('/mod/attendance/sessions.php'), cmid: 104, fields: [...baseAdd, forbidden]),
@@ -1585,7 +1595,60 @@ void main() {
           ],
         ),
         isFalse,
-        reason: 'delete status must stay blocked',
+        reason: 'delete status without confirm=1 must stay blocked',
+      );
+      expect(
+        attendanceErlaubt(
+          'POST',
+          u('/mod/attendance/preferences.php'),
+          cmid: 104,
+          allowedStatusIds: {1},
+          fields: const [
+            MapEntry('id', '104'),
+            MapEntry('statusset', '0'),
+            MapEntry('sesskey', 'abc'),
+            MapEntry('action', '2'),
+            MapEntry('statusid', '1'),
+            MapEntry('confirm', '1'),
+          ],
+        ),
+        isTrue,
+        reason: 'delete status with confirm=1 for allowed status id',
+      );
+      expect(
+        attendanceErlaubt(
+          'POST',
+          u('/mod/attendance/preferences.php'),
+          cmid: 104,
+          allowedStatusIds: {1},
+          fields: const [
+            MapEntry('id', '104'),
+            MapEntry('statusset', '0'),
+            MapEntry('sesskey', 'abc'),
+            MapEntry('action', '2'),
+            MapEntry('statusid', '99'),
+            MapEntry('confirm', '1'),
+          ],
+        ),
+        isFalse,
+        reason: 'delete status for unknown status id must stay blocked',
+      );
+      expect(
+        attendanceErlaubt(
+          'POST',
+          u('/mod/attendance/preferences.php'),
+          cmid: 104,
+          allowedStatusIds: {1},
+          fields: const [
+            MapEntry('id', '104'),
+            MapEntry('statusset', '0'),
+            MapEntry('sesskey', 'abc'),
+            MapEntry('action', '3'),
+            MapEntry('statusid', '1'),
+          ],
+        ),
+        isTrue,
+        reason: 'hide status for allowed status id',
       );
     });
   });

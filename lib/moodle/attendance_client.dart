@@ -59,6 +59,14 @@ typedef _SessionEditor = ({
   Felder fields,
   bool isGroupSession,
   List<String> activeExtras,
+  bool canSelfMark,
+  bool canCalendar,
+  bool canAbsenteeReport,
+  bool canAutomark,
+  bool hasRandomPassword,
+  Set<int> availableStatusSets,
+  Set<int> availableAutomarkCmids,
+  Set<String> frozenFields,
 });
 
 typedef _StatusEntry = ({
@@ -72,6 +80,7 @@ typedef _StatusEntry = ({
   bool availableBeforeSession,
   bool setUnmarked,
   bool visible,
+  bool deletable,
 });
 
 typedef _StatusPage = ({
@@ -268,11 +277,74 @@ class _AttendanceClient {
     final isGroup = sessionId == null
         ? wertIn(fields, 'sessiontype') == '1'
         : (knownSessions?[sessionId]?.isGroupSession ?? false);
+    final canSelfMark =
+        form.querySelector('input[type="checkbox"][name="studentscanmark"]') !=
+        null;
+    final canCalendar =
+        form.querySelector('input[type="checkbox"][name="calendarevent"]') !=
+        null;
+    final canAbsenteeReport =
+        form.querySelector('input[type="checkbox"][name="absenteereport"]') !=
+        null;
+    final automarkSelect = form.querySelector('select[name="automark"]');
+    final canAutomark = automarkSelect != null;
+    final hasRandomPassword =
+        form.querySelector('input[type="checkbox"][name="randompassword"]') !=
+        null;
+    final availableStatusSets = <int>{};
+    final statusSetSelect = form.querySelector('select[name="statusset"]');
+    if (statusSetSelect != null) {
+      for (final opt in statusSetSelect.querySelectorAll('option[value]')) {
+        final v = int.tryParse(opt.attributes['value'] ?? '');
+        if (v != null && v >= 0) availableStatusSets.add(v);
+      }
+    } else {
+      final current = int.tryParse(wertIn(fields, 'statusset') ?? '0') ?? 0;
+      availableStatusSets.add(current);
+    }
+    final availableAutomarkCmids = <int>{};
+    final automarkCmidSelect = form.querySelector('select[name="automarkcmid"]');
+    if (automarkCmidSelect != null) {
+      for (final opt in automarkCmidSelect.querySelectorAll('option[value]')) {
+        final v = int.tryParse(opt.attributes['value'] ?? '');
+        if (v != null && v > 0) availableAutomarkCmids.add(v);
+      }
+    }
+    // When automark has already run, Moodle hardFreezes automark, automarkcmid,
+    // studentscanmark and allowupdatestatus (no interactive control rendered).
+    final frozenFields = <String>{};
+    if (sessionId != null) {
+      for (final key in const [
+        'automark',
+        'automarkcmid',
+        'studentscanmark',
+        'allowupdatestatus',
+      ]) {
+        final hasControl =
+            form.querySelector(
+              'select[name="$key"], input[type="checkbox"][name="$key"]',
+            ) !=
+            null;
+        final hasHidden =
+            form.querySelector('input[type="hidden"][name="$key"]') != null;
+        if (!hasControl && hasHidden) {
+          frozenFields.add(key);
+        }
+      }
+    }
     return (
       action: actualAction,
       fields: fields,
       isGroupSession: isGroup,
       activeExtras: _detectActiveExtras(fields),
+      canSelfMark: canSelfMark,
+      canCalendar: canCalendar,
+      canAbsenteeReport: canAbsenteeReport,
+      canAutomark: canAutomark,
+      hasRandomPassword: hasRandomPassword,
+      availableStatusSets: availableStatusSets,
+      availableAutomarkCmids: availableAutomarkCmids,
+      frozenFields: frozenFields,
     );
   }
 
@@ -434,6 +506,7 @@ class _AttendanceClient {
           false;
 
       var visible = true;
+      var deletable = false;
       for (final link in row.querySelectorAll('a[href]')) {
         final path = response.moodlePfadVon(link.attributes['href'] ?? '');
         if (path == null) continue;
@@ -443,8 +516,9 @@ class _AttendanceClient {
           continue;
         }
         final action = uri!.queryParameters['action'];
-        if (action == '4') visible = false;
-        if (action == '3') visible = true;
+        if (action == '$attendanceStatusActionDelete') deletable = true;
+        if (action == '$attendanceStatusActionShow') visible = false;
+        if (action == '$attendanceStatusActionHide') visible = true;
       }
 
       statuses.add((
@@ -458,6 +532,7 @@ class _AttendanceClient {
         availableBeforeSession: availableBefore,
         setUnmarked: setUnmarked,
         visible: visible,
+        deletable: deletable,
       ));
     }
     return (

@@ -222,32 +222,23 @@ sich das Pad in Moodle öffnen lässt, und bearbeitet Pad-Texte dort.
 
 ### Anwesenheit (`attendance`)
 
-Lege die Aktivität mit `aktivitaet_anlegen` verborgen an (Name, optionale
-Beschreibung in `introeditor.html`, sonst Moodle-Vorgaben; `grade` bleibt auf
-Moodle-Vorgabe, `subnet` setzt die App nicht). Lies Termine und Statussatz mit
-`anwesenheit_lesen`; mit `termin`
-erhältst du Datum, Beginn, Ende, Dauer und eventuell aktive Zusatzoptionen eines
-einzelnen Termins.
+**Vorgaben vor dem Anlegen nennen (abschaltbar):** Bevor du eine Anwesenheit oder einen Termin anlegst, nenne der Lehrkraft knapp die geltenden Vorgaben und frage, ob sie so passen:
+- *Aktivität (`aktivitaet_anlegen`)*: verborgen, Bewertung (`grade`) und Gruppenmodus (`groupmode`) nach Moodle-Vorgabe, IP-Bereich (`subnet`) aus.
+- *Termin (`anwesenheit_termin_setzen`)*: gemeinsamer Termin, Kalender/Abwesenheitsbericht nach Moodle-Vorgabe, Selbsteintragung, Passwort, QR-Code, automatische Markierung, IP-Bereich und IP-Teilung aus (oder: Übernahme aus `vorlage_termin`).
+- Sagt die Lehrkraft, dass sie diese Nachfrage nicht mehr möchte (z. B. „nicht mehr fragen“ oder „künftig direkt mit Vorgaben“), verzichte im laufenden Gespräch darauf und biete an, diese Gewohnheit im Kontextbereich (falls vorhanden) oder auf der Kursseite `CLAUDE.md` als Konvention festzuhalten.
 
-Einzelne gemeinsame Termine legst du mit `anwesenheit_termin_setzen` an (`datum`
-als `JJJJ-MM-TT`, `beginn` als `HH:MM`, `dauer_minuten`, optionale
-HTML-`beschreibung`) oder änderst sie mit `termin`. Mehrere Termine entstehen
-über einzelne Aufrufe, denn Serien legt die App nicht an. Gruppentermine und
-Aktivitäten im Modus „Getrennte Gruppen“ lehnt die App ab, Termine werden nicht
-gelöscht, und Kalender-Extras bleiben auf Moodle-Vorgabe. Bei neuen Terminen
-schaltet die App Selbsteintragung, Passwort, QR-Code, automatische Markierung
-und IP-Bereich immer aus, auch wenn die Instanz eine andere Vorgabe hat. Bei
-vorhandenen Terminen bleiben solche Optionen erhalten und stehen in Freigabe
-und Antwort.
+**Aktivität & Lesen:** Lege die Aktivität mit `aktivitaet_anlegen` verborgen an (`introeditor.html` optional; alle Einstellungen einschließlich `grade` und `subnet` sind setzbar und über `aendern` änderbar). Lies Termine und Statussatz mit `anwesenheit_lesen`; mit `termin` erhältst du alle Einstellungen dieses Termins (einschließlich Passwort als Wegwerfkennwort, QR-Code, automatischer Markierung, IP-Bereich und Statusoptionen), auch um ihn als Vorlage zu nutzen.
 
-Statussätze (Vorgabe `statussatz: 0`) pflegst du mit
-`anwesenheit_status_setzen`: `aendern` ändert Kürzel (1–2 Zeichen), Beschreibung
-(1–30 Zeichen) oder Punkte vorhandener Status, `hinzufuegen` ergänzt einen
-neuen Status. Löschen und Ausblenden sind gesperrt. Weise im Plan darauf hin,
-dass Änderungen an bestehenden Status rückwirkend auf bereits erfasste Einträge
-wirken; an vorhandenen Aktivitäten fragt die App dafür auf jeder Freigabestufe.
-Das Erfassen der Anwesenheit und alle Auswertungen bleiben bei der Lehrkraft in
-Moodle.
+**Termine & Vorlage (`anwesenheit_termin_setzen`):**
+- Einzelne gemeinsame Termine anlegen (`datum` als `JJJJ-MM-TT`, `beginn` als `HH:MM`, `dauer_minuten`, optionale HTML-`beschreibung`) oder bestehende mit `termin` ändern. Mit `vorlage_termin` übernimmt ein neuer Termin Uhrzeit, Dauer, Beschreibung und alle Optionen eines vorhandenen Termins derselben Aktivität (ausdrücklich mitgegebene Parameter überschreiben die Vorlage; nur `datum` ist dann Pflicht).
+- Alle Moodle-Terminoptionen sind setzbar: `statussatz` (nur beim Anlegen), `kalender`, `abwesenheitsbericht`, `selbsteintragung`, `status_aenderbar`, `vorlauf_minuten`, `automatische_zuweisung`, `passwort` (Wegwerfkennwort nach E49), `zufallspasswort` (nur beim Anlegen), `qr_code`, `qr_code_rotierend` (z. B. für Konferenzen; erzeugt Passwort selbst und ist nicht mit `passwort`/`zufallspasswort`/`qr_code` kombinierbar), `automatische_markierung` (`aus`, `ja`, `unmarkiert`, `abschluss` + `automatische_markierung_aktivitaet`), `standard_subnet`, `subnet`, `ip_teilung` (`aus`, `minuten` + `ip_teilung_minuten`, `dauerhaft`).
+- **Achtung IP-Bereich (`subnet`) und IP-Teilung (`ip_teilung`):** Standardmäßig immer auslassen und nur auf ausdrücklichen Wunsch setzen. Weise die Lehrkraft vorher klar darauf hin, dass viele zentrale Landes- und Schul-Moodle-Instanzen hinter einem Proxy (Reverse-Proxy) laufen: Moodle sieht dort nicht die echte IP-Adresse der Endgeräte, sondern nur eine interne Serveradresse – eine IP-Beschränkung schlägt dann fehl oder sperrt alle Teilnehmenden aus. Nur nutzen, wenn die Umgebung das nachweislich unterstützt, und unbedingt vorher testen.
+- Mehrere Termine entstehen über einzelne Aufrufe (keine Serien), Termine werden nicht gelöscht, und Gruppentermine sowie Aktivitäten im Modus „Getrennte Gruppen“ lehnt die App ab.
+
+**Statussätze (`anwesenheit_status_setzen`):**
+- `aendern` ändert Kürzel (1–2 Zeichen), Beschreibung (1–30 Zeichen), Punkte, `verfuegbarkeit` (`immer`, `nie`, `minuten` + `verfuegbar_minuten`), `vor_termin_verfuegbar`, `automatisch_unmarkiert` (nötig für automatische Markierung) und `sichtbar` (Ausblenden nur ohne erfasste Einträge).
+- `hinzufuegen` ergänzt einen neuen Status, `loeschen` löscht einen ungenutzten Status (`loeschbar: true` in `anwesenheit_lesen`). Das Löschen fragt in der App auf jeder Freigabestufe.
+- Weise im Plan darauf hin, dass Änderungen an bestehenden Status rückwirkend auf bereits erfasste Einträge wirken; an vorhandenen Aktivitäten fragt die App dafür auf jeder Freigabestufe. Das Erfassen der Anwesenheit und alle Auswertungen bleiben bei der Lehrkraft in Moodle.
 
 ### Collabora (`collabora`)
 

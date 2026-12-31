@@ -4,6 +4,13 @@ import '../../moodle/attendance.dart';
 import '../../moodle/moodle_antwort.dart';
 import '../werkzeug_bereich.dart';
 
+bool? _boolOder(Map<String, dynamic> a, String n) {
+  final v = a[n];
+  if (v == null) return null;
+  if (v is bool) return v;
+  throw MoodleFehler('$n muss true oder false sein.');
+}
+
 void attendanceRegistrieren(WerkzeugBereich bereich) {
   final WerkzeugBereich(:server, :aufrufe, :moodle, :freigaben) = bereich;
   final terminSchema = JsonSchema.integer(
@@ -19,9 +26,9 @@ void attendanceRegistrieren(WerkzeugBereich bereich) {
     titel: 'Anwesenheit lesen',
     beschreibung:
         'Liest Termine (Nummer, Anzeige von Datum/Zeit, gemeinsamer oder Gruppentermin, Beschreibung) '
-        'und den Statussatz (Nummer, Kürzel, Beschreibung, Punkte, Sichtbarkeit) einer Anwesenheit (mod_attendance). '
-        'Mit termin liest es zusätzlich Datum, Beginn, Ende, Dauer und eventuell aktive Zusatzoptionen '
-        '(Selbsteintragung, Passwort, QR, automatische Markierung, IP-Bereich) dieses Termins. '
+        'und den Statussatz (Nummer, Kürzel, Beschreibung, Punkte, Sichtbarkeit, Löschbarkeit, Verfügbarkeit, Nichtmarkierung) einer Anwesenheit (mod_attendance). '
+        'Mit termin liest es zusätzlich alle Einstellungen dieses Termins (Datum, Beginn, Ende, Dauer, Statussatz, Kalender, Abwesenheitsbericht, '
+        'Selbsteintragung, Passwort als Wegwerfkennwort, QR-Code, automatische Markierung, IP-Bereich und IP-Teilung), auch zur Nutzung als Vorlage. '
         'Anwesenheitslisten, personenbezogene Einträge und deren Auswertung bleiben gesperrt.',
     parameter: {
       'cmid': cmidSchema,
@@ -43,16 +50,22 @@ void attendanceRegistrieren(WerkzeugBereich bereich) {
     'anwesenheit_termin_setzen',
     titel: 'Anwesenheitstermin anlegen oder ändern',
     beschreibung:
-        'Legt einen einzelnen gemeinsamen Termin an (wenn termin fehlt; braucht datum, beginn und dauer_minuten) '
+        'Legt einen einzelnen gemeinsamen Termin an (wenn termin fehlt; braucht datum, sowie beginn und dauer_minuten oder vorlage_termin) '
         'oder ändert einen vorhandenen gemeinsamen Termin (wenn termin angegeben ist). '
-        'Keine Serien (mehrere Termine = mehrere Aufrufe), kein Löschen, keine Gruppentermine (bei getrennten Gruppen abgelehnt). '
-        'Neue Termine schalten Selbsteintragung, Passwort, QR-Code, automatische Markierung und IP-Bereich immer aus; '
-        'Kalender-Extras bleiben auf Moodle-Vorgabe. Bei vorhandenen Terminen bleiben solche Optionen erhalten und werden genannt. '
-        'verified stammt aus der Rückleseprobe.',
+        'Mit vorlage_termin übernimmt ein neuer Termin Uhrzeit, Dauer, Beschreibung und alle Optionen eines vorhandenen Termins derselben Aktivität; '
+        'zusätzlich angegebene Parameter überschreiben die Vorlage. '
+        'Alle Moodle-Terminoptionen sind setzbar (Kalender, Abwesenheitsbericht, Statussatz, Selbsteintragung, Statusänderung, Vorlauf, automatische Zuweisung, '
+        'Passwort als Wegwerfkennwort, Zufallspasswort, QR-Code, rotierender QR-Code, automatische Markierung, IP-Bereich, IP-Teilung). '
+        'Ohne Angabe bleiben Zusatzoptionen bei neuen Terminen aus (Kalender/Abwesenheitsbericht auf Moodle-Vorgabe) und bei bestehenden Terminen unverändert. '
+        'Keine Serien, kein Löschen, keine Gruppentermine (bei getrennten Gruppen abgelehnt). verified stammt aus der Rückleseprobe.',
     parameter: {
       'cmid': cmidSchema,
       'name': nameSchema,
       'termin': terminSchema,
+      'vorlage_termin': JsonSchema.integer(
+        description:
+            'Vorhandene Terminnummer derselben Anwesenheit als Vorlage für einen neuen Termin (nicht mit termin kombinierbar)',
+      ),
       'datum': JsonSchema.string(description: 'Datum im Format JJJJ-MM-TT'),
       'beginn': JsonSchema.string(
         description: 'Startzeit im Format HH:MM (Moodle-Zeitzone)',
@@ -63,6 +76,55 @@ void attendanceRegistrieren(WerkzeugBereich bereich) {
       'beschreibung': JsonSchema.string(
         description: 'HTML-Beschreibung des Termins (leer entfernt die Beschreibung)',
       ),
+      'statussatz': statussatzSchema,
+      'kalender': JsonSchema.boolean(
+        description: 'Kalendereintrag für den Termin anlegen',
+      ),
+      'abwesenheitsbericht': JsonSchema.boolean(
+        description: 'Termin im Abwesenheitsbericht einschließen',
+      ),
+      'selbsteintragung': JsonSchema.boolean(
+        description: 'Teilnehmende dürfen ihre Anwesenheit selbst eintragen',
+      ),
+      'status_aenderbar': JsonSchema.boolean(
+        description: 'Teilnehmende dürfen den eigenen Status nachträglich ändern (braucht selbsteintragung)',
+      ),
+      'vorlauf_minuten': JsonSchema.integer(
+        description: 'Minuten vor Terminbeginn, ab denen die Selbsteintragung öffnet (ab 0)',
+      ),
+      'automatische_zuweisung': JsonSchema.boolean(
+        description: 'Höchstmöglichen verfügbaren Status automatisch zuweisen (braucht selbsteintragung)',
+      ),
+      'passwort': JsonSchema.string(
+        description: 'Termin-Kennwort für die Selbsteintragung (Wegwerfkennwort, leer entfernt es)',
+      ),
+      'zufallspasswort': JsonSchema.boolean(
+        description: 'Zufälliges Termin-Kennwort erzeugen (nur beim Anlegen, nicht mit passwort oder qr_code_rotierend)',
+      ),
+      'qr_code': JsonSchema.boolean(
+        description: 'QR-Code für die Selbsteintragung anzeigen (braucht selbsteintragung)',
+      ),
+      'qr_code_rotierend': JsonSchema.boolean(
+        description: 'Rotierenden QR-Code verwenden (erzeugt Passwort selbst; nicht mit passwort/zufallspasswort/qr_code)',
+      ),
+      'automatische_markierung': JsonSchema.string(
+        description: 'Automatische Markierung: aus, ja, unmarkiert oder abschluss',
+      ),
+      'automatische_markierung_aktivitaet': JsonSchema.integer(
+        description: 'cmid der Kursaktivität für automatische_markierung „abschluss“',
+      ),
+      'standard_subnet': JsonSchema.boolean(
+        description: 'Standard-IP-Bereich der Aktivität/Instanz verwenden',
+      ),
+      'subnet': JsonSchema.string(
+        description: 'Eigener IP-Bereich für den Termin (leer hebt Einschränkung auf; setzt standard_subnet aus)',
+      ),
+      'ip_teilung': JsonSchema.string(
+        description: 'Gemeinsame IP-Adresse verhindern: aus, minuten oder dauerhaft',
+      ),
+      'ip_teilung_minuten': JsonSchema.integer(
+        description: 'Sperrzeit in Minuten bei ip_teilung „minuten“ (ab 1)',
+      ),
     },
     pflicht: ['cmid', 'name'],
     zerstoerend: true,
@@ -72,22 +134,43 @@ void attendanceRegistrieren(WerkzeugBereich bereich) {
       cmid: zahl(a, 'cmid'),
       name: text(a, 'name'),
       sessionId: zahlOder(a, 'termin'),
+      templateSessionId: zahlOder(a, 'vorlage_termin'),
       date: a['datum'] as String?,
       startTime: a['beginn'] as String?,
       durationMinutes: zahlOder(a, 'dauer_minuten'),
       description: a['beschreibung'] as String?,
+      options: AttendanceSessionOptions(
+        statusSet: zahlOder(a, 'statussatz'),
+        calendarEvent: _boolOder(a, 'kalender'),
+        absenteeReport: _boolOder(a, 'abwesenheitsbericht'),
+        studentsCanMark: _boolOder(a, 'selbsteintragung'),
+        allowUpdateStatus: _boolOder(a, 'status_aenderbar'),
+        earlyOpenMinutes: zahlOder(a, 'vorlauf_minuten'),
+        autoAssignStatus: _boolOder(a, 'automatische_zuweisung'),
+        studentPassword: a['passwort'] as String?,
+        randomPassword: _boolOder(a, 'zufallspasswort'),
+        includeQrCode: _boolOder(a, 'qr_code'),
+        rotateQrCode: _boolOder(a, 'qr_code_rotierend'),
+        automark: a['automatische_markierung'] as String?,
+        automarkCmid: zahlOder(a, 'automatische_markierung_aktivitaet'),
+        useDefaultSubnet: _boolOder(a, 'standard_subnet'),
+        subnet: a['subnet'] as String?,
+        preventSharedIp: a['ip_teilung'] as String?,
+        preventSharedIpTime: zahlOder(a, 'ip_teilung_minuten'),
+      ),
     ),
   );
 
   aufrufe.registrieren(
     server,
     'anwesenheit_status_setzen',
-    titel: 'Anwesenheitsstatus ändern oder ergänzen',
+    titel: 'Anwesenheitsstatus ändern, ergänzen oder löschen',
     beschreibung:
-        'Ändert Kürzel (max. 2 Zeichen), Beschreibung (max. 30 Zeichen) oder Punkte vorhandener Status eines Statussatzes '
-        '(aendern) und/oder ergänzt einen neuen Status (hinzufuegen). Kein Löschen, kein Ausblenden. '
+        'Ändert Kürzel (1–2 Zeichen), Beschreibung (1–30 Zeichen), Punkte, Verfügbarkeit, Nichtmarkierung oder Sichtbarkeit vorhandener Status eines Statussatzes '
+        '(aendern), ergänzt einen neuen Status (hinzufuegen) und/oder löscht einen ungenutzten Status (loeschen). '
+        'Das Löschen eines Status fragt auf jeder Freigabestufe und ist nur möglich, solange keine Einträge daran hängen. '
         'Änderungen an bestehenden Status wirken rückwirkend auf bereits erfasste Einträge; sie und ein neuer Status mit neuem Höchstwert fragen an bestehenden Aktivitäten '
-        'auf jeder Freigabestufe. verified stammt aus der Rückleseprobe.',
+        'ebenfalls auf jeder Freigabestufe. verified stammt aus der Rückleseprobe.',
     parameter: {
       'cmid': cmidSchema,
       'name': nameSchema,
@@ -105,6 +188,21 @@ void attendanceRegistrieren(WerkzeugBereich bereich) {
               description: 'Neue Beschreibung (1–30 Zeichen)',
             ),
             'punkte': JsonSchema.number(description: 'Neue Punkte (ab 0)'),
+            'verfuegbarkeit': JsonSchema.string(
+              description: 'Selbsteintragung verfügbar: immer, nie oder minuten',
+            ),
+            'verfuegbar_minuten': JsonSchema.integer(
+              description: 'Minuten ab Terminbeginn bei verfuegbarkeit „minuten“ (ab 1)',
+            ),
+            'vor_termin_verfuegbar': JsonSchema.boolean(
+              description: 'Status bereits vor Terminbeginn verfügbar',
+            ),
+            'automatisch_unmarkiert': JsonSchema.boolean(
+              description: 'Automatisch setzen, wenn nicht markiert (höchstens ein Status je Satz)',
+            ),
+            'sichtbar': JsonSchema.boolean(
+              description: 'Status ein- oder ausblenden (Ausblenden nur ohne Einträge)',
+            ),
           },
           required: ['status'],
         ),
@@ -120,6 +218,10 @@ void attendanceRegistrieren(WerkzeugBereich bereich) {
         },
         required: ['kuerzel', 'beschreibung'],
         description: 'Ein neuer Status für diesen Statussatz',
+      ),
+      'loeschen': JsonSchema.integer(
+        description:
+            'Statusnummer eines ungenutzten Status zum unwiederbringlichen Löschen (fragt auf jeder Freigabestufe)',
       ),
     },
     pflicht: ['cmid', 'name'],
@@ -137,11 +239,40 @@ void attendanceRegistrieren(WerkzeugBereich bereich) {
           if (rawGrade != null && rawGrade is! num) {
             throw MoodleFehler('aendern[].punkte muss eine Zahl sein.');
           }
+          final rawMins = item['verfuegbar_minuten'];
+          if (rawMins != null && rawMins is! int) {
+            throw MoodleFehler(
+              'aendern[].verfuegbar_minuten muss eine ganze Zahl sein.',
+            );
+          }
+          final rawBefore = item['vor_termin_verfuegbar'];
+          if (rawBefore != null && rawBefore is! bool) {
+            throw MoodleFehler(
+              'aendern[].vor_termin_verfuegbar muss true oder false sein.',
+            );
+          }
+          final rawUnmarked = item['automatisch_unmarkiert'];
+          if (rawUnmarked != null && rawUnmarked is! bool) {
+            throw MoodleFehler(
+              'aendern[].automatisch_unmarkiert muss true oder false sein.',
+            );
+          }
+          final rawVisible = item['sichtbar'];
+          if (rawVisible != null && rawVisible is! bool) {
+            throw MoodleFehler(
+              'aendern[].sichtbar muss true oder false sein.',
+            );
+          }
           updates.add((
             id: id,
             acronym: item['kuerzel'] as String?,
             description: item['beschreibung'] as String?,
             grade: (rawGrade as num?)?.toDouble(),
+            availability: item['verfuegbarkeit'] as String?,
+            studentAvailabilityMinutes: rawMins as int?,
+            availableBeforeSession: rawBefore as bool?,
+            setUnmarked: rawUnmarked as bool?,
+            visible: rawVisible as bool?,
           ));
         }
       }
@@ -176,6 +307,7 @@ void attendanceRegistrieren(WerkzeugBereich bereich) {
         statusSet: zahlOder(a, 'statussatz') ?? 0,
         updates: updates,
         add: add,
+        deleteStatusId: zahlOder(a, 'loeschen'),
       );
     },
   );

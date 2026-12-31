@@ -16,6 +16,9 @@ const attendanceSessionActionUpdate = 2;
 
 /// Action constants from mod_attendance_preferences_page_params.
 const attendanceStatusActionAdd = 1;
+const attendanceStatusActionDelete = 2;
+const attendanceStatusActionHide = 3;
+const attendanceStatusActionShow = 4;
 const attendanceStatusActionSave = 5;
 
 enum AttendanceRoute {
@@ -150,7 +153,8 @@ final _statusArrayKey = RegExp(
   r'^(acronym|description|grade|availability|studentavailability|availablebeforesession)\[([1-9]\d*)\]$',
 );
 
-bool _isEmptyOrZero(String? value) => value == null || value.isEmpty || value == '0';
+bool _isEmptyOrZero(String? value) =>
+    value == null || value.isEmpty || value == '0';
 
 bool attendanceErlaubt(
   String method,
@@ -198,7 +202,8 @@ bool _sessionPostAllowed(
   for (final entry in fields) {
     final key = entry.key;
     // Moodle's hidden placeholder for an empty group multi-select.
-    final noGroups = key == 'groups' && entry.value == '_qf__force_multiselect_submission';
+    final noGroups =
+        key == 'groups' && entry.value == '_qf__force_multiselect_submission';
     if (!noGroups &&
         !_foldingKey.hasMatch(key) &&
         !_sessionFormAllowedFields.contains(key) &&
@@ -213,24 +218,11 @@ bool _sessionPostAllowed(
     return false;
   }
   if (sessionId == null) {
-    // New sessions: strictly single common session without self-marking,
-    // password, QR, automark or IP restrictions.
+    // Single common session; series and group sessions are evaluated in #887.
     return wertIn(fields, 'action') == '$attendanceSessionActionAdd' &&
         wertIn(fields, '_qf__mod_attendance_form_addsession') == '1' &&
         wertIn(fields, 'sessiontype') == '0' &&
-        _isEmptyOrZero(wertIn(fields, 'addmultiply')) &&
-        _isEmptyOrZero(wertIn(fields, 'studentscanmark')) &&
-        _isEmptyOrZero(wertIn(fields, 'allowupdatestatus')) &&
-        _isEmptyOrZero(wertIn(fields, 'autoassignstatus')) &&
-        _isEmptyOrZero(wertIn(fields, 'randompassword')) &&
-        _isEmptyOrZero(wertIn(fields, 'includeqrcode')) &&
-        _isEmptyOrZero(wertIn(fields, 'rotateqrcode')) &&
-        (wertIn(fields, 'studentpassword') ?? '').isEmpty &&
-        _isEmptyOrZero(wertIn(fields, 'automark')) &&
-        _isEmptyOrZero(wertIn(fields, 'automarkcmid')) &&
-        _isEmptyOrZero(wertIn(fields, 'usedefaultsubnet')) &&
-        (wertIn(fields, 'subnet') ?? '').isEmpty &&
-        _isEmptyOrZero(wertIn(fields, 'preventsharedip'));
+        _isEmptyOrZero(wertIn(fields, 'addmultiply'));
   }
   return wertIn(fields, 'action') == '$attendanceSessionActionUpdate' &&
       wertIn(fields, 'sessionid') == '$sessionId' &&
@@ -291,6 +283,31 @@ bool _preferencesPostAllowed(
           seen.contains('description[$id]') &&
           seen.contains('grade[$id]'),
     );
+  }
+  if (action == '$attendanceStatusActionDelete') {
+    if (allowedStatusIds.isEmpty) return false;
+    const allowedDelete = {
+      'id',
+      'statusset',
+      'sesskey',
+      'action',
+      'statusid',
+      'confirm',
+    };
+    final statusId = int.tryParse(wertIn(fields, 'statusid') ?? '');
+    return seen.every(allowedDelete.contains) &&
+        statusId != null &&
+        allowedStatusIds.contains(statusId) &&
+        wertIn(fields, 'confirm') == '1';
+  }
+  if (action == '$attendanceStatusActionHide' ||
+      action == '$attendanceStatusActionShow') {
+    if (allowedStatusIds.isEmpty) return false;
+    const allowedVis = {'id', 'statusset', 'sesskey', 'action', 'statusid'};
+    final statusId = int.tryParse(wertIn(fields, 'statusid') ?? '');
+    return seen.every(allowedVis.contains) &&
+        statusId != null &&
+        allowedStatusIds.contains(statusId);
   }
   return false;
 }

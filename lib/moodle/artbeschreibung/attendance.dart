@@ -17,9 +17,7 @@ const attendance = Artbeschreibung(
     'grade': Einstellung.personen(
       'Ändert die Punkteinstellung der Anwesenheit.',
     ),
-    'subnet': Einstellung.gesperrt(
-      'IP-Beschränkungen werden über moocp nicht gesetzt.',
-    ),
+    'subnet': Einstellung.frei(),
   },
   muster: gemeinsameMuster,
   inhaltsfelder: {},
@@ -28,7 +26,7 @@ const attendance = Artbeschreibung(
   pflichtfeld: null,
   nurInhalte: false,
   inAktivitaetsauswahl: true,
-  wichtig: ['groupmode'],
+  wichtig: ['groupmode', 'subnet'],
   sicherungstexte: [],
   ungeleseneTexte:
       'Anwesenheitslisten, personenbezogene Einträge und deren Auswertung',

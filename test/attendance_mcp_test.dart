@@ -630,6 +630,20 @@ void main() {
     expect(added.grade, '1');
   });
 
+  test('a new status above the highest value asks even at Bestaetigungen.keine', () async {
+    final stand = await SchreibPruefstand.starten(_AttendanceDouble(), stufe: Bestaetigungen.keine);
+    addTearDown(stand.stoppen);
+
+    final res = await stand.mitFreigabe('anwesenheit_status_setzen', {
+      'cmid': _cmid,
+      'name': _name,
+      'hinzufuegen': {'kuerzel': 'X', 'beschreibung': 'Extra', 'punkte': 3},
+    }, ja: true);
+
+    expect(res.anfrage.ab, Bestaetigungen.keine);
+    expect(res.anfrage.punkte.join('\n'), contains('mehr Punkte als alle bisherigen'));
+  });
+
   test('a status set Moodle only offers as new is refused', () async {
     final stand = await SchreibPruefstand.starten(_AttendanceDouble());
     addTearDown(stand.stoppen);

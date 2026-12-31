@@ -86,7 +86,7 @@ void attendanceRegistrieren(WerkzeugBereich bereich) {
     beschreibung:
         'Ändert Kürzel (max. 2 Zeichen), Beschreibung (max. 30 Zeichen) oder Punkte vorhandener Status eines Statussatzes '
         '(aendern) und/oder ergänzt einen neuen Status (hinzufuegen). Kein Löschen, kein Ausblenden. '
-        'Änderungen an bestehenden Status wirken rückwirkend auf bereits erfasste Einträge und fragen an bestehenden Aktivitäten '
+        'Änderungen an bestehenden Status wirken rückwirkend auf bereits erfasste Einträge; sie und ein neuer Status mit neuem Höchstwert fragen an bestehenden Aktivitäten '
         'auf jeder Freigabestufe. verified stammt aus der Rückleseprobe.',
     parameter: {
       'cmid': cmidSchema,

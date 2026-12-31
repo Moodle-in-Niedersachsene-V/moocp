@@ -280,6 +280,9 @@ class _Moodle {
               '_qf__backup_schema_form': '1',
               'setting_root_users': '0',
               'setting_section_section_1_included': '1',
+              // A glossary of the course structure ([alt]) stands in its section (#854).
+              for (final a in alt)
+                if (a['module'] == 'glossary') 'setting_activity_glossary_${a['id']}_included': '1',
               // Die Fragensammlung aus /question/banks.php: Die Auswahlseite führt sie
               // in ihrem Abschnitt, die Kursstruktur nicht.
               'setting_section_section_2_included': '1',
@@ -297,6 +300,9 @@ class _Moodle {
               'setting_root_users': '0',
               'setting_root_badges': ?badgeSent,
               'setting_section_section_1_included': wahl('setting_section_section_1_included'),
+              for (final a in alt)
+                if (a['module'] == 'glossary')
+                  'setting_activity_glossary_${a['id']}_included': wahl('setting_activity_glossary_${a['id']}_included'),
               // Die Fragensammlung aus /question/banks.php: Die Auswahlseite führt sie
               // in ihrem Abschnitt, die Kursstruktur nicht.
               'setting_section_section_2_included': wahl('setting_section_section_2_included'),
@@ -1208,6 +1214,32 @@ void main() {
         expect(freigaben, isEmpty);
       });
     }
+  });
+
+  group('Backup of a single activity without user data (#854)', () {
+    // The approval is declined: the test looks at what the window says.
+    final freigaben = <String>[];
+    setUp(() {
+      freigaben.clear();
+      approvals.stufe = Bestaetigungen.mittel;
+      approvals.addListener(() {
+        if (approvals.aktuell == null) return;
+        freigaben.add(approvals.aktuell!.punkte.join(' '));
+        scheduleMicrotask(() => approvals.entscheiden(false));
+      });
+    });
+
+    test('sichern_aktivitaet for a glossary: the approval says that all entries are missing', () async {
+      external.alt = [
+        {'id': 41, 'module': 'glossary', 'name': 'ZZ Begriffe'},
+      ];
+      final result = await client.tool('sichern_aktivitaet', {'kurs': 12, 'cmid': 41, 'name': 'ZZ Begriffe'});
+      expect(freigaben, hasLength(1), reason: result);
+      expect(freigaben.single, contains('Sicherung der Aktivität „ZZ Begriffe" (cmid 41'));
+      expect(freigaben.single, contains('Nicht mitgesichert, weil ohne Nutzerdaten: Glossar: alle Einträge'));
+      expect(external.backupWahl?['setting_activity_glossary_41_included'], '1');
+      expect(external.backupStarts, 0);
+    });
   });
 
   group('Sicherung: die heruntergeladene Datei wird geprüft, bevor verified gemeldet wird', () {

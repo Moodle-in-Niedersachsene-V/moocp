@@ -86,6 +86,7 @@
 - Plugins entwickeln: Startet ein Entwicklungs-Plugin während eines Aufrufs neu, führt es den Aufruf nicht mehr doppelt aus.
 - Bestätigungen: Steht die Auswahl auf „keine“, sind die anderen Stufen im geöffneten Menü wieder lesbar.
 - Wiederherstellen und Übertragen: Gab es bei den geprüften Aktivitäten zusammen keine Bilder oder Anhänge zu vergleichen (etwa bei einem Wiki allein, dessen Bilder auf den Seiten liegen), meldet der Abschlussbericht „Anhänge und Bilder: keine Dateien zu vergleichen“ statt „verglichen, übereinstimmend“.
+- Sichern, Wiederherstellen und Übertragen: Die Freigabe sagt jetzt, dass einem Glossar, einem Wiki und einer Datenbank ohne Nutzerdaten alle Einträge und Seiten fehlen, auch die der Lehrkraft. Der Hinweis steht auch beim Sichern einer einzelnen Aktivität und noch einmal im Abschlussbericht einer Wiederherstellung oder Übertragung, wenn die App den Zielkurs gegenlesen konnte.
 - Datenschutz: Dateien aus Wikis liest ein Plugin nur noch, wenn es sie als Zusatzadresse angemeldet hat und Sie zugestimmt haben.
 - Schmales Fenster: Anmeldung und Protokoll stehen untereinander statt gequetscht nebeneinander, und der Fenstertitel bleibt in der Kopfzeile sichtbar.
 - Plugins unter Windows: Automatische Updates laufender Plugins nutzen jetzt die Windows-Prozessabfrage direkt statt wiederholter PowerShell-Aufrufe.

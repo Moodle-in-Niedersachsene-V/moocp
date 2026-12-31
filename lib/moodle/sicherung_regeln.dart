@@ -386,17 +386,18 @@ String? bestaetigungWahlFehler(
   return bestaetigungNutzerdatenFehler(f);
 }
 
-/// Was in einer Sicherung ohne Nutzerdaten fehlt, je Modultyp: nur die Typen,
-/// die Lernende füllen. Der Text ist für die Freigabe gedacht.
+/// What a backup without user data lacks, per module type. The text is meant for the
+/// approval window.
 ///
-/// UNGEMESSEN je Typ: ob Moodle die Einträge der Lehrkraft (Glossar,
-/// Datenbank) trotzdem mitnimmt und wie weit Wiki-Seiten fehlen. Die Liste
-/// ist eine Vorsicht: lieber zu viel nennen als etwas verschweigen.
+/// Measured for glossary, database, wiki and forum (Moodle 4.5 and 5.1, backup without
+/// user data): all entries, pages and posts are missing, the teacher's own included,
+/// because Moodle stores them with an author (#554, #854). UNGEMESSEN for the other
+/// types: their lines err on the side of naming too much.
 const Map<String, String> _inhaltsLuecke = {
-  'glossary': 'Glossar: Einträge der Lernenden',
-  'data': 'Datenbank: Einträge der Lernenden',
+  'glossary': 'Glossar: alle Einträge',
+  'data': 'Datenbank: alle Einträge',
   'forum': 'Forum: alle Beiträge',
-  'wiki': 'Wiki: Seiten nur teilweise, Beiträge der Lernenden fehlen',
+  'wiki': 'Wiki: alle Seiten',
   'assign': 'Aufgabe: Abgaben und Bewertungen',
   'feedback': 'Feedback: Antworten',
   'questionnaire': 'Fragebogen: Antworten',
@@ -409,6 +410,22 @@ const Map<String, String> _inhaltsLuecke = {
   'h5pactivity': 'H5P: Ergebnisse',
   'scorm': 'SCORM: Versuche',
 };
+
+/// The module types whose content itself is missing in a backup without user data, not
+/// only what learners handed in (measured, see [_inhaltsLuecke]).
+const Set<String> _contentBehindUserData = {'glossary', 'data', 'wiki', 'forum'};
+
+/// The start of the line that names a gap, in the approval window and in the final report.
+const contentGapPrefix = 'Nicht mitgesichert, weil ohne Nutzerdaten: ';
+
+/// One sentence for the final report of a restore or transfer: which content of the
+/// module types [modules] the backup did not carry. Null when no such type is among them.
+/// Only the types that lose their content are named; a test without attempts or an
+/// assignment without submissions is what a teacher expects.
+String? missingContentNote(Iterable<String> modules) {
+  final gaps = inhaltsLuecken(modules.where(_contentBehindUserData.contains));
+  return gaps.isEmpty ? null : '$contentGapPrefix${gaps.join('; ')}.';
+}
 
 /// Die Lücken zu den Modultypen [module], ohne Doppelte, in Reihenfolge.
 List<String> inhaltsLuecken(Iterable<String> module) {

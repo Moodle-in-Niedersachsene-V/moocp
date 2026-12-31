@@ -680,6 +680,32 @@ void main() {
       expect(nachher.verified, isFalse);
     });
 
+    test('glossary, wiki, database and forum in the backup: the report names their missing content (#854)', () async {
+      final vg = Vorgaenge(ordner.path);
+      final v = await fertigerVorgang(vg);
+      await vg.aktualisieren(v, wiederherstellungAktivitaeten: [
+        (modul: 'page', titel: 'Infoblatt'),
+        (modul: 'glossary', titel: 'ZZ Begriffe'),
+        (modul: 'wiki', titel: 'ZZ Wiki'),
+        (modul: 'assign', titel: 'ZZ Aufgabe'),
+        (modul: 'data', titel: 'ZZ Daten'),
+        (modul: 'forum', titel: 'ZZ Forum'),
+      ]);
+      final moodle = _Moodle({
+        '/course/modedit.php?update=2': formular(2),
+        '/draftfile.php/12/user/draft/77/bild.png': _antwort(200, bild),
+      }, neueCmids: [(2, 'page', 'Infoblatt')]);
+
+      final text = await wiederherstellungStatus(moodle, vg, id: v.id);
+      final nachher = await vg.finde(v.id);
+
+      const note = 'Nicht mitgesichert, weil ohne Nutzerdaten: Glossar: alle Einträge; Wiki: alle Seiten; '
+          'Datenbank: alle Einträge; Forum: alle Beiträge.';
+      expect(text, contains(note));
+      expect(nachher!.text, contains(note));
+      expect(nachher.text, isNot(contains('Aufgabe: Abgaben')));
+    });
+
     test('konkurrierende neue Aktivitäten: keine Zuordnung, keine Anhangsprüfung, nichts verborgen', () async {
       final vg = Vorgaenge(ordner.path);
       final v = await fertigerVorgang(vg);

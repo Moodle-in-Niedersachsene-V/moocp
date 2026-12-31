@@ -302,7 +302,8 @@ Future<String> readAttendance(
                   'beschreibung': d.beschreibung,
                   'statussatz': d.statusSet,
                   'kalender': d.calendarEvent,
-                  'abwesenheitsbericht': d.absenteeReport,
+                  if (editor.canAbsenteeReport)
+                    'abwesenheitsbericht': d.absenteeReport,
                   'selbsteintragung': editor.frozenSelfMark ?? d.studentsCanMark,
                   'status_aenderbar':
                       editor.frozenAllowUpdate ?? d.allowUpdateStatus,

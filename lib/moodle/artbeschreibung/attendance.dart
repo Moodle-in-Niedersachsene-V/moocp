@@ -34,5 +34,5 @@ const attendance = Artbeschreibung(
       'danmarsden/moodle-mod_attendance (Commit 5cf9c60): mod_form.php, lib.php, '
       'manage.php, sessions.php, preferences.php, classes/form/addsession.php, '
       'classes/form/updatesession.php und classes/output/renderer.php. '
-      'Im Testkurs gemessen am 31.12.2026 (Anlegen, Termine und Status ändern, Rücklesen).',
+      'Im Testkurs gemessen am 31.12.2026 (Anlegen, subnet/grade, alle Terminoptionen inkl. QR/Passwort/Vorlage, Status-Optionen und Status löschen, Rücklesen).',
 );

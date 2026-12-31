@@ -285,7 +285,7 @@ Future<String> writeAttendanceStatuses(
         MapEntry('studentavailability[${st.id}]', avail.studentAvailability),
       );
       if (beforeSess) {
-        fields.add(MapEntry('availablebeforesession[${st.id}]', 'on'));
+        fields.add(MapEntry('availablebeforesession[${st.id}]', '1'));
       }
       if (unmarked) {
         fields.add(MapEntry('setunmarked', '${st.id}'));

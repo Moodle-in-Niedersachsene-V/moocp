@@ -274,7 +274,7 @@ class _AttendanceDouble extends MoodleDoppel {
                 ? '0'
                 : (avail.isEmpty ? '' : stuAvail)
             ..availableBeforeSession =
-                fields.containsKey('availablebeforesession[${st.id}]')
+                fields['availablebeforesession[${st.id}]']?.single == '1'
             ..setUnmarked = unmarked == st.id;
         }
       } else if (action == '$attendanceStatusActionAdd') {

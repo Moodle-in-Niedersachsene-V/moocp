@@ -493,6 +493,7 @@ Future<String> writeAttendanceSession(
     Felder fields, {
     required String activitySubnet,
     bool generatedPassword = false,
+    bool canAbsenteeReport = true,
     bool? frozenSelfMark,
     bool? frozenAllowUpdate,
     bool frozenAutomark = false,
@@ -506,7 +507,7 @@ Future<String> writeAttendanceSession(
       'beschreibung': normalisiert(d.beschreibung),
       'statussatz': '${d.statusSet}',
       'kalender': '${d.calendarEvent}',
-      'abwesenheitsbericht': '${d.absenteeReport}',
+      if (canAbsenteeReport) 'abwesenheitsbericht': '${d.absenteeReport}',
       'selbsteintragung': '${frozenSelfMark ?? d.studentsCanMark}',
       'status_aenderbar': '${frozenAllowUpdate ?? d.allowUpdateStatus}',
       'vorlauf_sekunden': '${d.earlyOpenSeconds}',
@@ -556,6 +557,7 @@ Future<String> writeAttendanceSession(
           ...stableSession(
             s.editor.fields,
             activitySubnet: actSub,
+            canAbsenteeReport: s.editor.canAbsenteeReport,
             frozenSelfMark: s.editor.frozenSelfMark,
             frozenAllowUpdate: s.editor.frozenAllowUpdate,
             frozenAutomark: s.editor.frozenFields.contains('automark'),
@@ -564,6 +566,7 @@ Future<String> writeAttendanceSession(
             for (final e in stableSession(
               s.templateEditor!.fields,
               activitySubnet: actSub,
+              canAbsenteeReport: s.templateEditor!.canAbsenteeReport,
               frozenSelfMark: s.templateEditor!.frozenSelfMark,
               frozenAllowUpdate: s.templateEditor!.frozenAllowUpdate,
               frozenAutomark: s.templateEditor!.frozenFields.contains(
@@ -581,6 +584,7 @@ Future<String> writeAttendanceSession(
           wantedFields,
           activitySubnet: actSub,
           generatedPassword: d.randomPassword || d.rotateQrCode,
+          canAbsenteeReport: s.editor.canAbsenteeReport,
           frozenSelfMark: s.editor.frozenSelfMark,
           frozenAllowUpdate: s.editor.frozenAllowUpdate,
           frozenAutomark: s.editor.frozenFields.contains('automark'),
@@ -690,6 +694,7 @@ Future<String> writeAttendanceSession(
           wantedFields,
           activitySubnet: actSub,
           generatedPassword: genPw,
+          canAbsenteeReport: afterEditor.canAbsenteeReport,
           frozenSelfMark: s.editor.frozenSelfMark,
           frozenAllowUpdate: s.editor.frozenAllowUpdate,
           frozenAutomark: s.editor.frozenFields.contains('automark'),
@@ -702,6 +707,7 @@ Future<String> writeAttendanceSession(
           afterEditor.fields,
           activitySubnet: actSub,
           generatedPassword: genPw,
+          canAbsenteeReport: afterEditor.canAbsenteeReport,
           frozenSelfMark: afterEditor.frozenSelfMark,
           frozenAllowUpdate: afterEditor.frozenAllowUpdate,
           frozenAutomark: afterEditor.frozenFields.contains('automark'),

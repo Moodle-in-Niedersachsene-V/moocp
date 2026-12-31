@@ -1579,6 +1579,43 @@ void main() {
           reason: '${forbidden.key}=${forbidden.value}',
         );
       }
+      final baseGroupAdd = <MapEntry<String, String>>[
+        const MapEntry('id', '104'),
+        const MapEntry('action', '1'),
+        const MapEntry('sesskey', 'abc'),
+        const MapEntry('_qf__mod_attendance_form_addsession', '1'),
+        const MapEntry('sessiontype', '1'),
+        const MapEntry('submitbutton', 'Hinzufügen'),
+      ];
+      expect(
+        attendanceErlaubt(
+          'POST',
+          u('/mod/attendance/sessions.php'),
+          cmid: 104,
+          fields: [
+            ...baseGroupAdd,
+            const MapEntry('groups[]', '7'),
+            const MapEntry('groups[]', '8'),
+          ],
+        ),
+        isTrue,
+        reason: 'group session with numeric groups[] is allowed',
+      );
+      expect(
+        attendanceErlaubt('POST', u('/mod/attendance/sessions.php'), cmid: 104, fields: baseGroupAdd),
+        isFalse,
+        reason: 'group session without groups[] is blocked',
+      );
+      expect(
+        attendanceErlaubt(
+          'POST',
+          u('/mod/attendance/sessions.php'),
+          cmid: 104,
+          fields: [...baseGroupAdd, const MapEntry('groups[]', 'abc')],
+        ),
+        isFalse,
+        reason: 'non-numeric groups[] is blocked',
+      );
 
       expect(
         attendanceErlaubt(

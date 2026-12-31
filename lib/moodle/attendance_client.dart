@@ -51,6 +51,8 @@ typedef _SessionSummary = ({
   String dateLabel,
   String timeLabel,
   bool isGroupSession,
+  int? groupId,
+  bool editable,
   String descriptionHtml,
 });
 
@@ -66,6 +68,7 @@ typedef _SessionEditor = ({
   bool hasRandomPassword,
   Set<int> availableStatusSets,
   Set<int> availableAutomarkCmids,
+  Set<int> availableGroups,
   Set<String> frozenFields,
   bool? frozenSelfMark,
   bool? frozenAllowUpdate,
@@ -168,6 +171,7 @@ class _AttendanceClient {
         throw MoodleFehler('Moodle liefert eine unerwartete Terminzeile.');
       }
       var isGroupSession = false;
+      int? groupId;
       var hasEditLink = false;
       var sawTakeLink = false;
       for (final link in cells.last.querySelectorAll('a[href]')) {
@@ -186,9 +190,12 @@ class _AttendanceClient {
             target.queryParameters['id'] == '$cmid' &&
             target.queryParameters['sessionid'] == '$id') {
           sawTakeLink = true;
-          final groupType = target.queryParameters['grouptype'];
-          if (groupType != null && groupType != '0') {
-            isGroupSession = true;
+          final groupType = int.tryParse(
+            target.queryParameters['grouptype'] ?? '',
+          );
+          if (groupType != null) {
+            groupId = groupType;
+            if (groupType > 0) isGroupSession = true;
           }
         }
       }
@@ -198,14 +205,13 @@ class _AttendanceClient {
         final typeText = cells[3].text.trim();
         if (typeText.contains(':')) isGroupSession = true;
       }
-      // Without an edit link (a deleted group) the session is not changeable,
-      // but must not block the rest of the list.
-      if (!hasEditLink) isGroupSession = true;
       sessions[id] = (
         id: id,
         dateLabel: cells[1].text.trim(),
         timeLabel: cells[2].text.trim(),
         isGroupSession: isGroupSession,
+        groupId: groupId,
+        editable: hasEditLink,
         descriptionHtml: cells[4].innerHtml,
       );
     }
@@ -243,6 +249,12 @@ class _AttendanceClient {
         : response.moodlePfadVon(form.attributes['action'] ?? '');
     final actualAction = actionPath == null ? null : Uri.parse(actionPath);
     final submit = form?.querySelector('[name="submitbutton"]');
+    if (form != null && submit == null && sessionId == null) {
+      throw MoodleFehler(
+        'Moodle bietet im Terminformular keine Schaltfläche zum Anlegen an '
+        '(im Modus „Getrennte Gruppen“ fehlen möglicherweise Kursgruppen in der gewählten Gruppierung).',
+      );
+    }
     if (form == null ||
         submit == null ||
         actualAction == null ||
@@ -346,6 +358,14 @@ class _AttendanceClient {
         if (v != null && v > 0) availableAutomarkCmids.add(v);
       }
     }
+    final availableGroups = <int>{};
+    final groupsSelect = form.querySelector('select[name="groups[]"]');
+    if (groupsSelect != null) {
+      for (final opt in groupsSelect.querySelectorAll('option[value]')) {
+        final v = int.tryParse(opt.attributes['value'] ?? '');
+        if (v != null && v > 0) availableGroups.add(v);
+      }
+    }
     return (
       action: actualAction,
       fields: fields,
@@ -363,6 +383,7 @@ class _AttendanceClient {
       hasRandomPassword: hasRandomPassword,
       availableStatusSets: availableStatusSets,
       availableAutomarkCmids: availableAutomarkCmids,
+      availableGroups: availableGroups,
       frozenFields: frozenFields,
       frozenSelfMark: frozenSelfMark,
       frozenAllowUpdate: frozenAllowUpdate,

@@ -199,8 +199,13 @@ bool _sessionPostAllowed(
   required int? sessionId,
 }) {
   final seen = <String>{};
+  final groupIds = <String>{};
   for (final entry in fields) {
     final key = entry.key;
+    if (key == 'groups[]') {
+      if (!istNummer(entry.value) || !groupIds.add(entry.value)) return false;
+      continue;
+    }
     // Moodle's hidden placeholder for an empty group multi-select.
     final noGroups =
         key == 'groups' && entry.value == '_qf__force_multiselect_submission';
@@ -218,13 +223,19 @@ bool _sessionPostAllowed(
     return false;
   }
   if (sessionId == null) {
-    // Single common session; series and group sessions are evaluated in #887.
+    // Common session (sessiontype=0, no groups[]) or group session
+    // (sessiontype=1, at least one numeric groups[]); no series (#887).
+    final type = wertIn(fields, 'sessiontype');
+    final validType =
+        (type == '0' && groupIds.isEmpty) ||
+        (type == '1' && groupIds.isNotEmpty);
     return wertIn(fields, 'action') == '$attendanceSessionActionAdd' &&
         wertIn(fields, '_qf__mod_attendance_form_addsession') == '1' &&
-        wertIn(fields, 'sessiontype') == '0' &&
+        validType &&
         _isEmptyOrZero(wertIn(fields, 'addmultiply'));
   }
-  return wertIn(fields, 'action') == '$attendanceSessionActionUpdate' &&
+  return groupIds.isEmpty &&
+      wertIn(fields, 'action') == '$attendanceSessionActionUpdate' &&
       wertIn(fields, 'sessionid') == '$sessionId' &&
       wertIn(fields, '_qf__mod_attendance_form_updatesession') == '1';
 }

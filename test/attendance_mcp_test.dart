@@ -132,19 +132,13 @@ class _AttendanceDouble extends MoodleDoppel {
       // moodleform moves query params into hidden fields: action has no query.
       expect(q, isEmpty);
       expect(fields['id'], ['$_cmid']);
-      lastSessionPost = fields.map((k, v) => MapEntry(k, v.single));
+      lastSessionPost = fields.map((k, v) => MapEntry(k, v.join(',')));
       final action = fields['action']!.single;
       if (action == '$attendanceSessionActionAdd') {
-        final id = nextSessionId++;
         final selfMark = fields['studentscanmark']?.single == '1';
         final rotateQr = selfMark && fields['rotateqrcode']?.single == '1';
         final randomPw =
             selfMark && !rotateQr && fields['randompassword']?.single == '1';
-        final pw = rotateQr
-            ? 'rotpw$id'
-            : randomPw
-            ? 'randpw$id'
-            : (selfMark ? (fields['studentpassword']?.single ?? '') : '');
         final earlyNum =
             int.tryParse(fields['studentsearlyopentime[number]']?.single ?? '0') ??
             0;
@@ -159,36 +153,51 @@ class _AttendanceDouble extends MoodleDoppel {
         final sharedTime = int.tryParse(
           fields['preventsharediptime']?.single ?? '',
         );
-        sessions[id] = _SessionRecord(
-          id: id,
-          year: int.parse(fields['sessiondate[year]']!.single),
-          month: int.parse(fields['sessiondate[month]']!.single),
-          day: int.parse(fields['sessiondate[day]']!.single),
-          startHour: int.parse(fields['sestime[starthour]']!.single),
-          startMinute: int.parse(fields['sestime[startminute]']!.single),
-          endHour: int.parse(fields['sestime[endhour]']!.single),
-          endMinute: int.parse(fields['sestime[endminute]']!.single),
-          description: fields['sdescription[text]']!.single,
-          calendarEvent: fields['calendarevent']?.single == '1',
-          absenteeReport: fields['absenteereport']?.single == '1',
-          studentsCanMark: selfMark,
-          allowUpdateStatus:
-              selfMark && fields['allowupdatestatus']?.single == '1',
-          earlyOpenSeconds: selfMark ? earlyNum * earlyUnit : 0,
-          autoAssignStatus:
-              selfMark && fields['autoassignstatus']?.single == '1',
-          studentPassword: pw,
-          includeQrCode:
-              selfMark && !rotateQr && fields['includeqrcode']?.single == '1',
-          rotateQrCode: rotateQr,
-          automark: int.tryParse(fields['automark']?.single ?? '0') ?? 0,
-          automarkCmid:
-              int.tryParse(fields['automarkcmid']?.single ?? '0') ?? 0,
-          subnet: useDefSub ? '' : (fields['subnet']?.single ?? ''),
-          useDefaultSubnet: useDefSub,
-          preventSharedIp: sharedIp,
-          preventSharedIpTime: sharedIp == 1 ? sharedTime : null,
-        );
+        final sessionType = fields['sessiontype']?.single ?? '0';
+        final targetGroups = sessionType == '1'
+            ? (fields['groups[]'] ?? const <String>[])
+                  .map(int.parse)
+                  .toList()
+            : [0];
+        for (final gid in targetGroups) {
+          final id = nextSessionId++;
+          final pw = rotateQr
+              ? 'rotpw$id'
+              : randomPw
+              ? 'randpw$id'
+              : (selfMark ? (fields['studentpassword']?.single ?? '') : '');
+          sessions[id] = _SessionRecord(
+            id: id,
+            year: int.parse(fields['sessiondate[year]']!.single),
+            month: int.parse(fields['sessiondate[month]']!.single),
+            day: int.parse(fields['sessiondate[day]']!.single),
+            startHour: int.parse(fields['sestime[starthour]']!.single),
+            startMinute: int.parse(fields['sestime[startminute]']!.single),
+            endHour: int.parse(fields['sestime[endhour]']!.single),
+            endMinute: int.parse(fields['sestime[endminute]']!.single),
+            description: fields['sdescription[text]']!.single,
+            groupId: gid,
+            calendarEvent: fields['calendarevent']?.single == '1',
+            absenteeReport: fields['absenteereport']?.single == '1',
+            studentsCanMark: selfMark,
+            allowUpdateStatus:
+                selfMark && fields['allowupdatestatus']?.single == '1',
+            earlyOpenSeconds: selfMark ? earlyNum * earlyUnit : 0,
+            autoAssignStatus:
+                selfMark && fields['autoassignstatus']?.single == '1',
+            studentPassword: pw,
+            includeQrCode:
+                selfMark && !rotateQr && fields['includeqrcode']?.single == '1',
+            rotateQrCode: rotateQr,
+            automark: int.tryParse(fields['automark']?.single ?? '0') ?? 0,
+            automarkCmid:
+                int.tryParse(fields['automarkcmid']?.single ?? '0') ?? 0,
+            subnet: useDefSub ? '' : (fields['subnet']?.single ?? ''),
+            useDefaultSubnet: useDefSub,
+            preventSharedIp: sharedIp,
+            preventSharedIpTime: sharedIp == 1 ? sharedTime : null,
+          );
+        }
       } else if (action == '$attendanceSessionActionUpdate') {
         final sid = int.parse(fields['sessionid']!.single);
         final rec = sessions[sid]!;
@@ -388,7 +397,7 @@ class _AttendanceDouble extends MoodleDoppel {
         '${_hidden('sessiontype', groupMode == 1 ? '1' : '0')}'
         '${_hidden('mform_isexpanded_id_headerstudentmarking', '0')}'
         '${_hidden('mform_showmore_id_headerstudentmarking', '0')}'
-        '${groupMode == 2 ? _hidden('groups', '_qf__force_multiselect_submission') : ''}'
+        '${groupMode == 1 || groupMode == 2 ? '${_hidden('groups', '_qf__force_multiselect_submission')}<select name="groups[]" multiple><option value="7">Geheimer Gruppenname A</option><option value="8">Geheimer Gruppenname B</option></select>' : ''}'
         '${_hidden('statusset', '0')}'
         '${_selectNum('sessiondate[day]', 1, 1, 31)}'
         '${_selectNum('sessiondate[month]', 1, 1, 12)}'
@@ -939,7 +948,7 @@ void main() {
     expect(moodle.statuses.any((s) => s.id == 3), isFalse);
   });
 
-  test('anwesenheit_termin_setzen rejects separate groups and group sessions', () async {
+  test('anwesenheit_termin_setzen supports group sessions (add & update) and validates groupmode (#887)', () async {
     final moodle = _AttendanceDouble(groupMode: 1);
     moodle.sessions[11] = _SessionRecord(
       id: 11,
@@ -955,23 +964,65 @@ void main() {
     final stand = await SchreibPruefstand.starten(moodle);
     addTearDown(stand.stoppen);
 
-    final addErr = await stand.ohneFreigabe('anwesenheit_termin_setzen', {
+    // Separate groups requires gruppen.
+    final missingGroups = await stand.ohneFreigabe('anwesenheit_termin_setzen', {
       'cmid': _cmid,
       'name': _name,
       'datum': '2027-03-04',
       'beginn': '15:00',
       'dauer_minuten': 60,
     });
-    expect(addErr, contains('Getrennte Gruppen'));
+    expect(missingGroups, contains('Getrennte Gruppen'));
+    expect(missingGroups, contains('gruppen'));
 
-    moodle.groupMode = 2;
-    final updErr = await stand.ohneFreigabe('anwesenheit_termin_setzen', {
+    // Adding group sessions for groups 7 and 8 creates two verified sessions.
+    final addGroups = await stand.mitFreigabe('anwesenheit_termin_setzen', {
+      'cmid': _cmid,
+      'name': _name,
+      'gruppen': [7, 8],
+      'datum': '2027-03-04',
+      'beginn': '15:00',
+      'dauer_minuten': 60,
+      'selbsteintragung': true,
+      'qr_code': true,
+    }, ja: true);
+    expect(addGroups.antwort, contains('verified: true'));
+    expect(addGroups.antwort, contains('2 Gruppentermine'));
+    expect(moodle.sessions[20]!.groupId, 7);
+    expect(moodle.sessions[21]!.groupId, 8);
+    expect(moodle.sessions[20]!.includeQrCode, isTrue);
+    expect(moodle.sessions[21]!.includeQrCode, isTrue);
+
+    // Reading back shows group IDs without leaking group names.
+    final readRaw = await stand.ohneFreigabe('anwesenheit_lesen', {'cmid': _cmid});
+    expect(readRaw, isNot(contains('Geheimer Gruppenname')));
+    final readList = (jsonDecode(readRaw) as Map)['termine'] as List;
+    final s20 = readList.cast<Map>().firstWhere((t) => t['termin'] == 20);
+    expect(s20['gruppentermin'], isTrue);
+    expect(s20['gruppe'], 7);
+
+    // Updating an existing group session works and verifies readback.
+    final updGroup = await stand.mitFreigabe('anwesenheit_termin_setzen', {
       'cmid': _cmid,
       'name': _name,
       'termin': 11,
       'dauer_minuten': 90,
+    }, ja: true);
+    expect(updGroup.antwort, contains('verified: true'));
+    expect(moodle.sessions[11]!.endHour, 11);
+    expect(moodle.sessions[11]!.endMinute, 30);
+
+    // Passing gruppen in groupmode 0 (no groups) is refused.
+    moodle.groupMode = 0;
+    final noGroupsErr = await stand.ohneFreigabe('anwesenheit_termin_setzen', {
+      'cmid': _cmid,
+      'name': _name,
+      'gruppen': [7],
+      'datum': '2027-03-11',
+      'beginn': '15:00',
+      'dauer_minuten': 60,
     });
-    expect(updErr, contains('Gruppentermin'));
+    expect(noGroupsErr, contains('Keine Gruppen'));
   });
 
   test('anwesenheit_status_setzen warns and asks at Bestaetigungen.keine when updating existing statuses, and can add a new status', () async {

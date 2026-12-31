@@ -50,14 +50,15 @@ void attendanceRegistrieren(WerkzeugBereich bereich) {
     'anwesenheit_termin_setzen',
     titel: 'Anwesenheitstermin anlegen oder ändern',
     beschreibung:
-        'Legt einen einzelnen gemeinsamen Termin an (wenn termin fehlt; braucht datum, sowie beginn und dauer_minuten oder vorlage_termin) '
-        'oder ändert einen vorhandenen gemeinsamen Termin (wenn termin angegeben ist). '
+        'Legt einen gemeinsamen Termin oder Gruppentermine an (wenn termin fehlt; braucht datum, sowie beginn und dauer_minuten oder vorlage_termin; '
+        'bei getrennten Gruppen zusätzlich gruppen mit Gruppennummern aus gruppierungen_lesen) '
+        'oder ändert einen vorhandenen gemeinsamen oder Gruppentermin (wenn termin angegeben ist). '
         'Mit vorlage_termin übernimmt ein neuer Termin Uhrzeit, Dauer, Beschreibung und alle Optionen eines vorhandenen Termins derselben Aktivität; '
         'zusätzlich angegebene Parameter überschreiben die Vorlage. '
         'Alle Moodle-Terminoptionen sind setzbar (Kalender, Abwesenheitsbericht, Statussatz, Selbsteintragung, Statusänderung, Vorlauf, automatische Zuweisung, '
         'Passwort als Wegwerfkennwort, Zufallspasswort, QR-Code, rotierender QR-Code, automatische Markierung, IP-Bereich, IP-Teilung). '
         'Ohne Angabe bleiben Zusatzoptionen bei neuen Terminen aus (Kalender/Abwesenheitsbericht auf Moodle-Vorgabe) und bei bestehenden Terminen unverändert. '
-        'Keine Serien, kein Löschen, keine Gruppentermine (bei getrennten Gruppen abgelehnt). verified stammt aus der Rückleseprobe.',
+        'Keine Terminserien (Moodle bietet danach keine gemeinsame Serienbearbeitung) und kein Termin-Löschen. verified stammt aus der Rückleseprobe.',
     parameter: {
       'cmid': cmidSchema,
       'name': nameSchema,
@@ -65,6 +66,13 @@ void attendanceRegistrieren(WerkzeugBereich bereich) {
       'vorlage_termin': JsonSchema.integer(
         description:
             'Vorhandene Terminnummer derselben Anwesenheit als Vorlage für einen neuen Termin (nicht mit termin kombinierbar)',
+      ),
+      'gruppen': JsonSchema.array(
+        items: JsonSchema.integer(
+          description: 'Gruppennummer (groupid) aus gruppierungen_lesen',
+        ),
+        description:
+            'Gruppennummern für Gruppentermine (nur beim Anlegen im Modus „Getrennte Gruppen“ oder „Sichtbare Gruppen“; erzeugt je Gruppe einen Termin)',
       ),
       'datum': JsonSchema.string(description: 'Datum im Format JJJJ-MM-TT'),
       'beginn': JsonSchema.string(
@@ -128,14 +136,30 @@ void attendanceRegistrieren(WerkzeugBereich bereich) {
     },
     pflicht: ['cmid', 'name'],
     zerstoerend: true,
-    ausfuehren: (a) => writeAttendanceSession(
-      moodle,
-      freigaben,
-      cmid: zahl(a, 'cmid'),
-      name: text(a, 'name'),
-      sessionId: zahlOder(a, 'termin'),
-      templateSessionId: zahlOder(a, 'vorlage_termin'),
-      date: a['datum'] as String?,
+    ausfuehren: (a) {
+      final rawGroups = a['gruppen'];
+      List<int>? groupIds;
+      if (rawGroups != null) {
+        if (rawGroups is! List) {
+          throw MoodleFehler('gruppen muss eine Liste von Gruppennummern sein.');
+        }
+        groupIds = [
+          for (final g in rawGroups)
+            if (g is int)
+              g
+            else
+              throw MoodleFehler('gruppen darf nur ganze Zahlen enthalten.'),
+        ];
+      }
+      return writeAttendanceSession(
+        moodle,
+        freigaben,
+        cmid: zahl(a, 'cmid'),
+        name: text(a, 'name'),
+        sessionId: zahlOder(a, 'termin'),
+        templateSessionId: zahlOder(a, 'vorlage_termin'),
+        groupIds: groupIds,
+        date: a['datum'] as String?,
       startTime: a['beginn'] as String?,
       durationMinutes: zahlOder(a, 'dauer_minuten'),
       description: a['beschreibung'] as String?,
@@ -158,7 +182,8 @@ void attendanceRegistrieren(WerkzeugBereich bereich) {
         preventSharedIp: a['ip_teilung'] as String?,
         preventSharedIpTime: zahlOder(a, 'ip_teilung_minuten'),
       ),
-    ),
+    );
+    },
   );
 
   aufrufe.registrieren(

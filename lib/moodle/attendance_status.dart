@@ -416,6 +416,12 @@ Future<String> writeAttendanceStatuses(
                     '(${(u.description ?? old.description).trim()}, '
                     '${_formatGrade(u.grade ?? old.grade)} Pkt.)$extraText';
               }(),
+            if (requestedUnmarkedId != null)
+              for (final prev in s.page.statuses)
+                if (prev.setUnmarked &&
+                    prev.id != requestedUnmarkedId &&
+                    !updateMap.containsKey(prev.id))
+                  'Hinweis: „automatisch unmarkiert“ wechselt von Nr. ${prev.id} (${prev.acronym}) auf Nr. $requestedUnmarkedId.',
             if (raisesMaximum)
               'Warnung: Der neue Status hat mehr Punkte als alle bisherigen. Das verändert rückwirkend die Prozentwerte bereits erfasster Termine.',
             if (add != null)

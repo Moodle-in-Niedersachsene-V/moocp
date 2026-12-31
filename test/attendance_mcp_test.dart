@@ -68,6 +68,7 @@ class _SessionRecord {
   bool useDefaultSubnet;
   int preventSharedIp;
   int? preventSharedIpTime;
+  bool automarkCompleted = false;
 }
 
 class _StatusRecord {
@@ -191,7 +192,13 @@ class _AttendanceDouble extends MoodleDoppel {
       } else if (action == '$attendanceSessionActionUpdate') {
         final sid = int.parse(fields['sessionid']!.single);
         final rec = sessions[sid]!;
-        final selfMark = fields['studentscanmark']?.single == '1';
+        // Frozen fields keep their existing values in Moodle's moodleform.
+        final selfMark = rec.automarkCompleted
+            ? rec.studentsCanMark
+            : fields['studentscanmark']?.single == '1';
+        final allowUpd = rec.automarkCompleted
+            ? rec.allowUpdateStatus
+            : (selfMark && fields['allowupdatestatus']?.single == '1');
         final rotateQr = selfMark && fields['rotateqrcode']?.single == '1';
         final earlyNum =
             int.tryParse(fields['studentsearlyopentime[number]']?.single ?? '0') ??
@@ -219,8 +226,7 @@ class _AttendanceDouble extends MoodleDoppel {
           ..calendarEvent = fields['calendarevent']?.single == '1'
           ..absenteeReport = fields['absenteereport']?.single == '1'
           ..studentsCanMark = selfMark
-          ..allowUpdateStatus =
-              selfMark && fields['allowupdatestatus']?.single == '1'
+          ..allowUpdateStatus = allowUpd
           ..earlyOpenSeconds = earlyNum * earlyUnit
           ..autoAssignStatus = fields['autoassignstatus']?.single == '1'
           ..studentPassword = rotateQr
@@ -229,9 +235,12 @@ class _AttendanceDouble extends MoodleDoppel {
           ..includeQrCode =
               selfMark && !rotateQr && fields['includeqrcode']?.single == '1'
           ..rotateQrCode = rotateQr
-          ..automark = int.tryParse(fields['automark']?.single ?? '0') ?? 0
-          ..automarkCmid =
-              int.tryParse(fields['automarkcmid']?.single ?? '0') ?? 0
+          ..automark = rec.automarkCompleted
+              ? rec.automark
+              : (int.tryParse(fields['automark']?.single ?? '0') ?? 0)
+          ..automarkCmid = rec.automarkCompleted
+              ? rec.automarkCmid
+              : (int.tryParse(fields['automarkcmid']?.single ?? '0') ?? 0)
           ..subnet = useDefSub ? '' : (fields['subnet']?.single ?? '')
           ..useDefaultSubnet = useDefSub
           ..preventSharedIp = sharedIp
@@ -437,24 +446,15 @@ class _AttendanceDouble extends MoodleDoppel {
         '${_hidden('sdescription[itemid]', '556')}'
         '<input type="checkbox" name="calendarevent" value="1"${s.calendarEvent ? ' checked' : ''}>'
         '<input type="checkbox" name="absenteereport" value="1"${s.absenteeReport ? ' checked' : ''}>'
-        '<input type="checkbox" name="studentscanmark" value="1"${s.studentsCanMark ? ' checked' : ''}>'
-        '<input type="checkbox" name="allowupdatestatus" value="1"${s.allowUpdateStatus ? ' checked' : ''}>'
+        '<input type="checkbox" name="studentscanmark" value="1"${s.automarkCompleted ? ' disabled' : ''}${s.studentsCanMark ? ' checked' : ''}>'
+        '<input type="checkbox" name="allowupdatestatus" value="1"${s.automarkCompleted ? ' disabled' : ''}${s.allowUpdateStatus ? ' checked' : ''}>'
         '<input type="text" name="studentsearlyopentime[number]" value="$earlyMins">'
         '<select name="studentsearlyopentime[timeunit]"><option value="60" selected>Minuten</option><option value="1">Sekunden</option></select>'
         '<input type="checkbox" name="autoassignstatus" value="1"${s.autoAssignStatus ? ' checked' : ''}>'
         '<input type="text" name="studentpassword" value="${s.studentPassword}">'
         '<input type="checkbox" name="includeqrcode" value="1"${s.includeQrCode ? ' checked' : ''}>'
         '<input type="checkbox" name="rotateqrcode" value="1"${s.rotateQrCode ? ' checked' : ''}>'
-        '<select name="automark">'
-        '<option value="0"${s.automark == 0 ? ' selected' : ''}>Deaktiviert</option>'
-        '<option value="1"${s.automark == 1 ? ' selected' : ''}>Ja</option>'
-        '<option value="2"${s.automark == 2 ? ' selected' : ''}>Unmarkiert</option>'
-        '<option value="3"${s.automark == 3 ? ' selected' : ''}>Abschluss</option>'
-        '</select>'
-        '<select name="automarkcmid">'
-        '<option value="0"${s.automarkCmid == 0 ? ' selected' : ''}>Keine</option>'
-        '<option value="55"${s.automarkCmid == 55 ? ' selected' : ''}>Test</option>'
-        '</select>'
+        '${s.automarkCompleted ? '<div id="fitem_id_automark">Ja</div>' : '<select name="automark"><option value="0"${s.automark == 0 ? ' selected' : ''}>Deaktiviert</option><option value="1"${s.automark == 1 ? ' selected' : ''}>Ja</option><option value="2"${s.automark == 2 ? ' selected' : ''}>Unmarkiert</option><option value="3"${s.automark == 3 ? ' selected' : ''}>Abschluss</option></select><select name="automarkcmid"><option value="0"${s.automarkCmid == 0 ? ' selected' : ''}>Keine</option><option value="55"${s.automarkCmid == 55 ? ' selected' : ''}>Test</option></select>'}'
         '<input type="text" name="subnet" value="${s.subnet}">'
         '<input type="checkbox" name="usedefaultsubnet" value="1"${useDefSub ? ' checked' : ''}>'
         '<select name="preventsharedip">'
@@ -814,6 +814,44 @@ void main() {
       'passwort': 'festes-pw',
     });
     expect(err, contains('qr_code_rotierend: false'));
+  });
+
+  test('anwesenheit_termin_setzen preserves self-marking options when Moodle hardFreezes fields after automark', () async {
+    final moodle = _AttendanceDouble();
+    moodle.sessions[10]!
+      ..studentsCanMark = true
+      ..allowUpdateStatus = true
+      ..earlyOpenSeconds = 600
+      ..autoAssignStatus = true
+      ..studentPassword = 'konf2027'
+      ..includeQrCode = true
+      ..automark = 1
+      ..automarkCompleted = true;
+    final stand = await SchreibPruefstand.starten(moodle);
+    addTearDown(stand.stoppen);
+
+    // Updating description must preserve password, QR, early open and autoassign.
+    final res = await stand.mitFreigabe('anwesenheit_termin_setzen', {
+      'cmid': _cmid,
+      'name': _name,
+      'termin': 10,
+      'beschreibung': '<p>Korrigiert</p>',
+    }, ja: true);
+    expect(res.antwort, contains('verified: true'));
+    expect(moodle.sessions[10]!.description, '<p>Korrigiert</p>');
+    expect(moodle.sessions[10]!.studentPassword, 'konf2027');
+    expect(moodle.sessions[10]!.includeQrCode, isTrue);
+    expect(moodle.sessions[10]!.earlyOpenSeconds, 600);
+    expect(moodle.sessions[10]!.autoAssignStatus, isTrue);
+
+    // Trying to change a frozen field is refused cleanly.
+    final frozenErr = await stand.ohneFreigabe('anwesenheit_termin_setzen', {
+      'cmid': _cmid,
+      'name': _name,
+      'termin': 10,
+      'selbsteintragung': false,
+    });
+    expect(frozenErr, contains('eingefroren'));
   });
 
   test('anwesenheit_status_setzen updates availability, setunmarked, visibility, and deletes unused status (always asks)', () async {

@@ -67,6 +67,8 @@ typedef _SessionEditor = ({
   Set<int> availableStatusSets,
   Set<int> availableAutomarkCmids,
   Set<String> frozenFields,
+  bool? frozenSelfMark,
+  bool? frozenAllowUpdate,
 });
 
 typedef _StatusEntry = ({
@@ -277,9 +279,43 @@ class _AttendanceClient {
     final isGroup = sessionId == null
         ? wertIn(fields, 'sessiontype') == '1'
         : (knownSessions?[sessionId]?.isGroupSession ?? false);
+    final selfMarkBox = form.querySelector(
+      'input[type="checkbox"][name="studentscanmark"]',
+    );
+    final allowUpdateBox = form.querySelector(
+      'input[type="checkbox"][name="allowupdatestatus"]',
+    );
+    final frozenFields = <String>{};
+    bool? frozenSelfMark;
+    bool? frozenAllowUpdate;
+    if (sessionId != null) {
+      // Moodle's hardFreeze('automarkcmid,automark,studentscanmark,allowupdatestatus')
+      // renders frozen checkboxes as <input type="checkbox" disabled> (skipped by
+      // formularFelder) and frozen selects as plain static text (no <select>).
+      if (selfMarkBox != null && selfMarkBox.attributes.containsKey('disabled')) {
+        frozenFields.addAll(const [
+          'studentscanmark',
+          'allowupdatestatus',
+          'automark',
+          'automarkcmid',
+        ]);
+        frozenSelfMark = selfMarkBox.attributes.containsKey('checked');
+        frozenAllowUpdate =
+            allowUpdateBox?.attributes.containsKey('checked') ?? false;
+      } else if (allowUpdateBox != null &&
+          allowUpdateBox.attributes.containsKey('disabled')) {
+        frozenFields.add('allowupdatestatus');
+        frozenAllowUpdate = allowUpdateBox.attributes.containsKey('checked');
+      }
+      if (form.querySelector('select[name="automark"]') == null &&
+          (form.querySelector('#fitem_id_automark') != null ||
+              form.querySelector('input[type="hidden"][name="automark"]') !=
+                  null)) {
+        frozenFields.addAll(const ['automark', 'automarkcmid']);
+      }
+    }
     final canSelfMark =
-        form.querySelector('input[type="checkbox"][name="studentscanmark"]') !=
-        null;
+        selfMarkBox != null && !selfMarkBox.attributes.containsKey('disabled');
     final canCalendar =
         form.querySelector('input[type="checkbox"][name="calendarevent"]') !=
         null;
@@ -310,28 +346,6 @@ class _AttendanceClient {
         if (v != null && v > 0) availableAutomarkCmids.add(v);
       }
     }
-    // When automark has already run, Moodle hardFreezes automark, automarkcmid,
-    // studentscanmark and allowupdatestatus (no interactive control rendered).
-    final frozenFields = <String>{};
-    if (sessionId != null) {
-      for (final key in const [
-        'automark',
-        'automarkcmid',
-        'studentscanmark',
-        'allowupdatestatus',
-      ]) {
-        final hasControl =
-            form.querySelector(
-              'select[name="$key"], input[type="checkbox"][name="$key"]',
-            ) !=
-            null;
-        final hasHidden =
-            form.querySelector('input[type="hidden"][name="$key"]') != null;
-        if (!hasControl && hasHidden) {
-          frozenFields.add(key);
-        }
-      }
-    }
     return (
       action: actualAction,
       fields: fields,
@@ -345,6 +359,8 @@ class _AttendanceClient {
       availableStatusSets: availableStatusSets,
       availableAutomarkCmids: availableAutomarkCmids,
       frozenFields: frozenFields,
+      frozenSelfMark: frozenSelfMark,
+      frozenAllowUpdate: frozenAllowUpdate,
     );
   }
 

@@ -236,12 +236,19 @@ Future<String> writeAttendanceSession(
     final startStatusSet = template != null
         ? template.statusSet
         : current.statusSet;
+    final currentSelfMark = editor.frozenSelfMark ?? current.studentsCanMark;
+    final currentAllowUpdate =
+        editor.frozenAllowUpdate ?? current.allowUpdateStatus;
     final startSelfMark = sessionId != null
-        ? current.studentsCanMark
-        : (template?.studentsCanMark ?? false);
+        ? currentSelfMark
+        : (state.templateEditor?.frozenSelfMark ??
+              template?.studentsCanMark ??
+              false);
     final startAllowUpdate = sessionId != null
-        ? current.allowUpdateStatus
-        : (template?.allowUpdateStatus ?? false);
+        ? currentAllowUpdate
+        : (state.templateEditor?.frozenAllowUpdate ??
+              template?.allowUpdateStatus ??
+              false);
     final startEarlySec = sessionId != null
         ? current.earlyOpenSeconds
         : (template?.earlyOpenSeconds ?? 0);
@@ -348,7 +355,8 @@ Future<String> writeAttendanceSession(
       );
     }
     if (editor.frozenFields.contains('studentscanmark')) {
-      if (wantSelfMark != current.studentsCanMark) {
+      if (options.studentsCanMark != null &&
+          options.studentsCanMark != currentSelfMark) {
         throw MoodleFehler(
           'Selbsteintragung ist an diesem Termin nach automatischer Markierung eingefroren.',
         );
@@ -359,7 +367,7 @@ Future<String> writeAttendanceSession(
       );
     }
     if (options.allowUpdateStatus != null &&
-        options.allowUpdateStatus != current.allowUpdateStatus &&
+        options.allowUpdateStatus != currentAllowUpdate &&
         editor.frozenFields.contains('allowupdatestatus')) {
       throw MoodleFehler(
         'status_aenderbar ist an diesem Termin nach automatischer Markierung eingefroren.',
@@ -382,7 +390,7 @@ Future<String> writeAttendanceSession(
       );
     }
     if (editor.frozenFields.contains('automark')) {
-      if (wantAutomark != current.automark) {
+      if (automarkCode != null) {
         throw MoodleFehler(
           'automatische_markierung ist an diesem Termin nach automatischer Markierung eingefroren.',
         );
@@ -393,7 +401,7 @@ Future<String> writeAttendanceSession(
       );
     }
     if (editor.frozenFields.contains('automarkcmid') &&
-        wantAutomarkCmid != current.automarkCmid) {
+        options.automarkCmid != null) {
       throw MoodleFehler(
         'automatische_markierung_aktivitaet ist an diesem Termin nach automatischer Markierung eingefroren.',
       );
@@ -432,9 +440,13 @@ Future<String> writeAttendanceSession(
     if (editor.canAbsenteeReport) {
       _setCheckbox(fields, 'absenteereport', wantAbsentee);
     }
-    if (editor.canSelfMark) {
-      _setCheckbox(fields, 'studentscanmark', wantSelfMark);
-      _setCheckbox(fields, 'allowupdatestatus', wantAllowUpdate);
+    if (editor.canSelfMark || editor.frozenFields.contains('studentscanmark')) {
+      if (!editor.frozenFields.contains('studentscanmark')) {
+        _setCheckbox(fields, 'studentscanmark', wantSelfMark);
+      }
+      if (!editor.frozenFields.contains('allowupdatestatus')) {
+        _setCheckbox(fields, 'allowupdatestatus', wantAllowUpdate);
+      }
       _setCheckbox(fields, 'autoassignstatus', wantAutoAssign);
       _setEarlyOpenSeconds(fields, wantEarlySec);
       if (editor.hasRandomPassword) {
@@ -567,8 +579,12 @@ Future<String> writeAttendanceSession(
             if (sessionId != null)
               () {
                 final old = _sessionDetailsFromFields(s.editor.fields);
+                final oldExtras = s.editor.activeExtras;
+                final extraPart = oldExtras.isEmpty
+                    ? ''
+                    : ', Optionen: ${oldExtras.join(', ')}';
                 return 'Bisher: ${old.datum}, ${old.beginn}–${old.ende}, '
-                    'Beschreibung: ${(html.parseFragment(old.beschreibung).text ?? '').trim()}';
+                    'Beschreibung: ${(html.parseFragment(old.beschreibung).text ?? '').trim()}$extraPart';
               }(),
             'Datum: ${wanted.datum}, ${wanted.beginn}–${wanted.ende} (${wanted.dauerMinuten} Min.)',
             if (wanted.beschreibung.trim().isNotEmpty)

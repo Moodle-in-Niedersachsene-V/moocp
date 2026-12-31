@@ -303,8 +303,9 @@ Future<String> readAttendance(
                   'statussatz': d.statusSet,
                   'kalender': d.calendarEvent,
                   'abwesenheitsbericht': d.absenteeReport,
-                  'selbsteintragung': d.studentsCanMark,
-                  'status_aenderbar': d.allowUpdateStatus,
+                  'selbsteintragung': editor.frozenSelfMark ?? d.studentsCanMark,
+                  'status_aenderbar':
+                      editor.frozenAllowUpdate ?? d.allowUpdateStatus,
                   'vorlauf_minuten': d.earlyOpenSeconds ~/ 60,
                   if (d.earlyOpenSeconds % 60 != 0)
                     'vorlauf_sekunden': d.earlyOpenSeconds,

@@ -7,6 +7,7 @@
 - An bestehenden Aktivitäten ändert die KI nicht mehr, was Daten von Lernenden löschen würde oder sich nur beim Anlegen wählen lässt: „Kursmodule anzeigen“ der Fortschrittsliste, die Bewertung einer Befragung, Typ und Startseitentitel eines Wikis. Das stellen Sie in Moodle selbst ein.
 
 ### 🚀 Neu
+- Plugins: Bei zugestimmten Plugins stehen Zustand, Aktionen, Hinweise und die Auswahl der Moodle-Instanzen jetzt oben direkt unter den Kopfdaten; Beschreibung, Rechte und Skript-Vorlagen folgen darunter.
 - Verborgene Abschnitte: Was die KI dort für Lernende anlegt oder kopiert, verbirgt sie nicht mehr einzeln. Sie schalten am Ende nur den Abschnitt sichtbar, und alles ist da; Lösungen, SchuCu-Tabelle, Lehrerhandreichung und Lehrerdateien bleiben verborgen. In älteren Abschnitten schaltet die KI auf Ihren Wunsch auch einzeln Verborgenes mit einer Freigabe sichtbar. Bis der Abschnitt sichtbar ist, sind die Aktivitäten über ihre Adresse erreichbar, und Fristen können im Kalender der Lernenden stehen. Nach dem Update „KI-Werkzeuge einrichten“ bestätigen.
 - Lernlandkarten: Kartenprototyp, Anlegen, Ändern und Sichtbarschalten warnen vor verknüpften Orten, die hinter geplanten oder verborgenen Vorgängern unerreichbar sind (mit Vorschlag für eine Umgehung), sowie vor verknüpften Aktivitäten ohne Abschlussbedingung.
 - Lernlandkarten: Das Verknüpfen der Orte mit Aktivitäten fragt wie jedes andere Ändern, auf der Stufe „keine“ also nicht mehr.

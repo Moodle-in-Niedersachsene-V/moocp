@@ -180,6 +180,8 @@ void main() {
       expect(starter.aufrufe, isEmpty);
 
       // Unverändert bestätigt: Die Einrichtung öffnet nicht noch einmal.
+      await tester.ensureVisible(find.text('Zustimmung ändern …'));
+      await tester.pumpAndSettle();
       await tester.tap(find.text('Zustimmung ändern …'));
       await tester.pumpAndSettle();
       await tester.pump(Sperrzeit.dauerVorgabe);

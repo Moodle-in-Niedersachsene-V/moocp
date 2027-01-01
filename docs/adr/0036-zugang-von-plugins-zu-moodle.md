@@ -4,7 +4,7 @@ Status: gilt. Ergänzt E3 und fasst A1 neu; was ein Plugin ist, steht in E35. [E
 
 ## Entscheidung
 
-**Die Zusage.** Personenbezogene Daten erreichen nie die KI. Das gilt unverändert, für die App wie für jedes Plugin. Die eingebauten Werkzeuge lesen personenbezogene Daten weiterhin gar nicht; Positivliste und Sperrliste der App (E3) bleiben, wie sie sind, und werden für kein Plugin geweitet.
+**Die Zusage.** Personenbezogene Daten erreichen nie die KI. Das gilt unverändert, für die App wie für jedes Plugin. Was die eingebauten Werkzeuge lesen und weitergeben dürfen, regelt [E3](0003-sperrliste-und-positivliste.md); Positivliste und Sperrliste der App werden für kein Plugin geweitet, auch nicht, wenn ein Bereich für die eingebauten Werkzeuge auf den Ausgangsfilter umgestellt ist.
 
 **Ein Plugin spricht Moodle nur durch die App an.** Es bekommt nie das Sitzungscookie und meldet sich nie selbst an (A2). Jede Anfrage stellt die App mit der Sitzung des Instanzprofils, über das der Aufruf kam, und jede steht im Protokoll (A4).
 

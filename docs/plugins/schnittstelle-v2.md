@@ -210,6 +210,13 @@ Neu ist nur, wo sie greift: **an der Grenze zur KI.** Antworten eines Plugins an
 
 Was ein Plugin in seinen Unterordner im Arbeitsordner legt, kann die KI lesen; moocp prüft keine Dateien.
 
+**Worauf ein Plugin selbst achten muss.** Die Prüfung von moocp ist das letzte Netz, nicht der Filter: Sie erkennt nur Namen und Pfade, die sie kennt, keine Noten, E-Mail-Adressen, Nutzernummern oder Texte von Lernenden. Deshalb:
+
+- An die KI gehen nur Felder, die das Plugin ausdrücklich benennt; alles andere verwirft es. Nicht umgekehrt bekannte Personenfelder streichen: Ein neues Feld in Moodle ginge dann durch.
+- Nie eine ganze Seite, eine rohe Antwort von Moodle oder eine Fehlermeldung mit Inhalt daraus weitergeben.
+- Dasselbe gilt für Dateien im Unterordner des Arbeitsordners, auch für ihre Namen.
+- Namen und Ordner aus anderen Quellen als Moodle vorher mit `/v1/namen` und `/v1/pfade` melden.
+
 ## Fenster und Dialoge
 
 Ein Plugin darf eigene Fenster öffnen; es muss nicht. Die Dialoge von moocp (Auswahl, Eingabe, Ordner- oder Dateiwahl, Hinweis) und die Freigabe stehen in jedem Kontext zur Verfügung. Je Kontext ist höchstens ein Dialog oder eine Freigabe zugleich offen. Ein Fenster des Plugins ersetzt nie eine Freigabe oder Datenschutzwarnung.

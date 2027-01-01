@@ -193,6 +193,11 @@ Die Liste im Code, die festlegt, welche Moodle-Adressen die App überhaupt anfra
 _Englisch_: allow-list
 _Nicht zu verwechseln mit_: Sperrliste.
 
+**Ausgangsfilter**
+Die Stelle in der App, die von den Daten aus Moodle nur ausdrücklich benannte Felder an die KI, ins Protokoll und in den Arbeitsordner weitergibt und alles andere verwirft. Zielbild nach [E3](docs/adr/0003-sperrliste-und-positivliste.md), als gemeinsame Stelle noch nicht gebaut.
+_Englisch_: output filter
+_Nicht zu verwechseln mit_: Sperrliste und Positivliste (entscheiden, was die App anfragt), Datenschutzprüfung (sucht Namen in einem Text).
+
 **Lesender Teil der Positivliste**
 Die Regeln der Positivliste, die eine Seite oder Datei zeigen, ohne in Moodle etwas zu ändern, und kein Schritt eines Schreibvorgangs sind. Nur sie gelten für ein Plugin, das Moodle über die Adresse der App liest. Schreiben kann ein Plugin, was die Positivliste erlaubt, nur über die eingebauten Werkzeuge; was darüber hinausgeht, nur über eine Zusatzadresse der Art „schreiben“, mit einer Freigabe nach der Freigabestufe.
 _Englisch_: read-only part of the allow-list

@@ -1,8 +1,43 @@
-# E3 Sperrliste und Positivliste, beide im Code
+# E3 Schutz der Personendaten: Ausgangsfilter, Sperrliste und Positivliste
 
-Status: gilt.
+Status: gilt; der Ausgangsfilter steht aus. Bis er in einem Bereich gebaut und getestet ist, gelten dort die Regeln unter „Heute geltende Regeln“ unverändert.
 
 ## Entscheidung
+
+### Ziel: die Grenze liegt am Weg zur KI
+
+Personenbezogene Daten erreichen nie die KI (A1). Maßgeblich ist, was die App hinausgibt, nicht, welche Moodle-Seite sie dafür lädt: Eine Adresse sagt nicht, was auf der Seite steht, und viele Seiten mischen Kursinhalt und Angaben zu Personen.
+
+- **Ausgangsfilter.** Ein eingebautes Werkzeug gibt nur ausdrücklich benannte Felder weiter; alles andere verwirft die App, auch Felder, die sie nicht kennt. Das gilt für jeden Weg, den die KI lesen kann: Antwort, Fehlermeldung, Protokoll und Arbeitsordner. Zeigt Moodle auf einer Seite plötzlich mehr, bleibt es in der App.
+- **Kleine Sperrliste.** Bereiche, die nur aus Personendaten bestehen (Bewertungen, Teilnehmendenlisten, Profile, Abgaben, Protokolle), ruft die App für die eingebauten Werkzeuge nicht ab: als zweite Sicherung und weil nicht geladen werden soll, was niemand braucht (Datenminimierung). Ob ein Bereich dazugehört, entscheidet sein Inhalt, nicht der Anfang seiner Adresse. Sonder-Aufrufer für gemischte Seiten entfallen. Es bleibt der eine für die Teilnehmendennamen, mit denen die App Namen vor der KI zurückhält (E33, E36).
+- **Engster Weg.** Bietet Moodle für denselben Zweck eine Anfrage ohne Angaben zu Personen, nimmt die App diese.
+- **Plugins** bleiben gekapselt wie in [E36](0036-zugang-von-plugins-zu-moodle.md) und [E42](0042-plugin-schnittstelle-version-2.md). Der Ausgangsfilter kennt nur die Felder der eingebauten Werkzeuge. Was für diese geöffnet wird, bleibt deshalb für das Lesen eines Plugins ohne Zusatzadresse gesperrt.
+- **Bilder** lassen sich nicht nach Feldern filtern. Für Bildschirmfotos bleiben die eigene Liste und der Blick der Lehrkraft auf jedes Bild ([E18](0018-bildschirmfotos.md)).
+
+### Übergang je Bereich
+
+Einen gemeinsamen Ausgangsfilter gibt es nicht. Einzelne Stellen arbeiten schon in diesem Sinn: Von den Antworten beim Forumsschreiben, der Kursbadge- und der Mootimeter-Dienste behält `MoodleDienst.aufrufen` nur benannte Felder, und bei unbekannten Aktivitätsarten gibt `aktivitaet_lesen` nur die allen Arten gemeinsamen Einstellungen und die Inhaltsfelder aus. Bei bekannten Arten dagegen gibt es alle Einstellungen außer den verschlossenen aus, und `ohnePersonenfelder` streicht bekannte Feldnamen, statt erlaubte zu nennen. Die gemeinsame Hülle aller Werkzeuge (`lib/mcp/werkzeug_aufrufe.dart`) reicht die fertige Antwort unverändert weiter.
+
+Ein Bereich ist umgestellt, wenn beides gilt:
+
+1. Alles, was seine Werkzeuge an Antwort, Fehlermeldung, Protokoll und Arbeitsordner geben, läuft durch den Ausgangsfilter mit benannten Feldern.
+2. Ein automatischer Test mit erfundenen Personendaten, darunter ein Feld, das der Filter nicht kennt, zeigt, dass davon nichts hinausgeht; im Testkurs ist dasselbe mit Testkonten gemessen.
+
+Erst danach fallen seine Regeln in der Sperrliste und seine Sonder-Aufrufer weg, und mit ihnen sein Absatz unter „Heute geltende Regeln“. Bis dahin ändert sich an seinem Schutz nichts.
+
+### Offene Frage: Namen in Freitexten
+
+Benannte Felder helfen nicht, wenn im erlaubten Text selbst ein Name steht, etwa „Ansprechpartnerin: Erika Mustermann“ in einer Beschreibung. Bei den eingebauten Werkzeugen prüft die App das heute nur bei Namen von Gruppen und Gruppierungen (E33), sonst nicht; die README sagt das den Lehrkräften offen.
+
+**Vorschlag, noch nicht entschieden:** Bevor ein Freitext aus Moodle an die KI oder in den Arbeitsordner geht, vergleicht die App ihn mit den Teilnehmendennamen des Kurses. Steht dort ein Vor- und Nachname beieinander, fragt sie die Lehrkraft mit der Datenschutzwarnung, einmal je Aufruf mit allen Treffern. Ohne Ja geht der Text nicht hinaus. Gründe:
+
+- Die Lehrkraft sieht, ob wirklich eine Person gemeint ist; eine feste Sperre hielte ganze Kursseiten zurück.
+- Der einzelne Vorname fragt hier nicht, anders als bei Plugins (E36): In Kurstexten träfe ein Max jedes „max. 10 Punkte“, und wer ständig gefragt wird, liest die Warnung nicht mehr.
+- Geht ein Text hinaus, dann unverändert. Ein Platzhalter im Text käme beim nächsten Speichern nach Moodle zurück und zerstörte den Inhalt.
+
+Nicht erkannt werden auch dann einzelne Vor- oder Nachnamen, Spitznamen, Tippfehler, Personen außerhalb des Kurses und Namen in Bildern und angehängten Dateien. Der Hinweis in der README bliebe also nötig. Zu entscheiden ist außerdem, was gilt, wenn die App die Teilnehmenden nicht lesen kann; vorgeschlagen ist, dass der Text dann hinausgeht und die Antwort „nicht auf Namen geprüft“ nennt.
+
+### Heute geltende Regeln
 
 Die Positivliste (`lib/moodle/positivliste/`, eine Datei je Bereich) ist die eigentliche Grenze; die Sperrliste (`lib/moodle/sperrliste.dart`) greift davor, damit eine zu weit gefasste Positivregel nichts Personenbezogenes durchlässt. Die ersten Ausnahmen der Sperrliste für die eingebauten Werkzeuge heben nur die Notenregel auf und betreffen allein die Einrichtung: die Definition von Bewertungsschemata und das Formular der Notenstufen eines Kurses (`grade/edit/letter/index.php?id=<Kontext>&edit=1`, genau diese Form). Eine Seite kommt nur hinein, wenn sie nach Quelltext und Messung auf einer Instanz keine Angaben zu Personen lädt; die Positivliste begrenzt die Notenstufen zusätzlich auf Kontextnummern von Kursen, die die App selbst ermittelt hat, damit Website und Kursbereich unerreichbar bleiben. Eine weitere gilt nur für einen eigenen Aufrufer der App, die Datenschutzprüfung der Plugins und der Gruppennamen (E36, E33): Er liest die Teilnehmendenseite eines Kurses in genau einer Form (`teilnehmendenseiteLesen`), die Sperrliste hebt dafür nur die Regel für Seiten zu Personen auf, und die Positivliste hat dafür eine Regel, die für keinen anderen Aufrufer gilt. Ein weiterer eigener Aufrufer ist `voraussetzungen_setzen`: Nur er speichert das Formular einer bestehenden Aktivität jeder Art (`update`, kein `add`, Feld der Voraussetzungen), denn Voraussetzungen gibt es an allen Aktivitäten, die übrigen Schreibregeln dagegen nur für gemessene Arten. Eine weitere Ausnahme gilt den Gruppenüberschreibungen eines Tests (#567): Die Überschreibungsregel bleibt für alles gesperrt außer der Liste im Gruppenmodus und dem Formular einer neuen Gruppenüberschreibung, die nach dem Moodle-Quelltext nur Gruppennamen zeigen. Formular und Löschen einer bestehenden tragen nur eine Nummer, die auch zu einer Person gehören kann; dafür gibt es einen eigenen Aufrufer, den der Zugang nur für Überschreibungen anlegt, die er selbst in der Gruppenliste gefunden hat (`Gruppenueberschreibung`, Konstruktor privat). Überschreibungen für einzelne Personen bleiben gesperrt. Nach demselben Muster liest ein eigener Aufrufer die Kursbadges, legt sie an, ändert, kopiert und schaltet sie (Schalten über zwei AJAX-Dienste, je genau ein Badge, nicht in `dienste`) und liest und ändert ihre Extras (Empfehlung, Ausrichtungen, verwandte Badges desselben Kurses), und archiviert oder löscht sie (je genau eine Anfrage mit `confirm=1` für den Badge, für den er angelegt wurde; Löschen nur bei nie verliehenen, ausgeschalteten Badges) ([E48](0048-kursbadges.md)): Die Regel für `/badges/` hebt sich nur für die Übersicht eines Kurses, das Formular eines neuen Badges eines Kurses und für Einstellungen, Benachrichtigung, Kriterien (Aktivitätsabschluss, Vergabe von Hand, Kursabschluss, andere Badges samt Entfernen und Gesamt-Verknüpfung; Kompetenzen nicht), die Extras und das Kopieren eines Badges, den die App selbst in dieser Übersicht gefunden hat (`CourseBadge`, Konstruktor privat); Empfänger, Verleihung, eigene Badges, Rucksäcke, Website-Badges und Plugins bleiben ausgesperrt. Vom Block „Abschlussfortschritt“ (#216) liest die App die Kursseite nur auf Nummer und Art der Blöcke und vom Einstellungsformular nur die Einstellungsfelder; Formular und Löschen stehen nur für Blöcke offen, die sie dort selbst gefunden hat. Die Übersichtsseite des Plugins und sein Dienst für den Balken einer Person sind gesperrt. Moodle zeigt Blockformulare nur im Bearbeitungsmodus; ihn schaltet die App in ihrer eigenen Sitzung für den Aufruf ein und danach wieder aus. Eine Adresse kommt nur zusammen mit dem Werkzeug in die Positivliste, das sie braucht – nie eine Freigabe ohne Aufrufer. `test/sperrliste_test.dart` hält beide Listen gegeneinander.
 
@@ -26,4 +61,13 @@ Zugelassene Dienste dieser Kategorie:
 - **Forumsschreiben (`mod_forum_get_discussion_posts_by_userid`, `mod_forum_add_discussion_post`, #410, #514):** `mod_forum_get_discussion_posts_by_userid` ausschließlich mit eigener `userid` und `cmid` zur Rückleseprobe neuer eigener Themen (A3, [E37](0037-unklarer-schreibausgang.md)); von den eigenen Beiträgen behält die App nur die für den Vergleich nötigen Felder, mitgelieferte fremde Elternbeiträge, Namen und alle übrigen Felder verwirft sie sofort an der Transportgrenze, und die KI erhält nur das Urteil. Bei `mod_forum_add_discussion_post` (Antwort auf eine ausdrücklich angegebene Beitrags-ID) verwirft `MoodleDienst.aufrufen` (`lib/moodle/moodle_zugang/dienst.dart`) die mitgelieferten Autorenmetadaten und alle übrigen Felder der Schreibantwort sofort an der Transportgrenze und behält nur `postid` sowie die für das Urteil nötigen Beitragsfelder.
 - **Mootimeter (`mod_mootimeter`, #868):** Die Sperrliste sperrt `/mod/mootimeter/` vollständig sowie alle Antwort-, Status- und Löschdienste. Die Positivliste (`lib/moodle/positivliste/mootimeter.dart`) erlaubt nur die engen AJAX-Dienste zum Lesen der Seitenliste, zum Anlegen und Verbergen einer Seite (`store_page_details` nur `title` oder `visible=0`), zum Speichern beschriebener Einstellungen und Optionen sowie `mod_mootimeter_get_pagecontentparams` **ausschließlich mit leerem `dataset`** (im Code erzwungen, weil andere `dataset`-Werte Antworten und Klarnamen liefern). Der Dienstfilter (`lib/moodle/mootimeter_filter.dart`, aufgerufen in `MoodleDienst.aufrufen`) prüft bei allen Mootimeter-Diensten den inhaltlichen `code` (403/500 ohne `string`/Stacktrace) und verwirft `pagecontent` (samt eigener Antworten des angemeldeten Kontos) sowie alle nicht benötigten Felder sofort an der Transportgrenze.
 
+Diese Bedingungen gelten für jeden Bereich, bis er umgestellt ist.
+
 Ändert sich eine der Listen (oder `lib/moodle/browserliste.dart`), zieht die Zusammenfassung „Sperrliste und Positivliste“ in der README im selben Zug nach.
+
+## Verworfen
+
+- **Allein über Adressen zu sperren, mit einem Sonder-Aufrufer je gemischter Seite:** Jede neue Funktion braucht eine weitere Ausnahme, und die Liste schützt trotzdem nicht, wenn eine erlaubte Seite mehr zeigt als erwartet.
+- **Nur der Ausgangsfilter, ganz ohne Sperrliste:** Ein Fehler im Filter hätte keine zweite Sicherung, und die App lüde Personendaten, die kein Werkzeug braucht.
+- **Die Sperrliste zuerst zu kürzen und den Filter nachzuziehen:** Dazwischen fehlte der Schutz.
+- **Ein Filter, der bekannte Personenfelder streicht:** Ein neues oder unbekanntes Feld ginge durch.

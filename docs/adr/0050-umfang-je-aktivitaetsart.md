@@ -58,7 +58,7 @@ Bei Anwesenheit (`mod_attendance`) legt die App die Aktivität verborgen an und 
 
 **Kennwortfelder** sind geheim, außer sie stehen in [E49](0049-wegwerfkennwoerter.md). Von geheimen erfährt die KI nur, ob sie gesetzt sind.
 
-**Artbeschreibung und Positivliste bleiben getrennt.** Eine Artbeschreibung öffnet keine Adresse. Die Positivliste unterscheidet beim Speichern, ob ein Formular eine Aktivität anlegt oder eine bestehende ändert. Eine Aktivität wie die Gruppenwahl kann anlegbar sein und für Änderungen weiterhin einen begrenzten Umfang haben. Welche Seiten moocp anfragen darf, sagen weiter nur Sperrliste und Positivliste (E3). Ein Fehler in einer Artbeschreibung kann so keine gesperrte Seite freigeben, und Änderungen an den Listen bleiben als Kern-Dateien sichtbar.
+**Artbeschreibung und Positivliste bleiben getrennt.** Eine Artbeschreibung öffnet keine Adresse. Die Positivliste unterscheidet beim Speichern, ob ein Formular eine Aktivität anlegt oder eine bestehende ändert. Eine Aktivität wie die Gruppenwahl kann anlegbar sein und für Änderungen weiterhin einen begrenzten Umfang haben. Welche Seiten moocp anfragen darf, sagen weiter nur Sperrliste und Positivliste (E3). Ein Fehler in einer Artbeschreibung kann so keine gesperrte Seite freigeben; wer die Listen lockert, macht einen Ask-PR (E39).
 
 **Unterstützt heißt weiterhin mehr als anlegbar.** Eine Artbeschreibung ersetzt weder den Abschnitt im Skill noch die Verwendbarkeit im Entwurf einer Lernsituation.
 

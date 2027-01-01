@@ -9,7 +9,7 @@
     "shortName": { "type": "string", "pattern": "^[a-z][a-z0-9]{0,11}$", "description": "Kurzname; jedes Werkzeug beginnt damit" },
     "version": { "$ref": "#/$defs/text", "maxLength": 30 },
     "apiVersion": { "const": 3, "description": "Version der Plugin-Schnittstelle" },
-    "program": { "type": ["string", "null"], "pattern": "\\S", "description": "Programm, relativ zum Plugin-Ordner; ohne es bringt das Plugin nur Skills mit" },
+    "program": { "type": ["string", "null"], "pattern": "\\S", "description": "Programm, relativ zum Plugin-Ordner, ohne .exe: Gibt es die genannte Datei nicht, sucht moocp unter Windows denselben Namen mit .exe. Ohne die Angabe bringt das Plugin nur Skills mit" },
     "arguments": {
       "type": ["array", "null"],
       "maxItems": 20,

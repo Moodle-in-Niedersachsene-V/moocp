@@ -40,6 +40,10 @@ const beispielWerkzeuge = [
 /// Repositorys (dort laufen die Tests).
 final beispielOrdner = p.join('example', 'example-plugin');
 
+/// The file name of the built example program on this system; its plugin.json
+/// names it without `.exe`.
+final beispielProgramm = Platform.isWindows ? 'beispiel.exe' : 'beispiel';
+
 /// Übersetzt das Beispiel-Plugin nach [exe], wie ein Plugin-Autor es tut
 /// (`dart compile exe`), mit dem `dart` des Flutter-SDK und ohne Netz.
 ///

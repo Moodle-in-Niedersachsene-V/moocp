@@ -82,7 +82,7 @@
 //
 // Übersetzen für die Installation: bauen.ps1 (Windows) und bauen.sh (Mac)
 // übersetzen das Programm mit `dart compile exe` unter dem Namen, den
-// `program` in plugin.json nennt, und legen es mit plugin.json und skills/
+// `program` in plugin.json nennt (unter Windows mit `.exe`), und legen es mit plugin.json und skills/
 // in einen fertigen Plugin-Ordner. Ein Plugin kann auch in jeder anderen
 // Sprache geschrieben sein; es muss nur die Punkte oben erfüllen.
 

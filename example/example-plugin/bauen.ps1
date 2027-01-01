@@ -1,6 +1,7 @@
 ﻿# Baut das Beispiel-Plugin zu einem fertigen Plugin-Ordner: übersetzt das
 # Programm mit `dart compile exe` unter dem Namen, den `program` in
-# plugin.json nennt, und legt es mit plugin.json und skills\ in den
+# plugin.json nennt, mit angehängtem `.exe` (so findet moocp es unter
+# Windows), und legt es mit plugin.json und skills\ in den
 # Zielordner. Unter Windows; auf dem Mac tut bauen.sh dasselbe.
 #
 #   powershell -ExecutionPolicy Bypass -File example\example-plugin\bauen.ps1 [-Ziel <Zielordner>]
@@ -34,6 +35,11 @@ $beschreibung = Get-Content -LiteralPath (Join-Path $ordner 'plugin.json') -Raw 
 $programm = [string]$beschreibung.program
 if (-not $programm) {
     Write-Error 'plugin.json nennt kein program.'
+}
+# plugin.json ist auf allen Systemen dieselbe und nennt den Namen ohne Endung;
+# Windows führt die Datei nur mit `.exe` aus.
+if ($programm -notlike '*.exe') {
+    $programm = "$programm.exe"
 }
 if (Test-Path -LiteralPath $Ziel -PathType Leaf) {
     Write-Error "Der Zielordner ist eine Datei: $Ziel"

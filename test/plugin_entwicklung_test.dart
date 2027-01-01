@@ -133,7 +133,7 @@ void main() {
 
     setUpAll(() async {
       vorlage = Directory.systemTemp.createTempSync('moocp_beispiel_');
-      exe = p.join(vorlage.path, 'beispiel.exe');
+      exe = p.join(vorlage.path, beispielProgramm);
       await beispielUebersetzen(exe);
       eingebaut = await eingebauteWerkzeuge();
     });
@@ -814,7 +814,7 @@ void main() {
     test('ein installiertes Plugin mit demselben Kurznamen startet nicht; seine Zustimmung bleibt unberührt', () async {
       await pluginStarten();
       final installiert = Directory(p.join(wurzel.path, 'plugins', 'beispiel'))..createSync(recursive: true);
-      File(exe).copySync(p.join(installiert.path, 'beispiel.exe'));
+      File(exe).copySync(p.join(installiert.path, beispielProgramm));
       File(p.join(beispielOrdner, 'plugin.json')).copySync(p.join(installiert.path, 'plugin.json'));
       final plugins = await Plugins.laden(einstellungen, protokoll, Directory(p.join(wurzel.path, 'plugins')));
       await plugins.entscheiden(plugins.eintraege.single, zugestimmt: true, profile: {'standard'});

@@ -4,7 +4,7 @@
   "version": "1.0.0",
   "apiVersion": 3,
   "tools": true,
-  "program": "beispiel.exe",
+  "program": "beispiel",
   "publisher": "Beispiel-Plugin aus dem Repository von moocp",
   "description": "Vorlage für Plugin-Autoren: zeigt je Werkzeug einen Weg der Schnittstelle.",
   "updateSources": [],

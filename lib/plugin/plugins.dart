@@ -22,6 +22,7 @@ import '../protokoll.dart';
 import 'beschreibung.dart';
 import 'entscheidung.dart';
 import 'plugin_update.dart' show PluginUpdatePruefung;
+import 'program_path.dart';
 import 'pruefsumme.dart';
 import 'schnittstelle.dart';
 
@@ -78,7 +79,9 @@ class PluginEintrag {
   /// Der Pfad des Programms, das ein Start ausführen würde; null, wenn das
   /// Plugin nicht lädt oder keines hat ([ohneProgramm]).
   String? get programmPfad => switch (beschreibung?.programm) {
-    final String programm => p.join(pfad, programm),
+    // A file that has vanished since the search keeps its named path: the start
+    // then fails like any program that cannot be run.
+    final String programm => resolveProgram(pfad, programm, windows: Platform.isWindows) ?? p.join(pfad, programm),
     null => null,
   };
 
@@ -97,7 +100,12 @@ class PluginEintrag {
 /// Ausnahme ist eine Schnittstellenversion, die nicht zu [angeboten] passt
 /// ([PluginEintrag.unpassend]): Dieses Plugin lädt nicht, behält aber
 /// Beschreibung und Prüfsumme, weil ein Update es wieder passend machen kann.
-Future<List<PluginEintrag>> pluginsFinden(Directory ordner, {Set<int> angeboten = angeboteneSchnittstellen}) async {
+Future<List<PluginEintrag>> pluginsFinden(
+  Directory ordner, {
+  Set<int> angeboten = angeboteneSchnittstellen,
+  bool? windows,
+}) async {
+  final isWindows = windows ?? Platform.isWindows;
   if (!ordner.existsSync()) return [];
   final namen = <String, FileSystemEntity>{};
   for (final e in ordner.listSync(followLinks: false)) {
@@ -126,15 +134,14 @@ Future<List<PluginEintrag>> pluginsFinden(Directory ordner, {Set<int> angeboten 
         continue;
       }
       final programm = beschreibung.programm;
-      final programmPfad = programm == null ? null : p.join(pfad, programm);
-      if (programmPfad != null &&
-          FileSystemEntity.typeSync(programmPfad, followLinks: false) == FileSystemEntityType.notFound) {
-        ergebnis.add(fehler('Das Programm, das „program“ nennt, fehlt im Plugin-Ordner.'));
+      final programmPfad = programm == null ? null : resolveProgram(pfad, programm, windows: isWindows);
+      if (programm != null && programmPfad == null) {
+        ergebnis.add(fehler(missingProgramMessage('im Plugin-Ordner', windows: isWindows)));
         continue;
       }
       final geprueft = await pluginPruefsummeUndVerknuepfungen(Directory(pfad));
       if (programmPfad != null && !File(programmPfad).existsSync()) {
-        ergebnis.add(fehler('Das Programm, das „program“ nennt, fehlt im Plugin-Ordner.'));
+        ergebnis.add(fehler(missingProgramMessage('im Plugin-Ordner', windows: isWindows)));
         continue;
       }
       kurznamen[beschreibung.kurzname] = name;

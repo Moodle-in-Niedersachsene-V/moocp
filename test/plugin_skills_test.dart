@@ -80,7 +80,7 @@ void main() {
     _kopieren(Directory(p.join(_beispiel,'skills')), Directory(p.join(ordner.path, 'skills')));
     final m = jsonDecode(File(p.join(_beispiel,'plugin.json')).readAsStringSync()) as Map<String, Object?>;
     File(p.join(ordner.path, 'plugin.json')).writeAsStringSync(jsonEncode(manifest == null ? m : manifest(m)));
-    File(p.join(ordner.path, 'beispiel.exe')).writeAsStringSync('');
+    File(p.join(ordner.path, 'beispiel')).writeAsStringSync('');
     return ordner;
   }
 

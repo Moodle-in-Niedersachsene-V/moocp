@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Baut das Beispiel-Plugin zu einem fertigen Plugin-Ordner: übersetzt das
 # Programm mit `dart compile exe` unter dem Namen, den `program` in
-# plugin.json nennt, und legt es mit plugin.json und skills/ in den
+# plugin.json nennt, ohne Endung, und legt es mit plugin.json und skills/ in den
 # Zielordner. Auf dem Mac; unter Windows tut bauen.ps1 dasselbe.
 #
 #   bash example/example-plugin/bauen.sh [Zielordner]

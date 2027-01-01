@@ -66,3 +66,4 @@ failures/
 
 # Persönliche Arbeitsregeln für die KI (z. B. Fork, Feature-Zweige), nicht eingecheckt
 CLAUDE.local.md
+tool/evals/__pycache__

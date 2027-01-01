@@ -1,0 +1,37 @@
+{
+  "kurse": [
+    {
+      "id": 12,
+      "name": "Musterkurs",
+      "kurzname": "moocp-muster",
+      "abschnitte": [
+        {
+          "id": 100,
+          "nummer": 0,
+          "titel": "Allgemeines",
+          "sichtbar": true,
+          "aktivitaeten": [
+            {"cmid": 501, "typ": "forum", "name": "Ankündigungen", "sichtbar": true}
+          ]
+        },
+        {
+          "id": 101,
+          "nummer": 1,
+          "titel": "Brüche",
+          "sichtbar": true,
+          "beschreibung": "<p>Rechnen mit Brüchen.</p>",
+          "aktivitaeten": [
+            {
+              "cmid": 502,
+              "typ": "page",
+              "name": "Infoblatt 1",
+              "sichtbar": true,
+              "inhalt": {"page.html": "<h3>Brüche</h3>\n<p>Ein Bruch besteht aus Zähler und Nenner.</p>\n"}
+            },
+            {"cmid": 503, "typ": "assign", "name": "Arbeitsblatt 1", "sichtbar": false, "inhalt": {"introeditor.html": "<p>Kürze die Brüche der Muster GmbH.</p>\n"}}
+          ]
+        }
+      ]
+    }
+  ]
+}

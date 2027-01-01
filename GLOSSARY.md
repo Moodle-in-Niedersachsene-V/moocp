@@ -198,6 +198,11 @@ Die Regeln der Positivliste, die eine Seite oder Datei zeigen, ohne in Moodle et
 _Englisch_: read-only part of the allow-list
 _Nicht zu verwechseln mit_: Zusatzadresse (geht über die Positivliste hinaus und braucht die Zustimmung der Lehrkraft).
 
+**Mitgelieferte Personendaten**
+Personenbezogene Angaben, die ein zulässiger Moodle-Dienst technisch unvermeidbar zusammen mit einem Inhalt oder einer Rückleseantwort mitliefert. Die App kapselt sie im Code (verwirft sie an der Transportgrenze oder bereinigt sie ausschließlich app-intern nach eigener ADR); sie erreichen nie die KI, kein Protokoll und keine für die KI lesbare Datei ([E3](docs/adr/0003-sperrliste-und-positivliste.md)).
+_Englisch_: incidental personal data
+_Nicht zu verwechseln mit_: Zusatzadresse (ein bewusster Zugriff eines Plugins mit Zustimmung der Lehrkraft).
+
 **Protokoll**
 Der Verlauf in der App, in dem jede Anfrage an Moodle mit Methode, Pfad und Status steht, ohne Formularwerte und ohne Zugangsdaten.
 _Englisch_: log

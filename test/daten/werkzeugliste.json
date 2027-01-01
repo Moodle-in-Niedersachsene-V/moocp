@@ -5060,6 +5060,41 @@
         }
       },
       {
+        "name": "glossar_exportieren",
+        "description": "Legt die freigegebenen Einträge eines Glossars als Moodle-XML in den Sicherungsordner der App, zum Weitergeben und Importieren; eine Sicherung (.mbz) enthält sie nicht. Für reine Unterrichtsvorlagen: Ist ein Eintrag laut Moodle nicht von einer Lehrkraft angelegt oder steht darin der Name einer Person aus dem Kurs, entsteht keine Datei. Nur die App liest Einträge und Teilnehmende; die Antwort nennt Dateinamen, Zahlen und Fundstellen wie „Eintrag 5“, nie Begriffe oder Texte. Freigabe ab „mittel“. verified: true heißt, dass die geprüfte Datei abgelegt ist; die Antwort nennt, was nicht geprüft und was nicht enthalten ist. Einspielen kann die Datei nur die Lehrkraft in Moodle.",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "cmid": {
+              "description": "Aktivität: cmid, die Zahl hinter mod/<typ>/view.php?id= (oder aus kurs_uebersicht)",
+              "type": "integer"
+            },
+            "name": {
+              "description": "Der Name, wie er jetzt in Moodle steht (aus kurs_uebersicht). Passt er nicht zur Nummer, bricht das Werkzeug ab, bevor etwas geschieht.",
+              "type": "string"
+            },
+            "ziel_ordner": {
+              "description": "Optional: Unterordner im Sicherungsordner, nur einfache Ordnernamen (kein „..\", kein Laufwerk).",
+              "type": "string"
+            }
+          },
+          "required": [
+            "cmid",
+            "name"
+          ]
+        },
+        "annotations": {
+          "title": "Glossar exportieren",
+          "readOnlyHint": false,
+          "destructiveHint": false,
+          "idempotentHint": false,
+          "openWorldHint": false
+        },
+        "execution": {
+          "taskSupport": "forbidden"
+        }
+      },
+      {
         "name": "test_lesen",
         "description": "Liest die Zusammenstellung eines Tests (nie Ergebnisse): Plätze mit Seite, slotid, Typ, Name, Punkten und questionid, Summe der Punkte, Beste Bewertung, Fragen je Seite, ob die Fragen gemischt werden (je Testabschnitt, mit Überschrift und erster Seite), ob eine Frage erst nach der vorigen beantwortbar ist, und Befunde (Beste Bewertung ungleich Summe, Fragen mit 0 Punkten, von Hand gesetzte Seiten, schon Versuche) und die Herkunft der Fragen (ohne Abzeichen: Bank eines Tests, vermutlich der eigenen; sonst geteilte Fragensammlung, in der Bankliste des Kurses oder nicht). Einstellungen des Tests: aktivitaet_lesen. Nur lesen.",
         "inputSchema": {

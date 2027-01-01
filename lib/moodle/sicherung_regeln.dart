@@ -674,6 +674,10 @@ String sicherungsName(String modul, int cmid, DateTime zeit) {
   return '$modulTeil-cm$cmid-${_stempel(zeit)}.mbz';
 }
 
+/// The file name of a glossary export (E29): module, cmid and time, like
+/// [sicherungsName]. No name from Moodle.
+String glossaryExportName(int cmid, DateTime time) => 'glossary-cm$cmid-${_stempel(time)}.xml';
+
 /// Der Dateiname einer Auswahl aus dem Kurs: die Kursnummer und der Zeitpunkt.
 /// Kein Kursname, keine Person.
 String kursSicherungsName(int kurs, DateTime zeit) => 'kurs-k$kurs-${_stempel(zeit)}.mbz';

@@ -45,6 +45,7 @@ class Vorgang {
     this.pruefsumme,
     this.kurzname,
     this.vorherKurse,
+    this.glossaryExport = false,
   }) : aktualisiert = aktualisiert ?? begonnen;
 
   final String id;
@@ -127,6 +128,11 @@ class Vorgang {
   String? kurzname;
   List<int>? vorherKurse;
 
+  /// The file is a glossary export (Moodle XML, E29 item 15), not a backup. Only
+  /// for the texts: file name and checksum decide whether a file is the app's
+  /// own, so an older version that drops this entry loses nothing else.
+  final bool glossaryExport;
+
   Map<String, Object?> zuJson() => {
         'id': id,
         'kurs': kurs,
@@ -162,6 +168,7 @@ class Vorgang {
         'course_badges': courseBadges,
         'kurzname': kurzname,
         'vorher_kurse': vorherKurse,
+        if (glossaryExport) 'glossary_export': true,
         'pruefsumme': pruefsumme,
         'quiz_quellen': quizQuellen?.map((titel, fragen) => MapEntry(titel, [
               for (final f in fragen) {'name': f.name, 'sachnummer': f.sachnummer, 'zufall': f.zufall, 'lokal': f.lokal},
@@ -225,6 +232,7 @@ class Vorgang {
       pruefsumme: o['pruefsumme'] as String?,
       kurzname: o['kurzname'] as String?,
       vorherKurse: (o['vorher_kurse'] as List?)?.whereType<int>().toList(),
+      glossaryExport: o['glossary_export'] == true,
       quizQuellen: _quizQuellenAus(o['quiz_quellen']),
     );
   }
@@ -338,7 +346,13 @@ class Vorgaenge {
     return null;
   }
 
-  Future<Vorgang> neu({required int kurs, required int cmid, required String datei, String? auswahl}) async {
+  Future<Vorgang> neu({
+    required int kurs,
+    required int cmid,
+    required String datei,
+    String? auswahl,
+    bool glossaryExport = false,
+  }) async {
     final v = Vorgang(
       id: '${DateTime.now().millisecondsSinceEpoch.toRadixString(36)}'
           '${Random.secure().nextInt(0xffff).toRadixString(36)}',
@@ -348,6 +362,7 @@ class Vorgaenge {
       stand: SicherungStand.anstehend,
       begonnen: DateTime.now(),
       auswahl: auswahl,
+      glossaryExport: glossaryExport,
       profilKennung: profilKennung,
       instanzAdresse: instanzAdresse,
     );

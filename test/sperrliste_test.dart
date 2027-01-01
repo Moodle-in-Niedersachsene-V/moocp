@@ -9,6 +9,7 @@ import 'package:moocp/moodle/instanzadresse.dart';
 import 'package:moocp/moodle/lernlandkarte_editor.dart';
 import 'package:moocp/moodle/moodle_zugang.dart';
 import 'package:moocp/moodle/positivliste/attendance.dart';
+import 'package:moocp/moodle/positivliste/glossar.dart';
 import 'package:moocp/moodle/sperrliste.dart';
 import 'package:moocp/plugin/moodle_lesen.dart' show PluginAufrufer;
 import 'package:moocp/protokoll.dart';
@@ -1498,6 +1499,31 @@ void main() {
       ]) {
         expect(gesperrt(u(path)), isTrue, reason: path);
       }
+    });
+
+    test('the glossary export is open to its own caller only, for exactly one address (#554)', () {
+      final z = MoodleZugang(Protokoll());
+      final export = u(glossaryExportAddress(12));
+      expect(sperrregelFuerGlossarExport(export, context: 12), isNull);
+      expect(glossaryExportAllowed('GET', export, context: 12), isTrue);
+      // Tools, the browser for screenshots and plugins: The general rule for
+      // files in the allowlist would match, so the blocklist has to hold.
+      expect(gesperrt(export), isTrue);
+      expect(EingebauterAufrufer(z).gesperrtDurch(export), isNotNull);
+      expect(PluginAufrufer(z, 'zz').gesperrtDurch(export), isNotNull);
+      for (final path in const [
+        '/pluginfile.php/13/mod_glossary/export/0/0/export.xml?forcedownload=1',
+        '/pluginfile.php/12/mod_glossary/export/0/0/export.xml',
+        '/pluginfile.php/12/mod_glossary/export/0/7/export.xml?forcedownload=1',
+        '/pluginfile.php/12/mod_glossary/export/0/0/export.xml?forcedownload=1&x=1',
+        '/pluginfile.php/12/mod_glossary/entry/7/skizze.png',
+        '/pluginfile.php/12/mod_glossary/attachment/7/beleg.pdf',
+        '/user/index.php?id=12',
+      ]) {
+        expect(sperrregelFuerGlossarExport(u(path), context: 12), isNotNull, reason: path);
+        expect(glossaryExportAllowed('GET', u(path), context: 12), isFalse, reason: path);
+      }
+      expect(glossaryExportAllowed('POST', export, context: 12), isFalse);
     });
 
     test('keeps activity intro, board background, and collaborative wiki attachments open', () {

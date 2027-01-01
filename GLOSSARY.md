@@ -64,7 +64,7 @@ _Englisch_: backup file
 _Vermeiden_: Aktivitäts-XML als Bezeichnung für eine vollständige Sicherungsdatei
 
 **Sicherungsordner**:
-Der dauerhafte Ordner der App für Sicherungsdateien, außerhalb des Arbeitsordners. Die App leert ihn nicht.
+Der dauerhafte Ordner der App für Sicherungsdateien und Glossar-Exporte (Moodle-XML), außerhalb des Arbeitsordners. Die App leert ihn nicht.
 _Englisch_: backup folder
 _Nicht zu verwechseln mit_: Arbeitsordner.
 

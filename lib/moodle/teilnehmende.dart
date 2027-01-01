@@ -1,7 +1,8 @@
 // Die Namen der Teilnehmenden eines Kurses aus seiner Teilnehmendenseite, für
-// die zwei Stellen, die sie vor der KI zurückhalten: die Datenschutzprüfung der
-// Plugins (E36, plugin/lauf.dart) und Namen von Gruppen und Gruppierungen
-// (E33, gruppen_ausgabe.dart). Die Namen gehen in keine Ausgabe, und keine
+// die drei Stellen, die Texte auf sie prüfen: die Datenschutzprüfung der
+// Plugins (E36, plugin/lauf.dart), Namen von Gruppen und Gruppierungen
+// (E33, gruppen_ausgabe.dart) und der Glossar-Export (E29,
+// glossary_export.dart). Die Namen gehen in keine Ausgabe, und keine
 // Meldung hier nennt einen Namen oder ihre Zahl.
 
 import 'package:html/dom.dart' as dom;

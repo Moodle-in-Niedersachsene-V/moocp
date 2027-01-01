@@ -41,6 +41,7 @@ import '../plattform/datei_rechte.dart';
 import '../plattform/verknuepfung_windows.dart';
 import 'beschreibung.dart';
 import 'plugins.dart';
+import 'program_path.dart';
 import 'pruefsumme.dart';
 import 'schnittstelle.dart';
 
@@ -436,10 +437,9 @@ Future<PluginArchivInstallation> pluginAusArchivInstallieren(
     // Der Aufrufer bricht hier ab, bevor sich am Plugin-Ordner etwas ändert.
     pruefen?.call(beschreibung);
     final programm = beschreibung.programm;
-    final programmPfad = programm == null ? null : p.join(zwischen.path, programm);
-    if (programmPfad != null &&
-        FileSystemEntity.typeSync(programmPfad, followLinks: false) == FileSystemEntityType.notFound) {
-      throw const PluginArchivFehler('Das Programm, das „program“ nennt, fehlt im Archiv.');
+    final programmPfad = programm == null ? null : resolveProgram(zwischen.path, programm, windows: zielIstWindows);
+    if (programm != null && programmPfad == null) {
+      throw PluginArchivFehler(missingProgramMessage('im Archiv', windows: zielIstWindows));
     }
 
     final pruefUmgebung = verknuepfungsUmgebung ??
@@ -460,7 +460,7 @@ Future<PluginArchivInstallation> pluginAusArchivInstallieren(
       throw PluginArchivFehler('Die entpackten Dateien lassen sich nicht prüfen (${e.runtimeType}).');
     }
     if (programmPfad != null && !File(programmPfad).existsSync()) {
-      throw const PluginArchivFehler('Das Programm, das „program“ nennt, fehlt im Archiv.');
+      throw PluginArchivFehler(missingProgramMessage('im Archiv', windows: zielIstWindows));
     }
 
     // Zielordner `plugins/` prüfen: kein anderer Ordner mit demselben Kurznamen,
@@ -471,7 +471,7 @@ Future<PluginArchivInstallation> pluginAusArchivInstallieren(
     } on FileSystemException catch (e) {
       throw PluginArchivFehler('Der Plugin-Ordner ließ sich nicht anlegen (${e.runtimeType}).');
     }
-    final bestehend = await pluginsFinden(pluginsOrdner, angeboten: angeboten);
+    final bestehend = await pluginsFinden(pluginsOrdner, angeboten: angeboten, windows: zielIstWindows);
     for (final b in bestehend) {
       if (b.ordner != zielName && b.beschreibung?.kurzname == beschreibung.kurzname) {
         throw PluginArchivFehler(

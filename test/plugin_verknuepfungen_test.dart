@@ -268,7 +268,7 @@ void main() {
 
       setUpAll(() async {
         vorlage = Directory.systemTemp.createTempSync('moocp_verkn_beispiel_');
-        await beispielUebersetzen(p.join(vorlage.path, 'beispiel.exe'));
+        await beispielUebersetzen(p.join(vorlage.path, beispielProgramm));
         File(p.join(beispielOrdner, 'plugin.json')).copySync(p.join(vorlage.path, 'plugin.json'));
         eingebaut = await eingebauteWerkzeuge();
       });
@@ -295,8 +295,8 @@ void main() {
         final ordner = beispielKopieren(pluginsOrdner);
         // Programm in Unterordner verschieben und per Symlink verknüpfen (wie macOS-Bundle).
         final bin = Directory(p.join(ordner.path, 'bin'))..createSync();
-        File(p.join(ordner.path, 'beispiel.exe')).renameSync(p.join(bin.path, 'beispiel.exe'));
-        Link(p.join(ordner.path, 'beispiel.exe')).createSync('bin/beispiel.exe');
+        File(p.join(ordner.path, beispielProgramm)).renameSync(p.join(bin.path, beispielProgramm));
+        Link(p.join(ordner.path, beispielProgramm)).createSync('bin/$beispielProgramm');
 
         final protokoll = Protokoll();
         final profil = beispielProfil('standard', 'moodle', await freierPort());

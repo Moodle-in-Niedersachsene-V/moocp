@@ -32,7 +32,7 @@ bash example/example-plugin/paket.sh [<Zielordner>]
 powershell -ExecutionPolicy Bypass -File example\example-plugin\paket.ps1 [-Ziel <Zielordner>]
 ```
 
-Jedes Skript baut nur für das System, auf dem es läuft; ein Release für mehrere Systeme sammelt die Archive aller. `plugin.json` ist überall dieselbe und nennt ein `program`, dessen Name auf jedem System passt (hier `beispiel.exe`). Installiert wird die `.moocp`-Datei in moocp mit „Plugin aus Datei installieren“. Ein eigener Installer ist kein unterstützter Weg mehr.
+Jedes Skript baut nur für das System, auf dem es läuft; ein Release für mehrere Systeme sammelt die Archive aller. `plugin.json` ist überall dieselbe und nennt `program` ohne Endung (hier `beispiel`): Unter Linux und macOS heißt die Datei genau so, unter Windows `beispiel.exe` ([Regel](../../docs/plugins/schnittstelle-v2.md#programm-und-exe)). Wer eigene Skripte schreibt, die `program` lesen, hängt unter Windows `.exe` selbst an. Installiert wird die `.moocp`-Datei in moocp mit „Plugin aus Datei installieren“. Ein eigener Installer ist kein unterstützter Weg mehr.
 
 Schon installierte Versionen von moocp suchen `.zip`. Ein Plugin mit Nutzern liefert deshalb für eine Version beide Dateien: die `.moocp` und dasselbe Archiv als `.zip` samt `.zip.sha256`. Das geht nur bei Schnittstelle 2: Ältere moocp-Versionen erwarten neben `.zip` auch die alten deutschen Feldnamen in `plugin.json`, ein Archiv für Schnittstelle 3 funktioniert dort also auch als `.zip` nicht. Wer auf Schnittstelle 3 umsteigt, weist auf das Update von moocp hin (oder liefert eine eigene Version für Schnittstelle 2).
 

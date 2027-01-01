@@ -108,7 +108,7 @@ void main() {
   // läuft der Weg über `programm` wie bei einem installierten Plugin.
   setUpAll(() async {
     vorlage = Directory.systemTemp.createTempSync('moocp_beispiel_');
-    await beispielUebersetzen(p.join(vorlage.path, 'beispiel.exe'));
+    await beispielUebersetzen(p.join(vorlage.path, beispielProgramm));
     File(p.join(beispielOrdner, 'plugin.json')).copySync(p.join(vorlage.path, 'plugin.json'));
     eingebaut = await eingebauteWerkzeuge();
   });
@@ -991,7 +991,7 @@ void main() {
         '(Get-CimInstance Win32_Process -Filter "ProcessId=${prozess.pid}").CommandLine',
       ]);
       final zeile = '${r.stdout}'.trim();
-      expect(zeile, contains('beispiel.exe'));
+      expect(zeile, contains(beispielProgramm));
       expect(zeile, contains('--port'));
       expect(schluessel.length, greaterThanOrEqualTo(40));
       expect(zeile, isNot(contains(schluessel)));
@@ -1047,7 +1047,7 @@ void main() {
       final profil = beispielProfil('standard', 'moodle', await freierPort());
       final plugins = await beispielAngenommen([profil]);
       var gestartet = false;
-      File(p.join(plugins.eintraege.single.pfad, 'beispiel.exe')).writeAsBytesSync([1, 2, 3], mode: FileMode.append);
+      File(p.join(plugins.eintraege.single.pfad, beispielProgramm)).writeAsBytesSync([1, 2, 3], mode: FileMode.append);
       final l = laufendePlugins(
         starter: (programm, argumente, {required umgebung, required arbeitsordner}) async {
           gestartet = true;
@@ -1180,7 +1180,7 @@ Future<void> main(List<String> a) async {
       final g = (laufende: l, plugins: plugins, prozesse: prozesse);
       final root = Directory(p.join(wurzel.path, 'plugins'));
       final anderes = Directory(p.join(root.path, 'anderes'))..createSync();
-      File(p.join(vorlage.path, 'beispiel.exe')).copySync(p.join(anderes.path, 'beispiel.exe'));
+      File(p.join(vorlage.path, beispielProgramm)).copySync(p.join(anderes.path, beispielProgramm));
       final manifest = jsonDecode(File(p.join(vorlage.path, 'plugin.json')).readAsStringSync()) as Map;
       final andererStand = {...manifest, 'shortName': 'anderes', 'name': 'Anderes', 'tools': false, 'actions': <Object>[], 'skills': <String>[], 'optionalSkills': <String, String>{}};
       File(p.join(anderes.path, 'plugin.json')).writeAsStringSync(jsonEncode(andererStand));
@@ -1194,7 +1194,7 @@ Future<void> main(List<String> a) async {
       File neuesArchiv(String version) {
         final zip = Archive()
           ..addFile(ArchiveFile.bytes('plugin.json', utf8.encode(jsonEncode({...manifest, 'version': version}))))
-          ..addFile(ArchiveFile.bytes('beispiel.exe', File(p.join(vorlage.path, 'beispiel.exe')).readAsBytesSync())..mode = 0x1ed);
+          ..addFile(ArchiveFile.bytes(beispielProgramm, File(p.join(vorlage.path, beispielProgramm)).readAsBytesSync())..mode = 0x1ed);
         final bytes = ZipEncoder().encode(zip);
         final datei = File(p.join(wurzel.path, 'beispiel_$version.moocp'))..writeAsBytesSync(bytes);
         File('${datei.path}.sha256').writeAsStringSync('${sha256.convert(bytes)}  beispiel_$version.moocp\n');
@@ -1649,7 +1649,7 @@ Future<void> main(List<String> a) async {
       expect(einstellungen.plugins['beispiel']!.werkzeuge!.map((w) => w.name), beispielWerkzeuge);
 
       // Gegenprobe: Die Suche findet das laufende Plugin dieses Tests.
-      final pids = await programmLaeuft('beispiel.exe');
+      final pids = await programmLaeuft(beispielProgramm);
       expect(pids, isNotEmpty, reason: 'die Suche findet das laufende Plugin');
 
       // Die App ist zu und das Plugin mit ihr; die Datei bleibt.
@@ -1668,7 +1668,7 @@ Future<void> main(List<String> a) async {
           if ((t as Map)['name'] == 'beispiel_echo') t,
       ].single;
       expect(jsonEncode(echo), jsonEncode(vomServer), reason: 'dieselbe Beschreibung wie beim laufenden Plugin');
-      expect(await programmLaeuft('beispiel.exe'), isEmpty, reason: '--werkzeugliste startet kein Plugin');
+      expect(await programmLaeuft(beispielProgramm), isEmpty, reason: '--werkzeugliste startet kein Plugin');
     }, skip: Platform.isWindows ? false : 'prüft die Prozessliste von Windows');
 
     test('wird das Plugin ausgetauscht, fehlt seine Liste, bis es mit neuer Zustimmung gestartet ist', () async {

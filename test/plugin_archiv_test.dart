@@ -8,6 +8,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:moocp/plattform/datei_rechte.dart';
 import 'package:moocp/plugin/archiv.dart';
 import 'package:moocp/plugin/plugins.dart';
+import 'package:moocp/plugin/program_path.dart';
 import 'package:path/path.dart' as p;
 
 Map<String, Object?> _manifest({
@@ -534,6 +535,55 @@ void main() {
       expect(File(p.join(pluginsOrdner.path, 'beispiel', 'alt.txt')).existsSync(), isFalse);
       expect(File(p.join(pluginsOrdner.path, 'beispiel', 'neu.txt')).existsSync(), isTrue);
       expect(keineStagingReste(), isTrue);
+    });
+
+    group('program named without .exe', () {
+      File archive(String system, {required List<String> files}) =>
+          _zipSchreiben(downloadOrdner, 'beispiel_${system}_x64_2.0.0.moocp', [
+            _datei('plugin.json', jsonEncode(_manifest(programm: 'beispiel'))),
+            for (final name in files) _datei(name, 'ok', mode: 0x1ed),
+          ]);
+
+      Future<PluginArchivInstallation> install(File zip, String system) =>
+          pluginAusArchivInstallieren(zip, pluginsOrdner: pluginsOrdner, system: system, arch: 'x64');
+
+      test('installs and loads the .exe on Windows', () async {
+        await install(archive('windows', files: ['beispiel.exe']), 'windows');
+
+        final entry = (await pluginsFinden(pluginsOrdner, windows: true)).single;
+        expect(entry.fehler, isNull);
+      });
+
+      test('is refused on Linux and macOS when only the .exe is there', () async {
+        for (final system in ['linux', 'macos']) {
+          await expectLater(
+            install(archive(system, files: ['beispiel.exe']), system),
+            throwsA(isA<PluginArchivFehler>().having((e) => e.grund, 'grund', contains('fehlt im Archiv'))),
+          );
+        }
+        expect(pluginsOrdner.listSync(), isEmpty);
+      });
+
+      test('is still refused on Windows when neither file is there', () async {
+        await expectLater(
+          install(archive('windows', files: ['anderes.exe']), 'windows'),
+          throwsA(isA<PluginArchivFehler>().having((e) => e.grund, 'grund', contains('„.exe“'))),
+        );
+        expect(pluginsOrdner.listSync(), isEmpty);
+      });
+
+      test('means the named file before the .exe, and a folder is not that file', () {
+        final folder = Directory(p.join(wurzel.path, 'resolve'))..createSync();
+        File(p.join(folder.path, 'tool.exe')).writeAsStringSync('');
+        String? resolved() => resolveProgram(folder.path, 'tool', windows: true);
+
+        Directory(p.join(folder.path, 'tool')).createSync();
+        expect(resolved(), p.join(folder.path, 'tool.exe'));
+
+        Directory(p.join(folder.path, 'tool')).deleteSync();
+        File(p.join(folder.path, 'tool')).writeAsStringSync('');
+        expect(resolved(), p.join(folder.path, 'tool'));
+      });
     });
 
     group('ohne Programm', () {

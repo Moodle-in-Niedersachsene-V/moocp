@@ -56,7 +56,7 @@ Die formalen Regeln stehen auch als JSON Schema in [plugin.schema.json](plugin.s
 | `shortName` | ja | Kleinbuchstaben und Ziffern, beginnt mit einem Buchstaben, höchstens 12 Zeichen. |
 | `version` | ja | Version des Plugins, höchstens 30 Zeichen. |
 | `apiVersion` | ja | `3`. |
-| `program` | nein | Programm relativ zum Plugin-Ordner. Fehlt es oder ist es `null`, startet moocp nichts; dann braucht das Plugin [mindestens einen Skill](#nur-einen-skill-anbieten). |
+| `program` | nein | Programm relativ zum Plugin-Ordner, [ohne `.exe`](#programm-und-exe). Fehlt es oder ist es `null`, startet moocp nichts; dann braucht das Plugin [mindestens einen Skill](#nur-einen-skill-anbieten). |
 | `arguments` | nein | Liste von Startargumenten vor `--port <Port>`, nur mit `program`; höchstens 20, je 1 bis 200 Zeichen. |
 | `description` | nein | Kurzbeschreibung für den Marketplace, höchstens 300 Zeichen. |
 | `image` | nein | Dateiname eines Bildes für den Marketplace, ohne Pfad: `.png`, `.jpg`, `.jpeg` oder `.webp`, höchstens 100 Zeichen aus Buchstaben, Ziffern, `.`, `_` und `-`. |
@@ -76,7 +76,7 @@ Die formalen Regeln stehen auch als JSON Schema in [plugin.schema.json](plugin.s
   "version": "2.0.0",
   "apiVersion": 3,
   "tools": true,
-  "program": "beispiel.exe",
+  "program": "beispiel",
   "publisher": "Beispiel-Plugin",
   "updateSources": ["beispiel-org/beispiel-plugin"],
   "additionalAddresses": [
@@ -317,6 +317,20 @@ Vorlage: [`example/example-plugin/`](../../example/example-plugin/).
 2. Das Programm spricht die Schnittstelle dieser Datei: Start mit `--port`, Schlüssel aus der Umgebung, MCP unter `/mcp`.
 3. Je System ein Plugin-Ordner und daraus ein Archiv `<kurzname>_<system>_<arch>_<version>.moocp` (läuft das Programm überall, genügt ein Archiv `<kurzname>_<version>.moocp`); `paket.sh` und `paket.ps1` der Vorlage zeigen es. Braucht das Programm eine Laufzeit (etwa Node oder Python), nennt `program` sie im Plugin-Ordner und `arguments` das Skript.
 4. Archive, `.sha256` und `plugin.json` an ein GitHub-Release hängen; Tag `v<version>`.
+
+### Programm und `.exe`
+
+`program` nennt eine Datei relativ zum Plugin-Ordner. Gibt es genau diese Datei, startet moocp sie, auf jedem System. Gibt es sie nicht und läuft moocp unter Windows, nimmt es denselben Namen mit angehängtem `.exe`. Unter Linux und macOS hängt moocp nichts an und lässt nichts weg. So gilt eine `plugin.json` für alle Archive: Sie nennt `beispiel`, das Windows-Archiv enthält `beispiel.exe`, die anderen enthalten `beispiel`. Unter Linux und macOS soll das Programm keine Endung `.exe` tragen, weil dort Wine solche Dateien übernehmen kann. Die Schnittstellenversion bleibt 3; eine `plugin.json` mit `….exe` gilt unverändert.
+
+Ein bestehendes Plugin umstellen (niemand muss):
+
+1. In `plugin.json` bei `program` die Endung `.exe` streichen.
+2. Der Bau für Linux und macOS liefert das Programm ohne Endung.
+3. Der Bau für Windows behält die `.exe`.
+4. Eigene Bauskripte und Rauchtests prüfen, die `program` lesen: Unter Windows müssen sie `.exe` selbst anhängen.
+5. Mit `dart build cli` gebaute Programme unter Linux nicht umbenennen.
+
+**Wann:** erst, wenn die Nutzer des Plugins eine moocp-Version mit dieser Regel haben; sie gehört zu moocp 0.16.0, aber nicht jede Nightly davon enthält sie. Eine Version ohne die Regel lehnt unter Windows ein Archiv ab, dessen `program` ohne `.exe` steht. Bis dahin geht es unter Linux und macOS schon ohne Endung, wenn jedes Archiv eine eigene `plugin.json` mit dem Programmnamen seines Systems enthält.
 
 **Übergang von `.zip`:** Schon installierte moocp-Versionen suchen `.zip`. Ein Plugin mit Nutzern liefert deshalb für eine Version beide Dateien: dasselbe Archiv als `.zip` und als `.moocp`, je mit eigener `.sha256`. Das geht nur, solange das Plugin bei Schnittstelle 2 bleibt: Versionen von moocp mit Schnittstelle 2 erwarten neben `.zip` auch die alten deutschen Feldnamen in `plugin.json`, ein Archiv für Schnittstelle 3 funktioniert dort also auch als `.zip` nicht. Wer auf Schnittstelle 3 und `.moocp` umsteigt, weist seine Nutzer auf das Update von moocp hin (oder liefert zusätzlich eine eigene Version für Schnittstelle 2 als `.zip`).
 

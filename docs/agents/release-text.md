@@ -62,4 +62,4 @@ Form des Textes, den Nightly und stabile Version auf GitHub tragen (E39). Der Re
 
 ## Einsetzen
 
-Den gesetzten Text holen (`gh release view <tag> --json body -q .body`), in die Vorlage einfügen, mit `gh release edit <tag> --notes-file <datei>` ersetzen und prüfen, dass jedes Bild abrufbar ist. Der Update-Dialog der App zeigt diesen Text ohne Bilder und Tabellen an; die ersten Absätze müssen deshalb auch als reiner Text verständlich sein.
+Den gesetzten Text holen (`gh release view <tag> --json body -q .body`), in die Vorlage einfügen, mit `gh release edit <tag> --notes-file <datei>` ersetzen und prüfen, dass jedes Bild abrufbar ist. Der Update-Dialog der App zeigt Bild-Links, Tabellen und HTML-Auszeichnung als Text (#899); die ersten Absätze müssen deshalb auch als reiner Text verständlich sein.

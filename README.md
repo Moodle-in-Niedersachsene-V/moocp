@@ -1187,6 +1187,7 @@ python skills\pruefung\pruefe-umlaute.py
 Auf den eigenen Rechner kommen die Skills über die App: `tool/neustart.sh`
 baut sie vor der App, und beim Start bietet der Dialog „KI-Werkzeuge einrichten"
 an, die neue Version zu installieren.
+Ob eine Änderung an Skills oder Werkzeugbeschreibungen die KI besser oder schlechter arbeiten lässt, messen die Läufe gegen einen simulierten Server in [tool/evals/](tool/evals/README.md).
 
 ### Plugins
 

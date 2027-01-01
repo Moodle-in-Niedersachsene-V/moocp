@@ -193,6 +193,10 @@ final List<RegExp> _gesperrt = [
   // Only the core activity form is needed. Plugin pages contain participants'
   // questions and reactions. The view can also change the current round.
   RegExp(r'/mod/hotquestion/'),
+  // Configuration uses core modedit.php only. Plugin pages and both AJAX
+  // services expose or change contributions, including their authors.
+  RegExp(r'/mod/stickynotes/'),
+  RegExp(r'[?&]info=mod_stickynotes_'),
   // mod_mootimeter (#868): view.php is never loaded; configuration runs via
   // narrow allowlisted AJAX services. Answer/delete services stay blocked.
   RegExp(r'/mod/mootimeter/'),

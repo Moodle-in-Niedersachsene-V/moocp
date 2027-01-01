@@ -7,6 +7,7 @@
 - An bestehenden Aktivitäten ändert die KI nicht mehr, was Daten von Lernenden löschen würde oder sich nur beim Anlegen wählen lässt: „Kursmodule anzeigen“ der Fortschrittsliste, die Bewertung einer Befragung, Typ und Startseitentitel eines Wikis. Das stellen Sie in Moodle selbst ein.
 
 ### 🚀 Neu
+- Notizen: Gemeinsame Notizboards anlegen und ihre statischen Einstellungen ändern; Beiträge und Stimmen bleiben in Moodle.
 - Kialo: Die KI führt Sie beim Anlegen einer Kialo-Diskussion, mit Link zum Formular in Moodle und danach zur Diskussion. Anlegen und Auswählen bleibt bei Ihnen; Umbenennen, Sichtbarkeit, Verschieben und Löschen übernimmt die KI.
 - Plugins: Bei zugestimmten Plugins stehen Zustand, Aktionen, Hinweise und die Auswahl der Moodle-Instanzen jetzt oben direkt unter den Kopfdaten; Beschreibung, Rechte und Skript-Vorlagen folgen darunter.
 - Verborgene Abschnitte: Was die KI dort für Lernende anlegt oder kopiert, verbirgt sie nicht mehr einzeln. Sie schalten am Ende nur den Abschnitt sichtbar, und alles ist da; Lösungen, SchuCu-Tabelle, Lehrerhandreichung und Lehrerdateien bleiben verborgen. In älteren Abschnitten schaltet die KI auf Ihren Wunsch auch einzeln Verborgenes mit einer Freigabe sichtbar. Bis der Abschnitt sichtbar ist, sind die Aktivitäten über ihre Adresse erreichbar, und Fristen können im Kalender der Lernenden stehen. Nach dem Update „KI-Werkzeuge einrichten“ bestätigen.

@@ -22,6 +22,7 @@ import 'mootimeter.dart';
 import 'quiz.dart';
 import 'ratingallocate.dart';
 import 'scorm.dart';
+import 'sticky_notes.dart';
 import 'unterkurs.dart';
 import 'workshop.dart';
 import 'zusammenarbeit.dart';
@@ -64,6 +65,7 @@ final List<Artbeschreibung> artbeschreibungen = List.unmodifiable([
   ratingallocate,
   mootimeter,
   attendance,
+  stickyNotes,
 ]);
 
 /// Null: unbekannte Aktivitätsart.

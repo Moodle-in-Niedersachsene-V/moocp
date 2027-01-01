@@ -264,6 +264,7 @@ const pruefManifest = 'lernsituation.json';
 /// genau diese Nennung ein Link (links_setzen). Was im Ordner liegt, prüft
 /// _weitereAktivitaet.
 const weitereTypen = {
+  'stickynotes',
   'board', 'kanban', 'checklist', 'wiki', 'quiz', 'folder', 'resource', 'url', 'learningmap', 'subcourse', 'questionnaire', 'choice',
   'choicegroup',
   'lightboxgallery',

@@ -155,6 +155,10 @@ Nicht eingebaut: einzelne Abschnitte einer Seite bearbeiten, Creole und NWiki
 (die App schreibt HTML). Ein **persönliches Wiki** liest die
 App nicht, ebenso wenig ein Wiki im Gruppenmodus, auch solange der Kurs keine Gruppen hat: Mit Gruppen hat jede Gruppe dort eigene Seiten, geschrieben von ihren Mitgliedern. Die Werkzeuge melden es; soll daran gearbeitet werden, muss der Gruppenmodus auf „Keine Gruppen" stehen.
 
+### Notizen
+
+Die Aktivität „Notizen“ (`stickynotes`) ist nicht das Board (`board`). Nutze `aktivitaet_anlegen` für die Einrichtung, danach `aktivitaet_lesen` und `aendern` für Beschreibung und statische Optionen. Die App bleibt dabei im Bearbeitungsformular und liest keine Notizbeiträge oder Stimmen. Spalten und Beiträge richtet die Lehrkraft in Moodle ein; auch der Export bleibt dort. Welche Einstellungen welche Wirkung haben, steht in `references/bearbeiten.md`.
+
 ### Board
 
 `board_lesen(cmid)` liefert die Spalten mit id, Name, gesperrt, Anzahl der

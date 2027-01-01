@@ -151,7 +151,8 @@ Freigabe zeigt es, sag es trotzdem vorher im Chat.
 
 ### Gerechte Verteilung (`ratingallocate`)
 
-- Plane das Wahlverfahren (`strategy`), Beginn (`accesstimestart`) und Ende
+- Plane das Wahlverfahren (`strategy`, als Schlüssel wie `strategy_order` oder
+  `strategy_yesno`), Beginn (`accesstimestart`) und Ende
   (`accesstimestop`), Thema und Kapazität je Angebot. Lass
   dir die automatische Zuteilung (`runalgorithmbycron`) ausdrücklich bestätigen.
   Schlage als Vorgabe „aus“ vor. `publishdate` ist ein voraussichtlicher Termin

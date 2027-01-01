@@ -1111,11 +1111,24 @@ final List<_Fall> _faelle = [
     r'mootimeter.json, Seite 1: .*richtige Antwort',
   ),
   (
+    'an allocation method Moodle does not offer',
+    (o) => _weitere(o, [
+      ('zz-wahl', 'ratingallocate', 'Referatsthema wählen', {}, {
+        'einstellungen': {
+          'strategy': 'order',
+          'accesstimestart': '2027-01-03 08:00',
+          'accesstimestop': '2027-01-09 16:00',
+        },
+      }),
+    ]),
+    r'Wahlverfahren „order" gibt es nicht',
+  ),
+  (
     'an allocation topic without seats',
     (o) => _weitere(o, [
       ('zz-wahl', 'ratingallocate', 'Referatsthema wählen', {'themen.json': '[{"titel": "Routing"}]'}, {
         'einstellungen': {
-          'strategy': 'order',
+          'strategy': 'strategy_order',
           'accesstimestart': '2027-01-03 08:00',
           'accesstimestop': '2027-01-09 16:00',
         },
@@ -1286,7 +1299,7 @@ final List<_Fall> _gute = [
     (o) => _weitere(o, [
       ('zz-wahl', 'ratingallocate', 'Referatsthema wählen', {}, {
         'einstellungen': {
-          'strategy': 'order',
+          'strategy': 'strategy_order',
           'accesstimestart': '2027-01-03 08:00',
           'accesstimestop': '2027-01-09 16:00',
         },
@@ -1326,7 +1339,7 @@ final List<_Fall> _gute = [
       }, {}),
       ('zz-wahl', 'ratingallocate', 'Referatsthema wählen', {'themen.json': '[{"titel": "Routing", "plaetze": 4}]'}, {
         'einstellungen': {
-          'strategy': 'order',
+          'strategy': 'strategy_order',
           'accesstimestart': '2027-01-03 08:00',
           'accesstimestop': '2027-01-09 16:00',
         },

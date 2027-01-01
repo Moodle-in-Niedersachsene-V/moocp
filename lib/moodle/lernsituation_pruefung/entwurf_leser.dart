@@ -16,6 +16,17 @@ import 'schucu_leser.dart';
 import 'moodle_dateien.dart';
 import 'html_regeln.dart';
 
+// The plugin's own keys. A draft names these, not the labels: those follow the
+// language of the instance.
+const _strategies = [
+  'strategy_yesno',
+  'strategy_yesmaybeno',
+  'strategy_lickert',
+  'strategy_points',
+  'strategy_order',
+  'strategy_tickyes',
+];
+
 typedef _Entwurf = ({
   String titel,
   List<PruefSeite> seiten,
@@ -240,6 +251,10 @@ class PruefEntwurfLeser {
         ratingallocateCreationSettings(einst.cast<String, Object?>());
       } on MoodleFehler catch (error) {
         befund(wo, error.meldung);
+      }
+      final strategy = pruefStr(einst['strategy']);
+      if (strategy.isNotEmpty && !_strategies.contains(strategy)) {
+        befund(wo, 'Wahlverfahren „$strategy" gibt es nicht -- möglich: ${_strategies.join(', ')}');
       }
     }
     if (typ == 'kialo') {

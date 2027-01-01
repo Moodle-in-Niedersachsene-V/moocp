@@ -40,5 +40,7 @@ const stickyNotes = Artbeschreibung(
   ungeleseneTexte: 'Notizbeiträge, Spalten und Stimmen',
   beleg: 'oliviervalentin/moodle-mod_stickynotes 0.7.0 (2025112100): '
       'mod_form.php, lib.php (stickynotes_add_instance, stickynotes_update_instance), '
-      'view.php, templates/notes_list.mustache und db/services.php.',
+      'view.php, templates/notes_list.mustache und db/services.php. '
+      'Im Testkurs auf zwei Instanzen gemessen am 01.01.2027 '
+      '(Anlegen mit Moodle-Vorgaben, Beschreibung und statische Optionen ändern, Rücklesen und Löschen).',
 );

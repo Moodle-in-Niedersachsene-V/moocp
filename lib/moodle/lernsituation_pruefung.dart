@@ -265,6 +265,8 @@ const pruefManifest = 'lernsituation.json';
 /// _weitereAktivitaet.
 const weitereTypen = {
   'stickynotes',
+  // The teacher creates it in Moodle (#873); the draft only hands it over.
+  'kialo',
   'board', 'kanban', 'checklist', 'wiki', 'quiz', 'folder', 'resource', 'url', 'learningmap', 'subcourse', 'questionnaire', 'choice',
   'choicegroup',
   'lightboxgallery',

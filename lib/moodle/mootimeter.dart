@@ -104,6 +104,65 @@ Future<String> readMootimeter(
 }
 
 /// Creates a new hidden Mootimeter page or updates an existing one in place.
+/// The fields a mode does not take, for the tool and the draft check.
+void _checkModeFields(
+  String mode, {
+  required bool options,
+  required bool correctness,
+  required bool visualization,
+  required bool maxAnswers,
+  required bool wordcloudInputs,
+}) {
+  if (mode == 'wordcloud') {
+    if (options || visualization || maxAnswers) {
+      throw MoodleFehler('optionen, darstellung und max_antworten gelten nicht für den Modus wordcloud.');
+    }
+    return;
+  }
+  if (wordcloudInputs) {
+    throw MoodleFehler('max_eingaben und doppelte_erlaubt gelten nur für den Modus wordcloud.');
+  }
+  if (mode == 'poll' && correctness) {
+    throw MoodleFehler('richtig an Antwortoptionen gilt nur für den Modus quiz (Live-Quiz).');
+  }
+}
+
+/// One page of mootimeter.json in a draft (lernsituation_pruefen): what
+/// mootimeter_seite_setzen needs for a new page.
+void checkMootimeterDraftPage(Map<Object?, Object?> page) {
+  final mode = page['modus'];
+  if (!mootimeterAllowedTools.contains(mode)) {
+    throw MoodleFehler('"modus" muss ${mootimeterAllowedTools.join(', ')} sein.');
+  }
+  final question = page['frage'];
+  _cleanPlainText(question is String ? question : '', 'frage');
+  final options = page['optionen'];
+  _checkModeFields(
+    mode as String,
+    options: options != null,
+    correctness: options is List && options.any((o) => o is Map && o['richtig'] != null),
+    visualization: page['darstellung'] != null,
+    maxAnswers: page['max_antworten'] != null,
+    wordcloudInputs: page['max_eingaben'] != null || page['doppelte_erlaubt'] != null,
+  );
+  final visualization = page['darstellung'];
+  if (visualization != null && !_visualizationToId.containsKey(visualization)) {
+    throw MoodleFehler('"darstellung" muss ${_visualizationToId.keys.join(', ')} sein.');
+  }
+  if (mode == 'wordcloud') return;
+  if (options is! List ||
+      options.length < 2 ||
+      options.any((o) => o is! Map || o['text'] is! String)) {
+    throw MoodleFehler('braucht mindestens 2 "optionen" mit "text".');
+  }
+  for (final option in options.cast<Map<Object?, Object?>>()) {
+    _cleanPlainText(option['text'] as String, 'Option');
+  }
+  if (mode == 'quiz' && !options.any((o) => (o as Map)['richtig'] == true)) {
+    throw MoodleFehler('Ein Live-Quiz braucht mindestens eine richtige Antwort (richtig: true).');
+  }
+}
+
 Future<String> writeMootimeterPage(
   MoodleZugang moodle,
   Freigaben freigaben, {
@@ -199,19 +258,15 @@ Future<String> writeMootimeterPage(
         'sich nicht auf „$mode“ umstellen.',
       );
     }
+    _checkModeFields(
+      effectiveMode,
+      options: cleanOptions != null,
+      correctness: cleanOptions?.any((o) => o.isCorrect != null) ?? false,
+      visualization: visuId != null,
+      maxAnswers: maxAnswers != null,
+      wordcloudInputs: maxInputs != null || allowDuplicates != null,
+    );
     if (effectiveMode == 'poll' || effectiveMode == 'quiz') {
-      if (maxInputs != null || allowDuplicates != null) {
-        throw MoodleFehler(
-          'max_eingaben und doppelte_erlaubt gelten nur für den Modus wordcloud.',
-        );
-      }
-      if (effectiveMode == 'poll' &&
-          cleanOptions != null &&
-          cleanOptions.any((o) => o.isCorrect != null)) {
-        throw MoodleFehler(
-          'richtig an Antwortoptionen gilt nur für den Modus quiz (Live-Quiz).',
-        );
-      }
       if (pageId == null && (cleanOptions == null || cleanOptions.length < 2)) {
         throw MoodleFehler(
           'Eine neue ${effectiveMode == 'quiz' ? 'Live-Quiz-Seite' : 'Echtzeitbefragung'} '
@@ -238,12 +293,6 @@ Future<String> writeMootimeterPage(
           'nicht entfernen (${existing.options.length} vorhanden, '
           '${cleanOptions.length} angegeben), da dabei Antworten verloren '
           'gehen können.',
-        );
-      }
-    } else if (effectiveMode == 'wordcloud') {
-      if (cleanOptions != null || visuId != null || maxAnswers != null) {
-        throw MoodleFehler(
-          'optionen, darstellung und max_antworten gelten nicht für den Modus wordcloud.',
         );
       }
     }

@@ -7,6 +7,7 @@
 - An bestehenden Aktivitäten ändert die KI nicht mehr, was Daten von Lernenden löschen würde oder sich nur beim Anlegen wählen lässt: „Kursmodule anzeigen“ der Fortschrittsliste, die Bewertung einer Befragung, Typ und Startseitentitel eines Wikis. Das stellen Sie in Moodle selbst ein.
 
 ### 🚀 Neu
+- Lernsituationen: Ein Entwurf kann eine Kialo-Diskussion als Übergabe vorsehen; bei der Übertragung legen Sie sie an der passenden Stelle in Moodle an. Die Prüfung meldet Fehler in geplanten Mootimeter-Seiten und Verteilungsthemen jetzt vor der Übertragung. Nach dem Update „KI-Werkzeuge einrichten“ bestätigen.
 - Notizen: Gemeinsame Notizboards anlegen und ihre statischen Einstellungen ändern; Beiträge und Stimmen bleiben in Moodle.
 - Kialo: Die KI führt Sie beim Anlegen einer Kialo-Diskussion, mit Link zum Formular in Moodle und danach zur Diskussion. Anlegen und Auswählen bleibt bei Ihnen; Umbenennen, Sichtbarkeit, Verschieben und Löschen übernimmt die KI.
 - Plugins: Bei zugestimmten Plugins stehen Zustand, Aktionen, Hinweise und die Auswahl der Moodle-Instanzen jetzt oben direkt unter den Kopfdaten; Beschreibung, Rechte und Skript-Vorlagen folgen darunter.

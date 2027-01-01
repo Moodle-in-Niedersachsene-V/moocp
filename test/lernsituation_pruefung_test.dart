@@ -1274,6 +1274,18 @@ final List<_Fall> _gute = [
     ]),
     r'OK --',
   ),
+  (
+    'a Sticky Notes draft supports an optional prompt and static configuration',
+    (o) => _weitere(o, [
+      ('zz-notizen', 'stickynotes', 'Offene Fragen sammeln', {
+        'introeditor.html': '<p>Welche Frage ist noch offen?</p>',
+      }, {
+        'einstellungen': {'limitstickynotes': '1', 'maxstickynotes': '3'},
+      }),
+      ('zz-ideen', 'stickynotes', 'Ideen für den nächsten Schritt', {}, {}),
+    ]),
+    r'OK --',
+  ),
   ('alle weiteren Aktivitäten', (o) => _weitere(o, _alleWeiteren), r'OK -- 26 Aktivitäten, 26 davon'),
   (
     'a Hot Question draft can include its prompt in the description',

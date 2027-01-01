@@ -60,6 +60,8 @@ zweiten Schritt über seinen Abschnitt.
 
 ## Eine Lernsituation komplett anlegen
 
+„Notizen“ (`stickynotes`) überträgst du mit dem normalen `aktivitaet_anlegen`: Name und Einstellungen aus dem Entwurf, optional der Ordner mit `introeditor.html`. Ohne Beschreibung lässt du `ordner` weg. Mit dem Anlegen ist die Einrichtung fertig; Spalten, Beiträge und Stimmen werden nicht übertragen und bleiben in Moodle.
+
 Kommt sie als Entwurf aus dem Skill `lernsituation`, liegt alles bereit: `lernsituation.json` im Entwurfsordner nennt den Abschnitt und die Aktivitäten in ihrer Reihenfolge, mit Typ, Name und Einstellungen, und jeder Ordner darin hat den Inhalt schon als HTML in der Form, die die Werkzeuge nehmen. Nichts wird umgeschrieben oder neu erzeugt — du legst an, was dort steht. Die Reihenfolge vermeidet Nacharbeit:
 
 1. `abschnitt_anlegen(kurs, name, nach_abschnitt_id, ordner)` mit dem Namen aus `abschnitt.name` und dem Ordner aus `abschnitt.ordner` (darin `summary_editor.html`, die Kurzfassung der Handlungssituation), an der Stelle, die der Plan nennt.

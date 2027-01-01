@@ -204,6 +204,7 @@ class FormularGelesen implements GelesenerStand {
                     'ratingallocate' => 'Themen pflegen verteilung_themen_lesen und verteilung_thema_setzen.',
                     'mootimeter' => 'Seiten pflegen mootimeter_lesen und mootimeter_seite_setzen.',
                     'hotquestion' => 'Die App liest die Einrichtung. Fragen und Reaktionen sehen Sie in Moodle.',
+                    'stickynotes' => 'Die App liest die Einrichtung. Notizbeiträge, Spalten und Stimmen bleiben in Moodle.',
                     _ => '',
                   }}'
             : 'Prüflücke: Typ „$modul" ändert aendern nur in Gruppenmodus (groupmode), Gruppierung '

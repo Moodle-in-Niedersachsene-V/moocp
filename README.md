@@ -159,6 +159,7 @@ Die Aktivitäten in dieser Tabelle kann die KI lesen, anlegen und ändern – Te
 | Glossar | `glossary` | Beschreibung, Haupt- oder Nebenglossar, Freigabe der Einträge, Kommentare, Verlinkung, Anzeigeformat und Bewertung. Eigene Begriffe samt Erklärung, Kategorien, Synonymen, Bildern und Dateien einspielen; vorhandene Einträge liest die App nie |
 | Wiki | `wiki` | Seiten mit Bildern und Dateien schreiben, Seiten löschen – nur gemeinsame Wikis ohne Gruppenmodus; kein interaktives Element und kein Video-Rahmen, Moodle entfernt Rahmen in Wikiseiten |
 | Board\* | `board` | Spalten und eigene Notizen – nicht im Einzelnutzermodus |
+| Notizen\* | `stickynotes` | Name, Beschreibung und statische Einstellungen anlegen und ändern: Notiz- und Stimmenlimits, Autorenanzeige, gemeinsame Sicht und Farboptionen. Beiträge, Spaltenverwaltung, Stimmen und Exporte bleiben in Moodle |
 | Kanban-Board\* | `kanban` | Spalten und Karten des gemeinsamen Boards – keine persönlichen Boards |
 | Unterkurs\* | `subcourse` | Zielkurs wählen (Kursnummer und Kursname); ist der bisherige nicht mehr wählbar, ändert moocp nichts |
 
@@ -622,6 +623,8 @@ Eine weitere Ausnahme gilt nicht für die Werkzeuge der KI und nicht für Plugin
 Dazu entfernt die App beim Lesen von Formularen Felder wie Autor, Ersteller, Name, E-Mail und Benutzername aus eingebetteten Daten.
 
 **Positivliste: nur das geht raus.** Was nicht auf ihr steht, wird nicht angefragt. Sie prüft Methode, Pfad, Parameter und bei Schreibvorgängen die Formularwerte, und eine Adresse kommt nur zusammen mit dem Werkzeug hinein, das sie braucht.
+
+Bei „Notizen“ (`stickynotes`) erreicht die App nur das Anlege- und Bearbeitungsformular für Name, Beschreibung und statische Einstellungen. Alle Seiten unter `/mod/stickynotes/` und die Beitragsdienste des Moodle-Plugins sind gesperrt.
 
 - **Lesen:**
   - nach jeder Anmeldung, um bei Konten mit Rechten für die ganze Instanz zu warnen (nichts wird deshalb gesperrt): die Kurssuche nach Aktivitätsmodul, die Moodle nur Website-Administratoren erlaubt (Moodle-Dienst `core_course_search_courses`, fest `criterianame=modulelist` mit einem Modulnamen, den es nicht gibt), und, nur ohne diese Rechte, das Formular für einen neuen Kursbereich auf Systemebene (`/course/editcategory.php?parent=0`); ausgewertet wird nur, ob Moodle das erlaubt, alles andere verwirft die App. Ohne klare Antwort zeigt moocp nichts an. Die Regeln gelten für kein Plugin;

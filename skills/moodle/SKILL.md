@@ -932,6 +932,8 @@ Geht aus dem Auftrag nicht hervor, welche Rolle gemeint ist, entscheide nach
 dem Inhalt (Lösungen, Quelldateien, „intern", „Lehrer" → verborgen) und **sag
 ausdrücklich dazu, wie du es gesetzt hast**.
 
+Für „Notizen“ (`stickynotes`, nicht `board`) nutzt du `aktivitaet_anlegen`, `aktivitaet_lesen` und `aendern` nur zur statischen Einrichtung. Beiträge, Spaltenverwaltung, Stimmen und Exporte bleiben in Moodle. Lies dafür `references/bearbeiten.md`, Abschnitt „Notizen“.
+
 ## Buch, Fortschrittsliste, Befragung, Wiki, Board, Kanban, Bewertungsschema
 
 Diese Typen haben eigene Werkzeuge, weil ihr Inhalt nicht im Formular steht. **Lies den Abschnitt in `references/aktivitaeten.md`, bevor du einen davon liest oder änderst** — dort stehen die Aktionen und die Fallstricke, die man ihnen nicht ansieht.

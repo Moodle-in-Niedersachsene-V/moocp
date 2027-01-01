@@ -38,6 +38,7 @@ neu lesen und die Änderung am neuen Stand noch einmal anbringen.
 | `resource` Datei | `introeditor.html` optional | `bereiche/files/` — die eine Datei |
 | `url` Link | `introeditor.html` optional | — (Adresse als Einstellung `externalurl`) |
 | `subcourse` Unterkurs | `introeditor.html` optional | — (Zielkurs als Einstellung `refcourse`) |
+| `stickynotes` Notizen | `introeditor.html` mit dem Sammelauftrag, optional | —; nur die statische Einrichtung, keine Beiträge oder Spalten |
 | `subsection` Unterabschnitt | — (Beschreibung danach über `abschnitt_lesen`/`aendern`) | — |
 | `learningmap` Lernlandkarte | `lernlandkarte.json` mit Orten und Wegen (`references/lernlandkarte.md`); `introeditor.html` optional | `bereiche/backgroundfile/` — das Hintergrundbild (Pflicht) |
 | `book`, `quiz`, `qbank`, `checklist`, `questionnaire`, `wiki`, `board`, `kanban` | `introeditor.html` optional | — |
@@ -107,6 +108,12 @@ verhindert nur wenig:
 - Von nicht nachgesehenen Auswahllisten und Freitexten steht in
   `einstellungen.json` nur die Beschriftung (`"ungeprueft": true`), und die App
   setzt sie nicht: Darin können Namen von Personen stehen.
+
+### Notizen (`stickynotes`)
+
+„Notizen“ ist ein eigenes Moodle-Plugin und nicht das Board (`board`). Ohne genannte Einstellungen übernimmt `aktivitaet_anlegen` die Moodle-Vorgaben. Mit `aktivitaet_lesen` und `aendern` pflegst du danach Name, Beschreibung und statische Einstellungen am selben Kursmodul; die Rückleseprobe vergleicht das Formular. Notizbeiträge, Stimmen, Spaltenverwaltung und Export gehören nicht zum Werkzeug.
+
+`limitstickynotes` und `maxstickynotes` begrenzen neue Notizen pro Person; `votes`, `limitvotes` und `maxlimitvotes` regeln die Abstimmung und ihre Grenze. Bestehende Beiträge und Stimmen werden dadurch nicht gelöscht. `viewauthor` erlaubt berechtigten Lehrkräften die Autorenanzeige, `seeallnotes` unterscheidet gemeinsame Sicht und nur eigene Notizen, `moveallnotes` erlaubt Lernenden auch fremde Notizen zu verschieben. Kläre diese Wirkungen vor einer Änderung. `rotate` regelt die Drehung, `colors` die Farbwahl, `displaystickycaption` die Legende und `color1` bis `color6` samt `color1_meaning` bis `color6_meaning` die angebotenen Farben und ihre Bedeutung. Die konkreten Auswahlwerte stehen nach dem Lesen in `einstellungen.json`; schalte keine Option nur für eine vermeintlich sichere Vorgabe um.
 
 ### Aufgabe (`assign`)
 

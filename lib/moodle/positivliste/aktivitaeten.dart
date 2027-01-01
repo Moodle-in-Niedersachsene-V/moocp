@@ -31,6 +31,7 @@ const Set<String> schreibbareModule = {
 
 /// Existing activities whose form is saved only for descriptions and settings.
 const Set<String> optionsModule = {
+  'stickynotes',
   'choicegroup',
   'lightboxgallery',
   'etherpadlite',
@@ -46,6 +47,7 @@ const Set<String> nurGruppenModule = {'collabora'};
 /// Module, die das allgemeine Werkzeug anlegen kann. Lernlandkarten
 /// verwenden ihr eigenes, separat geprüftes Änderungswerkzeug.
 const Set<String> anlegbareModule = {
+  'stickynotes',
   ...schreibbareModule,
   'learningmap',
   'choicegroup',

@@ -14,6 +14,12 @@ import 'package:moocp/plugin/moodle_lesen.dart' show PluginAufrufer;
 import 'package:moocp/protokoll.dart';
 
 const mussSperren = [
+  '/mod/stickynotes/view.php?id=7',
+  '/mod/stickynotes/note.php?id=7&action=edit&note=3',
+  '/mod/stickynotes/column.php?id=7&action=delete&column=2',
+  '/mod/stickynotes/export_csv.php?id=7',
+  '/lib/ajax/service.php?sesskey=x&info=mod_stickynotes_get_notes_column_select',
+  '/lib/ajax/service.php?sesskey=x&info=mod_stickynotes_changing_note_position',
   '/blocks/completion_progress/overview.php?instanceid=7&courseid=12',
   '/blocks/completion_progress/overview.php',
   '/lib/ajax/service.php?sesskey=x&info=block_completion_progress_get_blockinstance_data',

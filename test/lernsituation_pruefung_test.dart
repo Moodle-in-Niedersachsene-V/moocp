@@ -1111,6 +1111,15 @@ final List<_Fall> _faelle = [
     r'mootimeter.json, Seite 1: .*richtige Antwort',
   ),
   (
+    'a Mootimeter poll with a correct answer',
+    (o) => _weitere(o, [
+      ('zz-mootimeter', 'mootimeter', 'Stimmungsbild zum Einstieg', {
+        'mootimeter.json': '[{"modus": "poll", "frage": "Wie war es?", "optionen": [{"text": "a", "richtig": false}, {"text": "b"}]}]',
+      }, {}),
+    ]),
+    r'richtig an Antwortoptionen gilt nur für den Modus quiz',
+  ),
+  (
     'an allocation method Moodle does not offer',
     (o) => _weitere(o, [
       ('zz-wahl', 'ratingallocate', 'Referatsthema wählen', {}, {

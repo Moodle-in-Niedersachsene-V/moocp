@@ -318,13 +318,13 @@ Vorlage: [`example/example-plugin/`](../../example/example-plugin/).
 3. Je System ein Plugin-Ordner und daraus ein Archiv `<kurzname>_<system>_<arch>_<version>.moocp` (läuft das Programm überall, genügt ein Archiv `<kurzname>_<version>.moocp`); `paket.sh` und `paket.ps1` der Vorlage zeigen es. Braucht das Programm eine Laufzeit (etwa Node oder Python), nennt `program` sie im Plugin-Ordner und `arguments` das Skript.
 4. Archive, `.sha256` und `plugin.json` an ein GitHub-Release hängen; Tag `v<version>`.
 
+**Übergang von `.zip`:** Schon installierte moocp-Versionen suchen `.zip`. Ein Plugin mit Nutzern liefert deshalb für eine Version beide Dateien: dasselbe Archiv als `.zip` und als `.moocp`, je mit eigener `.sha256`. Das geht nur, solange das Plugin bei Schnittstelle 2 bleibt: Versionen von moocp mit Schnittstelle 2 erwarten neben `.zip` auch die alten deutschen Feldnamen in `plugin.json`, ein Archiv für Schnittstelle 3 funktioniert dort also auch als `.zip` nicht. Wer auf Schnittstelle 3 und `.moocp` umsteigt, weist seine Nutzer auf das Update von moocp hin (oder liefert zusätzlich eine eigene Version für Schnittstelle 2 als `.zip`).
+
 ### Automatischer Release-Bau (Angebot)
 
 Die Schritte 3 und 4 kann GitHub Actions übernehmen: Die Vorlage bringt dafür einen Workflow mit, der auf den Tag `v<version>` hin die Archive für Linux x64, Windows x64 und macOS arm64 baut, prüft und als Release veröffentlicht. Das ist ein Angebot und keine Pflicht; wie ein Release entsteht, entscheidet jedes Plugin selbst. Benutzung und Anpassen: [README der Vorlage](../../example/example-plugin/README.md#automatischer-release-bau).
 
 Für KI-Werkzeuge: Wer ein neues Plugin in Dart anlegt, bietet diesen Release-Bau beim Anlegen an (`.github/workflows/release.yml` und `tool/smoke.dart` aus der Vorlage) und lässt ihn weg, wenn er nicht gewünscht ist.
-
-**Übergang von `.zip`:** Schon installierte moocp-Versionen suchen `.zip`. Ein Plugin mit Nutzern liefert deshalb für eine Version beide Dateien: dasselbe Archiv als `.zip` und als `.moocp`, je mit eigener `.sha256`. Das geht nur, solange das Plugin bei Schnittstelle 2 bleibt: Versionen von moocp mit Schnittstelle 2 erwarten neben `.zip` auch die alten deutschen Feldnamen in `plugin.json`, ein Archiv für Schnittstelle 3 funktioniert dort also auch als `.zip` nicht. Wer auf Schnittstelle 3 und `.moocp` umsteigt, weist seine Nutzer auf das Update von moocp hin (oder liefert zusätzlich eine eigene Version für Schnittstelle 2 als `.zip`).
 
 ## Grenzen
 

@@ -56,10 +56,12 @@ Erst wenn alle drei Systeme gelungen sind, legt der Workflow einen Entwurf an, l
 
 **Text des Releases.** Nach der Veröffentlichung lässt er sich auf GitHub mit „Edit release“ ändern. Wer ihn vorher selbst schreiben will, legt vor dem Tag einen Entwurf an („Draft a new release“, als Tag `vx.y.z`, Titel und Text, „Save draft“): Der Workflow lässt Titel und Text stehen, hängt die Dateien an und veröffentlicht. Nicht „Publish release“ drücken, bevor der Workflow gelaufen ist: Das Release wäre ohne Dateien veröffentlicht, und der Workflow lehnt es dann ab.
 
+**Bild für den Marketplace.** Nennt `plugin.json` ein `image`, legen weder die Skripte noch der Workflow die Datei ins Release. moocp holt sie aus dem neuesten Release, sie gehört also an jedes: vor dem Tag den Entwurf wie oben anlegen und das Bild unter genau diesem Dateinamen anhängen. Der Workflow lässt vorhandene Dateien eines Entwurfs stehen und legt die sieben dazu.
+
 ### Nach dem Kopieren
 
 - Den versteckten Ordner `.github` mitkopieren: `cp -r <Vorlage>/. <Ziel>/` nimmt ihn mit, `cp -r <Vorlage>/* <Ziel>/` nicht. Er muss an der Wurzel des Repositorys liegen.
-- Am Workflow ist nichts anzupassen: Kurzname und Version liest er aus `plugin.json`. Die Anpassungen an Skripten und `plugin.json` unter [„Ein eigenes Plugin daraus machen“](#ein-eigenes-plugin-daraus-machen) gelten wie sonst auch.
+- Kurzname und Version liest der Workflow aus `plugin.json`; dafür ist an ihm nichts anzupassen. Die Anpassungen an Skripten und `plugin.json` unter [„Ein eigenes Plugin daraus machen“](#ein-eigenes-plugin-daraus-machen) gelten wie sonst auch.
 - Das Dart-SDK ist im Workflow auf eine Version festgelegt; bei Bedarf dort anheben.
 - Ein Plugin mit einem Flutter-Fenster braucht zusätzlich die Einrichtung von Flutter im Workflow, dessen Bauschritte je System (unter Linux samt den Entwicklungspaketen dafür) und Paketskripte, die das Bauergebnis ins Archiv legen. Die Vorlage baut nur ein Dart-Programm.
 - Nicht gewünscht: `.github/workflows/release.yml` und `tool/smoke.dart` löschen. `paket.sh` und `paket.ps1` arbeiten auch ohne sie.

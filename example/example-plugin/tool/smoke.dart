@@ -1,24 +1,24 @@
-// Rauchtest eines entpackten Plugin-Ordners, ohne Quelltext daneben: Er
-// startet das Programm, wie moocp es startet, prüft die Skills und die
-// Werkzeugliste und beendet es. Der Release-Bau (.github/workflows/release.yml)
-// ruft ihn auf jedem System mit dem ausgepackten Archiv auf.
+// Smoke test of an unpacked plugin folder, without source next to it: starts
+// the program as moocp starts it, checks the skills and the tool list, and ends
+// it. The release build (.github/workflows/release.yml) runs it on every system
+// against the unpacked archive.
 //
-//   dart run tool/smoke.dart <Plugin-Ordner>
+//   dart run tool/smoke.dart <plugin folder>
 //
-// Alles, was er erwartet, liest er aus plugin.json; ein aus diesem Beispiel
-// kopiertes Plugin besteht ihn ohne Änderung. Die moocp-App wird nicht
-// nachgestellt: Wer beim Start ihre Adresse braucht, findet dort niemanden.
-// Nur dart:io, damit kein Paket hinzukommt.
+// Everything it expects comes from plugin.json; a plugin copied from this
+// example passes without changes. The moocp app is not played: a program that
+// needs its address at start finds nobody there. Only dart:io, so that no
+// package is added.
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
 const _key = 'smoke-schluessel-0123456789';
 
-/// So lange darf der ganze Lauf dauern.
+/// How long the whole run may take.
 const _overall = Duration(minutes: 2);
 
-/// Das laufende Plugin, damit auch ein Abbruch es beendet.
+/// The running plugin, so that an abort ends it too.
 Process? _plugin;
 
 class _Failed implements Exception {
@@ -56,17 +56,16 @@ Never _abort(String reason) {
   exit(1);
 }
 
-/// Ein Aufruf eines eigenen Werkzeugs gehört hierher, und nur hierher muss
-/// angepasst werden, wer mehr prüfen will, etwa:
+/// A call of a tool of your own belongs here, and this is the only place to
+/// adapt if you want to check more, for example:
 ///
 ///     final answer = await mcp.request('tools/call', {
-///       'name': 'kurzname_werkzeug',
+///       'name': 'shortname_tool',
 ///       'arguments': <String, Object?>{},
 ///     });
 ///     _check(answer['isError'] != true, 'Werkzeug gescheitert: $answer');
 ///
-/// moocp ist dabei nicht da: Nur ein Werkzeug, das ohne die App auskommt,
-/// gelingt hier.
+/// moocp is not there: only a tool that works without the app succeeds here.
 Future<void> _ownCall(_Mcp mcp) async {}
 
 Future<void> _smoke(String folder) async {
@@ -132,9 +131,21 @@ Future<void> _smoke(String folder) async {
   }
   await _ownCall(mcp);
 
-  // So beendet moocp ein Plugin: Nachricht, dann Ende der Standardeingabe.
-  await mcp.request('notifications/moocp/ende', null);
-  await process.stdin.close();
+  // How moocp ends a plugin: the message, then the end of standard input. A
+  // plugin may exit inside its handler, so the reply may be missing; like
+  // moocp, wait at most a second and ignore errors.
+  try {
+    await mcp
+        .request('notifications/moocp/ende', null)
+        .timeout(const Duration(seconds: 1));
+  } catch (_) {
+    // Gone or no longer answering; the exit check below decides.
+  }
+  try {
+    await process.stdin.close();
+  } catch (_) {
+    // The pipe is broken once the program has exited.
+  }
   await process.exitCode.timeout(
     const Duration(seconds: 3),
     onTimeout: () =>
@@ -145,7 +156,7 @@ Future<void> _smoke(String folder) async {
   );
 }
 
-/// Nur so viel MCP über Streamable HTTP, wie der Test braucht.
+/// Only as much MCP over Streamable HTTP as the test needs.
 class _Mcp {
   _Mcp(this.port, this.ended);
 
@@ -155,13 +166,13 @@ class _Mcp {
   String? _session;
   int _id = 0;
 
-  /// `initialize`, wie moocp es schickt; liefert die Fähigkeiten des Servers.
+  /// `initialize` as moocp sends it; returns the server's capabilities.
   Future<Map<String, dynamic>> start() async {
     final result = await request('initialize', {
       'protocolVersion': '2025-06-18',
       'capabilities': {
         'experimental': {
-          // Ein Port, auf dem niemand antwortet: moocp ist nicht da.
+          // A port nobody answers on: moocp is not there.
           'moocp': {'schnittstelle': 3, 'adresse': 'http://127.0.0.1:9'},
         },
       },
@@ -187,7 +198,7 @@ class _Mcp {
       try {
         post = await _client.postUrl(Uri.parse('http://127.0.0.1:$port/mcp'));
       } on SocketException {
-        // Beim ersten Aufruf lauscht das Programm vielleicht noch nicht.
+        // On the first call the program may not be listening yet.
         if (ended()) _fail('das Programm hat sich beendet');
         if (_session != null) rethrow;
         await Future<void>.delayed(const Duration(milliseconds: 200));
@@ -215,7 +226,7 @@ class _Mcp {
     }
   }
 
-  /// Ein Server antwortet mit JSON oder mit Server-Sent Events.
+  /// A server answers with JSON or with server-sent events.
   Future<Map<String, dynamic>> _answer(
     HttpClientResponse response,
     int id,

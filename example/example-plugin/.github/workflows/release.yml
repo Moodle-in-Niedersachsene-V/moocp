@@ -1,19 +1,18 @@
-# Automatischer Release-Bau für ein Plugin: ein Angebot, keine Pflicht.
+# Automatic release build for a plugin: an offer, not a duty.
 #
-# GitHub führt nur Workflows aus, die im Ordner .github an der Wurzel eines
-# Repositorys liegen. Im Repository von moocp läuft diese Datei deshalb nicht;
-# sie wird erst wirksam, wenn dieser Ordner die Wurzel eines eigenen
-# Repositorys ist. Benutzung und Anpassen: README.md, „Automatischer
-# Release-Bau“.
+# GitHub only runs workflows from the .github folder at the root of a
+# repository. This file is therefore inactive inside the moocp repository; it
+# takes effect once this folder is the root of a repository of its own. How to
+# use and adapt it: README.md, "Automatischer Release-Bau".
 #
-# - Push eines Tags v<version>: baut und prüft die Archive für Linux x64,
-#   Windows x64 und macOS arm64; erst wenn alle drei gelungen sind,
-#   veröffentlicht der Job „publish“ das Release.
-# - Von Hand („Run workflow“): Probelauf; die Archive bleiben als Artefakte am
-#   Lauf, veröffentlicht wird nichts.
+# - Push of a tag v<version>: builds and checks the archives for Linux x64,
+#   Windows x64 and macOS arm64; only once all three succeeded, the job
+#   "publish" publishes the release.
+# - By hand ("Run workflow"): trial run; the archives stay as artifacts of the
+#   run, nothing is published.
 #
-# Nur der Job „publish“ darf schreiben. Die Actions sind auf Commits
-# festgelegt, weil sich ein Tag nachträglich verschieben lässt.
+# Only the job "publish" may write. Actions are pinned to commits because a tag
+# can be moved afterwards.
 name: Release
 
 on:
@@ -38,8 +37,8 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      # Kurzname und Version kommen aus plugin.json, damit an dieser Datei
-      # nichts anzupassen ist.
+      # Short name and version come from plugin.json, so that authors need not
+      # edit them here.
       - id: plugin
         env:
           EVENT: ${{ github.event_name }}
@@ -49,8 +48,8 @@ jobs:
           short="$(jq -r .shortName plugin.json)"
           version="$(jq -r .version plugin.json)"
           [[ "$short" =~ ^[a-z][a-z0-9]*$ ]] || { echo "plugin.json: shortName „$short“" >&2; exit 1; }
-          # Nur Zahlen: Eine Vorabversion würde hier als neuestes Release
-          # veröffentlicht und allen angeboten.
+          # Numbers only: a pre-release would be published here as the latest
+          # release and offered to everybody.
           [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "plugin.json: version „$version“ ist nicht x.y.z" >&2; exit 1; }
           pubspec="$(sed -n 's/^version:[[:space:]]*//p' pubspec.yaml | tr -d '[:space:]')"
           [[ "$pubspec" == "$version" ]] || { echo "pubspec.yaml nennt „$pubspec“, plugin.json „$version“." >&2; exit 1; }
@@ -98,10 +97,12 @@ jobs:
         if: runner.os == 'Windows'
         shell: pwsh
         run: ./paket.ps1 -Ziel dist
-      # Geprüft wird das entpackte Archiv, so wie moocp es installiert.
+      # What gets checked is the unpacked archive, as moocp installs it.
       - name: Entpacken (Linux, macOS)
         if: runner.os != 'Windows'
-        run: unzip -q "dist/$ARCHIVE" -d build/unpacked
+        run: |
+          mkdir -p build/unpacked
+          unzip -q "dist/$ARCHIVE" -d build/unpacked
       - name: Entpacken (Windows)
         if: runner.os == 'Windows'
         shell: pwsh
@@ -110,8 +111,7 @@ jobs:
           [System.IO.Compression.ZipFile]::ExtractToDirectory("$PWD/dist/$env:ARCHIVE", "$PWD/build/unpacked")
       - name: Rauchtest
         run: dart run tool/smoke.dart build/unpacked
-      # plugin.json gehört nur einmal ins Release, und zwar die aus dem
-      # Linux-Bau.
+      # The release gets plugin.json only once, from the Linux build.
       - if: runner.os != 'Linux'
         run: rm dist/plugin.json
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -134,8 +134,8 @@ jobs:
       SHORT_NAME: ${{ needs.prepare.outputs.shortName }}
       VERSION: ${{ needs.prepare.outputs.version }}
     steps:
-      # Nur für CHANGELOG.md; in einen eigenen Ordner, damit dist/ nichts
-      # als die Dateien des Baus enthält.
+      # Only for CHANGELOG.md; into a folder of its own, so that dist/ holds
+      # nothing but the files of the build.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
@@ -158,13 +158,13 @@ jobs:
       - name: Entwurf, Hochladen, Veröffentlichen
         run: |
           set -euo pipefail
-          # Ersetzt werden darf nur ein Entwurf, nie ein veröffentlichtes
-          # Release. Den Text eines vorhandenen Entwurfs lässt der Lauf stehen.
+          # Only a draft may be changed, never a published release. The text
+          # and the other assets of an existing draft stay as they are.
           if draft="$(gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json isDraft --jq .isDraft)"; then
             test "$draft" = true || { echo "Das Release $TAG ist schon veröffentlicht." >&2; exit 1; }
           else
-            # Der Abschnitt „## <version>“ aus CHANGELOG.md, sonst die Liste,
-            # die GitHub erzeugt.
+            # The section "## <version>" of CHANGELOG.md, otherwise the notes
+            # GitHub generates.
             notes="$RUNNER_TEMP/notes.md"
             : > "$notes"
             if [[ -f source/CHANGELOG.md ]]; then

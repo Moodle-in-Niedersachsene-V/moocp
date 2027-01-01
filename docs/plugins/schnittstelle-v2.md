@@ -279,7 +279,7 @@ Braucht ein Plugin eine Sitzung bei einem fremden Dienst mit Anmeldung über ein
 - Die Version im Namen besteht aus Buchstaben, Ziffern, `.`, `_` und `-`, höchstens 30 Zeichen.
 - moocp erhält beim Entpacken Ausführungsrechte und Verknüpfungen und lehnt Einträge ab, die aus dem Ordner führen. Relative Verknüpfungen im Archiv legt moocp unter macOS und Linux als symbolische Links an; unter Windows legt moocp Verknüpfungen, deren Ziel ein Ordner im Plugin-Ordner ist, als Junction an (Verknüpfungen auf Dateien lehnt moocp unter Windows ab).
 
-**Release.** Jedes Release enthält die Archive mit ihren `.sha256` und zusätzlich einmal `plugin.json` als einzelne Datei.
+**Release.** Jedes Release enthält die Archive mit ihren `.sha256` und zusätzlich einmal `plugin.json` als einzelne Datei. Bauen und veröffentlichen lässt sich das [automatisch](#automatischer-release-bau-angebot).
 
 **Verknüpfungen** im Plugin-Ordner sind erlaubt, wenn ihr Ziel im Ordner liegt: unter macOS und Linux symbolische Links, unter Windows Junctions (Verknüpfungen auf Ordner ohne Adminrechte). Symbolische Links müssen relativ sein; absolute Ziele lehnt moocp ab. Symbolische Links unter Windows sind nicht erlaubt; sie brauchen Adminrechte oder den Entwicklermodus. So lässt sich etwa ein App-Bundle unter macOS unverändert ausliefern. Die Prüfsumme erfasst jede Verknüpfung über ihr Ziel. moocp prüft bei der Zustimmung und vor jedem Start, dass jede Verknüpfung in den Ordner zeigt. Führt eine hinaus, ist ihr Ziel verschwunden oder ein anderes als bei der Zustimmung, startet moocp das Plugin nicht und meldet den Zustand `problem` mit dem Grund; es weicht nicht still auf etwas anderes aus.
 
@@ -319,6 +319,12 @@ Vorlage: [`example/example-plugin/`](../../example/example-plugin/).
 4. Archive, `.sha256` und `plugin.json` an ein GitHub-Release hängen; Tag `v<version>`.
 
 **Übergang von `.zip`:** Schon installierte moocp-Versionen suchen `.zip`. Ein Plugin mit Nutzern liefert deshalb für eine Version beide Dateien: dasselbe Archiv als `.zip` und als `.moocp`, je mit eigener `.sha256`. Das geht nur, solange das Plugin bei Schnittstelle 2 bleibt: Versionen von moocp mit Schnittstelle 2 erwarten neben `.zip` auch die alten deutschen Feldnamen in `plugin.json`, ein Archiv für Schnittstelle 3 funktioniert dort also auch als `.zip` nicht. Wer auf Schnittstelle 3 und `.moocp` umsteigt, weist seine Nutzer auf das Update von moocp hin (oder liefert zusätzlich eine eigene Version für Schnittstelle 2 als `.zip`).
+
+### Automatischer Release-Bau (Angebot)
+
+Die Schritte 3 und 4 kann GitHub Actions übernehmen: Die Vorlage bringt dafür einen Workflow mit, der auf den Tag `v<version>` hin die Archive für Linux x64, Windows x64 und macOS arm64 baut, prüft und als Release veröffentlicht. Das ist ein Angebot und keine Pflicht; wie ein Release entsteht, entscheidet jedes Plugin selbst. Benutzung und Anpassen: [README der Vorlage](../../example/example-plugin/README.md#automatischer-release-bau).
+
+Für KI-Werkzeuge: Wer ein neues Plugin in Dart anlegt, bietet diesen Release-Bau beim Anlegen an (`.github/workflows/release.yml` und `tool/smoke.dart` aus der Vorlage) und lässt ihn weg, wenn er nicht gewünscht ist.
 
 ## Grenzen
 

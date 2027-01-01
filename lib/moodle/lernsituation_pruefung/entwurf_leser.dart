@@ -7,6 +7,8 @@ import '../lernsituation_pruefung.dart';
 import '../befragung.dart' show checkQuestionnaireDraft;
 import '../collabora_template.dart' show collaboraTemplateField, isCollaboraTemplate;
 import '../kurshinweise.dart';
+import '../mootimeter.dart' show checkMootimeterDraftPage;
+import '../ratingallocate.dart' show checkRatingallocateDraftTopic;
 import '../lernlandkarte_entwurf.dart';
 import '../lernsituation_html.dart';
 import '../moodle_antwort.dart' show MoodleFehler;
@@ -199,6 +201,24 @@ class PruefEntwurfLeser {
     }
   }
 
+  /// An optional list file that the transfer fills in entry by entry.
+  void _liste(String d, String datei, String was, void Function(Map<Object?, Object?>) pruefe, String wo) {
+    if (!fs.datei(p.join(d, datei))) return;
+    final j = jsonIn(d, datei, wo);
+    if (j == null) return;
+    if (j is! List || j.isEmpty || j.any((x) => x is! Map)) {
+      befund(wo, '$datei braucht eine nicht leere Liste von Objekten');
+      return;
+    }
+    for (final (i, x) in j.indexed) {
+      try {
+        pruefe(x as Map);
+      } on MoodleFehler catch (error) {
+        befund(wo, '$datei, $was ${i + 1}: ${error.meldung}');
+      }
+    }
+  }
+
   /// Was eine weitere Aktivität braucht, damit die Übertragung sie anlegen
   /// und füllen kann (references/vorlagen.md, „Weitere Aktivitäten im
   /// Entwurf"). [d]: ihr Ordner, null bei einem Link ohne Ordner.
@@ -222,6 +242,13 @@ class PruefEntwurfLeser {
         befund(wo, error.meldung);
       }
     }
+    if (typ == 'kialo') {
+      final these = einst['these'];
+      if (these is! String || these.trim().isEmpty) {
+        befund(wo, 'Kialo ohne These: "einstellungen": {"these": "…"}');
+      }
+      hinweise.add('$wo: Kialo legt moocp nicht an -- bei der Übertragung legt die Lehrkraft sie in Moodle an');
+    }
     final groups = einst['gruppenauswahl'];
     if (typ == 'choicegroup' &&
         !(groups is List && groups.isNotEmpty && groups.every((group) => group is String && group.trim().isNotEmpty))) {
@@ -238,6 +265,11 @@ class PruefEntwurfLeser {
         final file = p.join(d, '$field.html');
         if (fs.datei(file)) texte.add(fs.text(file));
       }
+    }
+    if (typ == 'mootimeter') {
+      _liste(d, 'mootimeter.json', 'Seite', checkMootimeterDraftPage, wo);
+    } else if (typ == 'ratingallocate') {
+      _liste(d, 'themen.json', 'Thema', checkRatingallocateDraftTopic, wo);
     }
     if (typ == 'board' || typ == 'kanban') {
       final j = jsonIn(d, '$typ.json', wo);
@@ -504,7 +536,7 @@ class PruefEntwurfLeser {
           befund(wo, 'ist kein Blatt und trägt keine Kennung -- der Name sagt, wozu die Aktivität da ist');
         }
       }
-      if (const {'url', 'subcourse', 'choice', 'choicegroup', 'lightboxgallery', 'etherpadlite', 'hotquestion', 'ratingallocate', 'mootimeter', 'attendance', 'stickynotes', 'feedback', 'lesson', 'workshop', 'data'}
+      if (const {'url', 'subcourse', 'choice', 'choicegroup', 'lightboxgallery', 'etherpadlite', 'hotquestion', 'ratingallocate', 'mootimeter', 'attendance', 'stickynotes', 'kialo', 'feedback', 'lesson', 'workshop', 'data'}
           .contains(typ) && !pyWahr(o)) {
         weitereAktivitaet(typ, null, e, wo); // Diese Arten brauchen keinen Ordner
         continue;

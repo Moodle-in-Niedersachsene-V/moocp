@@ -104,6 +104,35 @@ Future<String> readMootimeter(
 }
 
 /// Creates a new hidden Mootimeter page or updates an existing one in place.
+/// One page of mootimeter.json in a draft (lernsituation_pruefen): what
+/// mootimeter_seite_setzen needs for a new page.
+void checkMootimeterDraftPage(Map<Object?, Object?> page) {
+  final mode = page['modus'];
+  if (!mootimeterAllowedTools.contains(mode)) {
+    throw MoodleFehler('"modus" muss ${mootimeterAllowedTools.join(', ')} sein.');
+  }
+  final question = page['frage'];
+  _cleanPlainText(question is String ? question : '', 'frage');
+  final options = page['optionen'];
+  if (mode == 'wordcloud') {
+    if (options != null || page['darstellung'] != null || page['max_antworten'] != null) {
+      throw MoodleFehler('optionen, darstellung und max_antworten gelten nicht für den Modus wordcloud.');
+    }
+    return;
+  }
+  if (options is! List ||
+      options.length < 2 ||
+      options.any((o) => o is! Map || o['text'] is! String)) {
+    throw MoodleFehler('braucht mindestens 2 "optionen" mit "text".');
+  }
+  for (final option in options.cast<Map<Object?, Object?>>()) {
+    _cleanPlainText(option['text'] as String, 'Option');
+  }
+  if (mode == 'quiz' && !options.any((o) => (o as Map)['richtig'] == true)) {
+    throw MoodleFehler('Ein Live-Quiz braucht mindestens eine richtige Antwort (richtig: true).');
+  }
+}
+
 Future<String> writeMootimeterPage(
   MoodleZugang moodle,
   Freigaben freigaben, {

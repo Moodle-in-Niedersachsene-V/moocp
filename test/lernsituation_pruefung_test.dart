@@ -1097,6 +1097,33 @@ final List<_Fall> _faelle = [
   ('Unterkurs ohne Zielkurs', _eineWeitere(6, typ: 'subcourse'), r'Unterkurs ohne Zielkurs'),
   ('Abstimmung ohne Antwortoptionen', _eineWeitere(6, typ: 'choice'), r'Abstimmung ohne Antwortoptionen'),
   (
+    'a Kialo hand-over without a thesis',
+    (o) => _weitere(o, [('zz-kialo', 'kialo', 'Pro und Kontra VLAN', {}, {})]),
+    r'Kialo ohne These',
+  ),
+  (
+    'a Mootimeter page the tool would refuse',
+    (o) => _weitere(o, [
+      ('zz-mootimeter', 'mootimeter', 'Stimmungsbild zum Einstieg', {
+        'mootimeter.json': '[{"modus": "quiz", "frage": "Was trennt ein VLAN?", "optionen": [{"text": "a"}, {"text": "b"}]}]',
+      }, {}),
+    ]),
+    r'mootimeter.json, Seite 1: .*richtige Antwort',
+  ),
+  (
+    'an allocation topic without seats',
+    (o) => _weitere(o, [
+      ('zz-wahl', 'ratingallocate', 'Referatsthema wählen', {'themen.json': '[{"titel": "Routing"}]'}, {
+        'einstellungen': {
+          'strategy': 'order',
+          'accesstimestart': '2027-01-03 08:00',
+          'accesstimestop': '2027-01-09 16:00',
+        },
+      }),
+    ]),
+    r'themen.json, Thema 1: .*plaetze',
+  ),
+  (
     'group choice without a group selection',
     (o) => _weitere(o, [('zz-gruppenwahl', 'choicegroup', 'Projektgruppe wählen', {}, {})]),
     r'Gruppenwahl ohne Gruppenauswahl',
@@ -1283,6 +1310,27 @@ final List<_Fall> _gute = [
         'einstellungen': {'limitstickynotes': '1', 'maxstickynotes': '3'},
       }),
       ('zz-ideen', 'stickynotes', 'Ideen für den nächsten Schritt', {}, {}),
+    ]),
+    r'OK --',
+  ),
+  (
+    'a Kialo hand-over, Mootimeter pages and allocation topics',
+    (o) => _weitere(o, [
+      ('zz-kialo', 'kialo', 'Pro und Kontra VLAN', {}, {
+        'einstellungen': {'these': 'Jedes Firmennetz braucht VLANs.'},
+      }),
+      ('zz-mootimeter', 'mootimeter', 'Stimmungsbild zum Einstieg', {
+        'mootimeter.json':
+            '[{"modus": "quiz", "frage": "Was trennt ein VLAN?", "optionen": [{"text": "a", "richtig": true}, {"text": "b"}]}, '
+            '{"modus": "wordcloud", "frage": "Netz in einem Wort?", "max_eingaben": 3}]',
+      }, {}),
+      ('zz-wahl', 'ratingallocate', 'Referatsthema wählen', {'themen.json': '[{"titel": "Routing", "plaetze": 4}]'}, {
+        'einstellungen': {
+          'strategy': 'order',
+          'accesstimestart': '2027-01-03 08:00',
+          'accesstimestop': '2027-01-09 16:00',
+        },
+      }),
     ]),
     r'OK --',
   ),

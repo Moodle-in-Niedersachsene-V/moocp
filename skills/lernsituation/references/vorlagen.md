@@ -59,7 +59,7 @@ Regeln:
 
 ## Weitere Aktivitäten im Entwurf
 
-Neben den Blättern kann eine Lernsituation jede Aktivität enthalten, die die App anlegt; wofür sich welche anbietet, steht in `references/einsatz.md`. Jede steht wie ein Blatt in `lernsituation.json`, an der Stelle ihres ersten Einsatzes im Ablaufplan, mit `typ`, `name` und `ordner`, und im Ordner liegt, was sie braucht:
+Neben den Blättern kann eine Lernsituation jede Aktivität enthalten, die die App anlegt, dazu als Übergabe an die Lehrkraft eine Kialo-Diskussion; wofür sich welche anbietet, steht in `references/einsatz.md`. Jede steht wie ein Blatt in `lernsituation.json`, an der Stelle ihres ersten Einsatzes im Ablaufplan, mit `typ`, `name` und `ordner`, und im Ordner liegt, was sie braucht:
 
 | `typ` | im Ordner | so sieht es aus |
 |---|---|---|
@@ -74,6 +74,7 @@ Neben den Blättern kann eine Lernsituation jede Aktivität enthalten, die die A
 | `ratingallocate` | Optional `introeditor.html` | Wahlverfahren `strategy`, `accesstimestart` und `accesstimestop` (Moodle-Zeit, `JJJJ-MM-TT HH:MM`) in `einstellungen`. Die Themen stehen in `themen.json` (`[{"titel": "…", "beschreibung": "…", "plaetze": 4}]`, dann braucht der Eintrag den Ordner) und werden nach dem Anlegen mit `verteilung_thema_setzen` eingerichtet. Automatische Zuteilung nur nach ausdrücklicher Absprache. |
 | `mootimeter` | Optional `introeditor.html` | Die Seiten stehen in `mootimeter.json`, je Seite mit den Angaben für `mootimeter_seite_setzen` (`[{"modus": "quiz", "frage": "…", "optionen": [{"text": "…", "richtig": true}, {"text": "…"}]}]`, dann braucht der Eintrag den Ordner); nach dem Anlegen richtet das Werkzeug sie verborgen ein. Anonym ist Vorgabe. |
 | `attendance` | Optional `introeditor.html`; ohne Beschreibung genügt ein Eintrag ohne Ordner | Die einzelnen gemeinsamen Termine (Datum, Beginn, Dauer, Beschreibung) und gewünschte Anpassungen am Statussatz stehen im Plan und werden nach dem Anlegen mit `anwesenheit_termin_setzen` und `anwesenheit_status_setzen` eingerichtet. Keine Serien, keine Selbsteintragung, keine Gruppentermine. |
+| `kialo` | nichts, kein Ordner | `"einstellungen": {"these": "Jedes Firmennetz braucht VLANs."}` — eine Kialo-Diskussion kann die App nicht anlegen. Der Eintrag ist eine Übergabe: Beim Übertragen legt die Lehrkraft sie an dieser Stelle in Moodle an (Skill `moodle`, `references/aktivitaeten.md`, „Kialo Diskussion“). Im Plan stehen Name, These, Kleingruppen und dass die Lehrkraft das selbst tut; nur vorschlagen, wenn die Instanz Kialo anbietet |
 | `hotquestion` | `introeditor.html` mit dem Aufgabentext | Anonyme Beiträge und das Ausblenden von Autorennamen nur auf ausdrücklichen Wunsch in die Einstellungen des Entwurfs übernehmen. |
 | `etherpadlite` | `introeditor.html` mit dem Schreibauftrag, optional | Name und gewünschter Gruppenmodus stehen im Plan. Bei Übertragung entsteht ein verborgenes Pad. |
 | `collabora` | `bereiche/initialfile_filemanager/` mit genau einer Vorlagendatei, `introeditor.html` optional | Verwende die Datei der Lehrkraft oder erstelle sie nach Abstimmung von Inhalt und Format mit einem passenden Skill oder Werkzeug deiner KI-Umgebung. Die Übertragung legt das Dokument verborgen an und vergleicht die gespeicherte Vorlage |

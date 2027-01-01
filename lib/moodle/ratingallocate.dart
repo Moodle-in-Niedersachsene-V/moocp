@@ -93,6 +93,24 @@ bool _definitelyBeforeOpening(Formular settings) {
   return false;
 }
 
+bool _validTitle(String title) =>
+    title.trim().isNotEmpty &&
+    title.runes.length <= 255 &&
+    !RegExp(r'[<>]').hasMatch(title);
+
+/// One topic of themen.json in a draft (lernsituation_pruefen): what
+/// verteilung_thema_setzen needs for a new topic.
+void checkRatingallocateDraftTopic(Map<Object?, Object?> topic) {
+  final title = topic['titel'];
+  final capacity = topic['plaetze'];
+  if (title is! String || !_validTitle(title)) {
+    throw MoodleFehler('"titel" muss reiner Text mit höchstens 255 Zeichen sein.');
+  }
+  if (capacity is! int || capacity < 0) {
+    throw MoodleFehler('"plaetze" muss eine Zahl ab 0 sein.');
+  }
+}
+
 /// Changes one topic in place, or creates or deletes one. A single topic per
 /// call keeps irreversible actions independently reviewable.
 Future<String> writeRatingallocateTopic(
@@ -119,10 +137,7 @@ Future<String> writeRatingallocateTopic(
       'Neue Themen brauchen Titel und Plätze. Bestehende Themen brauchen Nummer und bisherigen Titel.',
     );
   }
-  if (title != null &&
-          (title.trim().isEmpty ||
-              title.runes.length > 255 ||
-              RegExp(r'[<>]').hasMatch(title)) ||
+  if (title != null && !_validTitle(title) ||
       capacity != null && capacity < 0 ||
       groups != null &&
           (groups.any((id) => id < 1) ||

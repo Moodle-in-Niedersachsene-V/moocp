@@ -699,6 +699,8 @@ Lektion (`lesson`, ihre Seiten mit `lektion_aendern`, `references/bearbeiten.md`
 Lernlandkarte (`learningmap`), die du anlegst und umgestaltest
 (`references/lernlandkarte.md`).
 
+Für „Notizen“ (`stickynotes`, nicht `board`) nutzt du `aktivitaet_anlegen`, `aktivitaet_lesen` und `aendern` nur zur statischen Einrichtung. Beiträge, Spaltenverwaltung, Stimmen und Exporte bleiben in Moodle. Lies dafür `references/bearbeiten.md`, Abschnitt „Notizen“.
+
 Gerechte Verteilung (`ratingallocate`) braucht beim Anlegen das vereinbarte
 Wahlverfahren (`strategy`) sowie Beginn und Ende (`accesstimestart`,
 `accesstimestop`, `JJJJ-MM-TT HH:MM` in Moodle-Zeit). Besprich vorher, ob
@@ -931,8 +933,6 @@ Abgrenzung steht in `references/verzeichnisse.md`.
 Geht aus dem Auftrag nicht hervor, welche Rolle gemeint ist, entscheide nach
 dem Inhalt (Lösungen, Quelldateien, „intern", „Lehrer" → verborgen) und **sag
 ausdrücklich dazu, wie du es gesetzt hast**.
-
-Für „Notizen“ (`stickynotes`, nicht `board`) nutzt du `aktivitaet_anlegen`, `aktivitaet_lesen` und `aendern` nur zur statischen Einrichtung. Beiträge, Spaltenverwaltung, Stimmen und Exporte bleiben in Moodle. Lies dafür `references/bearbeiten.md`, Abschnitt „Notizen“.
 
 ## Buch, Fortschrittsliste, Befragung, Wiki, Board, Kanban, Bewertungsschema
 

@@ -5,6 +5,7 @@
 Für Plugin-Entwickler. Wer ein Plugin von Version 1 umbaut, liest zuerst den [Umbau-Leitfaden](umbau-v1-v2.md). Fachwörter: [GLOSSARY.md](../../GLOSSARY.md). Die Entscheidungen dahinter: [E42](../adr/0042-plugin-schnittstelle-version-2.md).
 
 - [Grundsatz](#grundsatz)
+- [Wann die Version steigt](#wann-die-version-steigt)
 - [Was unverändert bleibt](#was-unverändert-bleibt)
 - [Beschreibungsdatei](#beschreibungsdatei)
   - [Wann ein Skill installiert wird](#wann-ein-skill-installiert-wird): immer, nach Bundesland, nach Schulform oder nach beidem
@@ -33,6 +34,16 @@ Die Schnittstelle setzt technische Grenzen: was ein Plugin über moocp erreicht 
 Ein Plugin bleibt ein eigenes Programm neben der App, in jeder Sprache, oder bringt [ohne Programm nur Skills](#nur-einen-skill-anbieten) mit. Es bekommt nie Sitzungscookie, Passwort oder `sesskey`; jede Anfrage an Moodle stellt moocp und protokolliert sie.
 
 Version 3 ist nicht abwärtskompatibel: Die Felder der `plugin.json` heißen englisch, und ein Plugin für eine frühere Version läuft nicht. Umzubenennen ist: `kurzname` → `shortName`, `schnittstelle` → `apiVersion`, `programm` → `program`, `herkunft` → `publisher`, `werkzeuge` → `tools`, `aktionen` → `actions`, `kennung` → `id`, `fuerKi` → `forAi`, `zeitgrenze` → `timeout`, `updateQuellen` → `updateSources`, `zusatzadressen` → `additionalAddresses`, `muster` → `pattern`, `art` → `access`, `grund` → `reason`, `wahlSkills` → `optionalSkills`, `entwicklungsPort` → `developmentPort`. Werte bleiben, wie sie sind, ebenso die Nachrichten zwischen Plugin und moocp.
+
+## Wann die Version steigt
+
+`apiVersion` sagt moocp, ob ein Plugin passt. Maßstab ist das letzte stabile Release von moocp ([E42](../adr/0042-plugin-schnittstelle-version-2.md)):
+
+- Ändert sich etwas, auf das sich ein Plugin verlassen kann, auch ein neues freiwilliges Feld der `plugin.json`, steigt die Zahl um eins, höchstens einmal je stabilem Release. Bis dahin gehören alle Änderungen zur selben neuen Zahl; eine Nightly kann sie schon nennen und noch nicht alles davon können.
+- Kommt nur etwas dazu, bietet moocp die vorige Version weiter an, und Plugins dafür laufen unverändert. Fällt etwas weg oder ändert es seine Bedeutung, kann die vorige Version entfallen.
+- Ein Plugin nennt die kleinste Version, die alles enthält, was es braucht. Ein Feld aus einer späteren Version überliest ein älteres moocp ohne Hinweis; die passende Zahl sorgt dafür, dass die Lehrkraft stattdessen vom nötigen Update erfährt.
+
+Version 3 erscheint mit moocp 0.16.0.
 
 ## Was unverändert bleibt
 

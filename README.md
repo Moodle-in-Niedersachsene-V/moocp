@@ -1219,7 +1219,7 @@ Der Einstellungsordner ist unter Windows `%APPDATA%\moocp` auf dem Mac `~/Librar
 | `name` | Anzeigename; steht im Dialog der Zustimmung. Höchstens 60 Zeichen. |
 | `shortName` | Technischer Kurzname: Kleinbuchstaben und Ziffern, beginnt mit einem Buchstaben, höchstens 12 Zeichen, damit der Werkzeugname `mcp__<Profil>__<Kurzname>_<Werkzeug>` in die 64 Zeichen passt, die Claude Code zulässt. Jedes Werkzeug des Plugins beginnt mit `<kurzname>_`. Haben zwei Plugins denselben Kurznamen, wird das spätere in der Reihenfolge der Ordnernamen nicht geladen. |
 | `version` | Version des Plugins, als Text; höchstens 30 Zeichen. |
-| `apiVersion` | Version der Plugin-Schnittstelle, die das Plugin braucht; eine ganze Zahl ab 1. Diese Version von moocp bietet Version 3 (siehe „Schnittstelle und Updates“). |
+| `apiVersion` | Version der Plugin-Schnittstelle, die das Plugin braucht; eine ganze Zahl ab 1. Diese Version von moocp bietet Version 3 (siehe „Schnittstelle und Updates“ und [Wann die Version steigt](docs/plugins/schnittstelle-v2.md#wann-die-version-steigt)). |
 | `program` | Das Programm, relativ zum Plugin-Ordner: nicht absolut, ohne Laufwerk, ohne `..`, eine Datei, die es gibt. Freiwillig: Ohne die Angabe (oder mit `null`) startet moocp nichts; dann sind `tools: true`, `actions`, `additionalAddresses`, `arguments` und `developmentPort` nicht erlaubt, und `skills` oder `optionalSkills` nennt mindestens einen Skill. |
 | `arguments` | Startargumente vor `--port <Port>`, nur mit `program`; höchstens 20, je 1 bis 200 Zeichen. Freiwillig. |
 | `description` | Kurzbeschreibung für den Marketplace; höchstens 300 Zeichen. Freiwillig. |

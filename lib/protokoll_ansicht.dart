@@ -1,13 +1,19 @@
+import 'dart:async';
+
 import 'package:material_ui/material_ui.dart';
 import 'frame_safe_rebuild.dart';
+import 'plattform/zwischenablage.dart';
 import 'protokoll.dart';
 
 /// Das Protokoll im Fenster, der neueste Eintrag unten. Steht die Liste ganz
 /// unten, folgt sie neuen Einträgen; wer hochscrollt, hält sie an, bis er
 /// wieder ganz unten ist.
 class ProtokollAnsicht extends StatefulWidget {
-  const ProtokollAnsicht(this.protokoll, {super.key});
+  const ProtokollAnsicht(this.protokoll, {this.clipboard = const Zwischenablage(mitHtml: false), super.key});
   final Protokoll protokoll;
+
+  /// Where "Kopieren" puts the log (text only); tests pass their own.
+  final Zwischenablage clipboard;
 
   @override
   State<ProtokollAnsicht> createState() => _ProtokollAnsichtState();
@@ -38,25 +44,57 @@ class _ProtokollAnsichtState extends State<ProtokollAnsicht> with FrameSafeRebui
   bool get _unten =>
       _scroll.position.pixels >= _scroll.position.maxScrollExtent - 1;
 
+  // "Kopiert" stands only as long as the clipboard holds the log as shown:
+  // every change of the log ends it, also one while the copy is under way.
+  bool _copied = false;
+  bool _copyFailed = false;
+  int _changes = 0;
+
   @override
   void initState() {
     super.initState();
     _scroll.addListener(() => _folgen = _unten);
-    widget.protokoll.addListener(scheduleSafeRebuild);
+    widget.protokoll.addListener(_logChanged);
+  }
+
+  void _logChanged() {
+    _changes++;
+    _copied = false;
+    scheduleSafeRebuild();
+  }
+
+  Future<void> _copy() async {
+    final changes = _changes;
+    try {
+      await widget.clipboard.ablegen(widget.protokoll.asText());
+      if (!mounted) return;
+      setState(() {
+        _copied = changes == _changes;
+        _copyFailed = false;
+      });
+    } on Object {
+      if (!mounted) return;
+      setState(() {
+        _copied = false;
+        _copyFailed = true;
+      });
+    }
   }
 
   @override
   void didUpdateWidget(ProtokollAnsicht oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.protokoll != widget.protokoll) {
-      oldWidget.protokoll.removeListener(scheduleSafeRebuild);
-      widget.protokoll.addListener(scheduleSafeRebuild);
+      oldWidget.protokoll.removeListener(_logChanged);
+      widget.protokoll.addListener(_logChanged);
+      _changes++;
+      _copied = false;
     }
   }
 
   @override
   void dispose() {
-    widget.protokoll.removeListener(scheduleSafeRebuild);
+    widget.protokoll.removeListener(_logChanged);
     _scroll.dispose();
     super.dispose();
   }
@@ -77,6 +115,7 @@ class _ProtokollAnsichtState extends State<ProtokollAnsicht> with FrameSafeRebui
 
   @override
   Widget build(BuildContext context) {
+    final theme = Theme.of(context);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -85,14 +124,22 @@ class _ProtokollAnsichtState extends State<ProtokollAnsicht> with FrameSafeRebui
           child: Row(
             children: [
               // Die Spalte hat nur, was neben den festen 460 px der linken
-              // bleibt: Bei schmalem Fenster kürzt sich die Überschrift, der
-              // Knopf „Leeren“ bleibt ganz.
+              // bleibt: Bei schmalem Fenster kürzt sich die Überschrift, die
+              // Knöpfe bleiben ganz.
               Expanded(
                 child: Text(
                   'Protokoll',
                   overflow: TextOverflow.ellipsis,
-                  style: Theme.of(context).textTheme.titleMedium,
+                  style: theme.textTheme.titleMedium,
                 ),
+              ),
+              TextButton(
+                // A new button instead of a changed one: otherwise Flutter fades
+                // between disabled and enabled, and the first entry after an
+                // empty log would request further frames (#794).
+                key: ValueKey(widget.protokoll.eintraege.isEmpty),
+                onPressed: widget.protokoll.eintraege.isEmpty ? null : () => unawaited(_copy()),
+                child: Text(_copied ? 'Kopiert' : 'Kopieren'),
               ),
               TextButton(
                 onPressed: widget.protokoll.leeren,
@@ -101,6 +148,17 @@ class _ProtokollAnsichtState extends State<ProtokollAnsicht> with FrameSafeRebui
             ],
           ),
         ),
+        if (_copyFailed)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 0, 16, 4),
+            child: Semantics(
+              liveRegion: true,
+              child: Text(
+                'Das Kopieren in die Zwischenablage ging nicht. Bitte noch einmal versuchen.',
+                style: TextStyle(color: theme.colorScheme.error),
+              ),
+            ),
+          ),
         Expanded(
           child: NotificationListener<ScrollMetricsNotification>(
             onNotification: _groesseGeaendert,
@@ -122,7 +180,7 @@ class _ProtokollAnsichtState extends State<ProtokollAnsicht> with FrameSafeRebui
                   ),
                   trailing: Text(
                     _zeit(x.zeit),
-                    style: Theme.of(context).textTheme.bodySmall,
+                    style: theme.textTheme.bodySmall,
                   ),
                 );
               },

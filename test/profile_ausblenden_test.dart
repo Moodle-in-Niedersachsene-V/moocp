@@ -115,7 +115,7 @@ class _MerkKanal extends UnixKanal {
 class _EinstellungenOhneDatei extends Einstellungen {
   /// The federal state is answered, so no query page opens over the app.
   _EinstellungenOhneDatei({super.profile, super.plugins}) {
-    schoolSelection = const SchoolSelection('andere');
+    schoolSelection = const SchoolSelection('andere', {'andere'});
   }
   int gespeichert = 0;
 

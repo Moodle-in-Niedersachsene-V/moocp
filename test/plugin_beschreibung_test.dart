@@ -308,11 +308,24 @@ void main() {
       expect(b.allSkillNames, ['beispiel-a', 'beispiel-b']);
     });
 
+    test('federal state or school types may be left out, but not both', () {
+      final b = PluginBeschreibung.ausJson(_mit(_minimal(), 'regionalSkills', [
+        {'name': 'beispiel-land', 'federalState': 'niedersachsen'},
+        {'name': 'beispiel-form', 'federalState': null, 'schoolTypes': ['gymnasium']},
+      ]));
+      List<String> wanted(SchoolSelection s) => [for (final r in b.regionalSkills) if (r.region.matches(s)) r.name];
+      expect(wanted(const SchoolSelection('niedersachsen', {'bbs'})), ['beispiel-land']);
+      expect(wanted(const SchoolSelection('andere', {'gymnasium'})), ['beispiel-form']);
+      expect(_grund(_mit(_minimal(), 'regionalSkills', [{'name': 'beispiel-a'}])), contains('„skills“'));
+    });
+
     test('a malformed entry or a name used twice is refused', () {
       for (final wrong in <Object>[
         {'beispiel-a': 'text'},
         ['beispiel-a'],
         [{'name': 'beispiel-a', 'federalState': 'niedersachsen', 'schoolTypes': <String>[]}],
+        [{'name': 'beispiel-a', 'federalState': 5, 'schoolTypes': ['bbs']}],
+        [{'name': 'beispiel-a', 'federalState': 'niedersachsen', 'schoolTypes': 'bbs'}],
         [regional('beispiel-a'), regional('beispiel-a')],
       ]) {
         expect(_grund(_mit(_minimal(), 'regionalSkills', wrong)), contains('regionalSkills'), reason: '$wrong');

@@ -9,6 +9,7 @@
 
 ### 🚀 Neu
 - Erster Start: moocp fragt einmal nach Bundesland und Schulformen und richtet die passenden Skills ein; einzeln an- und abwählen müssen Sie nichts mehr. Ändern können Sie die Angaben in den Einstellungen.
+- Plugins: Skills eines Plugins können zu einem Bundesland, zu Schulformen oder zu beidem gehören und kommen dann nur dazu, wenn Ihre Angaben passen.
 - Unterricht planen: Neue Skills für Grundschule, Hauptschule, Realschule, Oberschule, Gymnasium und Gesamtschule in Niedersachsen, mit Begriffen, Regeln und Planungstabelle der Schulform.
 - Unterricht planen: Die KI fragt von sich aus nach, was sie für einen guten Vorschlag wissen muss, mit höchstens drei Fragen auf einmal. Ein Stichwort brauchen Sie dafür nicht.
 - Unterricht planen: Mit Ihrer Zustimmung merkt sich moocp auf Ihrem Rechner Ihre Fächer, Bildungsgänge, Arbeitsweise und Operatorenlisten. In den Einstellungen können Sie alles ansehen, ändern und löschen.

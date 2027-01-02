@@ -37,7 +37,7 @@ class _SchoolSelectionDialogState extends State<SchoolSelectionDialog> {
   SchoolSelection? get _selection {
     final state = _state;
     if (state == null) return null;
-    final s = SchoolSelection(state, state == otherAnswer ? const {} : {..._types});
+    final s = SchoolSelection(state, {..._types});
     return s.isComplete ? s : null;
   }
 
@@ -48,7 +48,7 @@ class _SchoolSelectionDialogState extends State<SchoolSelectionDialog> {
     final known = _state != otherAnswer && _types.any(schoolTypeNames.containsKey);
     return known
         ? 'Für die fehlende Schulform kommt kein Skill dazu. Die Ergänzung können Sie auf GitHub anregen.'
-        : 'moocp läuft dann ohne Schulform-Skill. Die Ergänzung können Sie auf GitHub anregen.';
+        : 'moocp selbst bringt dafür noch keinen Schulform-Skill mit. Die Ergänzung können Sie auf GitHub anregen.';
   }
 
   Widget _type(String id, String name) => CheckboxListTile(
@@ -97,7 +97,7 @@ class _SchoolSelectionDialogState extends State<SchoolSelectionDialog> {
                   ],
                 ),
               ),
-              if (_state != null && _state != otherAnswer) ...[
+              if (_state != null) ...[
                 const SizedBox(height: 12),
                 Text('Schulformen (mehrere möglich)', style: heading),
                 for (final MapEntry(:key, :value) in schoolTypeNames.entries) _type(key, value),

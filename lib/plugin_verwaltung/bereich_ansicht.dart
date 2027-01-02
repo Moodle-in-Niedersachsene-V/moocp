@@ -406,11 +406,6 @@ extension _PluginsBereichAnsicht on _PluginsBereichState {
     );
   }
 
-  /// „Niedersachsen: Grundschule, Gymnasium“; what moocp does not know stays
-  /// as the plugin wrote it.
-  String _regionText(SkillRegion region) => '${federalStateNames[region.federalState] ?? region.federalState}: '
-      '${region.schoolTypes.map((t) => schoolTypeNames[t] ?? t).join(', ')}';
-
   /// Was bei jedem Plugin gleich steht: Kurzbeschreibung, Bild, Enthaltenes,
   /// Rechte.
   List<Widget> _angaben(PluginBeschreibung b, MarketplaceAngebot? angebot) {
@@ -419,7 +414,7 @@ extension _PluginsBereichAnsicht on _PluginsBereichState {
     final text = b.kurzbeschreibung ?? angebot?.beschreibung.kurzbeschreibung;
     final skills = [
       ...b.skills,
-      for (final r in b.regionalSkills) '${r.name} (nur ${_regionText(r.region)})',
+      for (final r in b.regionalSkills) '${r.name} (nur ${r.region.description})',
     ];
     return [
       if (text != null) Padding(padding: const EdgeInsets.only(top: 12), child: Text(text)),

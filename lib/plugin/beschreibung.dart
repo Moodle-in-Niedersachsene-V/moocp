@@ -100,7 +100,7 @@ class PluginAktion {
   bool get istFenster => kennung == 'fenster';
 }
 
-/// A skill of a plugin for one federal state and its school types (E53).
+/// A skill of a plugin for a federal state, for school types or for both (E53).
 typedef RegionalSkill = ({String name, SkillRegion region});
 
 class PluginBeschreibung {
@@ -176,7 +176,7 @@ class PluginBeschreibung {
   /// das Plugin.
   final List<String> skills;
 
-  /// Skills for one federal state and its school types (E53); they lie like
+  /// Skills for a federal state, for school types or for both (E53); they lie like
   /// [skills] under `skills/<name>/`. No name is in both.
   final List<RegionalSkill> regionalSkills;
 
@@ -504,12 +504,13 @@ List<String> _optionalSkills(Object? w) {
   return namen;
 }
 
-/// The field `regionalSkills`. An unknown federal state or school type is no
-/// error: the skill then fits nowhere, and a newer moocp may know it.
+/// The field `regionalSkills`. What an entry leaves out does not matter, but it
+/// names one of both. An unknown federal state or school type is no error:
+/// the skill then fits nowhere, and a newer moocp may know it.
 List<RegionalSkill> _regionalSkills(Object? w) {
   if (w == null) return const [];
-  const regel = 'Das Feld „regionalSkills“ ist eine Liste von Objekten mit „name“, „federalState“ und '
-      '„schoolTypes“ (mindestens eine).';
+  const regel = 'Das Feld „regionalSkills“ ist eine Liste von Objekten mit „name“ und '
+      '„federalState“, „schoolTypes“ (mindestens eine) oder beidem; was immer dabei ist, steht in „skills“.';
   if (w is! List) throw const PluginFehler(regel);
   bool text(Object? t) => t is String && t.isNotEmpty && !_hatSteuerzeichen(t);
   final ergebnis = <RegionalSkill>[];
@@ -518,13 +519,19 @@ List<RegionalSkill> _regionalSkills(Object? w) {
     final name = e['name'];
     final land = e['federalState'];
     final formen = e['schoolTypes'];
-    if (!text(name) || !text(land) || formen is! List || formen.isEmpty || !formen.every(text)) {
+    if (!text(name) ||
+        (land == null && formen == null) ||
+        (land != null && !text(land)) ||
+        (formen != null && (formen is! List || formen.isEmpty || !formen.every(text)))) {
       throw const PluginFehler(regel);
     }
     if (ergebnis.any((r) => r.name == name)) {
       throw const PluginFehler('Das Feld „regionalSkills“ nennt einen Skill zweimal.');
     }
-    ergebnis.add((name: name as String, region: SkillRegion(land as String, {...formen.cast<String>()})));
+    ergebnis.add((
+      name: name as String,
+      region: SkillRegion(federalState: land as String?, schoolTypes: (formen as List?)?.cast<String>().toSet()),
+    ));
   }
   return ergebnis;
 }

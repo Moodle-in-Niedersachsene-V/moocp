@@ -10,7 +10,6 @@ import 'dart:io';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
-import 'einrichtung/school_selection.dart';
 import 'einstellungen.dart';
 import 'file_picker_dialog.dart';
 import 'marketplace/liste.dart';

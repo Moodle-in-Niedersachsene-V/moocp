@@ -223,7 +223,7 @@ _Englisch_: setup
 _Nicht zu verwechseln mit_: Anmeldung (bei Moodle).
 
 **Skill**
-Ein Paket aus Anleitungen und Regeln, das ein KI-Werkzeug bei Bedarf lädt. Die App bringt die allgemeinen Skills `moodle` und `moodle-fragen` mit, dazu Skills je Bundesland und Schulform wie `bbs-niedersachsen`.
+Ein Paket aus Anleitungen und Regeln, das ein KI-Werkzeug bei Bedarf lädt. Die App bringt die allgemeinen Skills `moodle` und `moodle-fragen` mit, dazu Skills nach Bundesland, Schulform oder beidem wie `bbs-niedersachsen`.
 _Englisch_: skill
 _Nicht zu verwechseln mit_: Werkzeug (eine Funktion der App, die die KI aufruft).
 

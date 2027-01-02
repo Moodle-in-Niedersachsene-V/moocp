@@ -64,7 +64,7 @@ Die formalen Regeln stehen auch als JSON Schema in [plugin.schema.json](plugin.s
 | `updateSources` | nein | GitHub-Repositorys `Besitzer/Name` in fester Reihenfolge. |
 | `additionalAddresses` | nein | Liste von `{ "pattern", "access": "lesen" \| "schreiben", "reason" }`. |
 | `skills` | nein | Skills des Plugins, die immer installiert werden. |
-| `regionalSkills` | nein | Liste von `{ "name", "federalState", "schoolTypes": [...] }`: Skills, die nur zum Bundesland und zu mindestens einer Schulform der Lehrkraft installiert werden. |
+| `regionalSkills` | nein | Liste von `{ "name", "federalState", "schoolTypes": [...] }`: Skills, die nur installiert werden, wenn sie zur Lehrkraft passen. `federalState` oder `schoolTypes` darf fehlen und ist dann egal; stehen beide da, müssen das Bundesland und mindestens eine Schulform passen ([Beispiele](#wann-ein-skill-installiert-wird)). |
 | `optionalSkills` | nein | Veraltet; die Namen gelten wie `skills`. |
 | `developmentPort` | nein | Fester Port für die Entwicklung. |
 | `scriptTemplates` | nein | Feste Skripte mit Platzhaltern, die die KI in Aktivitäten setzen kann ([E51](../adr/0051-skript-vorlagen-von-plugins.md); Regeln in der README, „Skript-Vorlagen“). Ein älteres moocp überliest das Feld. |
@@ -91,6 +91,19 @@ Die formalen Regeln stehen auch als JSON Schema in [plugin.schema.json](plugin.s
   ]
 }
 ```
+
+### Wann ein Skill installiert wird
+
+Jeder Skill hat seine eigene Regel; moocp prüft die eigenen Skills genauso ([E53](../adr/0053-skills-nach-bundesland-und-schulform.md)).
+
+| Der Skill kommt … | Eintrag |
+|---|---|
+| immer | `"skills": ["beispiel"]` |
+| nach Bundesland | `{ "name": "beispiel-ni", "federalState": "niedersachsen" }` |
+| nach Schulform | `{ "name": "beispiel-gym", "schoolTypes": ["gymnasium", "gesamtschule"] }` |
+| nach Bundesland und Schulform | `{ "name": "beispiel-bbs-ni", "federalState": "niedersachsen", "schoolTypes": ["bbs"] }` |
+
+Die letzten drei stehen in `regionalSkills`. Wer „Meine Schulform fehlt“ oder „Mein Bundesland fehlt“ angibt, bekommt Skills, die diese Angabe offen lassen. Jeder Name steht nur einmal da: Gilt ein Skill für mehrere Kombinationen, die ein Eintrag nicht fasst, gehört er unter mehreren Namen ins Plugin.
 
 ## Verbindung und Nachrichten
 

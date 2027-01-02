@@ -39,11 +39,29 @@ void main() {
     }
 
     expect(await wanted(null), ['moodle']);
-    expect(await wanted(const SchoolSelection('andere')), ['moodle']);
+    expect(await wanted(const SchoolSelection('andere', {'bbs'})), ['moodle']);
     expect(await wanted(const SchoolSelection('niedersachsen', {'andere'})), ['moodle']);
     expect(await wanted(_vocational), ['moodle', 'bbs-niedersachsen']);
     expect(await wanted(const SchoolSelection('niedersachsen', {'bbs', 'gymnasium', 'andere'})),
         ['moodle', 'bbs-niedersachsen', 'gymnasium-niedersachsen']);
+  });
+
+  test('a region names a federal state, school types or both; what it leaves out does not matter', () {
+    const state = SkillRegion(federalState: 'niedersachsen');
+    const type = SkillRegion(schoolTypes: {'gymnasium', 'gesamtschule'});
+    const both = SkillRegion(federalState: 'niedersachsen', schoolTypes: {'gymnasium'});
+    List<bool> fits(SchoolSelection? s) => [state.matches(s), type.matches(s), both.matches(s)];
+
+    expect(fits(const SchoolSelection('niedersachsen', {'gymnasium', 'bbs'})), [true, true, true]);
+    expect(fits(const SchoolSelection('niedersachsen', {'andere'})), [true, false, false]);
+    expect(fits(const SchoolSelection('andere', {'gymnasium'})), [false, true, false]);
+    expect(fits(const SchoolSelection('andere', {'andere'})), [false, false, false]);
+    expect(fits(null), [false, false, false]);
+    // „andere“ is the teacher's answer, no value a skill can aim at.
+    expect(const SkillRegion(federalState: 'andere').matches(const SchoolSelection('andere', {'andere'})), isFalse);
+
+    expect([state.description, type.description, both.description],
+        ['Niedersachsen', 'Gymnasium, Gesamtschule', 'Niedersachsen: Gymnasium']);
   });
 
   test('the answer survives the settings file, and the former wahlSkills stay for an earlier version', () {
@@ -57,6 +75,9 @@ void main() {
     expect([j['federalState'], j['schoolTypes']], ['niedersachsen', ['bbs', 'grundschule']]);
     expect(read(j).schoolSelection!.schoolTypes, {'bbs', 'grundschule'});
     expect(read(j).wahlSkills, {'lernsituation'});
+
+    final missingState = read({'federalState': 'andere', 'schoolTypes': ['gymnasium']}).schoolSelection!;
+    expect([missingState.federalState, missingState.schoolTypes], ['andere', {'gymnasium'}]);
 
     // Never asked or damaged: ask again.
     expect(read({}).schoolSelection, isNull);
@@ -106,12 +127,19 @@ void main() {
     final notYet = find.widgetWithText(CheckboxListTile, 'Förderschule (zurzeit noch nicht dabei)');
     expect(tester.widget<CheckboxListTile>(notYet).onChanged, isNull);
 
+    await tester.tap(find.text('Mein Bundesland fehlt'));
+    await tester.pumpAndSettle();
+    expect(canGoOn(), isFalse, reason: 'the school type counts without a federal state too');
+    expect(notYet, findsOneWidget);
+    await tester.tap(find.text('Niedersachsen'));
+    await tester.pumpAndSettle();
+
     final missing = find.widgetWithText(CheckboxListTile, 'Meine Schulform fehlt');
     await tester.ensureVisible(missing);
     await tester.tap(missing);
     await tester.pumpAndSettle();
     expect(canGoOn(), isTrue, reason: 'a missing school type is a valid answer');
-    expect(find.textContaining('ohne Schulform-Skill'), findsOneWidget);
+    expect(find.textContaining('noch keinen Schulform-Skill'), findsOneWidget);
 
     await tester.tap(find.byKey(const Key('schulauswahl-weiter')));
     await tester.pumpAndSettle();

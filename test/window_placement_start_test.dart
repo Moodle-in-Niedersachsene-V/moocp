@@ -60,7 +60,7 @@ class _FakeWindow implements Window {
 class _UnsavedSettings extends Einstellungen {
   /// The federal state is answered, so no query page opens over the app.
   _UnsavedSettings({super.profile}) {
-    schoolSelection = const SchoolSelection('andere');
+    schoolSelection = const SchoolSelection('andere', {'andere'});
   }
 
   @override

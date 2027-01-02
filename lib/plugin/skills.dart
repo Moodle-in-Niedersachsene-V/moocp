@@ -2,8 +2,8 @@
 //
 // Ein Plugin bringt seine Skills als Ordner `skills/<name>/` in seinem
 // Plugin-Ordner mit; welche es gibt, nennt die Beschreibungsdatei (`skills`
-// für die allgemeinen, `regionalSkills` für die eines Bundeslands und von
-// Schulformen, E53). Die App liest
+// für die allgemeinen, `regionalSkills` für die eines Bundeslands oder
+// von Schulformen, E53). Die App liest
 // sie von dort, ohne Code des Plugins auszuführen, und reicht sie der
 // Einrichtung als Pakete wie die eigenen (einrichtung.dart, SkillPaket):
 // Vergleich am Inhalt, Installieren und Entfernen je KI-Werkzeug.
@@ -11,9 +11,9 @@
 // Die Regeln:
 //
 // - Ein allgemeiner Skill (`skills`, auch aus dem veralteten `optionalSkills`)
-//   ist immer dabei, ein regionaler nur, wenn Bundesland und Schulform der
-//   Lehrkraft passen. Ein nicht passender zählt, als nennte ihn das Plugin
-//   nicht: Er wird nicht gelesen, und ein früher installierter ist verwaist
+//   ist immer dabei, ein regionaler nur, wenn zur Lehrkraft passt, was er
+//   nennt: Bundesland, Schulform oder beides. Ein nicht passender zählt,
+//   als nennte ihn das Plugin nicht: Er wird nicht gelesen, und ein früher installierter ist verwaist
 //   und wird wie ein solcher entfernt -- also nur dort, wo moocp ihn
 //   installiert hat, nie ein fremder Ordner.
 // - Angeboten werden nur die Skills von Plugins, denen die Lehrkraft für den

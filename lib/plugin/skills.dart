@@ -3,10 +3,9 @@
 // Ein Plugin bringt seine Skills als Ordner `skills/<name>/` in seinem
 // Plugin-Ordner mit; welche es gibt, nennt die Beschreibungsdatei (`skills`
 // für die allgemeinen, `regionalSkills` für die eines Bundeslands oder
-// von Schulformen, E53). Die App liest
-// sie von dort, ohne Code des Plugins auszuführen, und reicht sie der
-// Einrichtung als Pakete wie die eigenen (einrichtung.dart, SkillPaket):
-// Vergleich am Inhalt, Installieren und Entfernen je KI-Werkzeug.
+// von Schulformen, E53). Die App liest sie von dort, ohne Code des Plugins
+// auszuführen, und reicht sie der Einrichtung als Pakete wie die eigenen
+// (einrichtung.dart, SkillPaket): Vergleich am Inhalt, Installieren und Entfernen je KI-Werkzeug.
 //
 // Die Regeln:
 //

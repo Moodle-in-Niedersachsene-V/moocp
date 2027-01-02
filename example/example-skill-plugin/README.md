@@ -21,4 +21,6 @@ Installiert wird die `.moocp`-Datei in moocp mit „Plugin aus Datei installiere
 
 Den Ordner kopieren; in `plugin.json` Name, Kurzname, Version, Herkunft, Kurzbeschreibung, Update-Quellen und Skills ersetzen. Jeder Skill liegt unter `skills/<name>/`; sein Name ist der Kurzname oder beginnt mit `<kurzname>-`.
 
+Wann ein Skill installiert wird, legt `plugin.json` je Skill fest: immer (`skills`), nur in einem Bundesland, nur an bestimmten Schulformen oder nur bei beidem (`regionalSkills`). `merkblatt` kommt immer. Alle vier Möglichkeiten zum Kopieren stehen in der [Beschreibung der Schnittstelle](../../docs/plugins/schnittstelle-v2.md#wann-ein-skill-installiert-wird).
+
 Diese Vorlage steht unter der MIT-Lizenz (`LICENSE`), nicht unter der AGPLv3 von moocp.

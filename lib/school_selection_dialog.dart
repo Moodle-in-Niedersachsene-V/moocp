@@ -47,7 +47,7 @@ class _SchoolSelectionDialogState extends State<SchoolSelectionDialog> {
     if (_state != otherAnswer && !types) return null;
     final known = _state != otherAnswer && _types.any(schoolTypeNames.containsKey);
     return known
-        ? 'Für die fehlende Schulform kommt kein Skill dazu. Die Ergänzung können Sie auf GitHub anregen.'
+        ? 'Für die fehlende Schulform bringt moocp selbst noch keinen Skill mit. Die Ergänzung können Sie auf GitHub anregen.'
         : 'moocp selbst bringt dafür noch keinen Schulform-Skill mit. Die Ergänzung können Sie auf GitHub anregen.';
   }
 

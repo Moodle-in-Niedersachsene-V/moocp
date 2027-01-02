@@ -53,4 +53,6 @@ Was sie dabei tun und was moocp dann fragt, steht in der README von moocp, Absch
 
 Den Ordner kopieren und in `plugin.json` Name, Kurzname, Version, Herkunft, Update-Quellen, Zusatzadressen und Skills ersetzen; in `pubspec.yaml` den Namen; in den Skripten `bin/beispiel.dart` und den Vorgabeordner `build/beispiel`. Die Werkzeuge beginnen mit dem neuen Kurznamen. Die Hilfsfunktionen `anMoocp` und `gleichInKonstanterZeit` lassen sich übernehmen; die Werkzeuge des Beispiels nicht, sie zeigen nur die Schnittstelle.
 
+Wann ein Skill installiert wird, legt `plugin.json` je Skill fest: immer (`skills`), nur in einem Bundesland, nur an bestimmten Schulformen oder nur bei beidem (`regionalSkills`). Das Beispiel zeigt den ersten und den letzten Fall: `beispiel` kommt immer, `beispiel-vorlage` nur an berufsbildenden Schulen in Niedersachsen. Alle vier Möglichkeiten zum Kopieren stehen in der [Beschreibung der Schnittstelle](../../docs/plugins/schnittstelle-v2.md#wann-ein-skill-installiert-wird).
+
 Das Beispiel-Plugin steht unter der MIT-Lizenz (`LICENSE`), nicht unter der AGPLv3 von moocp: Ein Plugin, das daraus entsteht, darf jede Lizenz haben. Deshalb nimmt es nur Pakete mit freizügiger Lizenz auf.

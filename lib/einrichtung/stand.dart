@@ -265,7 +265,8 @@ class Einrichtungsstand {
 }
 
 /// Was installiert sein soll: jeder allgemeine Skill und jeder Skill der App,
-/// dessen Bundesland und Schulform zu [selection] passen ([appSkillRegions]).
+/// bei dem zu [selection] passt, was er an Bundesland und Schulform nennt
+/// ([appSkillRegions]).
 /// Skills von Plugins sind schon danach ausgewählt (plugin/skills.dart).
 List<SkillPaket> _gewollt(List<SkillPaket> skills, SchoolSelection? selection) => [
       for (final s in skills)

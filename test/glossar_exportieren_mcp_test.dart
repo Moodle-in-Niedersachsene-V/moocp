@@ -47,8 +47,8 @@ String _entry(
     '${_tag('FILELICENSE', license)}${_tag('FILEOWNER', _secret)}</FILE></ENTRYFILES>'
     '<TAGS>${_tag('TAG', tag)}</TAGS>$more</ENTRY>';
 
-String _glossary(List<String> entries) =>
-    '<?xml version="1.0" encoding="UTF-8"?>\n<GLOSSARY><INFO>${_tag('NAME', _name)}'
+String _glossary(List<String> entries, {String name = _name}) =>
+    '<?xml version="1.0" encoding="UTF-8"?>\n<GLOSSARY><INFO>${_tag('NAME', name)}'
     '${_tag('INTRO', '<p>$_secret</p>')}<INTROFORMAT>1</INTROFORMAT>'
     '<ALLOWDUPLICATEDENTRIES>0</ALLOWDUPLICATEDENTRIES><DISPLAYFORMAT>dictionary</DISPLAYFORMAT>'
     '<ENTBYPAGE>10</ENTBYPAGE><INTROFILES><FILE>${_tag('FILEAUTHOR', 'Erika Mustermann')}</FILE></INTROFILES>'
@@ -165,6 +165,41 @@ void main() {
       expect(_stored, isEmpty, reason: field);
       _expectNothingLeaked(answer, ['Yusuf', 'zg&uuml;r']);
     }
+  });
+
+  test('HTML markup is no name, but everything else in the HTML is checked', () async {
+    _moodle.teilnehmende = ['Anna B.', 'Li Lang', 'Jo Alt'];
+    _exports([
+      _entry('ZZ Eins',
+          definition: '<p lang="de"><b>fett</b></p><UL><li>Punkt</li></UL><img src="zz.png" alt="Skizze" />'),
+    ]);
+    expect(await _run(), contains('verified: true'));
+    expect(_stored.single.readAsStringSync(), contains('lang="de"'));
+
+    for (final html in [
+      '<p>B</p>',
+      '<li>Lang</li>',
+      '<img src="zz.png" alt="Li" />',
+      '<b title="Anna">fett</b>',
+      '<a href="zz.html" title="Projekt: Alt = Redaktion">Verweis</a>',
+      '<a href="https://example.org/li.html">Verweis</a>',
+      '<p lang="Anna">Text</p>',
+      '<!-- Jo --><p>Text</p>',
+      '<p Anna>Text</p>',
+      '<anna>Text</anna>',
+    ]) {
+      _exports([_entry('ZZ Eins', definition: html)]);
+      expect(await _run(), contains('bei einer Datei: Eintrag 1.'), reason: html);
+      expect(_stored, hasLength(1), reason: html);
+    }
+  });
+
+  test('a participant name in the name of the glossary: no file', () async {
+    _moodle.seiten[_export] = (_) => _glossary([_entry('ZZ Eins')], name: 'Glossar von Erika');
+    final answer = await _run();
+    expect(answer, allOf(contains('Keine Datei'), contains('Name des Glossars'), isNot(contains('0 von 1'))));
+    expect(_stored, isEmpty);
+    _expectNothingLeaked(answer, ['ZZ Eins']);
   });
 
   test('participants not readable: the app does not even request the export', () async {

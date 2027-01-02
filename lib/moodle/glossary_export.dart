@@ -90,8 +90,8 @@ Future<String> exportGlossary(
           'freigegebenen Einträge als Moodle-XML, zum Weitergeben und Importieren. In Moodle ändert sich nichts.',
       'Die App liest dafür alle Einträge und die Namen der Teilnehmenden. Die KI bekommt davon nichts, nur '
           'Zahlen und den Dateinamen.',
-      'Ist ein Eintrag laut Moodle nicht von einer Lehrkraft angelegt oder steht darin der Name einer Person aus '
-          'dem Kurs, entsteht keine Datei.',
+      'Ist ein Eintrag laut Moodle nicht von einer Lehrkraft angelegt oder steht darin oder im Namen des Glossars '
+          'der Name einer Person aus dem Kurs, entsteht keine Datei.',
       'Nicht geprüft: Bilder und Anhänge auf Namen, und wer einen Text wirklich geschrieben hat.',
       'Nicht enthalten: Beschreibung des Glossars, Kommentare, Bewertungen und noch nicht freigegebene Einträge.',
       'Ziel: Sicherungsordner der App${target.isEmpty ? '' : '/$target'}',
@@ -165,14 +165,19 @@ String _heldBack(GlossaryExportHeldBack held) {
   String line(String reason, List<int> positions) =>
       '$reason: ${positions.length == 1 ? 'Eintrag' : 'Einträge'} ${positions.join(', ')}.';
   return [
-    'Keine Datei: ${held.count} von ${held.entries} Einträgen hält die App zurück.',
+    if (held.nameInTitle)
+      'Keine Datei: Der Name des Glossars enthält ein Wort, das auch Vor- oder Nachname einer Person aus dem Kurs '
+          'ist.',
+    if (held.count > 0) 'Keine Datei: ${held.count} von ${held.entries} Einträgen hält die App zurück.',
     if (held.notByTeacher.isNotEmpty) line('Laut Moodle nicht von einer Lehrkraft angelegt', held.notByTeacher),
     if (held.withName.isNotEmpty) ...[
       line('Name einer Person aus dem Kurs im Text oder bei einer Datei', held.withName),
       'Ein Treffer kann ein gewöhnliches Wort sein, das zugleich Vor- oder Nachname ist.',
     ],
-    'Gezählt ist in der Reihenfolge von Moodles Export. Einzeln freigeben lassen sich Einträge noch nicht. Die '
-        'Lehrkraft kann aus einem Kurs ohne Lernende exportieren oder das Glossar ändern; unverändert nicht wiederholen.',
+    if (held.count > 0)
+      'Gezählt ist in der Reihenfolge von Moodles Export. Einzeln freigeben lassen sich Einträge noch nicht.',
+    'Die Lehrkraft kann aus einem Kurs ohne Lernende exportieren oder das Glossar ändern; unverändert nicht '
+        'wiederholen.',
   ].join('\n');
 }
 

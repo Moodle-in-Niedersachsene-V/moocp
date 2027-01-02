@@ -34,16 +34,24 @@ final class GlossaryExportReady extends GlossaryExportResult {
   final int unknownFields;
 }
 
-/// Entries to hold back, as positions in the export from 1. An entry can be in
-/// both lists.
+/// What prevents the file: entries as positions in the export from 1 (an entry
+/// can be in both lists), or the name of the glossary.
 final class GlossaryExportHeldBack extends GlossaryExportResult {
-  const GlossaryExportHeldBack(super.entries, {required this.notByTeacher, required this.withName});
+  const GlossaryExportHeldBack(
+    super.entries, {
+    required this.notByTeacher,
+    required this.withName,
+    required this.nameInTitle,
+  });
 
   /// TEACHERENTRY is not 1: Moodle says that no teacher created the entry.
   final List<int> notByTeacher;
 
   /// A text or the name, folder or license of a file contains a participant's name.
   final List<int> withName;
+
+  /// The name of the glossary contains a participant's name.
+  final bool nameInTitle;
 
   int get count => {...notByTeacher, ...withName}.length;
 }
@@ -78,6 +86,32 @@ const _entryFlags = ['FORMAT', 'DEFINITIONTRUST', 'USEDYNALINK', 'CASESENSITIVE'
 final _number = RegExp(r'^\d{1,6}$');
 final _control = RegExp(r'[\x00-\x08\x0b\x0c\x0e-\x1f]');
 
+/// Names of HTML elements and attributes, and the value of lang, are markup.
+/// They would hit for a participant called "Lang", "Alt" or "Anna B." in nearly
+/// every entry. Only these known words; the rest of the HTML stays as it is.
+/// An unclosed quote ends the match, so what follows is checked as it is.
+final _knownElement = RegExp(
+  r'<(/?)(?:a|abbr|audio|b|blockquote|br|caption|cite|code|col|colgroup|dd|del|div|dl|dt|em|figcaption|figure|'
+  r'h[1-6]|hr|i|img|ins|kbd|li|ol|p|pre|q|s|small|source|span|strong|sub|sup|table|tbody|td|tfoot|th|thead|tr|'
+  r'u|ul|var|video)(?=[\s/>])'
+  r"""((?:[^<>"']+|"[^"]*"|'[^']*')*)""",
+  caseSensitive: false,
+);
+
+/// A quoted value (group 1), which stays, or lang with its value, or the name
+/// of a known attribute. The quoted value comes first: words in it are text.
+final _valueOrMarkup = RegExp(
+  r"""("[^"]*"|'[^']*')|\slang\s*=\s*(["']?)[a-z]{2}(?:-[a-z]{2})?\2(?=[\s/]|$)|"""
+  r'\s(?:alt|class|dir|height|href|id|src|style|target|title|width)(?=\s*=)',
+  caseSensitive: false,
+);
+
+/// [html] without the markup that is no text. Removing never joins two words.
+String _withoutMarkup(String html) => html.replaceAllMapped(
+  _knownElement,
+  (tag) => '<${tag[1]}${tag[2]!.replaceAllMapped(_valueOrMarkup, (m) => m[1] ?? ' ')}',
+);
+
 typedef _File = ({String name, String path, String contents, String license});
 typedef _Category = ({String name, String? linked});
 
@@ -108,7 +142,7 @@ class _Entry {
   /// Everything that is checked for names (E29).
   Iterable<String> get texts => [
     concept,
-    definition,
+    _withoutMarkup(definition),
     ...aliases,
     for (final c in categories) c.name,
     ...tags,
@@ -158,8 +192,14 @@ GlossaryExportResult checkGlossaryExport(List<int> bytes, Namenssperre names) {
     for (final (i, e) in entries.indexed)
       if (e.texts.any((t) => names.treffer(t) != null)) i + 1,
   ];
-  if (notByTeacher.isNotEmpty || withName.isNotEmpty) {
-    return GlossaryExportHeldBack(entries.length, notByTeacher: notByTeacher, withName: withName);
+  final nameInTitle = names.treffer(glossaryName) != null;
+  if (notByTeacher.isNotEmpty || withName.isNotEmpty || nameInTitle) {
+    return GlossaryExportHeldBack(
+      entries.length,
+      notByTeacher: notByTeacher,
+      withName: withName,
+      nameInTitle: nameInTitle,
+    );
   }
   return GlossaryExportReady(
     entries.length,

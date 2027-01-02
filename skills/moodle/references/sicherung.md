@@ -31,7 +31,7 @@ Kursbadges kommen nur bei einer Sicherung des ganzen Kurses (`ganzer_kurs`) mit,
 
 Eine Sicherung bringt das Glossar leer mit. Braucht die Lehrkraft auch die Einträge, biete `glossar_exportieren` an: Es legt sie als Moodle-XML in den Sicherungsordner. Die Lehrkraft importiert die Datei selbst in Moodle, im Zielglossar über „Einträge importieren“; die App spielt sie nicht ein.
 
-- Es ist für reine Unterrichtsvorlagen. Stammt ein Eintrag laut Moodle nicht von einer Lehrkraft oder steht darin der Name einer Person aus dem Kurs, entsteht keine Datei. Ein Treffer kann ein gewöhnliches Wort sein („klein“, wenn jemand Klein heißt). Rate deshalb zu einem Kurs ohne Lernende als Quelle.
+- Es ist für reine Unterrichtsvorlagen. Stammt ein Eintrag laut Moodle nicht von einer Lehrkraft oder steht darin oder im Namen des Glossars der Name einer Person aus dem Kurs, entsteht keine Datei. Ein Treffer kann ein gewöhnliches Wort sein („klein“, wenn jemand Klein heißt, oder „von“ bei einem Namen mit „von“). Rate deshalb zu einem Kurs ohne Lernende als Quelle.
 - Die Antwort nennt Zahlen und Fundstellen wie „Eintrag 5“, gezählt in der Reihenfolge von Moodles Export. Gib sie so weiter. Frag nicht nach den Begriffen und rate nicht, wessen Name gemeint ist.
 - Sag der Lehrkraft auch nach `verified: true`, was die App nicht prüft: Bilder und Anhänge auf Namen, und wer einen Text wirklich geschrieben hat. Die Beschreibung des Glossars ist nicht in der Datei, sie kommt mit der Sicherung.
 - Ohne Änderung am Glossar führt ein zweiter Aufruf zum selben Ergebnis; wiederhole ihn nicht.

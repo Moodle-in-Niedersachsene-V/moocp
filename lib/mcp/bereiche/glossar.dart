@@ -63,11 +63,11 @@ void registerGlossaryTools(WerkzeugBereich area, Vorgaenge operations) {
     beschreibung:
         'Legt die freigegebenen Einträge eines Glossars als Moodle-XML in den Sicherungsordner der App, zum '
         'Weitergeben und Importieren; eine Sicherung (.mbz) enthält sie nicht. Für reine Unterrichtsvorlagen: Ist '
-        'ein Eintrag laut Moodle nicht von einer Lehrkraft angelegt oder steht darin der Name einer Person aus dem '
-        'Kurs, entsteht keine Datei. Nur die App liest Einträge und Teilnehmende; die Antwort nennt Dateinamen, '
-        'Zahlen und Fundstellen wie „Eintrag 5“, nie Begriffe oder Texte. Freigabe ab „mittel“. verified: true '
-        'heißt, dass die geprüfte Datei abgelegt ist; die Antwort nennt, was nicht geprüft und was nicht enthalten '
-        'ist. Einspielen kann die Datei nur die Lehrkraft in Moodle.',
+        'ein Eintrag laut Moodle nicht von einer Lehrkraft angelegt oder steht darin oder im Namen des Glossars der '
+        'Name einer Person aus dem Kurs, entsteht keine Datei. Nur die App liest Einträge und Teilnehmende; die '
+        'Antwort nennt Dateinamen, Zahlen und Fundstellen wie „Eintrag 5“, nie Begriffe oder Texte. Freigabe ab '
+        '„mittel“. verified: true heißt, dass die geprüfte Datei abgelegt ist; die Antwort nennt, was nicht geprüft '
+        'und was nicht enthalten ist. Einspielen kann die Datei nur die Lehrkraft in Moodle.',
     parameter: {
       'cmid': cmidSchema,
       'name': nameSchema,

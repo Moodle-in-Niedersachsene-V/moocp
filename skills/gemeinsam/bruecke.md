@@ -8,7 +8,7 @@
  */
 ## Die Brücke: Eine Lernsituation ist ein Kursabschnitt
 
-Der Skill `lernsituation` entwirft, der Skill `moodle` bringt den Entwurf in den Kurs und arbeitet dort. Damit beide dasselbe meinen, gilt ein Grundsatz: **Eine Lernsituation entspricht genau einem Kursabschnitt** — bei Bedarf mit Unterabschnitten. Kein Objekt der einen Seite ohne Entsprechung auf der anderen:
+Der Skill `bbs-niedersachsen` entwirft, der Skill `moodle` bringt den Entwurf in den Kurs und arbeitet dort. Damit beide dasselbe meinen, gilt ein Grundsatz: **Eine Lernsituation entspricht genau einem Kursabschnitt** — bei Bedarf mit Unterabschnitten. Kein Objekt der einen Seite ohne Entsprechung auf der anderen:
 
 | Lernsituation (Didaktik, Entwurf) | Moodle (Kurs) | Sichtbar für Lernende |
 |---|---|---|
@@ -40,8 +40,8 @@ Der Skill `lernsituation` entwirft, der Skill `moodle` bringt den Entwurf in den
 
 **In Moodle ist jeder Verweis auf ein anderes Blatt ein Link auf dessen Aktivität** — in den Blättern wie in der Handreichung. Linktext ist die Kennung, so wie sie im Satz steht (in „Lies: Infoblatt 1, Abschnitt 4" ist „Infoblatt 1" verlinkt); nur die Materialübersicht der Handreichung verlinkt mit dem ganzen Namen, weil dort die Namen der Inhalt sind. Online führt der Link mit einem Klick hin, gedruckt trägt der Text allein, weil jedes Blatt mit seiner Kennung beginnt. Eine für Lernende sichtbare Seite verlinkt keine Lösung. Im Entwurf stehen die Verweise als Text; nach dem Anlegen setzt die App die Links mit `links_setzen`, wenn jede Aktivität ihre Nummer hat.
 
-**Die SchuCu-Tabelle bleibt Zeichen für Zeichen, wie die Vorlage sie vorgibt.** Sie steht allein auf der Seite „SchuCu" (`<table class="lernsituation">`) und ist fein abgestimmt — `style`-Angaben, `&nbsp;` in den Abstandszellen, eigene Klassen. Beim Anlegen und bei jeder späteren Änderung der Seite bleibt sie, wie sie ist, samt den Absätzen darunter: keine Klasse tauschen, kein `style` entfernen, nicht in `table table-bordered` umbauen. Was in ihre Zellen gehört, regelt der Skill `lernsituation`.
+**Die SchuCu-Tabelle bleibt Zeichen für Zeichen, wie die Vorlage sie vorgibt.** Sie steht allein auf der Seite „SchuCu" (`<table class="lernsituation">`) und ist fein abgestimmt — `style`-Angaben, `&nbsp;` in den Abstandszellen, eigene Klassen. Beim Anlegen und bei jeder späteren Änderung der Seite bleibt sie, wie sie ist, samt den Absätzen darunter: keine Klasse tauschen, kein `style` entfernen, nicht in `table table-bordered` umbauen. Was in ihre Zellen gehört, regelt der Skill `bbs-niedersachsen`.
 
 **Von rechts nach links** (lesen, beurteilen): Ein Textfeld oben ist ein Kandidat für die Handlungssituation, eine Textseite für ein Informationsblatt, eine Aufgabe für ein Arbeitsblatt, ein Unterabschnitt für eine Phase, ein Test für die Leistungsfeststellung. Ein Board, ein Kanban-Board, ein Wiki, eine Fortschrittsliste oder ein Test, die der Ablaufplan nennt, sind weitere Lernträger; eine Lernlandkarte ist der Lernweg durch andere Aktivitäten des Abschnitts. Was keine Entsprechung hat — ein Forum oder Video ohne Auftrag, ein Verzeichnis voller PDFs, eine Aktivität, die kein Schritt benutzt — steht im Bericht als „ohne Rolle" und ist oft der Hinweis, dass es eine Materialsammlung ist.
 
-Wer im Chat „Lernsituation" sagt, meint also beides zugleich: die Didaktik und den Abschnitt. Der Skill `lernsituation` entwirft sie, der Skill `moodle` legt sie an, und ein Auftrag, der beides berührt, läuft über beide.
+Wer im Chat „Lernsituation" sagt, meint also beides zugleich: die Didaktik und den Abschnitt. Der Skill `bbs-niedersachsen` entwirft sie, der Skill `moodle` legt sie an, und ein Auftrag, der beides berührt, läuft über beide.

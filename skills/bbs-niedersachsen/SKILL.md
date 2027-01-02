@@ -1,5 +1,5 @@
 ---
-name: lernsituation
+name: bbs-niedersachsen
 description: "Handlungsorientierte Lernsituationen für berufsbildende Schulen entwerfen und ausarbeiten, bis sie als Kursabschnitt in Moodle stehen: SchuCu-Tabelle nach Vorlage, Lehrerhandreichung mit Ablaufplan, Arbeitsblätter mit Lösungen, Informationsblätter, Zusatzblätter zur Binnendifferenzierung, Zeichnungen als SVG. Ebenso einen bestehenden Kursabschnitt beurteilen: Ist das eine Lernsituation oder eine Aufgabensammlung, und wie wird daraus eine — als Bericht mit Prioritäten. Verwenden, sobald eine Lernsituation, Unterrichtsreihe, Handlungssituation, ein Ablaufplan, Arbeitsblatt, Informationsblatt oder eine Lehrerhandreichung entworfen, überarbeitet oder beurteilt werden soll, auch bei Lernfeld, Lerngebiet, Modul, vollständige Handlung, Sozialform — für Ausbildungsberufe, Berufliches Gymnasium und allgemeinbildende Fächer an der BBS. Auch bei „grill mich“ (Planungsgespräch). Nicht verwenden, um einzelne Aktivitäten in Moodle anzulegen oder zu ändern (Skill moodle) oder für Tests und Fragen (Skill moodle-fragen)."
 ---
 
@@ -449,7 +449,7 @@ Fremde Inhalte, die aus dem Original übernommen werden — ein Bild von Commons
 
 Was sich gegenüber dem Original geändert hat, gehört in die Meldung am Ende, in den Chat: Dort braucht die Lehrkraft es, um das Neue zu prüfen. Im Material selbst hat es keinen Leser.
 
-Entsteht das Neue zuerst als Entwurf (Skill `lernsituation`), gilt „Das Neue steht allein" schon für den Entwurf, und die Frage direkt oder Kopie beantwortet der Plan für den Schritt nach Moodle.
+Entsteht das Neue zuerst als Entwurf (Skill `bbs-niedersachsen`), gilt „Das Neue steht allein" schon für den Entwurf, und die Frage direkt oder Kopie beantwortet der Plan für den Schritt nach Moodle.
 <!-- >>> gemeinsam/ueberarbeiten.md -->
 
 <!-- <<< gemeinsam/erfundene-namen.md - von build.py erzeugt, hier nicht bearbeiten -->
@@ -564,7 +564,7 @@ eingefügt und sagt dort, was nachzurüsten ist:
 LÜCKENBEFUND
 Zum Nachrüsten: diesen Block unverändert im Projekt moocp einfügen.
 
-Skill:      lernsituation
+Skill:      bbs-niedersachsen
 Art:        Typ nicht unterstützt | Typ unterstützt, Funktion fehlt | Weg nicht freigegeben
 Typ:        <Aktivitäts- oder Fragetyp>
 Gefordert:  <was gebraucht wurde, in einem Satz>
@@ -617,7 +617,7 @@ Ein Block am Ende der Antwort, den der Nutzer unverändert weiterreichen kann:
 
 ```
 SKILLBEFUND
-Skill:        lernsituation
+Skill:        bbs-niedersachsen
 Betroffen:    <Werkzeug der App, oder Datei des Skills, z. B. references/bearbeiten.md, Abschnitt X>
 Erwartet:     <was laut Skill passieren sollte>
 Beobachtet:   <was tatsächlich passiert ist, wörtliche Meldung>
@@ -639,7 +639,7 @@ Drei Regeln dazu:
 <!-- <<< gemeinsam/bruecke.md - von build.py erzeugt, hier nicht bearbeiten -->
 ## Die Brücke: Eine Lernsituation ist ein Kursabschnitt
 
-Der Skill `lernsituation` entwirft, der Skill `moodle` bringt den Entwurf in den Kurs und arbeitet dort. Damit beide dasselbe meinen, gilt ein Grundsatz: **Eine Lernsituation entspricht genau einem Kursabschnitt** — bei Bedarf mit Unterabschnitten. Kein Objekt der einen Seite ohne Entsprechung auf der anderen:
+Der Skill `bbs-niedersachsen` entwirft, der Skill `moodle` bringt den Entwurf in den Kurs und arbeitet dort. Damit beide dasselbe meinen, gilt ein Grundsatz: **Eine Lernsituation entspricht genau einem Kursabschnitt** — bei Bedarf mit Unterabschnitten. Kein Objekt der einen Seite ohne Entsprechung auf der anderen:
 
 | Lernsituation (Didaktik, Entwurf) | Moodle (Kurs) | Sichtbar für Lernende |
 |---|---|---|
@@ -671,11 +671,11 @@ Der Skill `lernsituation` entwirft, der Skill `moodle` bringt den Entwurf in den
 
 **In Moodle ist jeder Verweis auf ein anderes Blatt ein Link auf dessen Aktivität** — in den Blättern wie in der Handreichung. Linktext ist die Kennung, so wie sie im Satz steht (in „Lies: Infoblatt 1, Abschnitt 4" ist „Infoblatt 1" verlinkt); nur die Materialübersicht der Handreichung verlinkt mit dem ganzen Namen, weil dort die Namen der Inhalt sind. Online führt der Link mit einem Klick hin, gedruckt trägt der Text allein, weil jedes Blatt mit seiner Kennung beginnt. Eine für Lernende sichtbare Seite verlinkt keine Lösung. Im Entwurf stehen die Verweise als Text; nach dem Anlegen setzt die App die Links mit `links_setzen`, wenn jede Aktivität ihre Nummer hat.
 
-**Die SchuCu-Tabelle bleibt Zeichen für Zeichen, wie die Vorlage sie vorgibt.** Sie steht allein auf der Seite „SchuCu" (`<table class="lernsituation">`) und ist fein abgestimmt — `style`-Angaben, `&nbsp;` in den Abstandszellen, eigene Klassen. Beim Anlegen und bei jeder späteren Änderung der Seite bleibt sie, wie sie ist, samt den Absätzen darunter: keine Klasse tauschen, kein `style` entfernen, nicht in `table table-bordered` umbauen. Was in ihre Zellen gehört, regelt der Skill `lernsituation`.
+**Die SchuCu-Tabelle bleibt Zeichen für Zeichen, wie die Vorlage sie vorgibt.** Sie steht allein auf der Seite „SchuCu" (`<table class="lernsituation">`) und ist fein abgestimmt — `style`-Angaben, `&nbsp;` in den Abstandszellen, eigene Klassen. Beim Anlegen und bei jeder späteren Änderung der Seite bleibt sie, wie sie ist, samt den Absätzen darunter: keine Klasse tauschen, kein `style` entfernen, nicht in `table table-bordered` umbauen. Was in ihre Zellen gehört, regelt der Skill `bbs-niedersachsen`.
 
 **Von rechts nach links** (lesen, beurteilen): Ein Textfeld oben ist ein Kandidat für die Handlungssituation, eine Textseite für ein Informationsblatt, eine Aufgabe für ein Arbeitsblatt, ein Unterabschnitt für eine Phase, ein Test für die Leistungsfeststellung. Ein Board, ein Kanban-Board, ein Wiki, eine Fortschrittsliste oder ein Test, die der Ablaufplan nennt, sind weitere Lernträger; eine Lernlandkarte ist der Lernweg durch andere Aktivitäten des Abschnitts. Was keine Entsprechung hat — ein Forum oder Video ohne Auftrag, ein Verzeichnis voller PDFs, eine Aktivität, die kein Schritt benutzt — steht im Bericht als „ohne Rolle" und ist oft der Hinweis, dass es eine Materialsammlung ist.
 
-Wer im Chat „Lernsituation" sagt, meint also beides zugleich: die Didaktik und den Abschnitt. Der Skill `lernsituation` entwirft sie, der Skill `moodle` legt sie an, und ein Auftrag, der beides berührt, läuft über beide.
+Wer im Chat „Lernsituation" sagt, meint also beides zugleich: die Didaktik und den Abschnitt. Der Skill `bbs-niedersachsen` entwirft sie, der Skill `moodle` legt sie an, und ein Auftrag, der beides berührt, läuft über beide.
 <!-- >>> gemeinsam/bruecke.md -->
 
 <!-- <<< gemeinsam/kurshinweise.md - von build.py erzeugt, hier nicht bearbeiten -->

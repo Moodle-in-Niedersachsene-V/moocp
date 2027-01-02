@@ -3,7 +3,7 @@
 // Abschnitts in Moodle, wie der Skill moodle ihn gerade gelesen hat.
 //
 // Der Entwurf ist ein Ordner im Arbeitsordner der App, schon in der Form, die
-// die Werkzeuge nehmen (references/vorlagen.md im Skill lernsituation):
+// die Werkzeuge nehmen (references/vorlagen.md im Skill bbs-niedersachsen):
 // lernsituation.json mit dem Abschnitt und den Aktivitäten in ihrer
 // Reihenfolge, je Aktivität ein Ordner mit page.html bzw. introeditor.html und
 // dateien/, ein Buch mit kapitel.json und kapitel-<id>/content_editor.html.
@@ -74,7 +74,7 @@ const pruefUstd = 45;
 /// Wo die CD-Vorlagen der SchuCu-Tabelle liegen: im Skill, als Asset der App
 /// unter demselben Pfad. Sie sind die einzige Quelle für den Aufbau der
 /// Tabelle; die Prüfung liest sie, statt eine Abschrift zu führen.
-const schucuVorlagenOrdner = 'skills/lernsituation/references';
+const schucuVorlagenOrdner = 'skills/bbs-niedersachsen/references';
 
 /// Die Vorlagen nach Schulform, in der Reihenfolge, in der die Prüfung sie
 /// vergleicht.

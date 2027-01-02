@@ -72,13 +72,22 @@ SKILLS = [
         # Lücken, damit auch hier eine fehlende Funktion als Befund zum
         # Nachrüsten ankommt.
         # Wählbar (lib/einrichtung.dart): gebaut für berufsbildende Schulen.
-        'name': 'lernsituation',
+        'name': 'bbs-niedersachsen',
         'bloecke': ['zugang.md', 'bruecke.md', 'kurshinweise.md', 'konventionen-vorschlagen.md', 'erfundene-namen.md', 'angebot.md', 'plan.md', 'textfilter.md', 'ueberarbeiten.md',
                     'html-kurz.md', 'html.md', 'zeichnungen.md', 'urheberrecht-kurz.md', 'urheberrecht.md', 'luecken.md', 'skillfehler.md',
                     'einsatz.md', 'elemente.md', 'planungsgespraech.md', 'planungsablauf.md', 'operatoren.md'],
-        'ersetzungen': {'@@NAME@@': 'lernsituation',
+        'ersetzungen': {'@@NAME@@': 'bbs-niedersachsen',
                         '@@QUELLENBEISPIELE@@': ('datei', 'urheberrecht-beispiele-lernsituation.md')},
     },
+    # Je Schulform in Niedersachsen ein eigener, kleiner Skill (#916, E53): nur
+    # die Planung. Alles in Moodle macht der Skill moodle, der immer dabei ist.
+    # Bewusst keine gemeinsamen Regeltexte: Die amtlichen Vorgaben sind je
+    # Schulform getrennt und können auseinanderlaufen.
+    *[{
+        'name': f'{form}-niedersachsen',
+        'bloecke': ['planungsgespraech.md', 'planungsablauf.md', 'operatoren.md'],
+        'ersetzungen': {'@@NAME@@': f'{form}-niedersachsen'},
+    } for form in ('grundschule', 'hauptschule', 'realschule', 'oberschule', 'gymnasium', 'gesamtschule')],
 ]
 
 MARKER_AUF = re.compile(r'<!-- <<< gemeinsam/(\S+) - von build.py erzeugt')

@@ -1224,7 +1224,7 @@ void main() {
           }));
       datei('cfg/skills/moodle/SKILL.md');
       datei('cfg/skills/moodle/references/a.md');
-      datei('cfg/skills/lernsituation/SKILL.md');
+      datei('cfg/skills/bbs-niedersachsen/SKILL.md');
       datei('cfg/skills/fremd/SKILL.md');
     });
 
@@ -1255,7 +1255,7 @@ void main() {
       ]);
       expect(e.code, 0);
       expect(Directory(p.join(tmp.path, 'cfg/skills/moodle')).existsSync(), isFalse);
-      expect(Directory(p.join(tmp.path, 'cfg/skills/lernsituation')).existsSync(), isFalse);
+      expect(Directory(p.join(tmp.path, 'cfg/skills/bbs-niedersachsen')).existsSync(), isFalse);
       expect(File(p.join(tmp.path, 'cfg/skills/fremd/SKILL.md')).existsSync(), isTrue);
     });
 

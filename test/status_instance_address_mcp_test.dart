@@ -25,10 +25,10 @@ const _skillSources = ['skills/gemeinsam/html.md', 'skills/gemeinsam/html-kurz.m
 const _skillCopies = [
   'skills/moodle/references/html.md',
   'skills/moodle-fragen/references/html.md',
-  'skills/lernsituation/references/html.md',
+  'skills/bbs-niedersachsen/references/html.md',
   'skills/moodle/SKILL.md',
   'skills/moodle-fragen/SKILL.md',
-  'skills/lernsituation/SKILL.md',
+  'skills/bbs-niedersachsen/SKILL.md',
 ];
 
 /// A course with a page and a second page to link to.

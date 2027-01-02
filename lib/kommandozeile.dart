@@ -27,7 +27,7 @@ Future<String?> fragetypNotizGeliefert(String typ) async {
 }
 
 /// Die CD-Vorlagen der SchuCu-Tabelle für lernsituation_pruefen: Assets aus
-/// dem Skill lernsituation (pubspec.yaml), geladen über den rootBundle, der zu
+/// dem Skill bbs-niedersachsen (pubspec.yaml), geladen über den rootBundle, der zu
 /// Flutter gehört -- die Prüfung selbst bleibt ohne Flutter.
 Future<Map<String, String>> mitgelieferteSchucuVorlagen() async => {
   for (final MapEntry(key: art, value: datei) in schucuVorlagenDateien.entries)

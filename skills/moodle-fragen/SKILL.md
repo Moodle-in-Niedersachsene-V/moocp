@@ -236,7 +236,7 @@ Fremde Inhalte, die aus dem Original übernommen werden — ein Bild von Commons
 
 Was sich gegenüber dem Original geändert hat, gehört in die Meldung am Ende, in den Chat: Dort braucht die Lehrkraft es, um das Neue zu prüfen. Im Material selbst hat es keinen Leser.
 
-Entsteht das Neue zuerst als Entwurf (Skill `lernsituation`), gilt „Das Neue steht allein" schon für den Entwurf, und die Frage direkt oder Kopie beantwortet der Plan für den Schritt nach Moodle.
+Entsteht das Neue zuerst als Entwurf (Skill `bbs-niedersachsen`), gilt „Das Neue steht allein" schon für den Entwurf, und die Frage direkt oder Kopie beantwortet der Plan für den Schritt nach Moodle.
 <!-- >>> gemeinsam/ueberarbeiten.md -->
 
 <!-- <<< gemeinsam/luecken.md - von build.py erzeugt, hier nicht bearbeiten -->

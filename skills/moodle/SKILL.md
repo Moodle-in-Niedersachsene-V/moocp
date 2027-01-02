@@ -1,6 +1,6 @@
 ---
 name: moodle
-description: "Moodle-Kurse mit moocp lesen und bearbeiten: Textfelder, Textseiten, Aufgaben, Verzeichnisse, Dateien, Links, Unterabschnitte, Bücher, Fortschrittslisten, Befragungen, Abstimmungen, Feedbacks, Foren, Glossare, Lektionen, Workshops, Datenbanken, Wikis, Boards, Kanban-Boards, Lernlandkarten, Mootimeter (Mentimeter, Live-Quiz, Wortwolke, Echtzeitbefragung) anlegen, ändern, verschieben, verbergen, löschen; Forenbeiträge, Ankündigungen schreiben; Bilder, Zeichnungen; Bewertungsraster, Notenstufen; Kursbadges; Kurse planen (Planungsgespräch, „grill mich“). Immer verwenden bei Moodle-URLs (course/view.php, mod/…, modedit.php) oder wenn von Moodle, Kurs, Lernsituation, Kapitel, Abschnitt, Aufgabe, Arbeitsauftrag, Textfeld, Textseite oder Verzeichnis die Rede ist, auch ohne „Moodle“. Auch PDF, ODT, DOCX übernehmen. Didaktische Entwürfe: Skill lernsituation, Tests und Fragen: moodle-fragen. Nicht verwenden für Serveradministration, Plugin-Entwicklung, Noten, Bewertungen einzelner Lernender oder Abgaben."
+description: "Moodle-Kurse mit moocp lesen und bearbeiten: Textfelder, Textseiten, Aufgaben, Verzeichnisse, Dateien, Links, Unterabschnitte, Bücher, Fortschrittslisten, Befragungen, Abstimmungen, Feedbacks, Foren, Glossare, Lektionen, Workshops, Datenbanken, Wikis, Boards, Kanban-Boards, Lernlandkarten, Mootimeter (Mentimeter, Live-Quiz, Wortwolke, Echtzeitbefragung) anlegen, ändern, verschieben, verbergen, löschen; Forenbeiträge, Ankündigungen schreiben; Bilder, Zeichnungen; Bewertungsraster, Notenstufen; Kursbadges; Kurse planen (Planungsgespräch, „grill mich“). Immer verwenden bei Moodle-URLs (course/view.php, mod/…, modedit.php) oder wenn von Moodle, Kurs, Lernsituation, Kapitel, Abschnitt, Aufgabe, Arbeitsauftrag, Textfeld, Textseite oder Verzeichnis die Rede ist, auch ohne „Moodle“. Auch PDF, ODT, DOCX übernehmen. Didaktische Entwürfe: Skill bbs-niedersachsen, Tests und Fragen: moodle-fragen. Nicht verwenden für Serveradministration, Plugin-Entwicklung, Noten, Bewertungen einzelner Lernender oder Abgaben."
 ---
 
 # Moodle-Kurse über die App bearbeiten
@@ -241,7 +241,7 @@ Fremde Inhalte, die aus dem Original übernommen werden — ein Bild von Commons
 
 Was sich gegenüber dem Original geändert hat, gehört in die Meldung am Ende, in den Chat: Dort braucht die Lehrkraft es, um das Neue zu prüfen. Im Material selbst hat es keinen Leser.
 
-Entsteht das Neue zuerst als Entwurf (Skill `lernsituation`), gilt „Das Neue steht allein" schon für den Entwurf, und die Frage direkt oder Kopie beantwortet der Plan für den Schritt nach Moodle.
+Entsteht das Neue zuerst als Entwurf (Skill `bbs-niedersachsen`), gilt „Das Neue steht allein" schon für den Entwurf, und die Frage direkt oder Kopie beantwortet der Plan für den Schritt nach Moodle.
 <!-- >>> gemeinsam/ueberarbeiten.md -->
 
 <!-- <<< gemeinsam/luecken.md - von build.py erzeugt, hier nicht bearbeiten -->
@@ -841,11 +841,11 @@ Ablaufplans, jede Lösung hinter ihrem Blatt — der Abschnitt verborgen, SchuCu
 den Blättern mit `links_setzen`, alle mit einer Freigabe (`references/abschnitte.md`). Am Ende melden, was angelegt wurde, was davon verborgen bleibt, und
 die Adresse des Abschnitts.
 
-### Eine Lernsituation entwerfen? Das macht der Skill `lernsituation`
+### Eine Lernsituation entwerfen? Das macht der Skill `bbs-niedersachsen`
 
 Soll die Lernsituation **inhaltlich neu entstehen** — Handlungssituation,
 Ablaufplan, Arbeitsblätter mit Lösungen, Informationsblätter, Zeichnungen —,
-entwirft sie der Skill `lernsituation` als Entwurf im Arbeitsordner, schon in
+entwirft sie der Skill `bbs-niedersachsen` als Entwurf im Arbeitsordner, schon in
 HTML; dieser Skill bringt ihn gleich nach der Prüfung in den Kurs, und von da
 an gilt nur noch, was in Moodle steht. Wie die Begriffe einander entsprechen,
 steht in beiden Skills gleich:
@@ -853,7 +853,7 @@ steht in beiden Skills gleich:
 <!-- <<< gemeinsam/bruecke.md - von build.py erzeugt, hier nicht bearbeiten -->
 ## Die Brücke: Eine Lernsituation ist ein Kursabschnitt
 
-Der Skill `lernsituation` entwirft, der Skill `moodle` bringt den Entwurf in den Kurs und arbeitet dort. Damit beide dasselbe meinen, gilt ein Grundsatz: **Eine Lernsituation entspricht genau einem Kursabschnitt** — bei Bedarf mit Unterabschnitten. Kein Objekt der einen Seite ohne Entsprechung auf der anderen:
+Der Skill `bbs-niedersachsen` entwirft, der Skill `moodle` bringt den Entwurf in den Kurs und arbeitet dort. Damit beide dasselbe meinen, gilt ein Grundsatz: **Eine Lernsituation entspricht genau einem Kursabschnitt** — bei Bedarf mit Unterabschnitten. Kein Objekt der einen Seite ohne Entsprechung auf der anderen:
 
 | Lernsituation (Didaktik, Entwurf) | Moodle (Kurs) | Sichtbar für Lernende |
 |---|---|---|
@@ -885,18 +885,18 @@ Der Skill `lernsituation` entwirft, der Skill `moodle` bringt den Entwurf in den
 
 **In Moodle ist jeder Verweis auf ein anderes Blatt ein Link auf dessen Aktivität** — in den Blättern wie in der Handreichung. Linktext ist die Kennung, so wie sie im Satz steht (in „Lies: Infoblatt 1, Abschnitt 4" ist „Infoblatt 1" verlinkt); nur die Materialübersicht der Handreichung verlinkt mit dem ganzen Namen, weil dort die Namen der Inhalt sind. Online führt der Link mit einem Klick hin, gedruckt trägt der Text allein, weil jedes Blatt mit seiner Kennung beginnt. Eine für Lernende sichtbare Seite verlinkt keine Lösung. Im Entwurf stehen die Verweise als Text; nach dem Anlegen setzt die App die Links mit `links_setzen`, wenn jede Aktivität ihre Nummer hat.
 
-**Die SchuCu-Tabelle bleibt Zeichen für Zeichen, wie die Vorlage sie vorgibt.** Sie steht allein auf der Seite „SchuCu" (`<table class="lernsituation">`) und ist fein abgestimmt — `style`-Angaben, `&nbsp;` in den Abstandszellen, eigene Klassen. Beim Anlegen und bei jeder späteren Änderung der Seite bleibt sie, wie sie ist, samt den Absätzen darunter: keine Klasse tauschen, kein `style` entfernen, nicht in `table table-bordered` umbauen. Was in ihre Zellen gehört, regelt der Skill `lernsituation`.
+**Die SchuCu-Tabelle bleibt Zeichen für Zeichen, wie die Vorlage sie vorgibt.** Sie steht allein auf der Seite „SchuCu" (`<table class="lernsituation">`) und ist fein abgestimmt — `style`-Angaben, `&nbsp;` in den Abstandszellen, eigene Klassen. Beim Anlegen und bei jeder späteren Änderung der Seite bleibt sie, wie sie ist, samt den Absätzen darunter: keine Klasse tauschen, kein `style` entfernen, nicht in `table table-bordered` umbauen. Was in ihre Zellen gehört, regelt der Skill `bbs-niedersachsen`.
 
 **Von rechts nach links** (lesen, beurteilen): Ein Textfeld oben ist ein Kandidat für die Handlungssituation, eine Textseite für ein Informationsblatt, eine Aufgabe für ein Arbeitsblatt, ein Unterabschnitt für eine Phase, ein Test für die Leistungsfeststellung. Ein Board, ein Kanban-Board, ein Wiki, eine Fortschrittsliste oder ein Test, die der Ablaufplan nennt, sind weitere Lernträger; eine Lernlandkarte ist der Lernweg durch andere Aktivitäten des Abschnitts. Was keine Entsprechung hat — ein Forum oder Video ohne Auftrag, ein Verzeichnis voller PDFs, eine Aktivität, die kein Schritt benutzt — steht im Bericht als „ohne Rolle" und ist oft der Hinweis, dass es eine Materialsammlung ist.
 
-Wer im Chat „Lernsituation" sagt, meint also beides zugleich: die Didaktik und den Abschnitt. Der Skill `lernsituation` entwirft sie, der Skill `moodle` legt sie an, und ein Auftrag, der beides berührt, läuft über beide.
+Wer im Chat „Lernsituation" sagt, meint also beides zugleich: die Didaktik und den Abschnitt. Der Skill `bbs-niedersachsen` entwirft sie, der Skill `moodle` legt sie an, und ein Auftrag, der beides berührt, läuft über beide.
 <!-- >>> gemeinsam/bruecke.md -->
 
 Umgekehrt gilt für „**Beurteile den Abschnitt** — ist das eine
 Lernsituation?": Das Lesen passiert hier (`kurs_uebersicht`, dann
 `aktivitaet_lesen` je Aktivität — nur Kursinhalt, nichts schreiben), das
 Einordnen und der Bericht mit Prioritäten kommen aus dem Skill
-`lernsituation`. Was der Bericht vorschlägt, wird erst nach einem Ja
+`bbs-niedersachsen`. Was der Bericht vorschlägt, wird erst nach einem Ja
 umgesetzt — dann wieder hier.
 
 Der Entwurf ist schon HTML in der Form, die `aktivitaet_anlegen` nimmt: Er

@@ -1,4 +1,4 @@
-# CLAUDE.md – Skill `lernsituation`
+# CLAUDE.md – Skill `bbs-niedersachsen`
 
 Entwicklungsnotizen; nicht Teil des Pakets. Allgemeines zur Pflege der
 Skills: [../CLAUDE.md](../CLAUDE.md).

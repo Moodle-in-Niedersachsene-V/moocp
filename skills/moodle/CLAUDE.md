@@ -12,5 +12,5 @@ anlegen, zurücklesen, ändern, löschen. Danach eine Artbeschreibung anlegen un
 den Modulnamen in der Positivliste freigeben (README, „Eine Aktivitätsart
 aufnehmen“), dazu in die Liste „Welche Arten
 die App anlegt" im SKILL.md und – mit den wichtigen Einstellungen – in
-`references/bearbeiten.md`. Im selben Zug bekommt er seinen Abschnitt in `gemeinsam/einsatz.md` und kommt in den Entwurf des Skills `lernsituation` ([../CLAUDE.md](../CLAUDE.md), „Einsatz"). Auf der Instanz installiert und bisher nicht
+`references/bearbeiten.md`. Im selben Zug bekommt er seinen Abschnitt in `gemeinsam/einsatz.md` und kommt in den Entwurf des Skills `bbs-niedersachsen` ([../CLAUDE.md](../CLAUDE.md), „Einsatz"). Auf der Instanz installiert und bisher nicht
 gemessen: `grouptool`, `serlo`, `margic`.

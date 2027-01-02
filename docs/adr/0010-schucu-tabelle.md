@@ -4,4 +4,4 @@ Status: gilt.
 
 ## Entscheidung
 
-Die SchuCu-Tabelle entsteht nur nach den Vorlagen (Berufsschule als Regel, Berufliches Gymnasium als Ausnahme; beide im Skill `lernsituation`). Die Vorlage wird erfragt, Fachbezüge (Lehrplan, Kompetenzbereiche) liefert die Lehrkraft, nichts wird erfunden.
+Die SchuCu-Tabelle entsteht nur nach den Vorlagen (Berufsschule als Regel, Berufliches Gymnasium als Ausnahme; beide im Skill `bbs-niedersachsen`). Die Vorlage wird erfragt, Fachbezüge (Lehrplan, Kompetenzbereiche) liefert die Lehrkraft, nichts wird erfunden.

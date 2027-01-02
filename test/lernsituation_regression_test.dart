@@ -23,7 +23,7 @@ void main() {
         if (e is File) e.copySync(name);
       }
     }
-    kopieren(Directory('skills/lernsituation/references/beispiel'), entwurf);
+    kopieren(Directory('skills/bbs-niedersachsen/references/beispiel'), entwurf);
   });
   tearDown(() => wurzel.deleteSync(recursive: true));
 

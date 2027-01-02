@@ -1,6 +1,6 @@
 // Prüft die Prüfung einer Lernsituation (lib/moodle/lernsituation_pruefung.dart).
 //
-// Das Beispiel in skills/lernsituation/references/beispiel/ muss ohne Befund
+// Das Beispiel in skills/bbs-niedersachsen/references/beispiel/ muss ohne Befund
 // durchgehen. Dann wird es kopiert und gezielt beschädigt -- und jede
 // Beschädigung muss als Befund erscheinen. Eine Prüfung, die nur das Gute
 // durchwinkt, ist nicht geprüft. Dasselbe am Stand in Moodle: das Beispiel so
@@ -22,7 +22,7 @@ import 'package:path/path.dart' as p;
 
 import 'mcp_client.dart';
 
-const _beispiel = 'skills/lernsituation/references/beispiel';
+const _beispiel = 'skills/bbs-niedersachsen/references/beispiel';
 const _manifest = 'lernsituation.json';
 const _hand = 'lehrerhandreichung/page.html';
 const _schucu = 'schucu/page.html';

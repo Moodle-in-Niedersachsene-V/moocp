@@ -685,7 +685,7 @@ Feldauswertung feldAuswerten(String feld, String html,
 
 /// Die Absätze direkt unter einer SchuCu-Tabelle, ohne anderes dazwischen.
 ///
-/// Die Vorlagen (skills/lernsituation/references/schucu-*.html) setzen sie
+/// Die Vorlagen (skills/bbs-niedersachsen/references/schucu-*.html) setzen sie
 /// dorthin: den KI-Hinweis und im Beruflichen Gymnasium davor die Legende der
 /// Kompetenzbereiche mit eigener Schriftgröße. Sie gehören zum Corporate
 /// Design wie die Tabelle -- ihr style ist Absicht, ihr Text keine Einleitung.

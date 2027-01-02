@@ -19,7 +19,9 @@ Eine Lernlandkarte kann Teil der Lernsituation sein, als Lernweg durch die Blät
 Er gilt für den ganzen Bereich der berufsbildenden Schule: Ausbildungsberufe,
 Berufliches Gymnasium, Berufsfachschule, Fachoberschule, allgemeinbildende
 Fächer. Der Rahmenlehrplan ist deshalb je Auftrag ein anderer — und der Skill
-hat ihn **nicht**. Er fragt danach.
+hat ihn **nicht**. Er fragt danach. Grundlage ist die **niedersächsische**
+Leitlinie SchuCu-BBS 2024; für Schulen in anderen Bundesländern sagst du das und
+fragst nach deren Vorgaben (`references/didaktik.md`).
 
 ## Der Ablauf in fünf Schritten
 
@@ -43,7 +45,7 @@ Neun Angaben, ohne die keine Lernsituation entsteht:
 |---|---|---|
 | **Zielgruppe** | Berufsschulklasse Fachinformatik Systemintegration, 2. Ausbildungsjahr | aus dem Steckbrief, sonst fragen |
 | **Thema** | VLAN-Segmentierung eines Firmennetzes | fragen |
-| **Vorwissen und Stand** | IP-Adressierung und Subnetting sind bekannt, Switching-Grundlagen aus LF 7 | fragen |
+| **Vorwissen und Stand** | IP-Adressierung und Subnetting sind bekannt, Switching-Grundlagen aus der vorigen Lernsituation | fragen |
 | **Zeitrichtwert** | 8 Unterrichtsstunden | fragen |
 | **Wesentliche Inhalte** | VLAN-Konzept, Tagging, Trunk, Inter-VLAN-Routing | fragen |
 | **Lernziele** | Die Schüler segmentieren ein Netz nach Anforderungen und begründen die Aufteilung | fragen |
@@ -57,6 +59,8 @@ arbeitet mit dem, was die Lehrkraft für hilfreich hält. **Er erfindet keinen
 curricularen Bezug.** Liegt nichts vor, steht in der SchuCu-Tabelle „vom Nutzer
 zu ergänzen" — eine Lücke ist besser als eine erfundene Lernfeldnummer, die
 jemand abschreibt.
+
+Ebenso die **Operatorenliste des Fachs** in der aktuellen Fassung, wenn es eine gibt: Nach ihr richten sich Formulierung und Anforderungsbereich jeder Aufgabe, und du ordnest Operatoren nie aus eigenem Wissen zu (`references/didaktik.md`, „Anforderungsbereiche in Aufgaben").
 
 Ebenso, wenn vorhanden: die **Informationsquellen der Klasse** — Lehrbuch, Tabellenbuch, Software mit eingebauter Hilfe. Auf sie können die Blätter verweisen, statt jedes Wissen auf ein eigenes Infoblatt zu schreiben. Die Titel stehen im Steckbrief oder nennt die Lehrkraft, Kapitel und Seiten nennt sie; der Skill erfindet keine, aus demselben Grund wie beim Lehrplan.
 

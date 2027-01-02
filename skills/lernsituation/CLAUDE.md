@@ -111,8 +111,14 @@ Fixture für `test/lernsituation_pruefung_test.dart` – wer das Beispiel
   | Abstandsspalte (`lsspacer`) | leer, 10 % der Breite |
   | Linien | 1 pt, `#0851A0` mit 25 % Deckung (`#C1D3E7`), um Tabelle und jede Zelle |
   | Kopflink „offizielle Erläuterungen hier!" | 6 pt; Lehrplan-Link im BG ebenso; Legende der Kompetenzbereiche 8 pt |
-- Inhaltliche Grundlage ist die Leitlinie SchuCu-BBS „Grundlegende
-  Anforderungen an Lernsituationen" (Stand 09/2018), selbst gelesen und in
-  `didaktik.md` übernommen – nicht die Zusammenfassung eines Abrufwerkzeugs,
-  die war erfunden allgemein.
+- Inhaltliche Grundlage ist die niedersächsische Leitlinie SchuCu-BBS 2024
+  (Juli 2024), selbst gelesen und in `didaktik.md` übernommen – nicht die
+  Zusammenfassung eines Abrufwerkzeugs, die war erfunden allgemein. Sie hat die
+  Fassung 09/2018 abgelöst.
+- **Die SchuCu-Tabelle bleibt trotz neuer Leitlinie unverändert** (Festlegung
+  des Nutzers: Sie ist eine Vorgabe von außen und wird nicht ohne Rücksprache
+  geändert, auch nicht ihr Kopflink). Abgeglichen mit Abschnitt 3.1 der
+  Leitlinie 2024: Jede dort verlangte Angabe hat in der Berufsschul-Vorlage
+  eine Zelle. In der Vorlage für das Berufliche Gymnasium fehlt eine Zelle für
+  die Vereinbarungen zur Umsetzung; sie stehen dort in der Handreichung.
 - **Darstellung in Moodle:** Die Vorlagen tragen ihr Aussehen selbst, als `style` an der Tabelle und an jeder Zelle, mit den Werten der Tabelle oben. Keine Instanz braucht CSS für die Klassen, und ein `style` an der Zelle geht jeder Regel des Themes oder eines Plugins vor. Die Klassen bleiben trotzdem stehen: `lernsituation_pruefen` erkennt das Gerüst an ihnen, und die App erkennt die Tabelle an `class="lernsituation"`. Die Farben stehen deckend, auf Weiß gemischt, wie die Tabelle oben sie nennt. Seiten nach älteren Vorlagen ohne `style` gelten weiter; ihr Aussehen hängt am CSS der Instanz.

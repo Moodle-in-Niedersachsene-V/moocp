@@ -7,6 +7,8 @@
 - An bestehenden Aktivitäten ändert die KI nicht mehr, was Daten von Lernenden löschen würde oder sich nur beim Anlegen wählen lässt: „Kursmodule anzeigen“ der Fortschrittsliste, die Bewertung einer Befragung, Typ und Startseitentitel eines Wikis. Das stellen Sie in Moodle selbst ein.
 
 ### 🚀 Neu
+- Aufgaben und Testfragen: Die KI fragt nach der aktuellen Operatorenliste Ihres Fachs und hält sich an deren Zuordnung zu den Anforderungsbereichen, statt eine eigene zu verwenden. Nach dem Update „KI-Werkzeuge einrichten“ bestätigen.
+- Lernsituationen: Grundlage ist jetzt die niedersächsische Leitlinie SchuCu-BBS 2024; die SchuCu-Tabelle bleibt unverändert.
 - Lernsituationen: Ein Entwurf kann eine Kialo-Diskussion als Übergabe vorsehen; bei der Übertragung legen Sie sie an der passenden Stelle in Moodle an. Die Prüfung meldet Fehler in geplanten Mootimeter-Seiten und Verteilungsthemen jetzt vor der Übertragung. Nach dem Update „KI-Werkzeuge einrichten“ bestätigen.
 - Notizen: Gemeinsame Notizboards anlegen und ihre statischen Einstellungen ändern; Beiträge und Stimmen bleiben in Moodle.
 - Kialo: Die KI führt Sie beim Anlegen einer Kialo-Diskussion, mit Link zum Formular in Moodle und danach zur Diskussion. Anlegen und Auswählen bleibt bei Ihnen; Umbenennen, Sichtbarkeit, Verschieben und Löschen übernimmt die KI.
@@ -84,6 +86,7 @@
 - Abgeben aus Elementen: Die KI prüft und erneuert auf Wunsch alle Abgabebausteine eines Kurses, sagt, wo einer fehlt, und wenn Ihr Moodle damit nicht erprobt ist.
 
 ### 🐛 Fehlerbehebungen
+- Lernsituationen: Fachfehler im mitgelieferten Musterbeispiel zu VLANs behoben, an dem sich die KI beim Entwerfen orientiert.
 - Plugins entwickeln: Ein angehängtes Entwicklungs-Plugin, das bei einem Aufruf länger rechnet, trennt moocp nicht mehr mitten im Aufruf. Einen schnellen Neustart des Plugins bemerkt moocp wieder und liest die Werkzeuge neu.
 - Plugins entwickeln: Startet ein Entwicklungs-Plugin während eines Aufrufs neu, führt es den Aufruf nicht mehr doppelt aus.
 - Bestätigungen: Steht die Auswahl auf „keine“, sind die anderen Stufen im geöffneten Menü wieder lesbar.

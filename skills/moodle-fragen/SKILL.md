@@ -790,7 +790,16 @@ Plan neben der Frage:
 |---|---|---|---|
 | **I** | Wiedergeben | Fakten, Begriffe, Formeln — auswendig gelernt, zu Recht | „Wie lautet die Formel für den Vorwiderstand einer LED?" |
 | **II** | Anwenden | ein Verfahren oder Zusammenhang auf einen neuen Fall | „Eine LED (2,1 V, 20 mA) an 12 V — welcher Vorwiderstand?" |
-| **III** | Weiterdenken | begründen, bewerten, übertragen, einen Fehler finden | „Die LED leuchtet schwach, obwohl der Widerstand stimmt. Nenne zwei mögliche Ursachen und wie du sie prüfst." |
+| **III** | Weiterdenken | begründen, bewerten, übertragen, einen Fehler finden | „Die LED leuchtet schwach, obwohl der Widerstand stimmt. Woran kann das liegen, und wie findest du es heraus?" |
+
+<!-- <<< gemeinsam/operatoren.md - von build.py erzeugt, hier nicht bearbeiten -->
+**Operatoren kommen aus der Liste der Lehrkraft, nie von dir.** Welcher Operator („nennen", „erläutern", „beurteilen") zu welchem Anforderungsbereich gehört, legt für viele Fächer eine amtliche Operatorenliste fest. Sie ist je Fach und Bundesland verschieden, ändert sich und ist verbindlich; deshalb steht hier keine. Sobald du Aufgaben oder Fragen mit Operatoren formulierst oder ihren Anforderungsbereich bestimmst, fragst du danach, zusammen mit den übrigen Fragen zum Auftrag: „Gibt es für Ihr Fach eine Operatorenliste? Dann geben Sie mir bitte die aktuelle Fassung, als Datei, Link oder Text." Liegt sie in dieser Sitzung für dieses Fach schon vor, fragst du nicht noch einmal.
+
+- **Mit Liste** hältst du dich genau an sie: nur ihre Operatoren, in ihrer Bedeutung, mit ihrem Anforderungsbereich, auch wenn du anders zuordnen würdest. Nennt sie für einen Operator mehrere Bereiche, entscheidet die Aufgabe, und der Plan sagt, warum. Im Plan steht, nach welcher Liste und welchem Stand du arbeitest.
+- **Ohne Liste**, weil es keine gibt oder die Lehrkraft ohne sie arbeiten will, schätzt du den Anforderungsbereich aus dem, was die Aufgabe verlangt, und nennst ihn im Plan eine Schätzung. Du behauptest nie, ein Operator gehöre amtlich zu einem Bereich, und rekonstruierst keine Liste aus dem Gedächtnis.
+
+Die Beispiele in diesem Skill zeigen Aufgaben, keine gültige Zuordnung von Operatoren.
+<!-- >>> gemeinsam/operatoren.md -->
 
 Vier Paare, alle mit erfundenen Werten:
 

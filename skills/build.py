@@ -57,7 +57,7 @@ SKILLS = [
         # Fragen werden nicht gedruckt; die Brücke betrifft Kurs und Blätter.
         'bloecke': ['zugang.md', 'kurshinweise.md', 'konventionen-vorschlagen.md', 'aktueller-kurs.md', 'erfundene-namen.md', 'angebot.md', 'plan.md', 'textfilter.md', 'ueberarbeiten.md',
                     'luecken.md', 'protokoll.md', 'bildschirmfoto.md', 'urheberrecht-kurz.md', 'urheberrecht.md',
-                    'datenschutzbefund.md', 'skillfehler.md', 'html-kurz.md', 'html.md', 'zeichnungen.md'],
+                    'datenschutzbefund.md', 'skillfehler.md', 'html-kurz.md', 'html.md', 'zeichnungen.md', 'operatoren.md'],
         'ersetzungen': {'@@NAME@@': 'moodle-fragen',
                         '@@QUELLENBEISPIELE@@': ('datei', 'urheberrecht-beispiele-html.md')},
     },
@@ -75,7 +75,7 @@ SKILLS = [
         'name': 'lernsituation',
         'bloecke': ['zugang.md', 'bruecke.md', 'kurshinweise.md', 'konventionen-vorschlagen.md', 'erfundene-namen.md', 'angebot.md', 'plan.md', 'textfilter.md', 'ueberarbeiten.md',
                     'html-kurz.md', 'html.md', 'zeichnungen.md', 'urheberrecht-kurz.md', 'urheberrecht.md', 'luecken.md', 'skillfehler.md',
-                    'einsatz.md', 'elemente.md', 'planungsgespraech.md', 'planungsablauf.md'],
+                    'einsatz.md', 'elemente.md', 'planungsgespraech.md', 'planungsablauf.md', 'operatoren.md'],
         'ersetzungen': {'@@NAME@@': 'lernsituation',
                         '@@QUELLENBEISPIELE@@': ('datei', 'urheberrecht-beispiele-lernsituation.md')},
     },

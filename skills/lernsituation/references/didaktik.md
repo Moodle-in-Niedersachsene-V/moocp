@@ -6,20 +6,22 @@ der Vorlagen wissen muss — nicht mehr.
 
 ## Grundlegende Anforderungen nach SchuCu-BBS
 
-Die Leitlinie „Schulisches Curriculum Berufsbildende Schulen" (SchuCu-BBS)
-des Landes legt fest, was jede Lernsituation erfüllt — in allen
+Die Leitlinie „Schulisches Curriculum berufsbildende Schulen (SchuCu-BBS)
+2024" des **Niedersächsischen** Kultusministeriums (Juli 2024, Abschnitte 1.1
+und 3.1) legt fest, was jede Lernsituation erfüllt — in allen
 Bildungsgängen, auch im Beruflichen Gymnasium und in den allgemeinbildenden
-Fächern. Die Anforderungen müssen **aus der Beschreibung erkennbar und
-ausgewiesen** sein; das leistet die SchuCu-Tabelle. Die Quelle ist der
-Kopflink der Tabelle („Grundlegende Anforderungen an Lernsituationen", Stand
-09/2018). Was daraus für diesen Skill folgt:
+Fächern. Sie hat die Fassung von 2018 abgelöst. In anderen Bundesländern gelten
+eigene Vorgaben, die dieser Skill nicht kennt: Unterrichtet die Lehrkraft
+dort, sagst du das und fragst, woran sie sich halten muss. Ausgewiesen werden
+die Anforderungen in der SchuCu-Tabelle, ausführlich in der Handreichung. Der
+Kopflink der Tabelle führt noch zur Fassung 2018; er gehört zur Vorlage und
+bleibt, wie er ist. Was aus der Leitlinie für diesen Skill folgt:
 
 - **Begriffe.** „Lernsituation" ersetzt Unterrichtseinheit, -sequenz und
   Makrosequenz; „Handlungssituation" ersetzt Ausgangssituation,
   Einstiegsszenario und Anforderungssituation. Die alten Wörter benutzt du
   nicht.
-- **Titel:** kurz, prägnant, er beschreibt die Handlung — in der Regel
-  Substantiv und Verb.
+- **Titel:** aussagefähig, kurz, prägnant, er beschreibt die Handlung.
 - **Handlungssituation:** ist der Kern und trägt den ganzen Lern- und
   Arbeitsprozess; sie **benennt den Rahmen** (Modellunternehmen, Einrichtung,
   technisches System — außerhalb des Berufsbezugs Fall, Szenario, reale
@@ -39,7 +41,7 @@ Kopflink der Tabelle („Grundlegende Anforderungen an Lernsituationen", Stand
   werden auf Aktualität, Komplexität, Bearbeitungstiefe und regionale
   Besonderheiten geprüft.
 - **Phasen:** Informieren *bzw. Analysieren*, Planen, Entscheiden,
-  Durchführen, Kontrollieren *bzw. Bewerten*, Reflektieren. Fachgruppen im
+  Durchführen, Kontrollieren *bzw. Überprüfen*, Reflektieren. Fachgruppen im
   berufsübergreifenden Bereich dürfen eigene fachdidaktische Abläufe
   festlegen; dann gelten die.
 - **Fachsystematische Lernphasen sind erlaubt**, wenn sie den
@@ -47,7 +49,14 @@ Kopflink der Tabelle („Grundlegende Anforderungen an Lernsituationen", Stand
   mitten in der Lernsituation macht sie nicht zur Aufgabensammlung.
 - **Handlungsergebnis:** greifbar oder nicht — Datei, Werkstück, Plakat,
   Handlungskonzept, Stellungnahme, Beratungsgespräch, Pro-und-Kontra-
-  Diskussion, Reflexion.
+  Diskussion, Reflexion. Geplant wird ein *mögliches* Ergebnis; endgültig
+  festlegen und ausgestalten sollen es je nach Kompetenzniveau die Lernenden,
+  sonst die Lehrkraft.
+- **Kriterien entstehen beim Planen:** Woran das Ergebnis später gemessen wird,
+  überlegen die Lernenden schon in der Phase Planen, legen es beim Entscheiden
+  fest und prüfen in der Phase Kontrollieren dagegen.
+- **Distanzunterricht** gehört zu den Vereinbarungen zur Umsetzung, wenn er
+  vorkommt: was zu Hause läuft und womit. Ob er vorkommt, sagt die Lehrkraft.
 - **Schulische Entscheidungen** müssen berücksichtigt werden:
   schulspezifische Bedingungen, Anforderungen an die Lernumgebung, Grundsätze
   der Leistungsbewertung, Lernortkooperationen, Materialien und Medien. Der
@@ -64,8 +73,10 @@ Kopflink der Tabelle („Grundlegende Anforderungen an Lernsituationen", Stand
 | 5 | **Kontrollieren** | Das Ergebnis gegen die Anforderungen prüfen — fachlich, nicht nur „fertig" | Partner (Fremdkontrolle), Einzel | Prüfliste, Lösung, Testfälle |
 | 6 | **Reflektieren** | Den *Weg* bewerten: Was hat funktioniert, was würden wir anders machen, was nehmen wir mit? | Plenum, Einzel schriftlich | Reflexionsfragen |
 
-**Nicht jede Phase muss vorkommen.** Nach neuerer Auffassung ist die
-vollständige Handlung ein Gerüst, kein Pflichtprogramm. Was aber gilt:
+**Nicht jede Phase muss vorkommen.** Laut Leitlinie dürfen die Phasen
+unterschiedlich gewichtet sein, und ihre vollständige Abbildung ist nicht immer
+möglich. Dieser Skill versteht die vollständige Handlung deshalb als Gerüst,
+nicht als Pflichtprogramm. Was aber gilt:
 
 - Welche Phasen die Lernsituation enthält und **welche fehlt und warum**, steht
   in der Handreichung. „Reflektieren entfällt, weil die Lernsituation Teil
@@ -157,18 +168,29 @@ Einsatz („ab min 25 für Gruppen, die fertig sind").
 ## Anforderungsbereiche in Aufgaben
 
 Jede Aufgabe trägt ihren AFB — auf dem Blatt in Klammern, in der Handreichung
-in der Aufgabenübersicht. Die Operatoren helfen beim Formulieren:
+in der Aufgabenübersicht:
 
-| AFB | | Operatoren |
+| AFB | | Was die Aufgabe verlangt |
 |---|---|---|
-| **I** | Wiedergeben | nennen, beschreiben, wiedergeben, zuordnen, aufzählen |
-| **II** | Anwenden | berechnen, erklären, anwenden, planen, erstellen, vergleichen, darstellen |
-| **III** | Weiterdenken | begründen, bewerten, beurteilen, entwickeln, entscheiden, prüfen, optimieren |
+| **I** | Wiedergeben | Bekanntes aus dem Gelernten abrufen |
+| **II** | Anwenden | Gelerntes selbstständig auf einen vergleichbaren neuen Fall anwenden |
+| **III** | Weiterdenken | ein neues Problem lösen, mit eigenem Urteil und eigener Begründung |
 
-Eine Lernsituation lebt von II und III — die Phasen Planen, Entscheiden und
-Reflektieren *sind* AFB III. Ein Blatt, das nur aus I besteht, ist ein
-Informationsblatt mit Fragen. Richtwert über alle Aufgaben: etwa 30 % I, 40 %
-II, 30 % III — nach Zeit, nicht nach Anzahl; die Lehrkraft entscheidet.
+Der Bereich hängt an der Aufgabe und am Vorwissen, nicht an der Phase: Dieselbe
+Aufgabe ist II, wenn das Verfahren geübt ist, und III, wenn es neu ist. Eine
+Lernsituation lebt von II und III. Ein Blatt, das nur aus I besteht, ist ein
+Informationsblatt mit Fragen. Richtwert dieses Skills über alle Aufgaben: etwa
+30 % I, 40 % II, 30 % III — nach Zeit, nicht nach Anzahl; gibt es eine Vorgabe
+für das Fach, gilt die, sonst entscheidet die Lehrkraft.
+
+<!-- <<< gemeinsam/operatoren.md - von build.py erzeugt, hier nicht bearbeiten -->
+**Operatoren kommen aus der Liste der Lehrkraft, nie von dir.** Welcher Operator („nennen", „erläutern", „beurteilen") zu welchem Anforderungsbereich gehört, legt für viele Fächer eine amtliche Operatorenliste fest. Sie ist je Fach und Bundesland verschieden, ändert sich und ist verbindlich; deshalb steht hier keine. Sobald du Aufgaben oder Fragen mit Operatoren formulierst oder ihren Anforderungsbereich bestimmst, fragst du danach, zusammen mit den übrigen Fragen zum Auftrag: „Gibt es für Ihr Fach eine Operatorenliste? Dann geben Sie mir bitte die aktuelle Fassung, als Datei, Link oder Text." Liegt sie in dieser Sitzung für dieses Fach schon vor, fragst du nicht noch einmal.
+
+- **Mit Liste** hältst du dich genau an sie: nur ihre Operatoren, in ihrer Bedeutung, mit ihrem Anforderungsbereich, auch wenn du anders zuordnen würdest. Nennt sie für einen Operator mehrere Bereiche, entscheidet die Aufgabe, und der Plan sagt, warum. Im Plan steht, nach welcher Liste und welchem Stand du arbeitest.
+- **Ohne Liste**, weil es keine gibt oder die Lehrkraft ohne sie arbeiten will, schätzt du den Anforderungsbereich aus dem, was die Aufgabe verlangt, und nennst ihn im Plan eine Schätzung. Du behauptest nie, ein Operator gehöre amtlich zu einem Bereich, und rekonstruierst keine Liste aus dem Gedächtnis.
+
+Die Beispiele in diesem Skill zeigen Aufgaben, keine gültige Zuordnung von Operatoren.
+<!-- >>> gemeinsam/operatoren.md -->
 
 ## Zeit
 

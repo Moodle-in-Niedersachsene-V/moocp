@@ -243,11 +243,11 @@ Die Tabelle fasst zusammen, sie verweist nicht. Jede Zelle sagt in wenigen Sätz
 
 ### Was in die Zellen kommt
 
-Die Anforderungen stammen aus der Leitlinie SchuCu-BBS („Grundlegende Anforderungen an Lernsituationen", Stand 09/2018 — der Kopflink der Tabelle führt dorthin). Kurz gefasst in `references/didaktik.md`.
+Die Anforderungen stammen aus der niedersächsischen Leitlinie SchuCu-BBS 2024 (Abschnitt 3.1, „Anforderungen an Lernsituationen"). Die Vorlagen decken sie weiter ab und bleiben unverändert, auch ihr Kopflink, der noch zur Fassung 2018 führt. Kurz gefasst in `references/didaktik.md`.
 
 | Zelle | Inhalt | ausführlich | Vorlage |
 |---|---|---|---|
-| **Titel** | kurz, prägnant, beschreibt die Handlung — in der Regel Substantiv und Verb: „Firmennetz in VLANs trennen" | Name des Abschnitts | beide |
+| **Titel** | aussagefähig, kurz, prägnant, beschreibt die Handlung: „Firmennetz in VLANs trennen" | Name des Abschnitts | beide |
 | **gepl. Zeitrichtwert** | `<n> UStd (<n·45> min)` — aus dem erwarteten Arbeitsaufwand, Bezug sind die Zeitrichtwerte des Ordnungsmittels. `lernsituation_pruefen` liest den Wert. | Handreichung: Summenzeile des Ablaufplans | beide |
 | **Autor\*(en)** | Name der Lehrkraft — nie erfinden; fehlt er: „vom Nutzer zu ergänzen" | — nur hier | beide |
 | **Curricularer Bezug** | Vorgaben aus dem Ordnungsmittel — Rahmenlehrplan mit Lernfeld, Rahmenrichtlinie mit Lerngebiet, Modul, Qualifizierungsbaustein, im Beruflichen Gymnasium das Kerncurriculum —, wörtlich oder mit Fundstelle; fehlt er: „vom Nutzer zu ergänzen" | — nur hier | beide |
@@ -256,7 +256,7 @@ Die Anforderungen stammen aus der Leitlinie SchuCu-BBS („Grundlegende Anforder
 | **personale Kompetenzen** | Sozialkompetenz und Selbstständigkeit, als beobachtbare Handlung formuliert, `<ul><li>` | Handreichung: Ziele der Schritte | beide |
 | **fachliche Kompetenz Wissen / Fertigkeit** | getrennt: was gewusst, was gekonnt wird, `<ul><li>` | Handreichung: Ziele der Schritte | Berufsschule |
 | **fachliche Kompetenz** | beides in einer Liste, `<ul><li>` | Handreichung: Ziele der Schritte | Berufl. Gymnasium |
-| **Vereinbarungen zur Umsetzung** | Verknüpfung mit anderen Lernfeldern, Fächern, Praxis und Lernortkooperation, dann `<br>` und der didaktisch-methodische Kommentar: Schwerpunkt, welche Phasen, warum | Handreichung: „Vorwissen, Anschluss und Anrede", „Phasen der vollständigen Handlung" | Berufsschule |
+| **Vereinbarungen zur Umsetzung** | Verknüpfung mit anderen Lernfeldern, Fächern, Praxis und Lernortkooperation, Distanzunterricht, wenn er vorkommt, dann `<br>` und der didaktisch-methodische Kommentar: Schwerpunkt, welche Phasen, warum | Handreichung: „Vorwissen, Anschluss und Anrede", „Phasen der vollständigen Handlung" | Berufsschule |
 | **Lernumgebung** | welcher Schritt auf Papier, welcher am Gerät; Raum, Geräte, Software mit Version, Netz ja/nein | Handreichung: „Lernumgebung" | Berufsschule |
 | **Leistungsfeststellung und -bewertung** | Gewichtung personale/fachliche Kompetenzen, Kriterien, Format, Zeitpunkt — nach den Grundsätzen der Leistungsbewertung der Schule, die der Skill nicht kennt: nicht erfinden, sondern fragen oder „vom Nutzer zu ergänzen" | Handreichung: „Leistungsfeststellung und -bewertung" | Berufsschule |
 | **Abgedeckte Kompetenzbereiche** | **nur die abgedeckten** Buchstaben, durch Leerzeichen getrennt: `A C` | — nur hier | Berufl. Gymnasium |
@@ -287,7 +287,7 @@ Steht die Handlungssituation nicht auf Arbeitsblatt 1, ist sie eine eigene Aktiv
 <p><Wenn die Handlungssituation hier steht: drei bis acht Sätze, dann der Auftrag in einem Satz.></p>
 <h3>Aufgabe 1 (10 min · Einzel · AFB I)</h3>
 <p><strong>Lies:</strong> Infoblatt 1, Abschnitte 1 und 2.</p>
-<p><Aufgabenstellung mit Operator.></p>
+<p><Aufgabenstellung, mit Operator aus der Liste der Lehrkraft.></p>
 <h3>Aufgabe 2 (20 min · Partner · AFB II)</h3>
 <p>…</p>
 <h3>Aufgabe 3 (15 min · Gruppe · AFB III)</h3>

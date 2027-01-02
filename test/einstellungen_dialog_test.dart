@@ -17,6 +17,8 @@ import 'package:moocp/profil.dart';
 import 'package:moocp/plugin/plugins.dart';
 import 'package:moocp/plugin_verwaltung.dart';
 import 'package:moocp/protokoll.dart';
+import 'package:moocp/teacher_memory.dart';
+import 'package:path/path.dart' as p;
 
 
 class _Speicher extends Einstellungen {
@@ -69,6 +71,7 @@ void main() {
     ValueListenable<bool>? beschaeftigt,
     bool settle = true,
     Future<String> Function(String)? vorlagen,
+    TeacherMemoryStore? memory,
   }) async {
     final ergebnis = ValueNotifier<EinstellungenErgebnis?>(null);
     await tester.pumpWidget(MaterialApp(
@@ -92,6 +95,7 @@ void main() {
               beschaeftigt: beschaeftigt,
               lastCategory: zuletzt,
               initialCategory: anfang,
+              teacherMemory: memory,
               loadPrintTemplate: vorlagen ?? (a) async => File(a).readAsStringSync(),
               loadPrintFonts: () async => const [],
             ),
@@ -123,6 +127,51 @@ void main() {
     await tester.pumpAndSettle();
     expect(zuletzt.value, SettingsCategory.plugins);
     expect(find.byType(PluginsBereich), findsOneWidget);
+  });
+
+  testWidgets('closing with unsaved details about the teacher asks first and never drops them unasked', (tester) async {
+    await groesse(tester, 1200);
+    final folder = Directory.systemTemp.createTempSync('settings-memory-');
+    addTearDown(() => folder.deleteSync(recursive: true));
+    final store = TeacherMemoryStore(File(p.join(folder.path, 'teacher-memory.json')));
+    final subjects = find.byKey(const Key('memory-subjects'));
+    Future<void> close() async {
+      await tester.tap(find.byTooltip('Zurück'));
+      await tester.pumpAndSettle();
+    }
+
+    var result = await oeffnen(tester, memory: store, anfang: SettingsCategory.teacherMemory);
+    await tester.enterText(subjects, 'Mathematik');
+    await close();
+    await tester.tap(find.text('Weiter bearbeiten'));
+    await tester.pumpAndSettle();
+    expect(result.value, isNull);
+    expect(find.text('Mathematik'), findsOneWidget);
+
+    // Saving fails: the page stays open with the reason and the typed text.
+    final tooLong = 'x' * (maxSubjectLength + 1);
+    await tester.enterText(subjects, tooLong);
+    await close();
+    await tester.tap(find.byKey(const Key('memory-close-save')));
+    await tester.pumpAndSettle();
+    expect(result.value, isNull);
+    expect(find.textContaining('zu lang'), findsOneWidget);
+    expect(find.text(tooLong), findsOneWidget);
+
+    await tester.enterText(subjects, 'Mathematik');
+    await close();
+    await tester.tap(find.byKey(const Key('memory-close-save')));
+    await tester.pumpAndSettle();
+    expect(result.value, EinstellungenErgebnis.fertig);
+    expect(store.read().subjects, ['Mathematik']);
+
+    result = await oeffnen(tester, memory: store, anfang: SettingsCategory.teacherMemory);
+    await tester.enterText(subjects, 'Sport');
+    await close();
+    await tester.tap(find.byKey(const Key('memory-close-discard')));
+    await tester.pumpAndSettle();
+    expect(result.value, EinstellungenErgebnis.fertig);
+    expect(store.read().subjects, ['Mathematik']);
   });
 
   testWidgets('ohne gemerkte Kategorie ist Plugins vorgewählt und das Menü bleibt offen', (tester) async {

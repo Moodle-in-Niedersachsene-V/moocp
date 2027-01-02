@@ -339,15 +339,18 @@ class Pruefung {
   static final _markdownLink = pyRe(r'\[[^\]]+\]\(');
   static final _platzhalterTag = pyRe(r'<[^>]+>');
   static final _punkte = pyRe(r'\.\.\.|…');
-  static const _dezimal = r'(\d+(?:[,.]\d+)?)';
+  static const _dezimal = r'([1-9]\d{0,2}(?:\.\d{3})+(?:,\d+)?|\d+(?:[,.]\d+)?)';
+  static final _tausender = RegExp(r'^[1-9]\d{0,2}(?:\.\d{3})+(?:,\d+)?$');
   static final _minuten = pyRe('$_dezimal\\s*min');
   static final _stunden = pyRe('$_dezimal\\s*UStd');
   static final _stundenUndMinuten = pyRe('$_dezimal\\s*UStd\\s*\\(\\s*(?:ca\\.\\s*)?$_dezimal\\s*min');
 
-  /// A number with a decimal comma or point; null beyond anything a lesson
-  /// plan can hold.
+  /// A number with a decimal comma or point; points before groups of three
+  /// digits separate thousands („1.080“). Null beyond anything a lesson plan
+  /// can hold.
   static double? _wert(String s) {
-    final w = double.tryParse(s.replaceAll(',', '.'));
+    final ohneTausender = _tausender.hasMatch(s) ? s.replaceAll('.', '') : s;
+    final w = double.tryParse(ohneTausender.replaceAll(',', '.'));
     return w != null && w < 1e9 ? w : null;
   }
   static final _legende = pyRe(r'\b([A-Z]):');

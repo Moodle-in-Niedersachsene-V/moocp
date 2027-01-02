@@ -642,6 +642,11 @@ final List<_Fall> _faelle = [
     r'Zeitrichtwert: 4 UStd sind 180 min, nicht 90 min',
   ),
   (
+    'time guide with a thousands separator is read as such',
+    _r(_schucu, '4 UStd (180 min)', '24 UStd (1.080 min)'),
+    r'180 min geplant bei Zeitrichtwert 1080 min',
+  ),
+  (
     'time guide with a decimal comma and no minutes',
     _r(_schucu, '4 UStd (180 min)', '4,5 UStd'),
     r'180 min geplant bei Zeitrichtwert 203 min',

@@ -439,12 +439,53 @@ class _EinstellungenDialogState extends State<EinstellungenDialog> {
     unawaited(_schliessen(EinstellungenErgebnis.fertig));
   }
 
+  /// Asks what to do with details typed under „Was sich die KI merkt“ and not
+  /// saved. False keeps the settings open: the teacher goes on writing, or
+  /// saving failed and the page says why.
+  Future<bool> _typedDetailsSettled() async {
+    final save = await showDialog<bool>(
+      context: context,
+      builder: (c) => AlertDialog(
+        title: const Text('Angaben speichern?'),
+        content: const SizedBox(
+          width: 420,
+          child: Text('Unter „Was sich die KI merkt“ haben Sie etwas geändert und noch nicht gespeichert.'),
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(c), child: const Text('Weiter bearbeiten')),
+          TextButton(
+            key: const Key('memory-close-discard'),
+            onPressed: () => Navigator.pop(c, false),
+            child: const Text('Nicht speichern'),
+          ),
+          FilledButton(
+            key: const Key('memory-close-save'),
+            onPressed: () => Navigator.pop(c, true),
+            child: const Text('Speichern'),
+          ),
+        ],
+      ),
+    );
+    if (!mounted) return false;
+    if (save == false) return true;
+    if (save == true) {
+      _memory.run(widget.protokoll, _memory.save);
+      if (_memory.error == null) return true;
+    }
+    _waehlen(SettingsCategory.teacherMemory);
+    return false;
+  }
+
   /// Closes the settings. A check still running in „KI-Werkzeuge“ is awaited
   /// first: if it finds no tool set up, the app must not go on without one
   /// (E13), so every result that does not quit the app becomes [EinstellungenErgebnis.einrichten].
   Future<void> _schliessen(EinstellungenErgebnis ergebnis) async {
     if (_schliesst) return;
     _schliesst = true;
+    if (_memory.dirty && !await _typedDetailsSettled()) {
+      _schliesst = false;
+      return;
+    }
     final laufend = _pruefung;
     if (laufend != null) await laufend;
     if (!mounted) return;

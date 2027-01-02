@@ -22,6 +22,9 @@ class Eintrag {
   final DateTime zeit;
   final Art art;
   final String text;
+
+  /// The entry as it stands in the log file and in the copied log.
+  String get line => '${zeit.toIso8601String()}  ${art.name.padRight(9)}  $text';
 }
 
 class Protokoll extends ChangeNotifier {
@@ -84,12 +87,14 @@ class Protokoll extends ChangeNotifier {
       if (d.existsSync() && d.lengthSync() > dateiHoechstens) {
         d.renameSync('${d.path}.1');
       }
-      d.writeAsStringSync('${e.zeit.toIso8601String()}  ${e.art.name.padRight(9)}  ${e.text}\n',
-          mode: FileMode.append, flush: true);
+      d.writeAsStringSync('${e.line}\n', mode: FileMode.append, flush: true);
     } catch (_) {
       // Das Protokoll in der App bleibt; die Datei ist Zugabe.
     }
   }
+
+  /// All entries as text, oldest first, in the format of the log file.
+  String asText() => eintraege.map((e) => '${e.line}\n').join();
 
   void leeren() {
     _eintraege.clear();

@@ -82,6 +82,7 @@
 - Fragen: Widersprechen sich Antworten und Rückmeldungen (etwa eine falsche Antwort mit „Richtig!“), nennt die KI die Stellen vor dem Schreiben im Plan.
 - Interaktive Elemente (zur Erprobung): Abgeben direkt aus dem Element in der Aufgabe, mit Großansicht und Warnung vor ungespeichertem Stand.
 - Abgeben aus Elementen: Die KI prüft und erneuert auf Wunsch alle Abgabebausteine eines Kurses, sagt, wo einer fehlt, und wenn Ihr Moodle damit nicht erprobt ist.
+- Protokoll: „Kopieren“ legt alle Einträge auf einmal in die Zwischenablage.
 
 ### 🐛 Fehlerbehebungen
 - Plugins entwickeln: Ein angehängtes Entwicklungs-Plugin, das bei einem Aufruf länger rechnet, trennt moocp nicht mehr mitten im Aufruf. Einen schnellen Neustart des Plugins bemerkt moocp wieder und liest die Werkzeuge neu.

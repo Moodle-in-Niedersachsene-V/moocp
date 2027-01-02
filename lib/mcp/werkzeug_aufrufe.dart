@@ -44,6 +44,8 @@ class WerkzeugAufrufe {
     bool nurLesen = false,
     bool zerstoerend = false,
     bool codeAusnahme = false,
+    bool nurKiWerkzeug = false,
+    String Function(Map<String, dynamic> a)? protokollArgumente,
     Future<String> Function(Map<String, dynamic> a)? ausfuehren,
     Future<String> Function(Map<String, dynamic> a, Future<void> abbruch)? ausfuehrenMitAbbruch,
   }) {
@@ -57,6 +59,9 @@ class WerkzeugAufrufe {
     // [ausfuehrenMitAbbruch] bekommt dazu, was sich erfüllt, wenn der Client
     // abbricht: Ein lesendes Werkzeug schließt dann seine Anfrage an Moodle
     // und gibt seine Sperren frei.
+    // [nurKiWerkzeug]: Only the AI tool may call it, no plugin.
+    // [protokollArgumente] stands in the log instead of the arguments, for
+    // tools whose arguments are content (E11).
     _anmelden(
       server,
       name,
@@ -73,6 +78,8 @@ class WerkzeugAufrufe {
       nurLesen: nurLesen,
       zerstoerend: zerstoerend,
       codeAusnahme: codeAusnahme,
+      nurKiWerkzeug: nurKiWerkzeug,
+      protokollArgumente: protokollArgumente,
       ausfuehren: ausfuehrenMitAbbruch ?? (a, _) => ausfuehren!(a),
     );
   }
@@ -193,6 +200,8 @@ class WerkzeugAufrufe {
     required bool nurLesen,
     required bool zerstoerend,
     bool codeAusnahme = false,
+    bool nurKiWerkzeug = false,
+    String Function(Map<String, dynamic> a)? protokollArgumente,
     required Future<String> Function(Map<String, dynamic> a, Future<void> abbruch) ausfuehren,
   }) {
     if (!(_namen[server] ??= {}).add(name)) {
@@ -210,6 +219,10 @@ class WerkzeugAufrufe {
       AufrufZaehler? aussen,
       bool ohneWegZurKi = false,
     }) async {
+      if (nurKiWerkzeug && aufrufer != null) {
+        protokoll.eintrag(Art.fehler, '$name: nicht für Plugins -- Aufrufer: $aufrufer');
+        return _fehler('„$name“ steht Plugins nicht zur Verfügung.');
+      }
       if (ohneWegZurKi) {
         protokoll.eintrag(
           Art.werkzeug,
@@ -218,9 +231,10 @@ class WerkzeugAufrufe {
       } else {
         // Die Begründung der Codeausnahme und Kennwörter stehen nicht im
         // Protokoll (A4, E11).
-        final aufruf = jsonEncode(ohneKennwoerter(
-          codeAusnahme && args['code_ausnahme'] != null ? {...args, 'code_ausnahme': '[Begründung]'} : args,
-        ));
+        final aufruf = protokollArgumente?.call(args) ??
+            jsonEncode(ohneKennwoerter(
+              codeAusnahme && args['code_ausnahme'] != null ? {...args, 'code_ausnahme': '[Begründung]'} : args,
+            ));
         protokoll.eintrag(
           Art.werkzeug,
           '$name(${aufruf.length > 200 ? '${aufruf.substring(0, 199)}…' : aufruf})'

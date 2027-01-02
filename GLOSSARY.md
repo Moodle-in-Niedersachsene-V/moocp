@@ -232,6 +232,20 @@ Die Antwort der Lehrkraft, nach der sich richtet, welche Skills sie bekommt: ein
 _Englisch_: federal state, school type
 _Vermeiden_: Schulart, wählbarer Skill.
 
+**Gemerkte Angaben**
+Was moocp sich über die Lehrkraft merkt, über alle Kurse und Instanzprofile: Fächer, Bildungsgänge oder Berufe, die übliche Arbeitsweise und Operatorenlisten, nur auf dem Rechner und nur mit Zustimmung zum Merken ([E54](docs/adr/0054-angaben-der-lehrkraft-merken.md)). Nie Namen, Lernende, einzelne Klassen oder Klassenstufen.
+_Englisch_: teacher memory
+_Nicht zu verwechseln mit_: dem Steckbrief eines Kurses (steht im Kurs und gilt nur dort).
+
+**Zustimmung zum Merken**
+Die Antwort der Lehrkraft, ob moocp sich Angaben merken darf: ungefragt, ja oder nein.
+_Englisch_: memory consent
+_Nicht zu verwechseln mit_: Zustimmung (zu einem Plugin).
+
+**Operatorenliste**
+Die Liste, die für ein Fach festlegt, was ein Operator wie „nennen“ oder „erläutern“ verlangt und zu welchem Anforderungsbereich er gehört. Sie kommt von der Lehrkraft; moocp liefert keine mit.
+_Englisch_: operator list
+
 **Werkzeug**
 Eine Funktion der App, die ein KI-Werkzeug über den MCP-Server aufruft, etwa zum Lesen oder Ändern eines Kurses.
 _Englisch_: tool

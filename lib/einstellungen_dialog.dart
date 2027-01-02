@@ -40,6 +40,8 @@ import 'print_preparation_section.dart';
 import 'profil.dart';
 import 'protokoll.dart';
 import 'sperren_dialog.dart';
+import 'teacher_memory.dart';
+import 'teacher_memory_section.dart';
 import 'ueber.dart';
 import 'update/selbst_update.dart';
 import 'update/update.dart';
@@ -74,6 +76,7 @@ enum SettingsCategory {
   plugins('Plugins', Icons.extension_outlined),
   locks('Offene Sperren', Icons.lock_outline),
   updates('Updates', Icons.system_update_alt),
+  teacherMemory('Was sich die KI merkt', Icons.bookmark_outline),
   printPreparation('Druckaufbereitung', Icons.print_outlined),
   instances('Moodle-Instanzen', Icons.dns_outlined),
   about('Über moocp', Icons.info_outline);
@@ -168,6 +171,7 @@ class EinstellungenDialog extends StatefulWidget {
     this.printClipboard = const Zwischenablage(mitHtml: false),
     this.loadPrintTemplate = _templateFromBundle,
     this.loadPrintFonts = installedFonts,
+    this.teacherMemory,
     super.key,
   });
 
@@ -261,6 +265,9 @@ class EinstellungenDialog extends StatefulWidget {
   final Future<String> Function(String asset) loadPrintTemplate;
   final Future<List<String>> Function() loadPrintFonts;
 
+  /// For „Was sich die KI merkt“ (E54); without it the store of the app.
+  final TeacherMemoryStore? teacherMemory;
+
   @override
   State<EinstellungenDialog> createState() => _EinstellungenDialogState();
 }
@@ -318,6 +325,15 @@ class _EinstellungenDialogState extends State<EinstellungenDialog> {
   ValueListenable<PrintPreparationState?> get _printState =>
       widget.printPreparation?.state ?? _noPrintState;
 
+  /// „Was sich die KI merkt“; kept here so unsaved text survives a change of
+  /// category.
+  late final _memory = TeacherMemoryForm(widget.teacherMemory ?? TeacherMemoryStore.standard())
+    ..addListener(_memoryChanged);
+
+  void _memoryChanged() {
+    if (mounted) setState(() {});
+  }
+
   /// Unter „Plugins“ wird gesucht, geladen oder installiert: wie bei [_sucht].
   bool _pluginsBeschaeftigt = false;
 
@@ -369,6 +385,7 @@ class _EinstellungenDialogState extends State<EinstellungenDialog> {
     widget.laufendePlugins?.aenderungen.removeListener(_pluginsGeaendert);
     _printState.removeListener(_printStateChanged);
     _printInput.dispose();
+    _memory.dispose();
     _pluginSuche.dispose();
     super.dispose();
   }
@@ -561,6 +578,16 @@ class _EinstellungenDialogState extends State<EinstellungenDialog> {
             ? 'Diese Version sucht nicht'
             : '${e.updateKanal.text} · ${e.updateZuletzt == null ? 'noch nicht gesucht' : 'zuletzt am ${e.updateZuletzt}'}',
         inhalt: _updates,
+      ),
+      _Kategorie(
+        SettingsCategory.teacherMemory,
+        zusammenfassung: switch (_memory.memory.consent) {
+          _ when _memory.damaged != null => 'Nicht lesbar',
+          MemoryConsent.ja => 'Eingeschaltet',
+          MemoryConsent.nein => 'Ausgeschaltet',
+          MemoryConsent.ungefragt => 'Noch nicht entschieden',
+        },
+        inhalt: (_) => TeacherMemorySection(form: _memory, log: widget.protokoll),
       ),
       _Kategorie(
         SettingsCategory.printPreparation,

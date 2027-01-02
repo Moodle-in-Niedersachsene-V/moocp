@@ -5,8 +5,13 @@
 ### ⚠️ Nach dem Update beachten
 - Plugins: Die Beschreibungsdatei `plugin.json` hat jetzt englische Feldnamen (Schnittstellenversion 3). Ein Plugin für eine frühere Version läuft erst wieder, wenn Sie eine neue Version davon mit „Plugin aus Datei installieren …“ installieren; der alte Plugin-Ordner wird dabei ersetzt.
 - An bestehenden Aktivitäten ändert die KI nicht mehr, was Daten von Lernenden löschen würde oder sich nur beim Anlegen wählen lässt: „Kursmodule anzeigen“ der Fortschrittsliste, die Bewertung einer Befragung, Typ und Startseitentitel eines Wikis. Das stellen Sie in Moodle selbst ein.
+- Der Skill „lernsituation“ heißt jetzt „bbs-niedersachsen“ und gehört zur Schulform „Berufsbildende Schulen“. Wählen Sie diese beim ersten Start aus, wenn Sie Lernsituationen planen.
 
 ### 🚀 Neu
+- Erster Start: moocp fragt einmal nach Bundesland und Schulformen und richtet die passenden Skills ein; einzeln an- und abwählen müssen Sie nichts mehr. Ändern können Sie die Angaben in den Einstellungen.
+- Unterricht planen: Neue Skills für Grundschule, Hauptschule, Realschule, Oberschule, Gymnasium und Gesamtschule in Niedersachsen, mit Begriffen, Regeln und Planungstabelle der Schulform.
+- Unterricht planen: Die KI fragt von sich aus nach, was sie für einen guten Vorschlag wissen muss, mit höchstens drei Fragen auf einmal. Ein Stichwort brauchen Sie dafür nicht.
+- Unterricht planen: Mit Ihrer Zustimmung merkt sich moocp auf Ihrem Rechner Ihre Fächer, Bildungsgänge, Arbeitsweise und Operatorenlisten. In den Einstellungen können Sie alles ansehen, ändern und löschen.
 - Aufgaben und Testfragen: Die KI fragt nach der aktuellen Operatorenliste Ihres Fachs und hält sich an deren Zuordnung zu den Anforderungsbereichen, statt eine eigene zu verwenden. Nach dem Update „KI-Werkzeuge einrichten“ bestätigen.
 - Lernsituationen: Grundlage ist jetzt die niedersächsische Leitlinie SchuCu-BBS 2024; die SchuCu-Tabelle bleibt unverändert.
 - Lernsituationen: Ein Entwurf kann eine Kialo-Diskussion als Übergabe vorsehen; bei der Übertragung legen Sie sie an der passenden Stelle in Moodle an. Die Prüfung meldet Fehler in geplanten Mootimeter-Seiten und Verteilungsthemen jetzt vor der Übertragung. Nach dem Update „KI-Werkzeuge einrichten“ bestätigen.

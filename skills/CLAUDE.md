@@ -22,6 +22,24 @@ Gilt zusätzlich zur [CLAUDE.md des Projekts](../CLAUDE.md) und den
   Plugins, Zahl der Fragetypen), gehört nicht ins Paket – das ermittelt die
   App zur Laufzeit (A9).
 
+## Aufteilung nach Schulform
+
+- **`moodle` und `moodle-fragen` gelten für alle**, je Schulform gibt es einen
+  Skill `<schulform>-niedersachsen` ([E8](../docs/adr/0008-drei-skills.md),
+  [E53](../docs/adr/0053-skills-nach-bundesland-und-schulform.md)). Der Skill
+  der Schulform plant, `moodle` setzt um.
+- **Was nur an einer Schulform gilt, steht nur in ihrem Skill.** In `moodle`,
+  `moodle-fragen` und `gemeinsam/` heißt das Geplante `@@EINHEIT@@` oder
+  „Unterrichtseinheit"; Lernsituation, Lernfeld, SchuCu-Tabelle,
+  Handlungssituation und vollständige Handlung stehen nur in
+  `bbs-niedersachsen`. Ausnahmen sind Bezeichner der App: die Datei
+  `lernsituation.json` eines Entwurfs, `lernsituation_pruefen` und
+  `class="lernsituation"` als Ausnahme von der `style`-Regel.
+- **Kein Lehrplan im Skill.** Auf welchen sie sich bezieht, sagt die Lehrkraft;
+  das Gleiche gilt für Operatorenlisten.
+- **Niemand muss ein Kommando kennen.** Das Planungsgespräch beginnt von
+  selbst; Texte, die die KI einer Lehrkraft sagt, nennen kein Stichwort.
+
 ## Gleichanteile
 
 - Was in mehreren Skills gleich steht, lebt **nur** in `gemeinsam/` und wird
@@ -30,9 +48,9 @@ Gilt zusätzlich zur [CLAUDE.md des Projekts](../CLAUDE.md) und den
   `SKILLS` in `build.py`.
 - **Keine Abschriften.** Braucht ein Anteil je Medium andere Beispiele, füllt
   `build.py` einen Platzhalter aus einer Datei (`@@QUELLENBEISPIELE@@` aus
-  `urheberrecht-beispiele-*.md`), `@@NAME@@` wird der Skillname.
+  `urheberrecht-beispiele-*.md`), `@@NAME@@` wird der Skillname, `@@EINHEIT@@` das Wort der Schulform für das Geplante („Unterrichtseinheit", in `bbs-niedersachsen` „Lernsituation"), `@@ZUSTIMMUNG@@` der feste Wortlaut, mit dem die KI fragt, ob sie Angaben merken darf (`zustimmung.md`).
 - **Das HTML ist ein Gleichanteil in zwei Stufen**, weil für Aktivitäten,
-  Fragen und die Blätter einer Lernsituation dieselben Regeln gelten:
+  Fragen und die Blätter eines Entwurfs dieselben Regeln gelten:
   `gemeinsam/html-kurz.md` im SKILL.md, `gemeinsam/html.md` (samt den
   gemessenen Bootstrap-Klassen) als `references/html.md` jedes der drei
   Skills. Was nur ein Skill braucht, steht bei ihm hinter dem Block: bei
@@ -66,7 +84,7 @@ Jede Aktivität und jeder Fragetyp, den die App anlegt, hat neben dem Technische
 - **Anregungen, keine Vorschriften.** Ein Modell, das eine Liste erlaubter Einsätze bekommt, schlägt nur noch diese vor, und Lehrkräfte finden Einsätze, an die beim Schreiben niemand dachte. Darum steht überall der Satz, dass ein anderer Einsatz mit Grund willkommen ist. Bindend sind nur die **Grenzen**: Fakten darüber, was eine Art tut, was Lernende voneinander sehen und was die App nicht kann. Sie stehen nur drin, wenn sie gemessen oder im Skill schon als gemessen belegt sind; was an den Einstellungen hängt und nicht gemessen ist, steht als „prüft die Lehrkraft vor dem Einsatz" da. Regeln bleiben nur, wo ein Fehlgriff etwas anderes bewertet, als die Aufgabe meint (Zuordnung, AFB III, variierende Zahlen in `moodle-fragen`).
 - **Hybrid denken.** Papier und Gerät sind kein Entweder-oder. Die Arbeitsweise im Steckbrief des Kurses ist die Ausgangslage, keine Grenze; Vorschläge dagegen sind erwünscht, wenn sie dem Schritt dienen.
 - **Konkret vorschlagen.** Viele Lehrkräfte kennen die Möglichkeiten nicht. Ein Vorschlag ist ein Satz, den man umsetzen kann („das Blatt mit dem Handy fotografieren und in der Aufgabe abgeben"), mit dem, was vorbereitet sein muss.
-- **Kommt eine Art dazu**, bekommt sie ihren Abschnitt im selben Zug; eine Aktivität kommt außerdem in den Entwurf des Skills `bbs-niedersachsen` (`references/vorlagen.md`, `lernsituation_pruefen` in `lib/moodle/lernsituation_pruefung.dart`, Übertragung in `moodle/references/abschnitte.md`). Ohne das bleibt sie ungenutzt ([../CLAUDE.md](../CLAUDE.md), „Pflegepflichten und Coding Standards“).
+- **Kommt eine Art dazu**, bekommt sie ihren Abschnitt im selben Zug; eine Aktivität kommt außerdem in den Entwurf des Skills `bbs-niedersachsen` (`references/vorlagen.md`, `lernsituation_pruefen` in `lib/moodle/lernsituation_pruefung.dart`, Übertragung in `moodle/references/abschnitte.md`, in allgemeinen Worten). Ohne das bleibt sie ungenutzt ([../CLAUDE.md](../CLAUDE.md), „Pflegepflichten und Coding Standards“).
 
 ## Nach jeder Änderung
 

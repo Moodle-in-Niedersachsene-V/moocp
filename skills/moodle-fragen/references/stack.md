@@ -199,7 +199,7 @@ Auf der Zielinstanz durchgemessen sind `numerical`, `units`, `algebraic`,
 | `checkbox` | Mehrfachauswahl | wie `dropdown`, mehrere `true` |
 
 **`forbidfloat` steht auf `0`.** Der STACK-Standard ist `1` und weist
-ausgerechnet die Dezimalzahl zurück, die man im Berufsschulunterricht
+ausgerechnet die Dezimalzahl zurück, die man im Unterricht
 erwartet. Wer eine exakte Bruchangabe erzwingen will, setzt es je Eingabe
 wieder auf `1`.
 

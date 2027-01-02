@@ -35,8 +35,8 @@ bleibt, wie er ist. Was aus der Leitlinie für diesen Skill folgt:
   (Wissen, Fertigkeiten) und **personale Kompetenz** (Sozialkompetenz,
   Selbstständigkeit). Kommunikations-, Methoden-, Lern- und Medienkompetenz
   stecken darin und werden nicht eigens aufgeführt. Im Beruflichen Gymnasium
-  werden die Kompetenzen des Kerncurriculums auf Handlungskompetenz
-  ausgerichtet.
+  werden die Kompetenzen des Kerncurriculums oder der Rahmenrichtlinien des Fachs auf Handlungskompetenz
+  ausgerichtet. Niedersachsen gliedert damit in Fachkompetenz und personale Kompetenz; die Rahmenlehrpläne der KMK, nach denen die Berufsschule ihre Lernfelder hat, gliedern in Fach-, Selbst- und Sozialkompetenz ([Handreichung der KMK für die Erarbeitung von Rahmenlehrplänen](https://www.kmk.org/fileadmin/Dateien/veroeffentlichungen_beschluesse/2021/2021_06_17-GEP-Handreichung.pdf), 17. Juni 2021).
 - **Inhalte** ergeben sich aus den Kompetenzen und dem Ordnungsmittel und
   werden auf Aktualität, Komplexität, Bearbeitungstiefe und regionale
   Besonderheiten geprüft.
@@ -60,7 +60,7 @@ bleibt, wie er ist. Was aus der Leitlinie für diesen Skill folgt:
 - **Schulische Entscheidungen** müssen berücksichtigt werden:
   schulspezifische Bedingungen, Anforderungen an die Lernumgebung, Grundsätze
   der Leistungsbewertung, Lernortkooperationen, Materialien und Medien. Der
-  Skill kennt sie nicht; was fehlt, steht als „vom Nutzer zu ergänzen" da.
+  Skill kennt sie nicht; was fehlt, steht als „von der Lehrkraft zu ergänzen" da.
 
 ## Die vollständige Handlung: sechs Phasen
 
@@ -184,7 +184,13 @@ Informationsblatt mit Fragen. Richtwert dieses Skills über alle Aufgaben: etwa
 für das Fach, gilt die, sonst entscheidet die Lehrkraft.
 
 <!-- <<< gemeinsam/operatoren.md - von build.py erzeugt, hier nicht bearbeiten -->
-**Operatoren kommen aus der Liste der Lehrkraft, nie von dir.** Welcher Operator („nennen", „erläutern", „beurteilen") zu welchem Anforderungsbereich gehört, legt für viele Fächer eine amtliche Operatorenliste fest. Sie ist je Fach und Bundesland verschieden, ändert sich und ist verbindlich; deshalb steht hier keine. Sobald du Aufgaben oder Fragen mit Operatoren formulierst oder ihren Anforderungsbereich bestimmst, fragst du danach, zusammen mit den übrigen Fragen zum Auftrag: „Gibt es für Ihr Fach eine Operatorenliste? Dann geben Sie mir bitte die aktuelle Fassung, als Datei, Link oder Text." Liegt sie in dieser Sitzung für dieses Fach schon vor, fragst du nicht noch einmal.
+**Operatoren kommen aus der Liste der Lehrkraft, nie von dir.** Welcher Operator („nennen", „erläutern", „beurteilen") zu welchem Anforderungsbereich gehört, legt für viele Fächer eine amtliche Operatorenliste fest. Sie ist je Fach und Bundesland verschieden, ändert sich und ist verbindlich; deshalb steht hier keine. Sobald du Aufgaben oder Fragen mit Operatoren formulierst oder ihren Anforderungsbereich bestimmst, brauchst du sie:
+
+1. **Erst nachsehen.** `lehrkraft_lesen` nennt die gemerkten Listen mit Fach, Schulform, Quelle und Stand. Passt eine, fragst du kurz: „Ich habe Ihre Operatorenliste für Deutsch am Gymnasium, Stand 2026. Gilt sie noch?" Nach dem Ja holst du mit Fach und Schulform ihren Text. Gilt sie nicht mehr, bittest du um die neue, und die ersetzt die alte.
+2. **Sonst fragen**, zusammen mit den übrigen Fragen zum Auftrag: „Gibt es für Ihr Fach eine Operatorenliste? Dann geben Sie mir bitte die aktuelle Fassung, als Datei, Link oder Text."
+3. **Eine neue zu merken bietest du an:** „Soll ich mir die Liste merken, damit Sie sie nicht noch einmal heraussuchen müssen?" Nach dem Ja schreibt `lehrkraft_merken` sie mit Fach, Schulform, Quelle und Stand; was du davon nicht weißt, fragst du. Das geht nur, wenn `lehrkraft_lesen` als Stand der Zustimmung „ja" nennt. Steht dort „ungefragt", fragst du stattdessen einmal, mit diesem Wortlaut, und hältst Ja oder Nein mit `lehrkraft_merken` fest: „Soll ich mir für die nächsten Planungen merken, was bei Ihnen meist gleich bleibt: Ihre Fächer, Bildungsgänge oder Berufe, wie Sie meistens arbeiten und Operatorenlisten, die Sie mir geben? Gespeichert wird das nur auf diesem Rechner, ohne Namen und ohne Angaben über Ihre Klassen. Das KI-Werkzeug bekommt es beim Planen zu lesen. In den Einstellungen von moocp können Sie Ihre Antwort jederzeit ändern und alles ansehen und löschen." Im Planungsgespräch kommt diese Frage erst an dessen Ende. Steht dort „nein", bietest du nichts an.
+
+Liegt die Liste in dieser Sitzung für dieses Fach schon vor, fragst du nicht noch einmal.
 
 - **Mit Liste** hältst du dich genau an sie: nur ihre Operatoren, in ihrer Bedeutung, mit ihrem Anforderungsbereich, auch wenn du anders zuordnen würdest. Nennt sie für einen Operator mehrere Bereiche, entscheidet die Aufgabe, und der Plan sagt, warum. Im Plan steht, nach welcher Liste und welchem Stand du arbeitest.
 - **Ohne Liste**, weil es keine gibt oder die Lehrkraft ohne sie arbeiten will, schätzt du den Anforderungsbereich aus dem, was die Aufgabe verlangt, und nennst ihn im Plan eine Schätzung. Du behauptest nie, ein Operator gehöre amtlich zu einem Bereich, und rekonstruierst keine Liste aus dem Gedächtnis.
@@ -214,8 +220,9 @@ Faustregeln, an denen sich die Schätzung messen lässt:
 
 **Plausibilitätsprüfung**, bevor die Ausarbeitung übergeben wird:
 
-1. Summe der Zeilen im Ablaufplan = Zeitrichtwert in Minuten (± eine
-   Pufferzeile). `lernsituation_pruefen` rechnet nach.
+1. Summe der Zeilen im Ablaufplan, Puffer eingeschlossen, = Zeitrichtwert in
+   Minuten. `lernsituation_pruefen` rechnet nach; bis 10 % Abweichung nennt es
+   als Hinweis, mehr als Befund.
 2. Jede Aufgabenzeit auf dem Blatt passt zur Zeile im Ablaufplan.
 3. Keine Gruppenarbeit unter 15 Minuten, keine Präsentationsrunde ohne
    Nachfragezeit, keine Reflexion in 5 Minuten.
@@ -293,7 +300,7 @@ erlaubt, wenn der Grund dasteht.
 | Gibt es eine Reflexionsphase? | | |
 | Dienen die Inhalte der Handlung? | | |
 | Benennt die Handlungssituation den Rahmen? | | |
-| Sind schulische Entscheidungen berücksichtigt? | | *Lernumgebung (welcher Schritt auf Papier, welcher am Gerät, in welchem Raum), Bewertungsgrundsätze, Lernortkooperation — was der Skill nicht weiß, steht als „vom Nutzer zu ergänzen" da* |
+| Sind schulische Entscheidungen berücksichtigt? | | *Lernumgebung (welcher Schritt auf Papier, welcher am Gerät, in welchem Raum), Bewertungsgrundsätze, Lernortkooperation — was der Skill nicht weiß, steht als „von der Lehrkraft zu ergänzen" da* |
 
 Drei „Nein" ohne guten Grund heißen: Das ist keine Lernsituation. Dann zurück
 zu den Vorschlägen, nicht weiter mit der Ausarbeitung.

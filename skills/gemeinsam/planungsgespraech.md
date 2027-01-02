@@ -1,9 +1,10 @@
-/* Gemeinsamer Doku-Block von moodle und lernsituation: der Kern des
- * Planungsgesprächs. Ablauf und Themen stehen in planungsablauf.md und werden
- * nur beim Planen geladen. build.py setzt ihn zwischen die Marker. Nicht dort
+/* Gemeinsamer Doku-Block von moodle und jedem Skill einer Schulform: der Kern
+ * des Planungsgesprächs. Ablauf, Themen und die gemerkten Angaben stehen in
+ * planungsablauf.md und werden nur beim Planen geladen. @@EINHEIT@@ füllt
+ * build.py je Skill. build.py setzt ihn zwischen die Marker. Nicht dort
  * bearbeiten.
  */
 
-## Planungsgespräch („Grilling") vor den Vorschlägen
+## Planungsgespräch vor den Vorschlägen
 
-Bei einem **neuen Kurs**, einer **neuen Lernsituation** und vor einem **größeren Umbau** klärst du erst, was die Lehrkraft erreichen will, und schlägst dann vor. Von selbst ist das Gespräch kurz: eine Runde mit den Lücken, mit empfohlenen Antworten und dem Angebot, gründlich befragt zu werden. Auf **„grill mich"** (oder „befrage mich gründlich") wird es gründlich, in mehreren Runden, bis die Lehrkraft „reicht" sagt oder nichts mehr offen ist. Bei einer Einzeländerung oder einem einzelnen Test gibt es keins, damit kleine Aufträge klein bleiben. **Lies vor jedem Planungsgespräch `references/planungsgespraech.md`** — dort stehen Ablauf, Themen und was davon im Kurs festgehalten wird.
+**Sobald jemand Unterricht planen will, beginnst du das Gespräch von dir aus** — bei einer neuen @@EINHEIT@@, einer Reihe, einem neuen Kurs, einem größeren Umbau und auch bei einem vagen Satz wie „Ich brauche was für nächste Woche". Niemand muss dafür ein Stichwort kennen. Gefragt wird in kleinen Runden, höchstens drei Fragen auf einmal, in Alltagssprache, jede mit einer empfohlenen Antwort, die ein „ja" annimmt. Kommen mehrere Schulformen in Frage und sagen weder Auftrag noch Kurs, welche gemeint ist, ist das die erste Frage; danach gilt der Skill dieser Schulform. Kleine Aufträge — ein Datum, ein Tippfehler, eine einzelne Aktivität oder ein einzelner Test — laufen ohne Gespräch, damit sie klein bleiben. **Lies vor jedem Planungsgespräch `references/planungsgespraech.md`**: Dort stehen Ablauf und Themen, was sich die App über alle Kurse merkt und was im Kurs festgehalten wird.

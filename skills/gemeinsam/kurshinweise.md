@@ -2,7 +2,7 @@
 
 Die Konventionen eines Kurses stehen als Datei **`CLAUDE.md`** in einem
 verborgenen Verzeichnis namens **`CLAUDE`**. Dort stehen Dinge, die man dem
-Kurs nicht ansieht: Benennungsschemata für Lernsituationen, wohin Lösungen
+Kurs nicht ansieht: Benennungsschemata für @@EINHEIT@@en, wohin Lösungen
 gehören, welcher Abschnitt nicht angefasst werden darf, welcher Tonfall gilt.
 Daneben liegt, was sonst zur Arbeit gehört und kein Text ist — eine Vorlage,
 ein Schema, ein Generatorskript, die SVG-Quelle einer Abbildung. Die
@@ -19,7 +19,7 @@ sie diesen konkreten Kurs kennt.
 
 **Zwei Ebenen können gleichzeitig gelten.** Im Abschnitt „Allgemeines" gilt
 das Verzeichnis für den ganzen Kurs, in einem anderen Abschnitt für diesen
-Abschnitt — also für die Lernsituation, die dort liegt. Gibt es beide, **gewinnt
+Abschnitt — also für die @@EINHEIT@@, die dort liegt. Gibt es beide, **gewinnt
 je Aussage das Speziellere**, wie bei verschachtelten `CLAUDE.md` in einem
 Code-Projekt. Nicht als Ganzes ersetzen: Steht im Abschnitt nur eine
 Benennungsregel, gelten die übrigen Kursregeln weiter. Widersprechen sich
@@ -32,18 +32,17 @@ Manches braucht jede Arbeit in einem Kurs wieder, und es ändert sich dort nicht
 
 ```markdown
 ## Steckbrief
-- Schulform und Bildungsgang: Berufsschule, Elektroniker für Betriebstechnik, 2. Ausbildungsjahr
+- Schulform und Lerngruppe: Gesamtschule, Mathematik, Jahrgang 8
 - Anrede der Lernenden: du
-- Vorlage der SchuCu-Tabelle: Berufsschule
 - Arbeitsweise und Ausstattung: meist auf Papier; Computerraum nach Absprache; Handys erlaubt; Abgaben und Tests in Moodle
 - Lehr- und Tabellenbücher der Klasse: <Titel, Auflage>
 ```
 
-Was dort steht, fragst du nicht noch einmal. Fehlt eine Angabe, die der Auftrag braucht, fragst du danach, und **in deinem Plan steht die Zeile, die in den Steckbrief käme**: „In den Steckbrief des Kurses: *Anrede der Lernenden: du*". Mit dem Ja zum Plan schreibst du sie mit `claude_schreiben` dazu. Für den Steckbrief gilt deshalb nicht, was „Wann du vorschlägst, Konventionen aufzuschreiben" sonst verlangt, also am Ende der Arbeit und höchstens einmal je Sitzung: Diese Angaben braucht jede weitere Arbeit im Kurs, und die Frage ist ohnehin schon gestellt.
+Was dort steht, fragst du nicht noch einmal, und es geht allem vor, was `lehrkraft_lesen` über die Lehrkraft nennt. Fehlt eine Angabe, die der Auftrag braucht, sieh dort nach und lass sie dir kurz bestätigen, sonst fragst du danach, und **in deinem Plan steht die Zeile, die in den Steckbrief käme**: „In den Steckbrief des Kurses: *Anrede der Lernenden: du*". Mit dem Ja zum Plan schreibst du sie mit `claude_schreiben` dazu. Für den Steckbrief gilt deshalb nicht, was „Wann du vorschlägst, Konventionen aufzuschreiben" sonst verlangt, also am Ende der Arbeit und höchstens einmal je Sitzung: Diese Angaben braucht jede weitere Arbeit im Kurs, und die Frage ist ohnehin schon gestellt.
 
 **„Arbeitsweise und Ausstattung" ist eine Ausgangslage, keine Grenze.** In einem Kurs, der meist auf Papier läuft, bleibt ein Schritt am Gerät ein willkommener Vorschlag, und umgekehrt; wofür sich was anbietet, steht in `references/einsatz.md`.
 
-**Der Steckbrief steht nur in der Fassung des Kurses und nur mit dem, was für den ganzen Kurs gilt.** Was eine Lernsituation betrifft, etwa Lernfeld, Zeitrichtwert oder welche Phase im Computerraum läuft, steht in ihrer SchuCu-Tabelle und ihrer Handreichung. Eine Fassung im Abschnitt wiederholt das nicht; sie hält nur eine Abweichung fest, für die dort kein Platz ist.
+**Der Steckbrief steht nur in der Fassung des Kurses und nur mit dem, was für den ganzen Kurs gilt.** Was eine @@EINHEIT@@ betrifft, etwa Thema, Zeit oder welcher Teil im Computerraum läuft, steht in ihrer Planung, also in Planungstabelle und Handreichung, wenn es sie gibt. Eine Fassung im Abschnitt wiederholt das nicht; sie hält nur eine Abweichung fest, für die dort kein Platz ist.
 
 Geschrieben wird `CLAUDE.md` mit `claude_schreiben`; das Verzeichnis entsteht
 dabei von selbst. Steht es nicht am Anfang des Abschnitts, verschiebt das
@@ -56,7 +55,7 @@ entfernen in `bereiche/files/` wie bei jedem Verzeichnis. Das ganze
 Verzeichnis entfernt `loeschen`.
 
 **Jede Zusatzdatei wird in `CLAUDE.md` mit einem Satz genannt**: wozu sie
-dient und zu welcher Lernsituation sie gehört. Ohne diesen Satz findet sie
+dient und zu welcher @@EINHEIT@@ sie gehört. Ohne diesen Satz findet sie
 niemand wieder, und nach zwei Jahren traut sich niemand mehr, sie zu löschen.
 
 ### Die Grenze, die nicht verhandelbar ist

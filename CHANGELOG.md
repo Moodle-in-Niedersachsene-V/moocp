@@ -14,6 +14,7 @@
 - Unterricht planen: Mit Ihrer Zustimmung merkt sich moocp auf Ihrem Rechner Ihre Fächer, Bildungsgänge, Arbeitsweise und Operatorenlisten. In den Einstellungen können Sie alles ansehen, ändern und löschen.
 - Aufgaben und Testfragen: Die KI fragt nach der aktuellen Operatorenliste Ihres Fachs und hält sich an deren Zuordnung zu den Anforderungsbereichen, statt eine eigene zu verwenden. Nach dem Update „KI-Werkzeuge einrichten“ bestätigen.
 - Lernsituationen: Grundlage ist jetzt die niedersächsische Leitlinie SchuCu-BBS 2024; die SchuCu-Tabelle bleibt unverändert.
+- Lernsituationen: Jeder Vorschlag sagt vorher, wie viele Blätter entstehen. Die Prüfung nennt Angaben, die Sie noch ergänzen müssen, und falsch umgerechnete Zeiten.
 - Lernsituationen: Ein Entwurf kann eine Kialo-Diskussion als Übergabe vorsehen; bei der Übertragung legen Sie sie an der passenden Stelle in Moodle an. Die Prüfung meldet Fehler in geplanten Mootimeter-Seiten und Verteilungsthemen jetzt vor der Übertragung. Nach dem Update „KI-Werkzeuge einrichten“ bestätigen.
 - Notizen: Gemeinsame Notizboards anlegen und ihre statischen Einstellungen ändern; Beiträge und Stimmen bleiben in Moodle.
 - Kialo: Die KI führt Sie beim Anlegen einer Kialo-Diskussion, mit Link zum Formular in Moodle und danach zur Diskussion. Anlegen und Auswählen bleibt bei Ihnen; Umbenennen, Sichtbarkeit, Verschieben und Löschen übernimmt die KI.

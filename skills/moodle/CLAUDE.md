@@ -3,6 +3,12 @@
 Entwicklungsnotizen; nicht Teil des Pakets. Allgemeines zur Pflege der
 Skills: [../CLAUDE.md](../CLAUDE.md).
 
+Dieser Skill ist für jede Schulform immer installiert. Was nur an einer
+Schulform gilt (Begriffe wie Lernsituation und Lernfeld, SchuCu-Tabelle),
+steht im Skill dieser Schulform; hier bleibt, was alle brauchen, in allgemeinen
+Worten. Zwei Bezeichner der App heißen trotzdem nach der Lernsituation: die
+Datei `lernsituation.json` eines Entwurfs und die Klasse `lernsituation`.
+
 ## Einen weiteren Aktivitätstyp aufnehmen
 
 Anlegbar ist ein Typ erst, wenn sein Formular gemessen ist: im Testkurs

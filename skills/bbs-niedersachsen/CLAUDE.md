@@ -18,7 +18,7 @@ Fixture für `test/lernsituation_pruefung_test.dart` – wer das Beispiel
 
 - **Kein erfundener curricularer Bezug.** Der Rahmenlehrplan ist je Beruf,
   Schulform und Fach ein anderer; der Skill hat ihn nicht. Was nicht geliefert
-  wird, steht als „vom Nutzer zu ergänzen" in der SchuCu-Tabelle – eine
+  wird, steht als „von der Lehrkraft zu ergänzen" in der SchuCu-Tabelle – eine
   erfundene Lernfeldnummer wird abgeschrieben und fällt erst in der Konferenz
   auf.
 - **Die Anrede wird nie angenommen**; sie wechselt zwischen
@@ -58,7 +58,7 @@ Fixture für `test/lernsituation_pruefung_test.dart` – wer das Beispiel
   ist keine Lernsituation erkennbar, erklärt er, woran man das sieht und was
   aus dem Vorhandenen werden kann. Gelesen wird über den Skill `moodle`,
   geschrieben nichts.
-- **Lernsituation = Kursabschnitt, und Moodle ist maßgeblich** (Gleichanteil `bruecke.md`, in beide Richtungen; [E17](../../docs/adr/0017-moodle-ist-massgeblich.md), Festlegung des Nutzers). Der Entwurf lebt nur im Arbeitsordner, bis er im Kurs steht; danach liest und ändert jeder in Moodle. Darum gehört der Ort im Kurs schon in den Plan von Schritt 2: Ausarbeitung, Prüfung und Übertragung laufen in einem Zug, weil der Arbeitsordner ein Beenden der App nicht übersteht.
+- **Lernsituation = Kursabschnitt, und Moodle ist maßgeblich** (allgemein im Gleichanteil `bruecke.md`, SchuCu-Seite, Handlungssituation und Phasen dahinter im SKILL.md, in beide Richtungen; [E17](../../docs/adr/0017-moodle-ist-massgeblich.md), Festlegung des Nutzers). Der Entwurf lebt nur im Arbeitsordner, bis er im Kurs steht; danach liest und ändert jeder in Moodle. Darum gehört der Ort im Kurs schon in den Plan von Schritt 2: Ausarbeitung, Prüfung und Übertragung laufen in einem Zug, weil der Arbeitsordner ein Beenden der App nicht übersteht.
 - **Blätter werden schwarz-weiß kopiert.** Der Hausstil für Zeichnungen
   verlangt ohnehin, dass Farbe nie allein trägt – hier ist das Alltag.
 

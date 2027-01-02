@@ -17,13 +17,13 @@ In einem Kurs, der meist am Gerät läuft, gehört manches trotzdem auf Papier: 
 
 Am Gerät trägt besser, was alle sehen und vergleichen sollen, Üben mit sofortiger Rückmeldung und so vielen Versuchen, wie jemand braucht, Recherche, Simulation und Video, und Abgaben, die die Lehrkraft gesammelt an einer Stelle findet. Auf Papier trägt besser, was mit der Hand entsteht, Arbeit ohne Ablenkung und alles, was ohne Netz und Akku gehen muss.
 
-Ein Wechsel kostet etwas, und das gehört in den Plan: Raum buchen, Geräte holen und anmelden (hat jeder einen Moodle-Zugang auf dem Handy?), WLAN, Zeit für den Raumwechsel. In einer Lernsituation steht er im Ablaufplan als eigene Zeit und in Handreichung und SchuCu-Tabelle unter „Lernumgebung". Die Blätter bleiben druckbar, auch in einem Kurs, der am Gerät arbeitet; dafür sorgen die HTML-Regeln (`references/html.md`). Eine Aktivität, die es nur am Gerät gibt (Board, Kanban, Wiki, Test), braucht dagegen einen Satz in der Handreichung, was ohne Geräte geschieht, wenn das an dieser Schule eine Rolle spielt.
+Ein Wechsel kostet etwas, und das gehört in den Plan: Raum buchen, Geräte holen und anmelden (hat jeder einen Moodle-Zugang auf dem Handy?), WLAN, Zeit für den Raumwechsel. Gibt es einen Ablaufplan, steht er dort als eigene Zeit, und die Handreichung nennt unter „Lernumgebung", was er braucht. Die Blätter bleiben druckbar, auch in einem Kurs, der am Gerät arbeitet; dafür sorgen die HTML-Regeln (`references/html.md`). Eine Aktivität, die es nur am Gerät gibt (Board, Kanban, Wiki, Test), braucht dagegen einen Satz in der Handreichung, was ohne Geräte geschieht, wenn das an dieser Schule eine Rolle spielt.
 
 ## Anregungen nach Zweck
 
 | Zweck | am Gerät bietet sich an | auf Papier |
 |---|---|---|
-| Einstieg, Problem erfassen | Textfeld mit der Handlungssituation; Board „Was wissen wir, was fehlt?" | Situation vorlesen, Fragen an der Tafel sammeln |
+| Einstieg, Problem erfassen | Textfeld mit der Situation oder Frage, um die es geht; Board „Was wissen wir, was fehlt?" | Situation vorlesen, Fragen an der Tafel sammeln |
 | Vorwissen aktivieren, Diagnose | kurzer Test ohne Bewertung (Skill `moodle-fragen`); Board | Blitzlicht, Kartenabfrage |
 | Informieren | Textseite als Infoblatt, Buch bei langem Stoff, Link, Video, Recherche; ein interaktives Element zum Ausprobieren | Infoblatt, Lehrbuch, Tabellenbuch |
 | Begriffe gemeinsam klären | Wiki als Begriffssammlung der Klasse | Plakat, Glossar im Heft |
@@ -38,13 +38,13 @@ Ein Wechsel kostet etwas, und das gehört in den Plan: Raum buchen, Geräte hole
 | Erreichtes sichtbar machen | Kursbadge je Meilenstein, etwa je Abschnittstest | Stempel auf dem Laufzettel; die Lehrkraft verleiht den Badge von Hand |
 | Leistung feststellen | Aufgabe mit Bewertungsraster; Test (Skill `moodle-fragen`) | Klassenarbeit, Produktbewertung |
 
-Die Tabelle zeigt die naheliegenden Wege. Bessere findest du oft, wenn du von der Handlungssituation ausgehst: Was täte eine Fachkraft im Betrieb an dieser Stelle, und womit? Ein Team plant mit einem Kanban-Board, dokumentiert in einem Wiki und sammelt Ideen an einer Pinnwand. Dann ist die Aktivität nicht nur Abwechslung, sondern Teil der Handlung.
+Die Tabelle zeigt die naheliegenden Wege. Bessere findest du oft, wenn du vom Anlass der Lernsituation ausgehst: Wer täte so etwas außerhalb der Schule, und womit? Ein Team plant mit einem Kanban-Board, dokumentiert in einem Wiki und sammelt Ideen an einer Pinnwand. Dann ist die Aktivität nicht nur Abwechslung, sondern Teil der Handlung.
 
 ## Die Aktivitäten
 
 ### Textfeld (`label`)
 
-**Bewährt für** alles, was ohne Klick auf der Kursseite stehen soll: die Handlungssituation, einen Hinweis zur Abgabe, eine Zwischenüberschrift, die einen Abschnitt gliedert. **Denkbar auch** als kurzer Auftrag zwischen zwei Aktivitäten („Lies zuerst …, dann …"). **Grenzen:** Mehr als ein paar Absätze machen die Kursseite unübersichtlich; dann eine Textseite. **Papier und Gerät:** Ein Textfeld wird nicht einzeln gedruckt; was ausgeteilt wird, gehört auf eine Textseite.
+**Bewährt für** alles, was ohne Klick auf der Kursseite stehen soll: die Situation oder Frage, mit der alles beginnt, einen Hinweis zur Abgabe, eine Zwischenüberschrift, die einen Abschnitt gliedert. **Denkbar auch** als kurzer Auftrag zwischen zwei Aktivitäten („Lies zuerst …, dann …"). **Grenzen:** Mehr als ein paar Absätze machen die Kursseite unübersichtlich; dann eine Textseite. **Papier und Gerät:** Ein Textfeld wird nicht einzeln gedruckt; was ausgeteilt wird, gehört auf eine Textseite.
 
 ### Textseite (`page`)
 
@@ -56,7 +56,7 @@ Die Tabelle zeigt die naheliegenden Wege. Bessere findest du oft, wenn du von de
 
 ### Aufgabe (`assign`)
 
-**Bewährt für** alles, was abgegeben wird: das Handlungsprodukt, ein ausgefülltes Arbeitsblatt, eine Planung. Online-Text für Antworten, die getippt werden; Dateiabgabe für Dokumente, Tabellen, Programmdateien und für Fotos von Papier, so dass eine Zeichnung von Hand trotzdem in Moodle ankommt. **Denkbar auch** als Auftrag mit Frist ganz ohne Abgabe: Moodle zeigt dann, bis wann etwas fertig sein soll. **Grenzen:** Was abgegeben wird, sind Personendaten; die App liest es nie, die Lehrkraft bewertet in Moodle. **Im Plan:** Abgabetypen, Frist und ob ein Bewertungsraster dazugehört.
+**Bewährt für** alles, was abgegeben wird: das fertige Produkt, ein ausgefülltes Arbeitsblatt, eine Planung. Online-Text für Antworten, die getippt werden; Dateiabgabe für Dokumente, Tabellen, Programmdateien und für Fotos von Papier, so dass eine Zeichnung von Hand trotzdem in Moodle ankommt. **Denkbar auch** als Auftrag mit Frist ganz ohne Abgabe: Moodle zeigt dann, bis wann etwas fertig sein soll. **Grenzen:** Was abgegeben wird, sind Personendaten; die App liest es nie, die Lehrkraft bewertet in Moodle. **Im Plan:** Abgabetypen, Frist und ob ein Bewertungsraster dazugehört.
 
 ### Bewertungsraster einer Aufgabe
 
@@ -200,7 +200,7 @@ reine Papierarbeit genügt ein gemeinsames Blatt.
 
 ### Kanban-Board (`kanban`)
 
-**Bewährt für** Arbeit in Paketen: eine Projektphase, in der Gruppen Aufgaben verteilen, ziehen und abschließen. Die Lehrkraft legt Vorlagenkarten an, die Lernenden ziehen sie. Im Betrieb ist das eine verbreitete Arbeitsweise; wer sie in der Schule übt, übt sie für den Beruf. **Denkbar auch** als Fahrplan einer Lernsituation, an dem die Klasse sieht, was erledigt ist. **Grenzen:** Die App arbeitet nur am gemeinsamen Kursboard, ohne Ersteller und Zuweisung; Termine, Farben und Zuweisungen bleiben der Oberfläche. Ob Lernende sehen, wer eine Karte angelegt hat, steuert `showauthors`. **Papier und Gerät:** Auf Papier sind es Spalten an der Tafel mit Haftnotizen; das Board lohnt, wenn über mehrere Stunden geplant wird.
+**Bewährt für** Arbeit in Paketen: eine Projektphase, in der Gruppen Aufgaben verteilen, ziehen und abschließen. Die Lehrkraft legt Vorlagenkarten an, die Lernenden ziehen sie. Außerhalb der Schule arbeiten viele Teams so; wer es hier übt, übt es für später. **Denkbar auch** als Fahrplan einer Lernsituation, an dem die Klasse sieht, was erledigt ist. **Grenzen:** Die App arbeitet nur am gemeinsamen Kursboard, ohne Ersteller und Zuweisung; Termine, Farben und Zuweisungen bleiben der Oberfläche. Ob Lernende sehen, wer eine Karte angelegt hat, steuert `showauthors`. **Papier und Gerät:** Auf Papier sind es Spalten an der Tafel mit Haftnotizen; das Board lohnt, wenn über mehrere Stunden geplant wird.
 
 ### Unterkurs (`subcourse`)
 

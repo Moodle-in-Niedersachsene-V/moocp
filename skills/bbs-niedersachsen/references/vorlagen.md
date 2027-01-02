@@ -180,7 +180,7 @@ Nichts als die SchuCu-Tabelle: der Inhalt von `references/schucu-berufsschule.ht
 </tbody>
 </table>
 <h3>Leistungsfeststellung und -bewertung</h3>
-<p><Was bewertet wird (Handlungsprodukt, Präsentation, Test, Arbeitsverhalten), mit welcher Gewichtung fachlich zu personal, nach welchen Kriterien — mit Verweis auf das Blatt, auf dem die Lernenden sie sehen —, wann. Nach den Grundsätzen der Schule; was der Skill nicht kennt: „vom Nutzer zu ergänzen".></p>
+<p><Was bewertet wird (Handlungsprodukt, Präsentation, Test, Arbeitsverhalten), mit welcher Gewichtung fachlich zu personal, nach welchen Kriterien — mit Verweis auf das Blatt, auf dem die Lernenden sie sehen —, wann. Nach den Grundsätzen der Schule; was der Skill nicht kennt: „von der Lehrkraft zu ergänzen".></p>
 <h3>Phasen der vollständigen Handlung</h3>
 <p><Welche Phasen enthalten sind und wo der Schwerpunkt liegt; welche fehlt und warum — der didaktisch-methodische Kommentar.></p>
 <h3>Checkliste</h3>
@@ -208,8 +208,9 @@ Nichts als die SchuCu-Tabelle: der Inhalt von `references/schucu-berufsschule.ht
 
 Dazu, was die Vorlage nur andeutet:
 
-- **Ablaufplan:** Die Summenzeile ist Pflicht; `lernsituation_pruefen` vergleicht sie mit dem Zeitrichtwert und rechnet die Zeilen nach. Material sind die Kennungen der Blätter („Arbeitsblatt 1", „Hilfe zu Arbeitsblatt 1") und die Namen weiterer Aktivitäten in Anführungszeichen („Unsere VLAN-Aufteilung"), durch Komma getrennt, oder „—".
+- **Ablaufplan:** Die Summenzeile ist Pflicht; `lernsituation_pruefen` rechnet die Zeilen nach und vergleicht die Summe mit dem Zeitrichtwert (bis 10 % Abweichung ein Hinweis, darüber ein Befund). Material sind die Kennungen der Blätter („Arbeitsblatt 1", „Hilfe zu Arbeitsblatt 1") und die Namen weiterer Aktivitäten in Anführungszeichen („Unsere VLAN-Aufteilung"), durch Komma getrennt, oder „—".
 - **Die Schritte im Einzelnen:** je Zeile des Ablaufplans ein `<h4>Schritt n: …</h4>` mit seiner Liste. Keine Zeile ohne Schritt.
+- **Checkliste:** alle Fragen der Vorlage; `lernsituation_pruefen` nennt die fehlenden.
 - **Materialübersicht:** erste Spalte der Name des Blatts oder der weiteren Aktivität, genau wie er in `lernsituation.json` steht — in Moodle heißt die Aktivität so, und der Eintrag wird ein Link mit diesem Text. Zeichnungen und interaktive Elemente stehen nicht darin: Sie gehören zu ihrem Blatt und kommen mit ihm.
 - **Quellen und fremde Inhalte:** Kommen fremde Inhalte vor, endet die Handreichung mit `<h3>Quellen und fremde Inhalte</h3>` und einer Tabelle „Wo verwendet · Was · Herkunft · Lizenz · Angabe" (unten). Die Lehrkraft sieht so auf einen Blick, was sie verteilt.
 
@@ -248,9 +249,9 @@ Die Anforderungen stammen aus der niedersächsischen Leitlinie SchuCu-BBS 2024 (
 | Zelle | Inhalt | ausführlich | Vorlage |
 |---|---|---|---|
 | **Titel** | aussagefähig, kurz, prägnant, beschreibt die Handlung: „Firmennetz in VLANs trennen" | Name des Abschnitts | beide |
-| **gepl. Zeitrichtwert** | `<n> UStd (<n·45> min)` — aus dem erwarteten Arbeitsaufwand, Bezug sind die Zeitrichtwerte des Ordnungsmittels. `lernsituation_pruefen` liest den Wert. | Handreichung: Summenzeile des Ablaufplans | beide |
-| **Autor\*(en)** | Name der Lehrkraft — nie erfinden; fehlt er: „vom Nutzer zu ergänzen" | — nur hier | beide |
-| **Curricularer Bezug** | Vorgaben aus dem Ordnungsmittel — Rahmenlehrplan mit Lernfeld, Rahmenrichtlinie mit Lerngebiet, Modul, Qualifizierungsbaustein, im Beruflichen Gymnasium das Kerncurriculum —, wörtlich oder mit Fundstelle; fehlt er: „vom Nutzer zu ergänzen" | — nur hier | beide |
+| **gepl. Zeitrichtwert** | `<n> UStd (<n·45> min)` — aus dem erwarteten Arbeitsaufwand, Bezug sind die Zeitrichtwerte des Ordnungsmittels. `lernsituation_pruefen` liest den Wert, auch mit Komma („4,5 UStd"), und meldet Minuten, die nicht n·45 sind. | Handreichung: Summenzeile des Ablaufplans | beide |
+| **Autor\*(en)** | Name der Lehrkraft — nie erfinden; fehlt er: „von der Lehrkraft zu ergänzen" | — nur hier | beide |
+| **Curricularer Bezug** | Vorgaben aus dem Ordnungsmittel — Rahmenlehrplan mit Lernfeld, Rahmenrichtlinie mit Lerngebiet, Modul, Qualifizierungsbaustein, im Beruflichen Gymnasium das Kerncurriculum, die Rahmenrichtlinien oder der Lehrplan des Fachs, je nach Fach —, wörtlich oder mit Fundstelle; fehlt er: „von der Lehrkraft zu ergänzen" | — nur hier | beide |
 | **Handlungssituation** | die **Kurzfassung**, zwei bis drei Sätze für Kolleginnen und Kollegen; mit dem Rahmen (Modellunternehmen, Einrichtung, Fall). Dieselbe steht als Beschreibung des Abschnitts. | Handreichung: erster Schritt; für die Lernenden auf dem ersten Arbeitsblatt oder im Textfeld „Handlungssituation" | beide |
 | **Handlungsergebnis / Handlungsprodukte** | was am Ende vorliegt und wem es gezeigt wird — auch Nicht-Greifbares: Stellungnahme, Beratungsgespräch, Pro-und-Kontra-Diskussion | Handreichung: Ziele der Schritte; der Auftrag auf dem Arbeitsblatt | beide |
 | **personale Kompetenzen** | Sozialkompetenz und Selbstständigkeit, als beobachtbare Handlung formuliert, `<ul><li>` | Handreichung: Ziele der Schritte | beide |
@@ -258,23 +259,23 @@ Die Anforderungen stammen aus der niedersächsischen Leitlinie SchuCu-BBS 2024 (
 | **fachliche Kompetenz** | beides in einer Liste, `<ul><li>` | Handreichung: Ziele der Schritte | Berufl. Gymnasium |
 | **Vereinbarungen zur Umsetzung** | Verknüpfung mit anderen Lernfeldern, Fächern, Praxis und Lernortkooperation, Distanzunterricht, wenn er vorkommt, dann `<br>` und der didaktisch-methodische Kommentar: Schwerpunkt, welche Phasen, warum | Handreichung: „Vorwissen, Anschluss und Anrede", „Phasen der vollständigen Handlung" | Berufsschule |
 | **Lernumgebung** | welcher Schritt auf Papier, welcher am Gerät; Raum, Geräte, Software mit Version, Netz ja/nein | Handreichung: „Lernumgebung" | Berufsschule |
-| **Leistungsfeststellung und -bewertung** | Gewichtung personale/fachliche Kompetenzen, Kriterien, Format, Zeitpunkt — nach den Grundsätzen der Leistungsbewertung der Schule, die der Skill nicht kennt: nicht erfinden, sondern fragen oder „vom Nutzer zu ergänzen" | Handreichung: „Leistungsfeststellung und -bewertung" | Berufsschule |
+| **Leistungsfeststellung und -bewertung** | Gewichtung personale/fachliche Kompetenzen, Kriterien, Format, Zeitpunkt — nach den Grundsätzen der Leistungsbewertung der Schule, die der Skill nicht kennt: nicht erfinden, sondern fragen oder „von der Lehrkraft zu ergänzen" | Handreichung: „Leistungsfeststellung und -bewertung" | Berufsschule |
 | **Abgedeckte Kompetenzbereiche** | **nur die abgedeckten** Buchstaben, durch Leerzeichen getrennt: `A C` | — nur hier | Berufl. Gymnasium |
 
 ### Nur im Beruflichen Gymnasium: Lehrplan und Kompetenzbereiche
 
 Die Vorlage hat zwei Stellen, die vom **Fach** abhängen:
 
-- **Unter „Curricularer Bezug"** steht klein der Verweis auf den Lehrplan bzw. das Kerncurriculum des Fachs: Linktext = sein Titel, Adresse ausgeschrieben im `href`. Ist er nicht bekannt, steht im `<span>` statt des Links „Lehrplan vom Nutzer zu ergänzen".
-- **Unter der Tabelle** steht in `<p style="font-size: 8pt;">` die Legende: **alle** Kompetenzbereiche des Kerncurriculums mit Buchstaben. In der Tabellenzelle darüber bleiben nur die abgedeckten stehen. `lernsituation_pruefen` prüft, dass jeder Buchstabe in der Zelle in der Legende vorkommt.
+- **Unter „Curricularer Bezug"** steht klein der Verweis auf das Dokument, das für das Fach gilt: Nicht jedes Fach am Beruflichen Gymnasium hat ein „Kerncurriculum", manche haben Rahmenrichtlinien oder einen Lehrplan. Linktext = sein Titel, wie er auf dem Dokument steht, Adresse ausgeschrieben im `href`. Ist es nicht bekannt, steht im `<span>` statt des Links „Lehrplan von der Lehrkraft zu ergänzen".
+- **Unter der Tabelle** steht in `<p style="font-size: 8pt;">` die Legende: **alle** Kompetenzbereiche dieses Dokuments mit Buchstaben. In der Tabellenzelle darüber bleiben nur die abgedeckten stehen. `lernsituation_pruefen` prüft, dass jeder Buchstabe in der Zelle in der Legende vorkommt.
 
-Beides kommt aus dem Kerncurriculum des Fachs — **nie erfinden**. Liefert die Lehrkraft es nicht, fragst du in Schritt 1 danach. Bekannt ist:
+Beides kommt aus diesem Dokument — **nie erfinden**. Liefert die Lehrkraft es nicht, fragst du in Schritt 1 danach. Bekannt ist:
 
-| Fach | Lehrplan (Linktext und Adresse) | Legende |
+| Fach | Dokument (Linktext und Adresse) | Legende |
 |---|---|---|
-| Informatik | „Lehrplan berufliche Informatik" — `https://bildungsportal-niedersachsen.de/index.php?eID=dumpFile&amp;t=f&amp;f=12491&amp;token=e4b30f8cbc2433cb9cd08302a10e9a966f5a3719` | `A: Kommunizieren, argumentieren und kooperieren; B: Algorithmisieren und implementieren<br>C: Strukturieren, modellieren und darstellen, D: Analysieren, bewerten und testen` |
+| Informatik | „Rahmenrichtlinien für das Profilfach Berufliche Informatik" (Stand 02/2022) — `https://bildungsportal-niedersachsen.de/index.php?eID=dumpFile&amp;t=f&amp;f=12491&amp;token=e4b30f8cbc2433cb9cd08302a10e9a966f5a3719` | `A: Kommunizieren, argumentieren und kooperieren; B: Algorithmisieren und implementieren<br>C: Strukturieren, modellieren und darstellen, D: Analysieren, bewerten und testen` |
 
-Ein weiteres Fach kommt in diese Tabelle, sobald die Lehrkraft Lehrplan und Kompetenzbereiche geliefert hat.
+Ein weiteres Fach kommt in diese Tabelle, sobald die Lehrkraft Dokument und Kompetenzbereiche geliefert hat.
 
 ## `handlungssituation/` — Handlungssituation (optional)
 

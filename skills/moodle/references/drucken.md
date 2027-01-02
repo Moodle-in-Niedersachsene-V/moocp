@@ -38,7 +38,7 @@ Drei Dinge gehören dazu:
 
 Eine breite Zeichnung gehört als Bild oder eingebettete SVG in die Seite; beides verkleinert die Druckaufbereitung so, dass es auf ein Blatt passt. Eine eingebettete SVG lässt sich nicht teilen, nur verkleinern. Ein **Absatz** oder eine **Tabellenzeile**, die höher ist als ein Blatt, wird dagegen getrennt statt verkleinert — quer ist dafür nur knapp halb so viel Höhe da wie hochkant, es kommen also schneller Trennstellen. Lange Absätze und textreiche Tabellenzellen gehören deshalb erst recht nicht auf eine Querformatseite.
 
-Setz den Marker, wenn eine Seite im Wesentlichen aus einer breiten Zeichnung besteht — ein Netzplan, ein Grundriss, ein Organigramm. Für Text und für Zeichnungen, die ungefähr quadratisch sind, bleibt es hochkant: Sonst steht ein Blatt der Lernsituation anders herum als alle übrigen. Tut der Marker nichts, ist die Version der Druckaufbereitung auf der Instanz zu alt (`status` nennt sie); dann schadet er auch nicht, er bleibt ein leeres, unsichtbares `div`.
+Setz den Marker, wenn eine Seite im Wesentlichen aus einer breiten Zeichnung besteht — ein Netzplan, ein Grundriss, ein Organigramm. Für Text und für Zeichnungen, die ungefähr quadratisch sind, bleibt es hochkant: Sonst steht ein Blatt anders herum als alle übrigen. Tut der Marker nichts, ist die Version der Druckaufbereitung auf der Instanz zu alt (`status` nennt sie); dann schadet er auch nicht, er bleibt ein leeres, unsichtbares `div`.
 
 ## Platz zum Ausfüllen: das Karofeld
 

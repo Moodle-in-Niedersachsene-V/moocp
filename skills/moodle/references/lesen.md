@@ -29,7 +29,7 @@ Abschnitt 4 [id 1547] „Kachel 4"
   15449 quiz „ZZ Probetest" [verborgen]
   15438 subsection „Phase 1"
       Abschnitt 7 [id 4768] „Phase 1" (Unterabschnitt)
-        15439 label „Handlungssituation …"
+        15439 label „Einstieg …"
 ```
 
 - **Die Nummer** ist die Position, **die id** in eckigen Klammern das, was die

@@ -14,7 +14,7 @@ die Lehrkraft, die App zu starten bzw. sich darin anzumelden, und warte.
 
 Dieser Skill deckt die **Fragen-Seite** von Moodle ab. Für Kursstruktur,
 Abschnitte, Textfelder, Aufgaben und Verzeichnisse ist der Skill **`moodle`**
-zuständig. Wenn ein Auftrag beides berührt („lege eine Lernsituation mit einem
+zuständig. Wenn ein Auftrag beides berührt („lege eine Unterrichtseinheit mit einem
 Abschlusstest an"), nimm für den Abschnitt den anderen Skill und für den Test
 diesen. Ein **Live-Quiz** (Mootimeter, Mentimeter) richtet der Skill `moodle`
 ein; bei „Quiz" ohne nähere Angabe nennst du beides.
@@ -180,7 +180,7 @@ dar als geplant — ein Typ geht nicht, eine Kategorie fehlt, ein „leerer" Tex
 ist nicht leer — halt an und sag es. Der Plan gilt nicht für das, was er nicht
 kannte.
 
-**Was keinen Plan braucht:** Lesen in dem, woran ihr gerade arbeitet — der Lernsituation, dem Abschnitt, der Seite, dem Test, den der Nutzer genannt hat. Was darüber hinausgeht, liest du erst nach einer Rückfrage, auch wenn der Auftrag „im Kurs" oder „überall" sagt. Und eine einzelne Änderung, die der Nutzer vollständig vorgibt („ändere den Titel in ‚Reihenschaltung'") — da ist der Auftrag schon der Plan.
+**Was keinen Plan braucht:** Lesen in dem, woran ihr gerade arbeitet — der Unterrichtseinheit, dem Abschnitt, der Seite, dem Test, den der Nutzer genannt hat. Was darüber hinausgeht, liest du erst nach einer Rückfrage, auch wenn der Auftrag „im Kurs" oder „überall" sagt. Und eine einzelne Änderung, die der Nutzer vollständig vorgibt („ändere den Titel in ‚Reihenschaltung'") — da ist der Auftrag schon der Plan.
 
 **Was der Plan nicht ersetzt:** die eigene Bestätigung vor Ändern, Löschen,
 Verschieben und Sichtbarkeit in Moodle. Die holt die App in ihrem Fenster ein
@@ -188,7 +188,7 @@ Verschieben und Sichtbarkeit in Moodle. Die holt die App in ihrem Fenster ein
 Sag dem Nutzer vorher, dass eine Freigabe kommt und worauf er achten soll;
 ein Ja im Chat ersetzt sie nicht.
 
-Was du gerade selbst verborgen oder in einem verborgenen Abschnitt angelegt hast, ist dabei noch nichts Bestehendes: Es zu füllen oder zu ändern, solange es oder sein Abschnitt verborgen ist — die Spalten eines neuen Boards, die Fragen eines neuen Tests, die Links zwischen den Blättern einer neuen Lernsituation —, gehört zum Anlegen und fragt wie dieses erst bei „alle". Kopien zählen nicht dazu; bei ihnen zeigt die Freigabe, was sich gegenüber dem Original ändert.
+Was du gerade selbst verborgen oder in einem verborgenen Abschnitt angelegt hast, ist dabei noch nichts Bestehendes: Es zu füllen oder zu ändern, solange es oder sein Abschnitt verborgen ist — die Spalten eines neuen Boards, die Fragen eines neuen Tests, die Links zwischen den Blättern einer neuen Unterrichtseinheit —, gehört zum Anlegen und fragt wie dieses erst bei „alle". Kopien zählen nicht dazu; bei ihnen zeigt die Freigabe, was sich gegenüber dem Original ändert.
 
 **Wie viele Bestätigungen kommen, stellt die Lehrkraft in der App ein**, und `status` nennt die Stufe. Sieh dort nach, bevor du Freigaben ankündigst: Bei „alle" kommt eine vor jedem Schreibvorgang, auch vor verborgen Angelegtem, Kopien und importierten Fragen — dann gehört in den Plan, wie viele Fenster das werden (eines je Werkzeugaufruf; was ein Aufruf zusammen erledigt, bündelt die App). Bei „keine" entfallen Schreibfreigaben; Bildschirmfotos, das Löschen von Fragen, von Fragensammlungen und von Kursbadges und das Ersetzen eines Kursinhalts beim Wiederherstellen brauchen weiterhin eine Entscheidung in der App. Kündige nur die tatsächlich erforderlichen Dialoge an, und sag nach der Arbeit, was geschrieben wurde, statt auf eine Bestätigung zu verweisen. Die Stufe gehört allein der Lehrkraft: Schlag nie vor, sie zu senken, auch nicht, wenn viele Freigaben anstehen. Beim Plan ändert sie nichts — der kommt immer.
 <!-- >>> gemeinsam/plan.md -->
@@ -207,9 +207,9 @@ Moodle entscheidet je Kurs und je Aktivität, welche Textfilter wirken. `kurs_fi
 <!-- <<< gemeinsam/ueberarbeiten.md - von build.py erzeugt, hier nicht bearbeiten -->
 ## Bestehendes überarbeiten: direkt oder an einer Kopie
 
-Soll etwas Bestehendes überarbeitet werden — ein Arbeitsblatt, eine Aktivität, ein Abschnitt oder eine ganze Lernsituation, ein Test —, steht **ganz vorn im Plan die Frage: direkt oder an einer Kopie?** Direkt heißt: Das Original wird geändert, der alte Stand ist danach weg. An einer Kopie heißt: Das Original bleibt unberührt stehen, bis das Neue fertig ist, und die Lehrkraft entscheidet danach, was mit ihm geschieht.
+Soll etwas Bestehendes überarbeitet werden — ein Arbeitsblatt, eine Aktivität, ein Abschnitt oder eine ganze Unterrichtseinheit, ein Test —, steht **ganz vorn im Plan die Frage: direkt oder an einer Kopie?** Direkt heißt: Das Original wird geändert, der alte Stand ist danach weg. An einer Kopie heißt: Das Original bleibt unberührt stehen, bis das Neue fertig ist, und die Lehrkraft entscheidet danach, was mit ihm geschieht.
 
-Die Frage kommt mit Empfehlung und Grund. **Kopie** bei größeren Umgestaltungen — neue Gliederung, neue Aufteilung, mehrere Blätter, eine neue Handlungssituation — und bei einem Test, für den es schon Versuche gibt: Das Alte bleibt benutzbar, solange am Neuen gearbeitet wird, und beides lässt sich nebeneinander ansehen. **Direkt** bei kleinen, umgrenzten Änderungen, bei denen eine Kopie nur Aufräumarbeit hinterließe. Nicht gefragt wird nur, wenn der Nutzer es im Auftrag schon gesagt hat („mach eine Kopie", „ändere direkt") oder die Änderung vollständig vorgibt („ändere den Titel in ‚Reihenschaltung'").
+Die Frage kommt mit Empfehlung und Grund. **Kopie** bei größeren Umgestaltungen — neue Gliederung, neue Aufteilung, mehrere Blätter, eine andere Ausgangssituation — und bei einem Test, für den es schon Versuche gibt: Das Alte bleibt benutzbar, solange am Neuen gearbeitet wird, und beides lässt sich nebeneinander ansehen. **Direkt** bei kleinen, umgrenzten Änderungen, bei denen eine Kopie nur Aufräumarbeit hinterließe. Nicht gefragt wird nur, wenn der Nutzer es im Auftrag schon gesagt hat („mach eine Kopie", „ändere direkt") oder die Änderung vollständig vorgibt („ändere den Titel in ‚Reihenschaltung'").
 
 ### Kopie oder neu: je Objekt, mit einer Frage
 
@@ -228,7 +228,7 @@ Das Original ist in dieser Arbeit **Vorlage**: Es wird gelesen, aber nicht geän
 
 Das Original wird sehr wahrscheinlich früher oder später gelöscht. Das Neue enthält deshalb **nichts, das auf das Original verweist** — es muss auch dann noch stimmen, wenn das Alte weg ist:
 
-- **Keine Quellenangabe auf das alte Material** („nach Arbeitsblatt 3 der alten Lernsituation", „Quelle: eigener Kurs"). Es ist ein Werk der Lehrkraft, und eigene Werke brauchen keine Angabe.
+- **Keine Quellenangabe auf das alte Material** („nach Arbeitsblatt 3 der alten Unterrichtseinheit", „Quelle: eigener Kurs"). Es ist ein Werk der Lehrkraft, und eigene Werke brauchen keine Angabe.
 - **Keine Änderungsvermerke** — „überarbeitet", „neu:", „geändert gegenüber …", „ersetzt Aufgabe 4", „wie bisher". Für die Lernenden gibt es kein Vorher, und für die Lehrkraft veraltet der Vermerk mit dem Löschen des Originals.
 - **Keine Links auf das Original.** Ein Verweis im Neuen zeigt auf das Gegenstück im Neuen. Moodle stellt das beim Duplizieren nicht um, auch nicht innerhalb eines ganzen duplizierten Abschnitts (gemessen): Verlinkt Seite A die Seite B, zeigt die Kopie von A weiter auf das Original von B. Nach dem Duplizieren eines Abschnitts stellt `links_setzen(kurs, abschnitt_id)` an der Kopie jeden Link um, dessen Text Kennung oder Name einer Aktivität der Kopie ist („Infoblatt 1"), mit einer Freigabe für alle Seiten. Übrig bleiben Links mit anderem Text: `duplizieren` nennt die Paare Original → Kopie, und `aktivitaet_lesen` zeigt unter „Verweise" das Ziel jedes Links mit cmid; jeden, der noch auf eine cmid des Originals zeigt, stellst du auf ihr Gegenstück um. Das gehört in die Änderung, die an der Seite ohnehin ansteht; die übrigen Seiten gehen zusammen mit `aendern_mehrere` durch eine Freigabe. Im Plan steht, wie viele Seiten das betrifft.
 
@@ -236,7 +236,7 @@ Fremde Inhalte, die aus dem Original übernommen werden — ein Bild von Commons
 
 Was sich gegenüber dem Original geändert hat, gehört in die Meldung am Ende, in den Chat: Dort braucht die Lehrkraft es, um das Neue zu prüfen. Im Material selbst hat es keinen Leser.
 
-Entsteht das Neue zuerst als Entwurf (Skill `bbs-niedersachsen`), gilt „Das Neue steht allein" schon für den Entwurf, und die Frage direkt oder Kopie beantwortet der Plan für den Schritt nach Moodle.
+Entsteht das Neue zuerst als Entwurf im Arbeitsordner, gilt „Das Neue steht allein" schon für den Entwurf, und die Frage direkt oder Kopie beantwortet der Plan für den Schritt nach Moodle.
 <!-- >>> gemeinsam/ueberarbeiten.md -->
 
 <!-- <<< gemeinsam/luecken.md - von build.py erzeugt, hier nicht bearbeiten -->
@@ -394,13 +394,13 @@ eindeutige Wahl da ist.
 
 ### Der Arbeitsbereich: beim Genannten bleiben
 
-Innerhalb des Kurses gibt es eine zweite, engere Ebene: den **Arbeitsbereich**. Das ist, was der Nutzer zuletzt genannt hat — ein Abschnitt (in einem Kurs, der nach Lernsituationen gegliedert ist, also eine Lernsituation), eine Seite, eine Aktivität, ein Test, eine Fragensammlung. Er gilt wie der Kurs, bis der Nutzer etwas anderes nennt. Darin liest du ohne Rückfrage; darüber hinaus liest du nichts ohne sein Ja, auch nicht „nur zum Nachsehen".
+Innerhalb des Kurses gibt es eine zweite, engere Ebene: den **Arbeitsbereich**. Das ist, was der Nutzer zuletzt genannt hat — ein Abschnitt (in einem Kurs, der nach Unterrichtseinheiten gegliedert ist, also eine Unterrichtseinheit), eine Seite, eine Aktivität, ein Test, eine Fragensammlung. Er gilt wie der Kurs, bis der Nutzer etwas anderes nennt. Darin liest du ohne Rückfrage; darüber hinaus liest du nichts ohne sein Ja, auch nicht „nur zum Nachsehen".
 
-Zum Arbeitsbereich gehört, was er verwendet: die Fragensammlung seines Tests, das Ziel eines Links (um den Linktext zu prüfen), das Informationsblatt, auf das ein Arbeitsblatt verweist. Ist er eine einzelne Seite oder Aktivität, liest du ihren Abschnitt mit, denn eine Seite einer Lernsituation steht nie allein: Wer Arbeitsblatt 3 ändert, muss wissen, was Infoblatt 3 sagt, sonst passen Begriffe und Nummern nicht mehr zusammen. Geschrieben wird trotzdem nur am Genannten; muss Mitbetroffenes mitgeändert werden, etwa die Lösung zum Blatt, steht es im Plan. Ohne Rückfrage bleiben außerdem `kurs_uebersicht`, `kurs_hinweise` und `kurs_filter` erlaubt — sie zeigen Gliederung, Konventionen und Textfilter des Kurses, nicht die Inhalte anderer Abschnitte — und was der Nutzer selbst als Vorlage genannt hat, etwa den alten Abschnitt, aus dem eine Lernsituation neu entsteht. Den liest du, schreibst aber nicht hinein, solange er es nicht ausdrücklich sagt.
+Zum Arbeitsbereich gehört, was er verwendet: die Fragensammlung seines Tests, das Ziel eines Links (um den Linktext zu prüfen), das Informationsblatt, auf das ein Arbeitsblatt verweist. Ist er eine einzelne Seite oder Aktivität, liest du ihren Abschnitt mit, denn eine Seite einer Unterrichtseinheit steht nie allein: Wer Arbeitsblatt 3 ändert, muss wissen, was Infoblatt 3 sagt, sonst passen Begriffe und Nummern nicht mehr zusammen. Geschrieben wird trotzdem nur am Genannten; muss Mitbetroffenes mitgeändert werden, etwa die Lösung zum Blatt, steht es im Plan. Ohne Rückfrage bleiben außerdem `kurs_uebersicht`, `kurs_hinweise` und `kurs_filter` erlaubt — sie zeigen Gliederung, Konventionen und Textfilter des Kurses, nicht die Inhalte anderer Abschnitte — und was der Nutzer selbst als Vorlage genannt hat, etwa den alten Abschnitt, aus dem eine Unterrichtseinheit neu entsteht. Den liest du, schreibst aber nicht hinein, solange er es nicht ausdrücklich sagt.
 
-**Wörter wie „im Kurs", „überall" oder „im Kursinhalt" erweitern den Arbeitsbereich nicht.** Lehrkräfte sagen „im Kurs", wenn sie „in dem, woran wir gerade arbeiten" meinen. Die wörtliche, weiteste Lesart ist die teure: Sie kostet Dutzende Abrufe, füllt den Plan mit Fremdem, und aus einem Fund in einer anderen Lernsituation wird schnell ein Änderungsvorschlag für etwas, an dem gerade niemand arbeitet. Könnte ein Auftrag über den Arbeitsbereich hinausreichen, arbeite darin und frag nach dem Rest in einem Satz, mit Namen: „Der Begriff steht in der Lernsituation an sechs Stellen, alle im Plan. Soll ich auch in den Abschnitten 5–11 (SPS …) suchen?" Die Frage steht vorn im Plan, nicht als Angebot an seinem Ende, wo sie überlesen wird. Ohne Ja liest du dort nichts und schlägst dort nichts vor.
+**Wörter wie „im Kurs", „überall" oder „im Kursinhalt" erweitern den Arbeitsbereich nicht.** Lehrkräfte sagen „im Kurs", wenn sie „in dem, woran wir gerade arbeiten" meinen. Die wörtliche, weiteste Lesart ist die teure: Sie kostet Dutzende Abrufe, füllt den Plan mit Fremdem, und aus einem Fund in einer anderen Unterrichtseinheit wird schnell ein Änderungsvorschlag für etwas, an dem gerade niemand arbeitet. Könnte ein Auftrag über den Arbeitsbereich hinausreichen, arbeite darin und frag nach dem Rest in einem Satz, mit Namen: „Der Begriff steht in der Unterrichtseinheit an sechs Stellen, alle im Plan. Soll ich auch in den Abschnitten 5–11 (SPS …) suchen?" Die Frage steht vorn im Plan, nicht als Angebot an seinem Ende, wo sie überlesen wird. Ohne Ja liest du dort nichts und schlägst dort nichts vor.
 
-Erweitern kann nur der Nutzer, und zwar ausdrücklich: „schau im ganzen Kurs", „auch in den anderen Lernsituationen". Das gilt für den Auftrag, zu dem er es sagt; danach arbeitest du wieder im Arbeitsbereich.
+Erweitern kann nur der Nutzer, und zwar ausdrücklich: „schau im ganzen Kurs", „auch in den anderen Unterrichtseinheiten". Das gilt für den Auftrag, zu dem er es sagt; danach arbeitest du wieder im Arbeitsbereich.
 <!-- >>> gemeinsam/aktueller-kurs.md -->
 
 <!-- <<< gemeinsam/kurshinweise.md - von build.py erzeugt, hier nicht bearbeiten -->
@@ -408,7 +408,7 @@ Erweitern kann nur der Nutzer, und zwar ausdrücklich: „schau im ganzen Kurs",
 
 Die Konventionen eines Kurses stehen als Datei **`CLAUDE.md`** in einem
 verborgenen Verzeichnis namens **`CLAUDE`**. Dort stehen Dinge, die man dem
-Kurs nicht ansieht: Benennungsschemata für Lernsituationen, wohin Lösungen
+Kurs nicht ansieht: Benennungsschemata für Unterrichtseinheiten, wohin Lösungen
 gehören, welcher Abschnitt nicht angefasst werden darf, welcher Tonfall gilt.
 Daneben liegt, was sonst zur Arbeit gehört und kein Text ist — eine Vorlage,
 ein Schema, ein Generatorskript, die SVG-Quelle einer Abbildung. Die
@@ -425,7 +425,7 @@ sie diesen konkreten Kurs kennt.
 
 **Zwei Ebenen können gleichzeitig gelten.** Im Abschnitt „Allgemeines" gilt
 das Verzeichnis für den ganzen Kurs, in einem anderen Abschnitt für diesen
-Abschnitt — also für die Lernsituation, die dort liegt. Gibt es beide, **gewinnt
+Abschnitt — also für die Unterrichtseinheit, die dort liegt. Gibt es beide, **gewinnt
 je Aussage das Speziellere**, wie bei verschachtelten `CLAUDE.md` in einem
 Code-Projekt. Nicht als Ganzes ersetzen: Steht im Abschnitt nur eine
 Benennungsregel, gelten die übrigen Kursregeln weiter. Widersprechen sich
@@ -438,18 +438,17 @@ Manches braucht jede Arbeit in einem Kurs wieder, und es ändert sich dort nicht
 
 ```markdown
 ## Steckbrief
-- Schulform und Bildungsgang: Berufsschule, Elektroniker für Betriebstechnik, 2. Ausbildungsjahr
+- Schulform und Lerngruppe: Gesamtschule, Mathematik, Jahrgang 8
 - Anrede der Lernenden: du
-- Vorlage der SchuCu-Tabelle: Berufsschule
 - Arbeitsweise und Ausstattung: meist auf Papier; Computerraum nach Absprache; Handys erlaubt; Abgaben und Tests in Moodle
 - Lehr- und Tabellenbücher der Klasse: <Titel, Auflage>
 ```
 
-Was dort steht, fragst du nicht noch einmal. Fehlt eine Angabe, die der Auftrag braucht, fragst du danach, und **in deinem Plan steht die Zeile, die in den Steckbrief käme**: „In den Steckbrief des Kurses: *Anrede der Lernenden: du*". Mit dem Ja zum Plan schreibst du sie mit `claude_schreiben` dazu. Für den Steckbrief gilt deshalb nicht, was „Wann du vorschlägst, Konventionen aufzuschreiben" sonst verlangt, also am Ende der Arbeit und höchstens einmal je Sitzung: Diese Angaben braucht jede weitere Arbeit im Kurs, und die Frage ist ohnehin schon gestellt.
+Was dort steht, fragst du nicht noch einmal, und es geht allem vor, was `lehrkraft_lesen` über die Lehrkraft nennt. Fehlt eine Angabe, die der Auftrag braucht, sieh dort nach und lass sie dir kurz bestätigen, sonst fragst du danach, und **in deinem Plan steht die Zeile, die in den Steckbrief käme**: „In den Steckbrief des Kurses: *Anrede der Lernenden: du*". Mit dem Ja zum Plan schreibst du sie mit `claude_schreiben` dazu. Für den Steckbrief gilt deshalb nicht, was „Wann du vorschlägst, Konventionen aufzuschreiben" sonst verlangt, also am Ende der Arbeit und höchstens einmal je Sitzung: Diese Angaben braucht jede weitere Arbeit im Kurs, und die Frage ist ohnehin schon gestellt.
 
 **„Arbeitsweise und Ausstattung" ist eine Ausgangslage, keine Grenze.** In einem Kurs, der meist auf Papier läuft, bleibt ein Schritt am Gerät ein willkommener Vorschlag, und umgekehrt; wofür sich was anbietet, steht in `references/einsatz.md`.
 
-**Der Steckbrief steht nur in der Fassung des Kurses und nur mit dem, was für den ganzen Kurs gilt.** Was eine Lernsituation betrifft, etwa Lernfeld, Zeitrichtwert oder welche Phase im Computerraum läuft, steht in ihrer SchuCu-Tabelle und ihrer Handreichung. Eine Fassung im Abschnitt wiederholt das nicht; sie hält nur eine Abweichung fest, für die dort kein Platz ist.
+**Der Steckbrief steht nur in der Fassung des Kurses und nur mit dem, was für den ganzen Kurs gilt.** Was eine Unterrichtseinheit betrifft, etwa Thema, Zeit oder welcher Teil im Computerraum läuft, steht in ihrer Planung, also in Planungstabelle und Handreichung, wenn es sie gibt. Eine Fassung im Abschnitt wiederholt das nicht; sie hält nur eine Abweichung fest, für die dort kein Platz ist.
 
 Geschrieben wird `CLAUDE.md` mit `claude_schreiben`; das Verzeichnis entsteht
 dabei von selbst. Steht es nicht am Anfang des Abschnitts, verschiebt das
@@ -462,7 +461,7 @@ entfernen in `bereiche/files/` wie bei jedem Verzeichnis. Das ganze
 Verzeichnis entfernt `loeschen`.
 
 **Jede Zusatzdatei wird in `CLAUDE.md` mit einem Satz genannt**: wozu sie
-dient und zu welcher Lernsituation sie gehört. Ohne diesen Satz findet sie
+dient und zu welcher Unterrichtseinheit sie gehört. Ohne diesen Satz findet sie
 niemand wieder, und nach zwei Jahren traut sich niemand mehr, sie zu löschen.
 
 ### Die Grenze, die nicht verhandelbar ist
@@ -577,7 +576,7 @@ Zwei verschiedene Dinge — und das kleinere ist nie der Ersatz für das größe
 
 „Erstelle eine Fragensammlung dafür" ist also ein Auftrag für eine neue Aktivität. Still das Kleinere zu tun und „angelegt" zu melden, ist falsch: Der Nutzer glaubt dann, er habe eine eigene Sammlung, und sucht sie später vergeblich in der Liste seiner Fragensammlungen.
 
-Weil eine Sammlung eine Aktivität ist, gehört ihr **Name** in den Plan — den Abschnitt wählst du nicht: Moodle legt jede Sammlung im allgemeinen Abschnitt ab, einerlei welche `abschnitt_id` du mitgibst (verlangt wird sie trotzdem, weil jede andere Aktivität sie braucht). **Als Gliederung schlägst du eine eigene Sammlung je Lernsituation oder Thema vor**, mit Kategorien darin, wo sie etwas tragen — je Teilthema, damit Zufallsfragen gezielt ziehen, und Übungsfragen getrennt von denen für die Leistungsfeststellung, damit die Klassenarbeit nicht aus der Übung bekannt ist. Die Sammlung, die Moodle für den ganzen Kurs angelegt hat, bleibt unberührt, solange die Lehrkraft nichts anderes sagt. Sieh vorher mit `fragensammlungen(kurs)` nach: Gibt es schon eine Sammlung für das Thema, kommen die Fragen dorthin. Begründung und Einzelheiten: `references/sammlungen.md`.
+Weil eine Sammlung eine Aktivität ist, gehört ihr **Name** in den Plan — den Abschnitt wählst du nicht: Moodle legt jede Sammlung im allgemeinen Abschnitt ab, einerlei welche `abschnitt_id` du mitgibst (verlangt wird sie trotzdem, weil jede andere Aktivität sie braucht). **Als Gliederung schlägst du eine eigene Sammlung je Thema oder Unterrichtseinheit vor**, mit Kategorien darin, wo sie etwas tragen — je Teilthema, damit Zufallsfragen gezielt ziehen, und Übungsfragen getrennt von denen für die Leistungsfeststellung, damit die Klassenarbeit nicht aus der Übung bekannt ist. Die Sammlung, die Moodle für den ganzen Kurs angelegt hat, bleibt unberührt, solange die Lehrkraft nichts anderes sagt. Sieh vorher mit `fragensammlungen(kurs)` nach: Gibt es schon eine Sammlung für das Thema, kommen die Fragen dorthin. Begründung und Einzelheiten: `references/sammlungen.md`.
 
 Zwei Eigenheiten, die du kennen musst: Eine Sammlung steht **nicht** in `kurs_uebersicht`, nur in `fragensammlungen`. Und **verbergen, verschieben und duplizieren gehen bei ihr nicht** — löschen schon, mit `loeschen(kurs, cmid, name)`, nach Freigabe auf jeder Stufe und mit allem, was darin liegt (Fragen vorher als XML gesichert, in Tests benutzte verborgene Fragen nie darin, Moodle behält sie in einer geteilten Fragensammlung; Einzelheiten im Abschnitt „Fragen löschen“ oben).
 
@@ -793,7 +792,13 @@ Plan neben der Frage:
 | **III** | Weiterdenken | begründen, bewerten, übertragen, einen Fehler finden | „Die LED leuchtet schwach, obwohl der Widerstand stimmt. Woran kann das liegen, und wie findest du es heraus?" |
 
 <!-- <<< gemeinsam/operatoren.md - von build.py erzeugt, hier nicht bearbeiten -->
-**Operatoren kommen aus der Liste der Lehrkraft, nie von dir.** Welcher Operator („nennen", „erläutern", „beurteilen") zu welchem Anforderungsbereich gehört, legt für viele Fächer eine amtliche Operatorenliste fest. Sie ist je Fach und Bundesland verschieden, ändert sich und ist verbindlich; deshalb steht hier keine. Sobald du Aufgaben oder Fragen mit Operatoren formulierst oder ihren Anforderungsbereich bestimmst, fragst du danach, zusammen mit den übrigen Fragen zum Auftrag: „Gibt es für Ihr Fach eine Operatorenliste? Dann geben Sie mir bitte die aktuelle Fassung, als Datei, Link oder Text." Liegt sie in dieser Sitzung für dieses Fach schon vor, fragst du nicht noch einmal.
+**Operatoren kommen aus der Liste der Lehrkraft, nie von dir.** Welcher Operator („nennen", „erläutern", „beurteilen") zu welchem Anforderungsbereich gehört, legt für viele Fächer eine amtliche Operatorenliste fest. Sie ist je Fach und Bundesland verschieden, ändert sich und ist verbindlich; deshalb steht hier keine. Sobald du Aufgaben oder Fragen mit Operatoren formulierst oder ihren Anforderungsbereich bestimmst, brauchst du sie:
+
+1. **Erst nachsehen.** `lehrkraft_lesen` nennt die gemerkten Listen mit Fach, Schulform, Quelle und Stand. Passt eine, fragst du kurz: „Ich habe Ihre Operatorenliste für Deutsch am Gymnasium, Stand 2026. Gilt sie noch?" Nach dem Ja holst du mit Fach und Schulform ihren Text. Gilt sie nicht mehr, bittest du um die neue, und die ersetzt die alte.
+2. **Sonst fragen**, zusammen mit den übrigen Fragen zum Auftrag: „Gibt es für Ihr Fach eine Operatorenliste? Dann geben Sie mir bitte die aktuelle Fassung, als Datei, Link oder Text."
+3. **Eine neue zu merken bietest du an:** „Soll ich mir die Liste merken, damit Sie sie nicht noch einmal heraussuchen müssen?" Nach dem Ja schreibt `lehrkraft_merken` sie mit Fach, Schulform, Quelle und Stand; was du davon nicht weißt, fragst du. Das geht nur, wenn `lehrkraft_lesen` als Stand der Zustimmung „ja" nennt. Steht dort „ungefragt", fragst du stattdessen einmal, mit diesem Wortlaut, und hältst Ja oder Nein mit `lehrkraft_merken` fest: „Soll ich mir für die nächsten Planungen merken, was bei Ihnen meist gleich bleibt: Ihre Fächer, Bildungsgänge oder Berufe, wie Sie meistens arbeiten und Operatorenlisten, die Sie mir geben? Gespeichert wird das nur auf diesem Rechner, ohne Namen und ohne Angaben über Ihre Klassen. Das KI-Werkzeug bekommt es beim Planen zu lesen. In den Einstellungen von moocp können Sie Ihre Antwort jederzeit ändern und alles ansehen und löschen." Im Planungsgespräch kommt diese Frage erst an dessen Ende. Steht dort „nein", bietest du nichts an.
+
+Liegt die Liste in dieser Sitzung für dieses Fach schon vor, fragst du nicht noch einmal.
 
 - **Mit Liste** hältst du dich genau an sie: nur ihre Operatoren, in ihrer Bedeutung, mit ihrem Anforderungsbereich, auch wenn du anders zuordnen würdest. Nennt sie für einen Operator mehrere Bereiche, entscheidet die Aufgabe, und der Plan sagt, warum. Im Plan steht, nach welcher Liste und welchem Stand du arbeitest.
 - **Ohne Liste**, weil es keine gibt oder die Lehrkraft ohne sie arbeiten will, schätzt du den Anforderungsbereich aus dem, was die Aufgabe verlangt, und nennst ihn im Plan eine Schätzung. Du behauptest nie, ein Operator gehöre amtlich zu einem Bereich, und rekonstruierst keine Liste aus dem Gedächtnis.
@@ -1067,23 +1072,23 @@ Situation**, nicht den Schaltplan aus dem Kurs.
 <!-- <<< gemeinsam/html-kurz.md - von build.py erzeugt, hier nicht bearbeiten -->
 ## HTML schreiben
 
-Alles, was in Moodle steht, ist HTML: Textseite, Textfeld, Aufgabe, Buchkapitel, Beschreibung, Fragetext und Feedback — und die Blätter einer Lernsituation schon im Entwurf. Überall gelten dieselben Regeln. Die ausführliche Fassung mit Gründen, Beispielen und allen gemessenen Klassen steht in **`references/html.md`**; lies sie, sobald du mehr brauchst als Absätze und Listen — Tabellen mit eigenen Linien, Kästen, Bilder, Formeln, Platz zum Ausfüllen.
+Alles, was in Moodle steht, ist HTML: Textseite, Textfeld, Aufgabe, Buchkapitel, Beschreibung, Fragetext und Feedback — auch schon im Entwurf. Überall gelten dieselben Regeln. Die ausführliche Fassung mit Gründen, Beispielen und allen gemessenen Klassen steht in **`references/html.md`**; lies sie, sobald du mehr brauchst als Absätze und Listen — Tabellen mit eigenen Linien, Kästen, Bilder, Formeln, Platz zum Ausfüllen.
 
 **Bedeutung, nicht Aussehen** („What you see is what you mean"). Das HTML sagt, was etwas ist — Überschrift, Merksatz, Tabelle —; wie es aussieht, bestimmen die Stylesheets der Instanz, am Bildschirm wie im Druck.
 
-- **Keine `style`-Attribute.** Zwei Ausnahmen: die SchuCu-Tabelle einer Lernsituation, die Zeichen für Zeichen nach ihrer Vorlage übernommen wird, und Rahmenlinien an Tabellenelementen, wo die Linie die Aussage trägt — nur Stärke und Art, keine Farbe, und erst, wenn die Randklassen nicht reichen.
+- **Keine `style`-Attribute.** Zwei Ausnahmen: eine Tabelle mit `class="lernsituation"`, die Zeichen für Zeichen so bleibt, wie ihre Vorlage sie vorgibt, auch wenn du die Seite änderst, und Rahmenlinien an Tabellenelementen, wo die Linie die Aussage trägt — nur Stärke und Art, keine Farbe, und erst, wenn die Randklassen nicht reichen.
 - **Überschriften beginnen bei `<h3>`.** `<h1>` und `<h2>` sind Moodle vorbehalten: `h1` trägt den Namen der Aktivität, `h2` gehört zur Seitenstruktur des Themes. Darunter `<h4>`, `<h5>`, ohne eine Ebene zu überspringen. Eine Überschrift ist ein echtes `<h*>`, kein fett gesetzter Absatz, und der Name der Aktivität steht nicht noch einmal oben im Inhalt.
 - **Blöcke auf oberster Ebene** — `<h3>`, `<p>`, `<ul>`, `<table>` nacheinander, ohne Hülle um den ganzen Inhalt.
 - **`<strong>` und `<em>`**, nie `<b>`, `<i>`, `<font>`, `<center>` und nie `<u>` (sieht aus wie ein Link). Echte Listen statt „1." im Absatz. Keine festen Breiten, keine `&nbsp;`-Ketten zum Einrücken, keine leeren Absätze als Abstand, keine Word-Reste (`class="Mso…"`), kein Markdown (`**`, `#`, `[…](…)`).
 - **Tabellen immer mit Klasse** (`table table-bordered`). **Kästen** mit `alert alert-info` (Hinweis, Merksatz), `alert-warning` (Achtung), `alert-danger` (Gefahr), `alert-success` (Beispiel). Farbe ist nie die einzige Aussage — ein Kasten sagt mit seinem ersten Wort, was er ist („**Achtung:**") —, und es gibt **höchstens zwei Kastenarten je Seite**. Klassen in der Bootstrap-5-Schreibweise (`ms-3`, `text-start`, `fw-bold`).
 - **Bilder** liegen als Datei in `dateien/` und stehen im Text als `<img src="@@PLUGINFILE@@/<name>" alt="…" class="img-fluid">` — nie mit einer `pluginfile.php`-Adresse, nie vom fremden Server. `alt` beschreibt, was zu sehen ist, nicht den Dateinamen.
-- **Links** sagen mit ihrem Text, wohin sie führen, nie „hier" oder „Link"; eine Adresse, die gedruckt zählt, steht ausgeschrieben, ganz und ohne Kurzlink; immer `https://`, nie `//`. Ein Link auf eine Aktivität im Kurs ist absolut, `<Instanzadresse aus status>/mod/<typ>/view.php?id=<cmid>` (die Zeile „Moodle:“ in `status`, ganz, samt `https://` und Unterordner), mit ihrem Namen als Text — innerhalb einer Lernsituation mit ihrer Kennung („Infoblatt 1"), und diese Links setzt die App mit `links_setzen`.
+- **Links** sagen mit ihrem Text, wohin sie führen, nie „hier" oder „Link"; eine Adresse, die gedruckt zählt, steht ausgeschrieben, ganz und ohne Kurzlink; immer `https://`, nie `//`. Ein Link auf eine Aktivität im Kurs ist absolut, `<Instanzadresse aus status>/mod/<typ>/view.php?id=<cmid>` (die Zeile „Moodle:“ in `status`, ganz, samt `https://` und Unterordner), mit ihrem Namen als Text — innerhalb einer Unterrichtseinheit mit ihrer Kennung („Infoblatt 1"), und diese Links setzt die App mit `links_setzen`.
 - **Formeln** in LaTeX, `\( … \)` im Text und `\[ … \]` abgesetzt — erst, wenn `kurs_filter(kurs)` „Formeln: JA" meldet. `<` als `&lt;`, `&` als `&amp;`, Dezimalkomma `2{,}5`. Ein rohes `<` zerstört die Formel; an solchen Formelfehlern bricht die App das Schreiben ab, auch an alten, und die Reparatur gehört in den Plan.
 - **Kein Code im Text:** kein `<script>`, keine `on…`-Attribute, kein `javascript:`, kein `srcdoc`. Code im Text liefe ohne Abschottung bei jedem Betrachter, auch bei der Lehrkraft; die App weist neuen ab. Interaktives kommt als Element in einen abgeschotteten Rahmen — in Kursinhalten, nicht in Fragen (Skill `moodle`, `references/elemente.md`). Eine Codeausnahme gibt es nur, wenn die Lehrkraft genau das ausdrücklich will (Skill `moodle`, `references/elemente.md`, „Codeausnahme“). Programmcode zum Lesen ist davon nicht betroffen: Er steht als `<pre class="language-…"><code>…</code></pre>` (`references/html.md`, „Code").
 - **Kein Kopf, kein Fuß, keine Seitenzahl, kein Feld für Name und Datum** im Inhalt: Moodle zeigt den Namen darüber, und beim Drucken setzt der Druck Kopf und Fuß.
 - **Umlaute bleiben Umlaute** — „Uebertragungsmedium" auf einem Blatt ist ein Mangel, kein Ausweg.
 
-Die meisten dieser Regeln prüft die App beim Lesen jeder Aktivität und nennt Verstöße unter „Befunde"; bei einer Lernsituation prüft sie `lernsituation_pruefen` schon am Entwurf.
+Die meisten dieser Regeln prüft die App beim Lesen jeder Aktivität und nennt Verstöße unter „Befunde".
 <!-- >>> gemeinsam/html-kurz.md -->
 
 ### Wo in Fragen kein HTML hingehört

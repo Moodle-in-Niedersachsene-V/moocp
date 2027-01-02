@@ -43,6 +43,10 @@ List<int> zip(Map<String, String> dateien) {
 Map<String, String> _ownAppImage(String file) =>
     {'APPIMAGE': file, 'APPDIR': p.dirname(Platform.resolvedExecutable)};
 
+/// The head of SKILL.md as every earlier version of moocp shipped it.
+const _legacySkillText = '---\nname: lernsituation\ndescription: "Handlungsorientierte Lernsituationen für '
+    'berufsbildende Schulen entwerfen und ausarbeiten, bis sie als Kursabschnitt in Moodle stehen."\n---\n';
+
 void main() {
   late String testBruecke;
 
@@ -756,14 +760,14 @@ void main() {
       expect(await a.eintragen(), isNull);
       skillInstallieren(paket, Directory(p.join(a.skillOrdner.path, 'moodle')));
 
-      var s = await einrichtungPruefen(umgebung: env(), skills: [paket], wahlSkills: appWahlSkills);
+      var s = await einrichtungPruefen(umgebung: env(), skills: [paket], selection: null);
       expect(s.werkzeuge.map((w) => w.werkzeug.id), ['antigravity']);
       expect(s.bereit, isTrue);
       expect(s.brauchtEtwas, isFalse);
 
       // Abgewählt: Eintrag und Skills sollen entfernt werden.
       s = await einrichtungPruefen(
-          umgebung: env(), skills: [paket], wahlSkills: appWahlSkills, abgewaehlt: {'antigravity'});
+          umgebung: env(), skills: [paket], selection: null, abgewaehlt: {'antigravity'});
       final ws = s.werkzeuge.single;
       expect(ws.gewaehlt, isFalse);
       expect(ws.entfernen, {'moodle'});
@@ -771,7 +775,7 @@ void main() {
       expect(await ws.werkzeug.austragen(), isNull);
       skillEntfernen(Directory(p.join(a.skillOrdner.path, 'moodle')));
       s = await einrichtungPruefen(
-          umgebung: env(), skills: [paket], wahlSkills: appWahlSkills, abgewaehlt: {'antigravity'});
+          umgebung: env(), skills: [paket], selection: null, abgewaehlt: {'antigravity'});
       expect(s.werkzeuge.single.brauchtEtwas, isFalse);
     });
   });
@@ -1019,7 +1023,7 @@ void main() {
     Future<Einrichtungsstand> pruefen({Set<String> abgewaehlt = const {}}) => einrichtungPruefen(
         umgebung: u,
         skills: [paket],
-        wahlSkills: appWahlSkills,
+        selection: null,
         abgewaehlt: abgewaehlt);
 
     test('Dialog nur, wenn etwas zu tun ist', () async {
@@ -1090,7 +1094,7 @@ void main() {
       claudeEintrag();
       skillInstallieren(paket, skills('.claude', 'moodle'));
       final plugin = SkillPaket('beispiel-hilfe', {'SKILL.md': utf8.encode('Hilfe')}, herkunft: SkillHerkunft.plugin);
-      final s = await einrichtungPruefen(umgebung: u, skills: [paket, plugin], wahlSkills: appWahlSkills);
+      final s = await einrichtungPruefen(umgebung: u, skills: [paket, plugin], selection: null);
       expect(s.bereit, isTrue);
       expect(s.brauchtEtwas, isTrue, reason: 'der Plugin-Skill steht noch zum Installieren an');
       expect(s.einrichtbar, isTrue);
@@ -1125,84 +1129,6 @@ void main() {
     });
   });
 
-  test('Wählbare Skills: nur gewählt installiert, abgewählt entfernt, Vorgabe aus dem Bestand', () async {
-    final heim = p.join(tmp.path, 'heim');
-    datei('heim/.claude.json', jsonEncode(eintrag()));
-    final u = testUmgebung({'USERPROFILE': heim, 'HOME': heim});
-    final claude = ClaudeCode(u);
-    final moodle = SkillPaket('moodle', {'SKILL.md': utf8.encode('Kurs')}, herkunft: SkillHerkunft.app);
-    final ls = SkillPaket('lernsituation', {'SKILL.md': utf8.encode('Lernsituation')}, herkunft: SkillHerkunft.app);
-    Directory ziel(String n) => Directory(p.join(claude.skillOrdner.path, n));
-    Future<Einrichtungsstand> pruefen(Set<String> gewaehlt) => einrichtungPruefen(
-        umgebung: u,
-        skills: [moodle, ls],
-        wahlSkills: appWahlSkills,
-        gewaehlt: gewaehlt);
-    Set<String> entfernen(Einrichtungsstand s) => s.werkzeuge.single.entfernen;
-
-    // Neu angefangen: nichts gewählt, lernsituation gehört nicht dazu.
-    expect(gewaehltVorgabe(u, appWahlSkills.keys), isEmpty);
-    skillInstallieren(moodle, ziel('moodle'));
-    var s = await pruefen(gewaehltVorgabe(u, appWahlSkills.keys));
-    expect(s.gewollt.map((x) => x.name), ['moodle']);
-    expect(s.brauchtEtwas, isFalse, reason: 'nicht gewählt und nicht installiert: nichts zu tun');
-
-    // Gewählt, aber nicht installiert.
-    s = await pruefen({'lernsituation'});
-    expect(s.brauchtEtwas, isTrue);
-    skillInstallieren(ls, ziel('lernsituation'));
-    expect((await pruefen({'lernsituation'})).brauchtEtwas, isFalse);
-
-    // Wer ihn schon hat und noch nichts gewählt hat, behält ihn.
-    expect(gewaehltVorgabe(u, appWahlSkills.keys), {'lernsituation'});
-
-    // Abgewählt: installiert, also entfernen.
-    s = await pruefen({});
-    expect(entfernen(s), {'lernsituation'});
-    expect(s.brauchtEtwas, isTrue);
-    expect(skillEntfernen(ziel('lernsituation')), isEmpty);
-    s = await pruefen({});
-    expect(entfernen(s), isEmpty);
-    expect(s.brauchtEtwas, isFalse);
-    expect(ziel('lernsituation').existsSync(), isFalse);
-  });
-
-  group('Wählbare Skills sind Daten der Einrichtung', () {
-    // lernsituation ist hier nicht wählbar, zusatz schon: Was wählbar ist, steht nicht in der Einrichtung.
-    final fest = SkillPaket('lernsituation', {'SKILL.md': utf8.encode('Lernsituation')}, herkunft: SkillHerkunft.app);
-    final zusatz = SkillPaket('zusatz', {'SKILL.md': utf8.encode('Zusatz')}, herkunft: SkillHerkunft.app);
-    const wahl = {'zusatz': 'Ein Zusatz, der nicht jeder braucht.'};
-    late EinrichtungsUmgebung u;
-    late CodexCli codex;
-    setUp(() {
-      final heim = p.join(tmp.path, 'heim');
-      u = testUmgebung({'USERPROFILE': heim, 'HOME': heim});
-      codex = CodexCli(u);
-    });
-
-    test('gewollt ist alles außer dem Wählbaren, das nicht gewählt ist; Abgewähltes wird entfernt', () async {
-      Future<Einrichtungsstand> pruefen(Set<String> gewaehlt) => einrichtungPruefen(
-          umgebung: u,
-            skills: [fest, zusatz],
-          wahlSkills: wahl,
-          gewaehlt: gewaehlt,
-          gefunden: [codex]);
-
-      var s = await pruefen({});
-      expect(s.wahlSkills, wahl);
-      expect(s.gewollt.map((x) => x.name), ['lernsituation']);
-      expect(s.werkzeuge.single.skills.map((x) => x.name), ['lernsituation']);
-
-      s = await pruefen({'zusatz'});
-      expect(s.gewollt.map((x) => x.name), ['lernsituation', 'zusatz']);
-      expect(s.werkzeuge.single.skills.map((x) => x.name), ['lernsituation', 'zusatz']);
-
-      skillInstallieren(zusatz, Directory(p.join(codex.skillOrdner.path, 'zusatz')));
-      s = await pruefen({});
-      expect(s.werkzeuge.single.entfernen, {'zusatz'});
-    });
-  });
-
   group('Entfernen beim Deinstallieren', () {
     const fremd = {'type': 'http', 'url': 'http://127.0.0.1:2/mcp'};
     late EinrichtungsUmgebung umgebung;
@@ -1228,6 +1154,7 @@ void main() {
       datei('cfg/skills/fremd/SKILL.md');
     });
 
+
     // Tut, was `claude mcp remove moodle` tut, und merkt sich den Aufruf.
     final aufrufe = <List<String>>[];
     Future<int> claudeAttrappe(String programm, List<String> argumente) async {
@@ -1249,7 +1176,7 @@ void main() {
 
     test('Eintrag über claude.exe, Skills der App gelöscht, fremde bleiben', () async {
       final exe = datei(claudeOrt).path;
-      final e = await einrichtungEntfernen(umgebung: umgebung, skills: ['moodle', 'lernsituation'], werkzeuge: werkzeuge());
+      final e = await einrichtungEntfernen(umgebung: umgebung, skills: ['moodle', 'bbs-niedersachsen'], werkzeuge: werkzeuge());
       expect(aufrufe, [
         [exe, 'mcp', 'remove', 'moodle', '--scope', 'user'],
       ]);
@@ -1257,6 +1184,14 @@ void main() {
       expect(Directory(p.join(tmp.path, 'cfg/skills/moodle')).existsSync(), isFalse);
       expect(Directory(p.join(tmp.path, 'cfg/skills/bbs-niedersachsen')).existsSync(), isFalse);
       expect(File(p.join(tmp.path, 'cfg/skills/fremd/SKILL.md')).existsSync(), isTrue);
+    });
+
+    test('also removes the renamed skill lernsituation of moocp, never a teacher\'s own folder of that name', () async {
+      datei('cfg/skills/lernsituation/SKILL.md', _legacySkillText);
+      datei('heim/.agents/skills/lernsituation/SKILL.md', '---\nname: lernsituation\ndescription: "Meine eigene."\n---');
+      await einrichtungEntfernen(umgebung: umgebung, skills: const [], werkzeuge: werkzeuge());
+      expect(Directory(p.join(tmp.path, 'cfg/skills/lernsituation')).existsSync(), isFalse);
+      expect(File(p.join(tmp.path, 'heim/.agents/skills/lernsituation/SKILL.md')).existsSync(), isTrue);
     });
 
     test('ohne claude.exe: Eintrag bleibt und wird gemeldet, Skills trotzdem weg', () async {

@@ -2,13 +2,20 @@
 //
 // Ein Plugin bringt seine Skills als Ordner `skills/<name>/` in seinem
 // Plugin-Ordner mit; welche es gibt, nennt die Beschreibungsdatei (`skills`
-// für die, die immer dabei sind, `wahlSkills` für die mit Haken). Die App liest
+// für die allgemeinen, `regionalSkills` für die eines Bundeslands und von
+// Schulformen, E53). Die App liest
 // sie von dort, ohne Code des Plugins auszuführen, und reicht sie der
 // Einrichtung als Pakete wie die eigenen (einrichtung.dart, SkillPaket):
 // Vergleich am Inhalt, Installieren und Entfernen je KI-Werkzeug.
 //
 // Die Regeln:
 //
+// - Ein allgemeiner Skill (`skills`, auch aus dem veralteten `optionalSkills`)
+//   ist immer dabei, ein regionaler nur, wenn Bundesland und Schulform der
+//   Lehrkraft passen. Ein nicht passender zählt, als nennte ihn das Plugin
+//   nicht: Er wird nicht gelesen, und ein früher installierter ist verwaist
+//   und wird wie ein solcher entfernt -- also nur dort, wo moocp ihn
+//   installiert hat, nie ein fremder Ordner.
 // - Angeboten werden nur die Skills von Plugins, denen die Lehrkraft für den
 //   jetzigen Stand zugestimmt hat und die in mindestens einem Instanzprofil
 //   eingeschaltet sind. In welchem, zählt nicht: Skills liegen je
@@ -78,7 +85,6 @@ typedef EntwicklungsSkills = ({String ordner, PluginBeschreibung beschreibung});
 class PluginSkills {
   const PluginSkills({
     this.pakete = const [],
-    this.wahlSkills = const {},
     this.namen = const {},
     this.fehler = const [],
     this.fehlerStand = const {},
@@ -87,10 +93,7 @@ class PluginSkills {
   /// Die lesbaren Pakete der zugestimmten Plugins.
   final List<SkillPaket> pakete;
 
-  /// Die wählbaren unter [pakete], mit dem Satz aus der Beschreibungsdatei.
-  final Map<String, String> wahlSkills;
-
-  /// Jeder Name, den ein zugestimmtes Plugin nennt, auch der eines Pakets,
+  /// Jeder Name, den ein zugestimmtes Plugin für diese Auswahl nennt, auch der eines Pakets,
   /// das sich nicht lesen lässt: Ein solcher Skill ist nicht verwaist, nur
   /// gerade nicht installierbar, und bleibt stehen, wie er ist.
   final Set<String> namen;
@@ -116,10 +119,10 @@ class PluginSkills {
 Future<PluginSkills> pluginSkillsLesen(
   Plugins? plugins, {
   required Set<String> appNamen,
+  required SchoolSelection? selection,
   EntwicklungsSkills? entwicklung,
 }) async {
   final pakete = <SkillPaket>[];
-  final wahl = <String, String>{};
   final namen = <String>{};
   final fehler = <String>[];
   final fehlerStand = <String>{};
@@ -133,7 +136,11 @@ Future<PluginSkills> pluginSkillsLesen(
     required String stand,
     Future<bool> Function()? unveraendert,
   }) async {
-    final alle = [...b.skills, ...b.wahlSkills.keys];
+    final alle = [
+      ...b.skills,
+      for (final r in b.regionalSkills)
+        if (r.region.matches(selection)) r.name,
+    ];
     if (alle.isEmpty) return;
     namen.addAll(alle);
     final eigene = <String>[];
@@ -145,8 +152,6 @@ Future<PluginSkills> pluginSkillsLesen(
       for (final name in alle) {
         try {
           pakete.add(pluginSkillLesen(pfad, name, kurzname: b.kurzname, appNamen: appNamen, plugin: anzeigename));
-          final text = b.wahlSkills[name];
-          if (text != null) wahl[name] = text;
         } on PluginFehler catch (x) {
           eigene.add(satz(x.grund));
         }
@@ -186,7 +191,7 @@ Future<PluginSkills> pluginSkillsLesen(
       stand: 'entwicklung:${b.kurzname}',
     );
   }
-  return PluginSkills(pakete: pakete, wahlSkills: wahl, namen: namen, fehler: fehler, fehlerStand: fehlerStand);
+  return PluginSkills(pakete: pakete, namen: namen, fehler: fehler, fehlerStand: fehlerStand);
 }
 
 /// Ob der Plugin-Ordner noch der Stand ist, dem zugestimmt wurde.

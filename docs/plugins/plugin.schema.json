@@ -51,7 +51,27 @@
       }
     },
     "skills": { "type": ["array", "null"], "uniqueItems": true, "items": { "type": "string", "minLength": 1 } },
+    "regionalSkills": {
+      "type": ["array", "null"],
+      "description": "Skills für ein Bundesland und dessen Schulformen; ein Name steht nur in einem der Felder skills, regionalSkills und optionalSkills",
+      "items": {
+        "type": "object",
+        "required": ["name", "federalState", "schoolTypes"],
+        "properties": {
+          "name": { "type": "string", "minLength": 1 },
+          "federalState": { "type": "string", "minLength": 1, "description": "niedersachsen; ein unbekanntes Land passt nirgends" },
+          "schoolTypes": {
+            "type": "array",
+            "minItems": 1,
+            "items": { "type": "string", "minLength": 1 },
+            "description": "grundschule, hauptschule, realschule, oberschule, gymnasium, gesamtschule, bbs"
+          }
+        }
+      }
+    },
     "optionalSkills": {
+      "deprecated": true,
+      "description": "Veraltet: gilt wie skills",
       "type": ["object", "null"],
       "additionalProperties": { "$ref": "#/$defs/text", "maxLength": 300 }
     },
@@ -98,6 +118,7 @@
     "$comment": "Ohne program: nur Skills, und mindestens einer.",
     "anyOf": [
       { "required": ["skills"], "properties": { "skills": { "type": "array", "minItems": 1 } } },
+      { "required": ["regionalSkills"], "properties": { "regionalSkills": { "type": "array", "minItems": 1 } } },
       { "required": ["optionalSkills"], "properties": { "optionalSkills": { "type": "object", "minProperties": 1 } } }
     ],
     "properties": {

@@ -6,6 +6,7 @@ import 'umgebung.dart';
 import 'werkzeug.dart';
 import 'werkzeugwahl.dart';
 import 'skills.dart';
+import 'school_selection.dart';
 
 /// Was nach dem Entfernen noch da ist.
 class Entfernt {
@@ -29,7 +30,9 @@ class Entfernt {
 /// [pluginOrdner] ([pluginSkillsGemerkt]) nur in ihrem Werkzeug. Danach wird
 /// nachgesehen, statt dem Ergebnis zu glauben. Ein Name, der kein Skill-Name
 /// sein kann ([skillNameGueltig]), bildet keinen Pfad und wird übergangen,
-/// ebenso ein fremder Ordner aus [auslassen] ([fremderOrdner]).
+/// ebenso ein fremder Ordner aus [auslassen] ([fremderOrdner]). Dazu geht der
+/// umbenannte Skill `lernsituation`, wenn er von moocp stammt
+/// ([isLegacyAppSkill]).
 Future<Entfernt> einrichtungEntfernen({
   required EinrichtungsUmgebung umgebung,
   required List<String> skills,
@@ -49,6 +52,7 @@ Future<Entfernt> einrichtungEntfernen({
     }
     final hier = {
       ...skills,
+      if (isLegacyAppSkill(legacySkillDir(w))) legacySkillName,
       for (final e in pluginOrdner)
         if (werkzeugSkillGueltig(e) && e.split('/')[0] == w.id) e.split('/')[1],
     };
@@ -139,9 +143,10 @@ class Werkzeugstand {
   /// Stand je Skill, auch der nicht gewollten.
   final Map<String, SkillStand> stand;
 
-  /// Skills, die hier weg sollen: die abgewählten, bei einem abgewählten
-  /// Werkzeug alle, und in jedem Werkzeug die verwaisten Skills von Plugins
-  /// (`verwaist` in [einrichtungPruefen]).
+  /// Skills, die hier weg sollen: die zur Auswahl von Bundesland und Schulform
+  /// nicht passenden, bei einem abgewählten Werkzeug alle, und in jedem
+  /// Werkzeug die verwaisten Skills von Plugins (`verwaist` in
+  /// [einrichtungPruefen]) und der umbenannte `lernsituation`.
   final Set<String> entfernen;
 
   /// Ob die Einträge aller Profile stimmen.
@@ -189,8 +194,7 @@ class Einrichtungsstand {
     required this.werkzeuge,
     required this.skills,
     this.profile = const [],
-    this.wahlSkills = const {},
-    this.gewaehlt = const {},
+    this.selection,
     this.skillFehler = const [],
     this.skillFehlerNeu = false,
     this.fremdeOrdner = const {},
@@ -215,12 +219,8 @@ class Einrichtungsstand {
   /// Die Instanzprofile, für die geprüft wurde.
   final List<Einrichtungsprofil> profile;
 
-  /// Die wählbaren Skills mit dem Satz, der im Dialog dabeisteht; alle anderen
-  /// in [skills] sind immer dabei.
-  final Map<String, String> wahlSkills;
-
-  /// Die gewählten unter den [wahlSkills].
-  final Set<String> gewaehlt;
+  /// Federal state and school types the check was made for (E53).
+  final SchoolSelection? selection;
 
   /// Skill-Pakete von Plugins, die nicht installiert werden, weil sie sich
   /// nicht lesen lassen oder eine Regel brechen, und Plugin-Skills, die in
@@ -234,9 +234,8 @@ class Einrichtungsstand {
   /// Start auch, wenn sonst alles eingerichtet ist.
   final bool skillFehlerNeu;
 
-  /// Was installiert sein soll: jeder Skill, der nicht wählbar ist, und die
-  /// gewählten.
-  List<SkillPaket> get gewollt => _gewollt(skills, wahlSkills, gewaehlt);
+  /// Was installiert sein soll ([_gewollt]).
+  List<SkillPaket> get gewollt => _gewollt(skills, selection);
 
   /// Ob mindestens ein Werkzeug nutzbar ist ([Werkzeugstand.nutzbar]). Nur dann läuft die
   /// App (einrichtung_dialog.dart): Für Claude, Codex und LM Studio
@@ -265,16 +264,18 @@ class Einrichtungsstand {
       );
 }
 
-/// Was installiert sein soll: jeder Skill, der nicht in [wahlSkills] steht, und
-/// die gewählten.
-List<SkillPaket> _gewollt(List<SkillPaket> skills, Map<String, String> wahlSkills, Set<String> gewaehlt) =>
-    [for (final s in skills) if (!wahlSkills.containsKey(s.name) || gewaehlt.contains(s.name)) s];
+/// Was installiert sein soll: jeder allgemeine Skill und jeder Skill der App,
+/// dessen Bundesland und Schulform zu [selection] passen ([appSkillRegions]).
+/// Skills von Plugins sind schon danach ausgewählt (plugin/skills.dart).
+List<SkillPaket> _gewollt(List<SkillPaket> skills, SchoolSelection? selection) => [
+      for (final s in skills)
+        if (s.herkunft == SkillHerkunft.plugin || (appSkillRegions[s.name]?.matches(selection) ?? true)) s,
+    ];
 
 /// Prüft jedes gefundene KI-Werkzeug: den Eintrag jedes Profils in [profile]
 /// und die Skills, die für alle Profile gemeinsam sind (E32). [skills] sind alle Skills, die es gibt
-/// ([skillPaketeFinden] und die der Plugins); [wahlSkills] die darunter
-/// wählbaren mit dem Satz für den Dialog, [gewaehlt] die davon gewählten. Ein
-/// Skill, der nicht in [wahlSkills] steht, ist immer gewollt.
+/// ([skillPaketeFinden] und die der Plugins); [selection] sind Bundesland und
+/// Schulform der Lehrkraft (E53, [_gewollt]).
 ///
 /// [verwaist] sind Skills, die die App für ein Plugin installiert hat, das
 /// abgelehnt oder nicht mehr da ist (plugin/skills.dart, verwaisteSkills): Sie
@@ -301,9 +302,8 @@ Future<Einrichtungsstand> einrichtungPruefen({
   required EinrichtungsUmgebung umgebung,
   List<Einrichtungsprofil> profile = const [Einrichtungsprofil('Moodle', mcpName)],
   required List<SkillPaket> skills,
-  required Map<String, String> wahlSkills,
+  required SchoolSelection? selection,
   Set<String> abgewaehlt = const {},
-  Set<String> gewaehlt = const {},
   Set<String> verwaist = const {},
   Set<String> pluginSkills = const {},
   Set<String> fremd = const {},
@@ -312,7 +312,7 @@ Future<Einrichtungsstand> einrichtungPruefen({
   bool skillFehlerNeu = false,
   List<KiWerkzeug>? gefunden,
 }) async {
-  final gewollt = _gewollt(skills, wahlSkills, gewaehlt);
+  final gewollt = _gewollt(skills, selection);
   // Was als Paket da ist, entscheidet die Wahl, nicht die Liste der
   // Verwaisten; ein Name, der kein Skill-Name ist, bildet keinen Pfad.
   final weg = [
@@ -367,6 +367,7 @@ Future<Einrichtungsstand> einrichtungPruefen({
                 skillInstalliert(w, s.name) &&
                 (!gewaehlteWerkzeuge.contains(w.id) || !gewollt.contains(s)))
               s.name,
+          if (!skills.any((s) => s.name == legacySkillName) && isLegacyAppSkill(legacySkillDir(w))) legacySkillName,
           // Verwaiste Plugin-Skills nur aus einem echten Ordner, den moocp in
           // diesem Werkzeug installiert hat und der nicht als fremd bekannt
           // ist.
@@ -385,8 +386,7 @@ Future<Einrichtungsstand> einrichtungPruefen({
     werkzeuge: werkzeuge,
     skills: skills,
     profile: profile,
-    wahlSkills: wahlSkills,
-    gewaehlt: gewaehlt,
+    selection: selection,
     skillFehler: [...skillFehler, ...konflikte],
     skillFehlerNeu: (skillFehlerNeu && skillFehler.isNotEmpty) || !gesehen.containsAll(konfliktStand),
     fremdeOrdner: fremdeOrdner,

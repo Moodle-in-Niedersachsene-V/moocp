@@ -8,6 +8,7 @@ import 'dart:async';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:moocp/einrichtung.dart';
 import 'package:moocp/arbeitsordner.dart';
 import 'package:moocp/einstellungen.dart';
 import 'package:moocp/freigabe.dart';
@@ -21,7 +22,10 @@ import 'package:moocp/protokoll_ansicht.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 class _UnsavedSettings extends Einstellungen {
-  _UnsavedSettings({super.profile});
+  /// The federal state is answered, so no query page opens over the app.
+  _UnsavedSettings({super.profile}) {
+    schoolSelection = const SchoolSelection('andere');
+  }
 
   @override
   Future<void> speichern() async {}

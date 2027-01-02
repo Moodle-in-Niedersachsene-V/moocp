@@ -225,7 +225,7 @@ void main() {
     Future<Einrichtungsstand> Function() pruefenMit(Einstellungen e) => () => einrichtungPruefen(
           umgebung: env,
           skills: const [],
-          wahlSkills: const {},
+          selection: null,
           abgewaehlt: e.werkzeugeAbgewaehlt,
           gefunden: [CodexCli(env)],
         );

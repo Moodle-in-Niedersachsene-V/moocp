@@ -4,6 +4,7 @@
 // Deutsch -- der nie Inhalte aus der Datei nennt (E11).
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:moocp/einrichtung/school_selection.dart';
 import 'package:moocp/plugin/beschreibung.dart';
 
 Map<String, Object?> _vollstaendig() => {
@@ -82,7 +83,7 @@ void main() {
       expect(b.aktionen[2].kennung, 'abgleich');
       expect(b.aktionen[2].zeitgrenze, 900);
       expect(b.aktionen[2].wirksameZeitgrenze, 900);
-      expect(b.wahlSkills, {'beispiel-skill': 'Ein wählbarer Skill.'});
+      expect(b.skills, ['beispiel-skill'], reason: 'the deprecated optionalSkills count as general');
       expect(b.entwicklungsPort, 47900);
     });
 
@@ -92,7 +93,7 @@ void main() {
       expect(b.aktionen, isEmpty);
       expect(b.updateQuellen, isEmpty);
       expect(b.zusatzadressen, isEmpty);
-      expect(b.wahlSkills, isEmpty);
+      expect(b.regionalSkills, isEmpty);
       expect(b.skills, isEmpty);
       expect(b.entwicklungsPort, isNull);
     });
@@ -290,6 +291,39 @@ void main() {
       expect(_grund(mitAktion({...gut, 'id': 1})), allOf(contains('Aktion 1'), contains('„id“')));
       final doppelt = _mit(_minimal(), 'actions', [gut, {...gut, 'text': 'Nochmal'}]);
       expect(_grund(doppelt), allOf(contains('Aktion 2'), contains('Kennung')));
+    });
+  });
+
+  group('regionalSkills (E53)', () {
+    Map<String, Object?> regional(String name, [String land = 'niedersachsen', List<String> formen = const ['bbs']]) =>
+        {'name': name, 'federalState': land, 'schoolTypes': formen};
+
+    test('read with their region; an unknown state or type is no error and fits nowhere', () {
+      final b = PluginBeschreibung.ausJson(_mit(_minimal(), 'regionalSkills', [
+        regional('beispiel-a'),
+        regional('beispiel-b', 'atlantis', ['seefahrtschule']),
+      ]));
+      const teacher = SchoolSelection('niedersachsen', {'bbs'});
+      expect([for (final r in b.regionalSkills) if (r.region.matches(teacher)) r.name], ['beispiel-a']);
+      expect(b.allSkillNames, ['beispiel-a', 'beispiel-b']);
+    });
+
+    test('a malformed entry or a name used twice is refused', () {
+      for (final wrong in <Object>[
+        {'beispiel-a': 'text'},
+        ['beispiel-a'],
+        [{'name': 'beispiel-a', 'federalState': 'niedersachsen', 'schoolTypes': <String>[]}],
+        [regional('beispiel-a'), regional('beispiel-a')],
+      ]) {
+        expect(_grund(_mit(_minimal(), 'regionalSkills', wrong)), contains('regionalSkills'), reason: '$wrong');
+      }
+      final twice = _mit(_mit(_minimal(), 'skills', ['beispiel-a']), 'regionalSkills', [regional('beispiel-a')]);
+      expect(_grund(twice), contains('regionalSkills'));
+    });
+
+    test('a plugin without program may bring regional skills only', () {
+      final b = PluginBeschreibung.ausJson(_ohne(_mit(_minimal(), 'regionalSkills', [regional('beispiel')]), 'program'));
+      expect(b.programm, isNull);
     });
   });
 

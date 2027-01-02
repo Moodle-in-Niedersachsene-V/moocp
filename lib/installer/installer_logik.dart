@@ -364,7 +364,7 @@ class EntfernenErgebnis {
     if (skillsBlieben) {
       z.add(
         '• Dateien der Skills: unter ~/.claude/skills, ~/.codex/skills und ~/.gemini/config/skills die Ordner '
-        'moodle, moodle-fragen und lernsituation löschen.',
+        'moodle, moodle-fragen, die auf -niedersachsen endenden und lernsituation löschen.',
       );
     }
     return z.isEmpty ? '' : 'Nicht alles ließ sich entfernen:\n${z.join('\n')}';

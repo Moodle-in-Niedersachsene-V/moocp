@@ -56,6 +56,28 @@ extension _HauptseiteEinrichtung on _HauptseiteState {
     }
   }
 
+  /// Asks for federal state and school types while there is no answer (E53);
+  /// false when the teacher wants to quit instead. A second instance sets up no
+  /// AI tools and does not ask.
+  Future<bool> _askSchoolSelection() async {
+    final e = widget.einstellungen;
+    if (zweiteInstanz || e.schoolSelection != null) return true;
+    final answer = await showSchoolSelectionDialog(
+      context,
+      initial: schoolPreselection(EinrichtungsUmgebung(), e.wahlSkills),
+      cancelLabel: 'Beenden',
+    );
+    if (answer == null) return false;
+    e.schoolSelection = answer;
+    try {
+      await e.speichern();
+    } catch (x) {
+      // Holds for this run; the next start asks again.
+      widget.protokoll.eintrag(Art.fehler, 'Bundesland und Schulform nicht gespeichert (${x.runtimeType})');
+    }
+    return true;
+  }
+
   /// Prüft Verbindung und Skills (einrichtung.dart). Beim Start erscheint der
   /// Dialog nur, wenn etwas nicht passt, über den Knopf in der Titelzeile
   /// immer ([immer]); ohne Einrichtung läuft die App nicht
@@ -65,6 +87,13 @@ extension _HauptseiteEinrichtung on _HauptseiteState {
       widget.protokoll.eintrag(Art.info, 'Testinstanz: KI-Werkzeuge werden nicht eingerichtet');
       return true;
     }
+    // Answered at the start already; a test profile bound for the live test
+    // gets the question here, after it has logged in (_starten).
+    if (!await _askSchoolSelection()) {
+      await _beenden();
+      return false;
+    }
+    if (!mounted) return false;
     Einrichtungsstand? stand;
     try {
       stand = await _einrichtungsstand();
@@ -175,6 +204,7 @@ extension _HauptseiteEinrichtung on _HauptseiteState {
     final plugins = await pluginSkillsLesen(
       _plugins,
       appNamen: appNamen,
+      selection: e.schoolSelection,
       entwicklung: entwicklung == null
           ? null
           : (
@@ -182,15 +212,13 @@ extension _HauptseiteEinrichtung on _HauptseiteState {
               beschreibung: entwicklung.beschreibung,
             ),
     );
-    final wahl = {...appWahlSkills, ...plugins.wahlSkills};
     final umgebung = EinrichtungsUmgebung();
     final stand = await einrichtungPruefen(
       umgebung: umgebung,
       profile: profile,
       skills: [...app, ...plugins.pakete],
-      wahlSkills: wahl,
+      selection: e.schoolSelection,
       abgewaehlt: e.werkzeugeAbgewaehlt,
-      gewaehlt: e.wahlSkills ?? gewaehltVorgabe(umgebung, wahl.keys),
       verwaist: verwaisteSkills(
         skillNamen(e.pluginSkillOrdner),
         plugins,

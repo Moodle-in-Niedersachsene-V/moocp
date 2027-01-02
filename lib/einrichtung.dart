@@ -38,3 +38,4 @@ export 'einrichtung/werkzeugwahl.dart';
 export 'einrichtung/bruecke.dart';
 export 'einrichtung/skills.dart';
 export 'einrichtung/stand.dart';
+export 'einrichtung/school_selection.dart';

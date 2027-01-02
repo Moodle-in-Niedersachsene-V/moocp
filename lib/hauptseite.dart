@@ -15,6 +15,7 @@ import 'profil_sitzungen.dart';
 import 'arbeitsordner.dart';
 import 'einrichtung.dart';
 import 'einrichtung_dialog.dart';
+import 'school_selection_dialog.dart';
 import 'einstellungen.dart';
 import 'einstellungen_dialog.dart';
 import 'marketplace/marketplace.dart';
@@ -378,7 +379,7 @@ class _HauptseiteState extends State<Hauptseite> with WidgetsBindingObserver, Fr
     }
   }
 
-  /// Der Start in fester Reihenfolge: Update der App, Prüfung je Plugin
+  /// Der Start in fester Reihenfolge: Bundesland und Schulform (E53), Update der App, Prüfung je Plugin
   /// (Schnittstelle, Update), Zustimmung zu Plugins, ihr Start, KI-Werkzeuge
   /// einrichten, anmelden, dann der MCP-Server (_mcpStarten); die
   /// Reihenfolge der ersten Schritte steht in startBisAnmeldung, der Start
@@ -396,6 +397,9 @@ class _HauptseiteState extends State<Hauptseite> with WidgetsBindingObserver, Fr
     _standAnbieten();
     _sitzungen.freigabestufenProtokollieren();
     final ausgang = await startBisAnmeldung(
+      // A bound test profile logs in first; the question then comes with the
+      // setup (_einrichtungPruefen), which waits for the teacher anyway.
+      schulauswahl: () async => _sitzungen.hatTestprofilGebunden || await _askSchoolSelection(),
       update: _updateSchritt,
       pluginPruefung: _pluginPruefSchritt,
       pluginZustimmung: _pluginSchritt,

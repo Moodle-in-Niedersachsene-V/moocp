@@ -61,9 +61,9 @@ extension _PluginsBereichInstallieren on _PluginsBereichState {
         ? 'Plugin aktiv.${skillsOk ? '' : ' Skills konnten nicht vollständig synchronisiert werden.'} '
           'Falls neue Werkzeuge oder Skills im laufenden Chat fehlen, verbinden Sie das KI-Werkzeug neu oder starten Sie einen neuen Chat.'
         : 'Das Plugin konnte nicht gestartet werden. Bitte prüfen Sie den Hinweis beim Plugin.');
-    // Wählbare Skills eines Plugins ohne Programm entscheidet die Lehrkraft in
-    // der Einrichtung; der Abgleich allein wählt keine neuen aus.
-    if (e.ohneProgramm && (widget.skillsSynchronisieren == null || (e.beschreibung?.wahlSkills.isNotEmpty ?? false))) {
+    // Ohne Abgleich bringt nur die Einrichtung die Skills eines Plugins ohne
+    // Programm in die KI-Werkzeuge.
+    if (e.ohneProgramm && widget.skillsSynchronisieren == null) {
       widget.skillsEinrichten?.call();
     }
   }

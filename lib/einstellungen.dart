@@ -15,7 +15,7 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:math';
 
-import 'einrichtung.dart' show werkzeugSkillGueltig;
+import 'einrichtung.dart' show SchoolSelection, werkzeugSkillGueltig;
 import 'einstellungen_ort.dart';
 import 'freigabe.dart';
 import 'marketplace/liste.dart' show zielgruppen;
@@ -30,7 +30,7 @@ class Einstellungen {
     // `schluessel` und `schluesselPlatzhalter` gehören [_platzhalter]: kein
     // unbekanntes Feld, das beim Speichern unverändert zurückkäme.
     'moodleAdresse', 'profile', 'port', 'schluessel', 'schluesselPlatzhalter', 'bestaetigungen',
-    'wahlSkills', 'werkzeugeAbgewaehlt', 'updatePruefen', 'updateZuletzt',
+    'wahlSkills', 'federalState', 'schoolTypes', 'werkzeugeAbgewaehlt', 'updatePruefen', 'updateZuletzt',
     'updateEtags', 'updateSeiten', 'updateKanal', 'nightlyHinweisGesehen', 'updateErwartet',
     'plugins', 'pluginUpdates', 'pluginHerkuenfte', 'pluginSkillOrdner',
     'fremdeSkillOrdner', 'skillFehlerGesehen', 'schnittstelleGesehen', 'printPreparationNoticesSeen', 'fensterlage',
@@ -64,6 +64,7 @@ class Einstellungen {
     List<Profil>? profile,
     this.bestaetigungen = Bestaetigungen.vorgabe,
     this.wahlSkills,
+    this.schoolSelection,
     this.werkzeugeAbgewaehlt = const {},
     this.updatePruefen,
     UpdateKanal updateKanal = UpdateKanal.stabil,
@@ -153,10 +154,15 @@ class Einstellungen {
   /// Alte globale Freigabestufe, nur zur Migration und für ältere Versionen.
   Bestaetigungen bestaetigungen;
 
-  /// Die gewählten unter den wählbaren Skills (einrichtung.dart,
-  /// wahlSkills); null, solange im Dialog „KI-Werkzeuge einrichten" noch
-  /// nichts gewählt wurde -- dann gilt gewaehltVorgabe.
+  /// The skills an earlier version let the teacher tick. Nothing here uses it
+  /// any more (E53) except the preselection on the query page; it is written
+  /// back unchanged so that a version the teacher returns to (E39) still finds
+  /// its choice.
   Set<String>? wahlSkills;
+
+  /// Federal state and school types (E53); null until the teacher has answered.
+  /// Stored as `federalState` and `schoolTypes`.
+  SchoolSelection? schoolSelection;
 
   /// Die KI-Werkzeuge, die die Lehrkraft im Dialog abgewählt hat
   /// (einrichtung.dart, KiWerkzeug.id). Gespeichert wird, was abgewählt
@@ -412,6 +418,7 @@ class Einstellungen {
       profile: profile,
       bestaetigungen: alteStufe,
       wahlSkills: (j['wahlSkills'] as List?)?.whereType<String>().toSet(),
+      schoolSelection: SchoolSelection.parse(j['federalState'], j['schoolTypes']),
       werkzeugeAbgewaehlt: (j['werkzeugeAbgewaehlt'] as List?)?.whereType<String>().toSet() ?? const {},
       updatePruefen: j['updatePruefen'] as bool?,
       updateEtags: _zeichenfolgen(j['updateEtags']),
@@ -472,6 +479,7 @@ class Einstellungen {
         'schluesselPlatzhalter': true,
         'bestaetigungen': bestaetigungen.text,
         if (wahlSkills != null) 'wahlSkills': (wahlSkills!.toList()..sort()),
+        if (schoolSelection case final s?) ...{'federalState': s.federalState, 'schoolTypes': s.schoolTypes.toList()..sort()},
         if (werkzeugeAbgewaehlt.isNotEmpty) 'werkzeugeAbgewaehlt': (werkzeugeAbgewaehlt.toList()..sort()),
         if (updateEtags.isNotEmpty) 'updateEtags': updateEtags,
         if (updateSeiten.isNotEmpty) 'updateSeiten': updateSeiten,

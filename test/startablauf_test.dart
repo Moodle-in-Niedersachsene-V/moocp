@@ -60,9 +60,15 @@ void main() {
       bool updateBeendet = false,
       bool pluginPruefungBeendet = false,
       bool einrichtungGelingt = true,
+      bool selectionAnswered = true,
+      bool logSelection = false,
       bool Function()? weiter,
     }) =>
         startBisAnmeldung(
+          schulauswahl: () async {
+            if (logSelection || !selectionAnswered) aufrufe.add('schulauswahl');
+            return selectionAnswered;
+          },
           update: () async {
             aufrufe.add('update');
             return updateBeendet;
@@ -90,6 +96,18 @@ void main() {
       expect(aufrufe, ['update', 'plugin-prüfung', 'zustimmung', 'plugins starten', 'einrichtung', 'anmelden']);
     });
 
+    test('federal state and school type are asked before anything else; quitting there ends the start', () async {
+      final aufrufe = <String>[];
+      expect(
+        await ablaufen(aufrufe, selectionAnswered: false),
+        StartAusgang.beenden,
+      );
+      expect(aufrufe, ['schulauswahl']);
+      aufrufe.clear();
+      await ablaufen(aufrufe, logSelection: true);
+      expect(aufrufe.take(2), ['schulauswahl', 'update']);
+    });
+
     test('läuft ein Update-Installer, endet der Start: keine Prüfung und keine Frage zu Plugins, keine Einrichtung', () async {
       final aufrufe = <String>[];
       expect(await ablaufen(aufrufe, updateBeendet: true), StartAusgang.beenden);
@@ -106,6 +124,7 @@ void main() {
       final aufrufe = <String>[];
       var weg = false;
       final ausgang = await startBisAnmeldung(
+        schulauswahl: () async => true,
         update: () async {
           aufrufe.add('update');
           return false;
@@ -133,6 +152,7 @@ void main() {
       final aufrufe = <String>[];
       var weg = false;
       final ausgang = await startBisAnmeldung(
+        schulauswahl: () async => true,
         update: () async {
           aufrufe.add('update');
           return false;

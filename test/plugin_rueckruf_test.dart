@@ -221,7 +221,7 @@ void main() {
         await werkzeuglisteFuerBruecke(einstellungen: () => einstellungsDatei, plugins: () => ordner),
       );
       expect(await liste(), contains('beispiel_echo'));
-      expect((await pluginSkillsLesen(plugins, appNamen: {})).pakete, hasLength(1));
+      expect((await pluginSkillsLesen(plugins, appNamen: {}, selection: null)).pakete, hasLength(1));
 
       await plugins.vermerke!.uebernehmen(rueckruf);
       for (var i = 0; i < 100 && laufende.laeuft(e); i++) {
@@ -230,7 +230,7 @@ void main() {
       expect(laufende.laeuft(e), isFalse);
       expect(await laufende.neustarten(e), isFalse);
       expect(await liste(), isNot(contains('beispiel_echo')));
-      expect((await pluginSkillsLesen(plugins, appNamen: {})).pakete, isEmpty);
+      expect((await pluginSkillsLesen(plugins, appNamen: {}, selection: null)).pakete, isEmpty);
 
       final neu = LaufendePlugins(protokoll, starter: starter);
       addTearDown(neu.beenden);

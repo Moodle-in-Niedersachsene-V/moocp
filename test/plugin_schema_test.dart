@@ -34,6 +34,7 @@ void main() {
     expect(forbidden, {'tools', 'actions', 'additionalAddresses', 'arguments', 'developmentPort'});
     expect([for (final rule in then['anyOf']! as List) ((rule as Map)['required'] as List).single], [
       'skills',
+      'regionalSkills',
       'optionalSkills',
     ]);
     for (final field in forbidden) {
@@ -42,6 +43,7 @@ void main() {
     }
     final noSkill = {...skillExample}
       ..remove('skills')
+      ..remove('regionalSkills')
       ..remove('optionalSkills');
     expect(() => PluginBeschreibung.ausJson(noSkill), throwsA(isA<PluginFehler>()));
   });

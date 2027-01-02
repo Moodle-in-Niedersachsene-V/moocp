@@ -40,7 +40,7 @@ Wo diese Datei nichts anderes sagt, gilt die Beschreibung in der README, Teil 4,
 - Plugin-Ordner, Prüfsumme und Zustimmung je Instanzprofil;
 - Start mit `--port`, Schlüssel in `MOOCP_PLUGIN_SCHLUESSEL`, MCP über Streamable HTTP unter `/mcp`, `moocp/profil` und `moocp/aufruf` in `_meta`, Ende der Standardeingabe;
 - Werkzeugnamen und Werkzeugliste, nur Text an die KI;
-- Skills (`skills`, `optionalSkills`);
+- Skills (`skills`, `regionalSkills`, veraltet `optionalSkills`);
 - Adressmuster und gesperrte Bereiche;
 - Entwicklungs-Plugin (`--plugin-entwicklung`, `developmentPort`) und Testbetrieb.
 
@@ -63,7 +63,9 @@ Die formalen Regeln stehen auch als JSON Schema in [plugin.schema.json](plugin.s
 | `publisher` | ja | Wer das Plugin herausgibt, höchstens 100 Zeichen; ungeprüft. |
 | `updateSources` | nein | GitHub-Repositorys `Besitzer/Name` in fester Reihenfolge. |
 | `additionalAddresses` | nein | Liste von `{ "pattern", "access": "lesen" \| "schreiben", "reason" }`. |
-| `skills`, `optionalSkills` | nein | Skills des Plugins. |
+| `skills` | nein | Skills des Plugins, die immer installiert werden. |
+| `regionalSkills` | nein | Liste von `{ "name", "federalState", "schoolTypes": [...] }`: Skills, die nur zum Bundesland und zu mindestens einer Schulform der Lehrkraft installiert werden. |
+| `optionalSkills` | nein | Veraltet; die Namen gelten wie `skills`. |
 | `developmentPort` | nein | Fester Port für die Entwicklung. |
 | `scriptTemplates` | nein | Feste Skripte mit Platzhaltern, die die KI in Aktivitäten setzen kann ([E51](../adr/0051-skript-vorlagen-von-plugins.md); Regeln in der README, „Skript-Vorlagen“). Ein älteres moocp überliest das Feld. |
 | `tools` | nein | `true`, wenn das Plugin Werkzeuge für die KI meldet. Vorgabe `false`: dann [ohne Weg zur KI](#plugins-ohne-weg-zur-ki), sofern keine Aktion außer `fenster` `forAi` hat. |
@@ -302,7 +304,7 @@ Die Zustimmung nennt die Herkunft: Marketplace, Datei oder eigener Installer. �
 
 Ein Plugin ohne `program` bringt nur Skills mit: moocp startet nichts, und es gibt keinen Weg zur KI außer den Skills. Vorlage: [`example/example-skill-plugin/`](../../example/example-skill-plugin/).
 
-1. `plugin.json` mit `name`, `shortName`, `version`, `apiVersion: 3`, `publisher` und mindestens einem Eintrag in `skills` oder `optionalSkills`; wahlweise `description`, `image`, `updateSources`. `tools`, `actions`, `additionalAddresses`, `arguments` und `developmentPort` gibt es ohne `program` nicht; moocp lädt das Plugin dann nicht.
+1. `plugin.json` mit `name`, `shortName`, `version`, `apiVersion: 3`, `publisher` und mindestens einem Eintrag in `skills` oder `regionalSkills`; wahlweise `description`, `image`, `updateSources`. `tools`, `actions`, `additionalAddresses`, `arguments` und `developmentPort` gibt es ohne `program` nicht; moocp lädt das Plugin dann nicht.
 2. Je Skill ein Ordner `skills/<name>/` mit `SKILL.md`. Der Name ist der Kurzname oder beginnt mit `<kurzname>-`.
 3. `paket.sh` (macOS, Linux) oder `paket.ps1` (Windows) aus der Vorlage baut `<kurzname>_<version>.moocp`, die `.sha256` und `plugin.json`.
 4. Die drei Dateien an ein GitHub-Release hängen; Tag `v<version>`.

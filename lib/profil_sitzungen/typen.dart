@@ -79,6 +79,8 @@ enum StartAusgang {
 
 /// Die Schritte des Starts bis zur Anmeldung in fester Reihenfolge (E13, E35):
 ///
+/// 0. [schulauswahl]: Bundesland und Schulform, solange nicht beantwortet
+///    (E53). Liefert false, wenn die Lehrkraft stattdessen beendet.
 /// 1. [update] der App. Liefert true, wenn ein Installer läuft; dann endet der
 ///    Start.
 /// 2. [pluginPruefung]: je Plugin Schnittstelle und Update. Liefert true, wenn
@@ -89,6 +91,7 @@ enum StartAusgang {
 /// 5. [einrichtungUndAnmeldung] ([testprofilVorEinrichtungStarten]): erst die
 ///    Einrichtung der KI-Werkzeuge, dann die Anmeldung.
 Future<StartAusgang> startBisAnmeldung({
+  required Future<bool> Function() schulauswahl,
   required Future<bool> Function() update,
   required Future<bool> Function() pluginPruefung,
   required Future<void> Function() pluginZustimmung,
@@ -96,6 +99,8 @@ Future<StartAusgang> startBisAnmeldung({
   required Future<bool> Function() einrichtungUndAnmeldung,
   required bool Function() weiter,
 }) async {
+  if (!await schulauswahl()) return StartAusgang.beenden;
+  if (!weiter()) return StartAusgang.abgebrochen;
   if (await update()) return StartAusgang.beenden;
   if (!weiter()) return StartAusgang.abgebrochen;
   if (await pluginPruefung()) return StartAusgang.beenden;

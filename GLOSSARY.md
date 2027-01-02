@@ -223,9 +223,14 @@ _Englisch_: setup
 _Nicht zu verwechseln mit_: Anmeldung (bei Moodle).
 
 **Skill**
-Ein Paket aus Anleitungen und Regeln, das ein KI-Werkzeug bei Bedarf lädt. Die App bringt die Skills `moodle`, `moodle-fragen` und `lernsituation` mit.
+Ein Paket aus Anleitungen und Regeln, das ein KI-Werkzeug bei Bedarf lädt. Die App bringt die allgemeinen Skills `moodle` und `moodle-fragen` mit, dazu Skills je Bundesland und Schulform wie `bbs-niedersachsen`.
 _Englisch_: skill
 _Nicht zu verwechseln mit_: Werkzeug (eine Funktion der App, die die KI aufruft).
+
+**Bundesland und Schulform**
+Die Antwort der Lehrkraft, nach der sich richtet, welche Skills sie bekommt: ein Bundesland und eine oder mehrere Schulformen, auch „fehlt“.
+_Englisch_: federal state, school type
+_Vermeiden_: Schulart, wählbarer Skill.
 
 **Werkzeug**
 Eine Funktion der App, die ein KI-Werkzeug über den MCP-Server aufruft, etwa zum Lesen oder Ändern eines Kurses.
@@ -429,8 +434,8 @@ _Englisch_: draft
 _Nicht zu verwechseln mit_: Entwurfsbereich (der Moodle-Ablageort für Dateien eines Felds).
 
 **Planungsgespräch**
-Das Gespräch mit der Lehrkraft vor den Vorschlägen für einen Kurs, eine Lernsituation oder einen größeren Umbau, auch „Grilling“ genannt: von selbst kurz, auf „grill mich“ gründlich.
-_Englisch_: planning interview (grilling)
+Das Gespräch mit der Lehrkraft vor den Vorschlägen für einen Kurs, eine Unterrichtseinheit oder einen größeren Umbau. Die KI beginnt es selbst, sobald jemand Unterricht planen will, und fragt in Runden mit höchstens drei Fragen.
+_Englisch_: planning interview
 _Nicht zu verwechseln mit_: Plan (der Vorschlag vor dem Schreiben, dem die Lehrkraft zustimmt).
 
 **Interaktives Element**

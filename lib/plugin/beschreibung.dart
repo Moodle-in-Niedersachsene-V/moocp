@@ -11,6 +11,7 @@
 // Unbekannte Felder werden überlesen. Ob die Schnittstellenversion zu dieser
 // App passt, beurteilt dieser Schritt nicht (schnittstelle.dart).
 
+import '../einrichtung/school_selection.dart';
 import 'dart:convert';
 
 import '../moodle/script_template.dart';
@@ -99,6 +100,9 @@ class PluginAktion {
   bool get istFenster => kennung == 'fenster';
 }
 
+/// A skill of a plugin for one federal state and its school types (E53).
+typedef RegionalSkill = ({String name, SkillRegion region});
+
 class PluginBeschreibung {
   const PluginBeschreibung({
     required this.name,
@@ -115,7 +119,7 @@ class PluginBeschreibung {
     this.updateQuellen = const [],
     this.zusatzadressen = const [],
     this.skills = const [],
-    this.wahlSkills = const {},
+    this.regionalSkills = const [],
     this.entwicklungsPort,
     this.scriptTemplates = const [],
   });
@@ -164,16 +168,20 @@ class PluginBeschreibung {
   final List<String> updateQuellen;
   final List<Zusatzadresse> zusatzadressen;
 
-  /// Die Skills, die immer dabei sind, mit ihrem Namen; jeder liegt im
-  /// Plugin-Ordner unter `skills/<name>/` (plugin/skills.dart). Ob ein Name
-  /// den Regeln für Skills folgt (Kurzname vorn, kein Name eines Skills der
-  /// App), prüft erst die Einrichtung: Ein falscher Name macht nur dieses
-  /// Paket unbrauchbar, nicht das Plugin.
+  /// Die allgemeinen Skills mit ihrem Namen; jeder liegt im Plugin-Ordner
+  /// unter `skills/<name>/` (plugin/skills.dart). Hier stehen auch die aus dem
+  /// veralteten Feld `optionalSkills`. Ob ein Name den Regeln für Skills folgt
+  /// (Kurzname vorn, kein Name eines Skills der App), prüft erst die
+  /// Einrichtung: Ein falscher Name macht nur dieses Paket unbrauchbar, nicht
+  /// das Plugin.
   final List<String> skills;
 
-  /// Wählbare Skills: Name und Beschreibung, wie bei `appWahlSkills`; sie
-  /// liegen wie [skills] unter `skills/<name>/`. Kein Name steht in beiden.
-  final Map<String, String> wahlSkills;
+  /// Skills for one federal state and its school types (E53); they lie like
+  /// [skills] under `skills/<name>/`. No name is in both.
+  final List<RegionalSkill> regionalSkills;
+
+  /// Every skill the plugin brings, wanted by this teacher or not.
+  List<String> get allSkillNames => [...skills, for (final r in regionalSkills) r.name];
 
   /// Der feste Port, auf dem das Plugin im Debugger seines Entwicklers läuft.
   final int? entwicklungsPort;
@@ -203,7 +211,7 @@ class PluginBeschreibung {
     updateQuellen: quellen,
     zusatzadressen: zusatzadressen,
     skills: skills,
-    wahlSkills: wahlSkills,
+    regionalSkills: regionalSkills,
     entwicklungsPort: entwicklungsPort,
     scriptTemplates: scriptTemplates,
   );
@@ -243,10 +251,17 @@ class PluginBeschreibung {
         'Der Kurzname besteht nur aus Kleinbuchstaben und Ziffern und beginnt mit einem Buchstaben.',
       );
     }
-    final skills = _skills(json['skills']);
-    final wahlSkills = _wahlSkills(json['optionalSkills']);
-    if (skills.any(wahlSkills.containsKey)) {
-      throw const PluginFehler('Ein Skill steht in „skills“ und in „optionalSkills“; er ist entweder immer dabei oder wählbar.');
+    final allgemein = _skills(json['skills']);
+    final optional = _optionalSkills(json['optionalSkills']);
+    if (allgemein.any(optional.contains)) {
+      throw const PluginFehler('Ein Skill steht in „skills“ und in „optionalSkills“; er gehört nur in eines der Felder.');
+    }
+    final skills = [...allgemein, ...optional];
+    final regionalSkills = _regionalSkills(json['regionalSkills']);
+    if (regionalSkills.any((r) => skills.contains(r.name))) {
+      throw const PluginFehler(
+        'Ein Skill steht in „regionalSkills“ und zugleich in „skills“ oder „optionalSkills“; er gehört nur in eines der Felder.',
+      );
     }
     final programm = json['program'] == null ? null : _programm(_pflichtText(json, 'program'));
     final argumente = _argumente(json['arguments']);
@@ -267,7 +282,7 @@ class PluginBeschreibung {
       updateQuellen: _updateQuellen(json['updateSources']),
       zusatzadressen: _zusatzadressen(json['additionalAddresses']),
       skills: skills,
-      wahlSkills: wahlSkills,
+      regionalSkills: regionalSkills,
       entwicklungsPort: _port(json['developmentPort']),
       scriptTemplates: _scriptTemplates(json['scriptTemplates']),
     );
@@ -289,9 +304,9 @@ void _ohneProgrammPruefen(PluginBeschreibung b) {
   for (final MapEntry(key: feld, value: gesetzt) in felder.entries) {
     if (gesetzt) throw PluginFehler('Das Feld „$feld“ gibt es nur zusammen mit „program“.');
   }
-  if (b.skills.isEmpty && b.wahlSkills.isEmpty) {
+  if (b.allSkillNames.isEmpty) {
     throw const PluginFehler(
-      'Ohne „program“ braucht ein Plugin mindestens einen Skill („skills“ oder „optionalSkills“).',
+      'Ohne „program“ braucht ein Plugin mindestens einen Skill („skills“ oder „regionalSkills“).',
     );
   }
 }
@@ -303,8 +318,8 @@ const int nameHoechstens = 60;
 const int versionHoechstens = 30;
 const int herkunftHoechstens = 100;
 
-/// Für den Grund einer Zusatzadresse und die Beschreibung eines wählbaren
-/// Skills.
+/// Für den Grund einer Zusatzadresse und die Beschreibung unter
+/// „optionalSkills“.
 const int beschreibungHoechstens = 300;
 
 /// Höchstzahl und Höchstlänge der Startargumente (Feld `arguments`).
@@ -466,11 +481,14 @@ List<String> _skills(Object? w) {
   return namen;
 }
 
-Map<String, String> _wahlSkills(Object? w) {
-  if (w == null) return const {};
+/// The deprecated field `optionalSkills`: an object of skill name and
+/// description. Its skills count as general ones (E53); the rules of the field
+/// stay, so an old plugin is read as before.
+List<String> _optionalSkills(Object? w) {
+  if (w == null) return const [];
   const regel = 'Das Feld „optionalSkills“ ist ein Objekt aus Skill-Name und Beschreibung, beides Text.';
   if (w is! Map) throw const PluginFehler(regel);
-  final ergebnis = <String, String>{};
+  final namen = <String>[];
   for (final MapEntry(:key, :value) in w.entries) {
     if (key is! String || key.isEmpty || value is! String || value.trim().isEmpty) throw const PluginFehler(regel);
     if (_hatSteuerzeichen(key) || _hatSteuerzeichen(value)) {
@@ -481,7 +499,32 @@ Map<String, String> _wahlSkills(Object? w) {
         'Das Feld „optionalSkills“ enthält eine zu lange Beschreibung: höchstens $beschreibungHoechstens Zeichen.',
       );
     }
-    ergebnis[key] = value.trim();
+    namen.add(key);
+  }
+  return namen;
+}
+
+/// The field `regionalSkills`. An unknown federal state or school type is no
+/// error: the skill then fits nowhere, and a newer moocp may know it.
+List<RegionalSkill> _regionalSkills(Object? w) {
+  if (w == null) return const [];
+  const regel = 'Das Feld „regionalSkills“ ist eine Liste von Objekten mit „name“, „federalState“ und '
+      '„schoolTypes“ (mindestens eine).';
+  if (w is! List) throw const PluginFehler(regel);
+  bool text(Object? t) => t is String && t.isNotEmpty && !_hatSteuerzeichen(t);
+  final ergebnis = <RegionalSkill>[];
+  for (final e in w) {
+    if (e is! Map) throw const PluginFehler(regel);
+    final name = e['name'];
+    final land = e['federalState'];
+    final formen = e['schoolTypes'];
+    if (!text(name) || !text(land) || formen is! List || formen.isEmpty || !formen.every(text)) {
+      throw const PluginFehler(regel);
+    }
+    if (ergebnis.any((r) => r.name == name)) {
+      throw const PluginFehler('Das Feld „regionalSkills“ nennt einen Skill zweimal.');
+    }
+    ergebnis.add((name: name as String, region: SkillRegion(land as String, {...formen.cast<String>()})));
   }
   return ergebnis;
 }

@@ -303,6 +303,9 @@ class _EinstellungenDialogState extends State<EinstellungenDialog> {
   Future<void>? _pruefung;
   bool _schliesst = false;
 
+  /// Federal state and school types when the settings opened.
+  SchoolSelection? _selectionBefore;
+
   /// The open locks, counted once and after each lift rather than at every
   /// build: counting reads the folder of write records.
   late int _sperrenZahl = _sperrenZaehlen();
@@ -354,6 +357,7 @@ class _EinstellungenDialogState extends State<EinstellungenDialog> {
   @override
   void initState() {
     super.initState();
+    _selectionBefore = widget.einstellungen.schoolSelection;
     widget.laufendePlugins?.aenderungen.addListener(_pluginsGeaendert);
     // The summary and badge of „Druckaufbereitung“ follow the check.
     _printState.addListener(_printStateChanged);
@@ -428,7 +432,11 @@ class _EinstellungenDialogState extends State<EinstellungenDialog> {
     if (laufend != null) await laufend;
     if (!mounted) return;
     final e = _einrichtung;
-    final ohneWerkzeug = _einrichtungGeprueft && e != null && !e.bereit;
+    // A new federal state or school type with skills still to install or remove
+    // is finished in the setup dialog too (E53).
+    final ohneWerkzeug = _einrichtungGeprueft &&
+        e != null &&
+        (!e.bereit || (widget.einstellungen.schoolSelection != _selectionBefore && e.brauchtEinrichtung));
     Navigator.pop(
       context,
       ohneWerkzeug && ergebnis != EinstellungenErgebnis.beenden && ergebnis != EinstellungenErgebnis.restart
@@ -539,7 +547,7 @@ class _EinstellungenDialogState extends State<EinstellungenDialog> {
           vollflaeche: true,
         ),
       if (widget.einrichtungPruefen != null)
-        _Kategorie(SettingsCategory.aiTools, zusammenfassung: 'Verbindung und Skills', inhalt: _kiWerkzeuge),
+        _Kategorie(SettingsCategory.aiTools, zusammenfassung: 'Verbindung, Skills, Schulform', inhalt: _kiWerkzeuge),
       if (moodle != null)
         _Kategorie(
           SettingsCategory.locks,

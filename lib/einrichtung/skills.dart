@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
 import 'package:archive/archive.dart';
 import 'package:path/path.dart' as p;
@@ -68,6 +69,30 @@ Future<List<SkillPaket>> skillPaketeFinden({
         if (a.startsWith(skillAssets) && a.endsWith('.skill'))
           SkillPaket.ausZip(p.basenameWithoutExtension(a), await laden(a), herkunft: SkillHerkunft.app),
     ];
+
+/// The former name of the skill `bbs-niedersachsen`. The app removes it from
+/// the tools, so the two never stand side by side.
+const legacySkillName = 'lernsituation';
+
+Directory legacySkillDir(KiWerkzeug w) => Directory(p.join(w.skillOrdner.path, legacySkillName));
+
+/// Whether [dir] holds the skill `lernsituation` that moocp installed. The app
+/// kept no record of its own skills, and „lernsituation“ is an ordinary word a
+/// teacher's own skill may well carry (E35: never a foreign folder). So the
+/// folder counts only if its SKILL.md still names it and begins its
+/// description like every version of moocp did.
+bool isLegacyAppSkill(Directory dir) {
+  try {
+    final lines = const LineSplitter()
+        .convert(utf8.decode(File(p.join(dir.path, 'SKILL.md')).readAsBytesSync(), allowMalformed: true))
+        .take(5);
+    return lines.contains('name: $legacySkillName') &&
+        lines.any((l) => l.startsWith(
+            'description: "Handlungsorientierte Lernsituationen für berufsbildende Schulen entwerfen und ausarbeiten'));
+  } on FileSystemException {
+    return false;
+  }
+}
 
 class SkillStand {
   SkillStand({this.fehlend = 0, this.abweichend = 0, this.ueberzaehlig = 0, this.ordnerFehlt = false});

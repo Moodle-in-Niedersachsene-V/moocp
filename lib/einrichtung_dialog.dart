@@ -11,9 +11,9 @@
 // kein KI-Werkzeug kann mit ihr arbeiten" gibt es nicht. Darum kein
 // „Abbrechen", und nach einem Fehler „Nochmal versuchen" statt weiter. Ein
 // Skill, der nicht zur App passt, ruft Werkzeuge falsch auf. Haken gibt es
-// bei den Werkzeugen und bei den wählbaren Skills (Einrichtungsstand.wahlSkills,
-// einrichtung.dart); was gewählt ist, wird streng geprüft, was abgewählt
-// ist, entfernt „Installieren". Die Skills der Plugins, denen zugestimmt ist,
+// nur bei den Werkzeugen. Welche Skills dazugehören, folgt aus Bundesland und
+// Schulform (E53), die hier angezeigt und geändert werden; was dazu nicht
+// passt, entfernt „Installieren". Die Skills der Plugins, denen zugestimmt ist,
 // stehen hier wie die eigenen (plugin/skills.dart); die eines abgelehnten
 // oder entfernten Plugins entfernt „Installieren", und ein Skill-Paket, das
 // sich nicht installieren lässt, nennt der Dialog nur. Ein solches Paket
@@ -34,6 +34,7 @@ import 'package:material_ui/material_ui.dart';
 
 import 'einrichtung.dart';
 import 'einstellungen.dart';
+import 'school_selection_dialog.dart';
 import 'log.dart';
 import 'protokoll.dart';
 
@@ -184,17 +185,21 @@ class _EinrichtungDialogState extends State<EinrichtungDialog> {
     }
   }
 
-  /// Haken bei einem wählbaren Skill: gleich speichern und neu prüfen, damit
-  /// die Zeilen zeigen, was „Installieren" jetzt tun würde.
-  Future<void> _skillWaehlen(String name, bool an) async {
-    final neu = {...?_s?.gewaehlt};
-    an ? neu.add(name) : neu.remove(name);
-    widget.einstellungen.wahlSkills = neu;
+  /// Another federal state or school type: stored at once and checked again, so
+  /// the lines show what „Installieren“ would do now.
+  Future<void> _changeSchoolSelection() async {
+    final answer = await showSchoolSelectionDialog(
+      context,
+      initial: widget.einstellungen.schoolSelection,
+      cancelLabel: 'Abbrechen',
+    );
+    if (answer == null || !mounted) return;
+    widget.einstellungen.schoolSelection = answer;
     await _speichern();
     await _nochmalPruefen();
   }
 
-  /// Haken bei einem Werkzeug, ebenso.
+  /// Haken bei einem Werkzeug: ebenso gleich speichern und neu prüfen.
   Future<void> _werkzeugWaehlen(String id, bool an) async {
     final e = widget.einstellungen;
     final neu = {...e.werkzeugeAbgewaehlt};
@@ -350,19 +355,21 @@ class _EinrichtungDialogState extends State<EinrichtungDialog> {
     ];
   }
 
-  /// Ein wählbarer Skill: Haken, darunter wofür er ist. Die Wahl gilt für
-  /// alle Werkzeuge -- einen Skill nur in einem zu wollen, ergibt keinen Sinn.
-  Widget _wahlZeile(Einrichtungsstand s, SkillPaket paket) {
-    final name = paket.name;
-    return CheckboxListTile(
-      dense: true,
-      contentPadding: EdgeInsets.zero,
-      controlAffinity: ListTileControlAffinity.leading,
-      value: s.gewaehlt.contains(name),
-      onChanged: _laeuft ? null : (v) => _skillWaehlen(name, v ?? false),
-      title: Text(paket.plugin == null ? 'Skill $name' : 'Skill $name (Plugin „${paket.plugin}“)'),
-      subtitle: Text(s.wahlSkills[name]!),
-    );
+  /// Federal state and school type the skills follow, with the way to change
+  /// them; nothing before they were asked.
+  List<Widget> _schoolRow() {
+    final selection = widget.einstellungen.schoolSelection;
+    if (selection == null) return const [];
+    return [
+      Wrap(crossAxisAlignment: WrapCrossAlignment.center, spacing: 8, children: [
+        Text(selection.description),
+        TextButton(
+          key: const Key('schulauswahl-aendern'),
+          onPressed: _laeuft ? null : _changeSchoolSelection,
+          child: const Text('Bundesland und Schulform ändern'),
+        ),
+      ]),
+    ];
   }
 
   Widget _hinweis(String text) => Padding(
@@ -500,21 +507,12 @@ class _EinrichtungDialogState extends State<EinrichtungDialog> {
 
   List<Widget> _zweiterSchritt(Einrichtungsstand s) {
     final namen = s.werkzeuge.any((w) => w.gewaehlt) ? s.gewollt.map((x) => x.name).join(', ') : '';
-    final wahl = [
-      for (final paket in s.skills)
-        if (s.wahlSkills.containsKey(paket.name)) paket,
-    ];
     return [
       const Text('Jedes Werkzeug mit Haken bekommt die Skills in der Version, die zu dieser App gehört.'),
+      if (!widget.embedded) ..._schoolRow(),
       const SizedBox(height: 8),
       Text(namen.isEmpty ? 'Skills' : 'Skills ($namen)', style: Theme.of(context).textTheme.titleSmall),
       for (final ws in s.werkzeuge) ..._skills(ws),
-      // Das Wählbare für sich, damit es nicht wie ein Pflichtteil aussieht.
-      if (wahl.isNotEmpty) ...[
-        const Divider(height: 16),
-        Text('Wählbare Skills', style: Theme.of(context).textTheme.titleSmall),
-        for (final paket in wahl) _wahlZeile(s, paket),
-      ],
       // Skills von Plugins, die nicht installiert werden: Sie halten nichts
       // auf, die Lehrkraft soll aber wissen, dass sie fehlen.
       for (final f in s.skillFehler) _hinweis(f),
@@ -525,6 +523,8 @@ class _EinrichtungDialogState extends State<EinrichtungDialog> {
   Widget build(BuildContext context) {
     final s = _s;
     final inhalt = Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+      // In the settings it stands above the steps, where it is found.
+      if (widget.embedded) ..._schoolRow(),
       if (s != null && _zweiSchritte) ...[
         SegmentedButton<int>(
           segments: const [

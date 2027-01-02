@@ -1,6 +1,6 @@
 // Prüft die Prüfung einer Lernsituation (lib/moodle/lernsituation_pruefung.dart).
 //
-// Das Beispiel in skills/lernsituation/references/beispiel/ muss ohne Befund
+// Das Beispiel in skills/bbs-niedersachsen/references/beispiel/ muss ohne Befund
 // durchgehen. Dann wird es kopiert und gezielt beschädigt -- und jede
 // Beschädigung muss als Befund erscheinen. Eine Prüfung, die nur das Gute
 // durchwinkt, ist nicht geprüft. Dasselbe am Stand in Moodle: das Beispiel so
@@ -15,6 +15,7 @@ import 'package:moocp/freigabe.dart';
 import 'package:moocp/mcp/mcp_dienst.dart';
 import 'package:moocp/moodle/lernsituation_html.dart';
 import 'package:moocp/moodle/lernsituation_pruefung.dart';
+import 'package:moocp/moodle/lernsituation_pruefung/pruefung.dart';
 import 'package:moocp/moodle/moodle_zugang.dart';
 import 'package:moocp/profil.dart';
 import 'package:moocp/protokoll.dart';
@@ -22,7 +23,7 @@ import 'package:path/path.dart' as p;
 
 import 'mcp_client.dart';
 
-const _beispiel = 'skills/lernsituation/references/beispiel';
+const _beispiel = 'skills/bbs-niedersachsen/references/beispiel';
 const _manifest = 'lernsituation.json';
 const _hand = 'lehrerhandreichung/page.html';
 const _schucu = 'schucu/page.html';
@@ -427,7 +428,7 @@ final List<_Fall> _faelle = [
   ('Summenzeile falsch', _r(_hand, '<strong>180</strong>', '<strong>170</strong>'), r'Summenzeile sagt 170'),
   (
     'Zeitrichtwert überzogen',
-    _r(_hand, '<td>Durchführen</td><td>50</td>', '<td>Durchführen</td><td>100</td>'),
+    _r(_hand, '<td>Durchführen</td><td>40</td>', '<td>Durchführen</td><td>100</td>'),
     r'geplant bei Zeitrichtwert',
   ),
   (
@@ -446,12 +447,12 @@ final List<_Fall> _faelle = [
   ),
   (
     'Aufgabe ohne AFB',
-    _r(_ab1, '<h3>Aufgabe 2 (10 min · Einzel · AFB II)</h3>', '<h3>Aufgabe 2 (10 min · Einzel)</h3>'),
+    _r(_ab1, '<h3>Aufgabe 2 (5 min · Einzel · AFB II)</h3>', '<h3>Aufgabe 2 (5 min · Einzel)</h3>'),
     r'Aufgabe 2: Klammer',
   ),
   (
     'Kopfzeit stimmt nicht',
-    _r(_ab1, '<strong>Zeit gesamt:</strong> 65 min', '<strong>Zeit gesamt:</strong> 60 min'),
+    _r(_ab1, '<strong>Zeit gesamt:</strong> 55 min', '<strong>Zeit gesamt:</strong> 60 min'),
     r'Kopf sagt 60',
   ),
   (
@@ -634,6 +635,30 @@ final List<_Fall> _faelle = [
       '<td>Gibt es eine Reflexionsphase?</td><td>Ja</td><td></td>',
     ),
     r'ohne Begründung',
+  ),
+  (
+    'time guide: lessons and minutes disagree',
+    _r(_schucu, '4 UStd (180 min)', '4 UStd (90 min)'),
+    r'Zeitrichtwert: 4 UStd sind 180 min, nicht 90 min',
+  ),
+  (
+    'time guide with a thousands separator is read as such',
+    _r(_schucu, '4 UStd (180 min)', '24 UStd (1.080 min)'),
+    r'180 min geplant bei Zeitrichtwert 1080 min',
+  ),
+  (
+    'time guide with a decimal comma and no minutes',
+    _r(_schucu, '4 UStd (180 min)', '4,5 UStd'),
+    r'180 min geplant bei Zeitrichtwert 203 min',
+  ),
+  (
+    'checklist without one question',
+    _r(
+      _hand,
+      '<tr><td>Gibt es eine Reflexionsphase?</td><td>Ja</td><td>Schritt 7, Frage nach der schwersten Entscheidung</td></tr>\n',
+      '',
+    ),
+    r'Checkliste: 12 von 13 Fragen gefunden; es fehlt: „Gibt es eine Reflexionsphase\?"',
   ),
   (
     'Link "hier"',
@@ -1274,6 +1299,16 @@ final List<_Fall> _gute = [
   ),
   ('Arbeitsblatt als Aufgabe', (o) => _alsAufgabe(o, 'ab-02-umsetzung'), r'OK --'),
   ('Handreichung als Buch', _alsBuch, r'OK --'),
+  (
+    'checklist question worded differently',
+    _r(_hand, 'Gibt es eine Reflexionsphase?', 'Ist eine Reflexionsphase vorgesehen?'),
+    r'OK --',
+  ),
+  (
+    'open statement in the new wording is a note with its place',
+    _r(_hand, '<h3>Lernumgebung</h3>\n<p>', '<h3>Lernumgebung</h3>\n<p>Raum: von der Lehrkraft zu ergänzen. '),
+    r'offene Angabe: .*lehrerhandreichung.*, unter „Lernumgebung"',
+  ),
   ('Datei zum Herunterladen', _mitDownload, r'OK --'),
   (
     'Unterabschnitt',
@@ -1634,7 +1669,7 @@ final List<(String, void Function(String)?, void Function(String)?, int, String)
   (
     'Moodle: Aufgabe ohne AFB',
     null,
-    (o) => _seiteAendern(o, 'ab-01-auftrag', '(10 min · Einzel · AFB II)', '(10 min · Einzel)'),
+    (o) => _seiteAendern(o, 'ab-01-auftrag', '(5 min · Einzel · AFB II)', '(5 min · Einzel)'),
     1,
     r'Aufgabe 2: Klammer',
   ),
@@ -1677,13 +1712,24 @@ void main() {
     expect(e.code, 0, reason: e.ausgabe);
     expect(
       e.ausgabe,
-      'Entwurf: Abschnitt „Abteilungsnetze für die Muster GmbH" ($_beispiel)\n'
+      'Entwurf: Abschnitt „Abteilungsnetze für die Muster GmbH — ein Firmennetz in VLANs trennen" ($_beispiel)\n'
       '  SchuCu-Tabelle: Vorlage Berufsschule\n'
       '  Ablaufplan: 180 min bei Richtwert 180 min\n'
+      '  offene Angabe: „SchuCu" (schucu), Zeile „Autor*(en)"\n'
+      '  offene Angabe: „SchuCu" (schucu), Zeile „Curricularer Bezug"\n'
       'OK -- 12 Aktivitäten, 12 davon Teil der Lernsituation, Form vollständig. Ob die Lernsituation trägt, '
       'sagt die Checkliste, nicht diese Prüfung.\n',
     );
     expect(e.antwort, startsWith('Ergebnis: keine Befunde.\n\nEntwurf: Abschnitt'));
+  });
+
+  test('the checklist is the one of the skill template', () {
+    final didaktik = _lies('$schucuVorlagenOrdner/didaktik.md');
+    final tabelle = didaktik.substring(didaktik.indexOf('## Die Checkliste'), didaktik.indexOf('Drei „Nein"'));
+    expect(
+      [for (final m in RegExp(r'^\| ([^|]+\?) \|', multiLine: true).allMatches(tabelle)) m[1]],
+      [for (final (frage, _) in Pruefung.checkliste) frage],
+    );
   });
 
   group('am Entwurf', () {

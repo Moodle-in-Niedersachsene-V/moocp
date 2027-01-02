@@ -757,7 +757,7 @@ class PluginPruefDialogeUi implements PluginPruefDialoge {
 
   bool _mitSkills(PluginEintrag e) {
     final b = e.beschreibung;
-    return b != null && (b.skills.isNotEmpty || b.wahlSkills.isNotEmpty);
+    return b != null && b.allSkillNames.isNotEmpty;
   }
 
   Future<bool> _vermerk(PluginEintrag e, {required String titel, required String text, required String bleiben}) async {

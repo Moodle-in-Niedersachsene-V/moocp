@@ -35,7 +35,7 @@ Ein Plugin der Version 1 läuft in moocp mit Version 2 nicht. Alles, was Version
 
 | Version 1 | Version 2 |
 |---|---|
-| `additionalAddresses`, `skills`, `optionalSkills`, `updateSources`, `developmentPort` | gleich; Releases tragen die [Archive](schnittstelle-v2.md#installation-marketplace-und-updates) samt `.sha256` |
+| `additionalAddresses`, `skills`, `optionalSkills` (veraltet, siehe `regionalSkills`), `updateSources`, `developmentPort` | gleich; Releases tragen die [Archive](schnittstelle-v2.md#installation-marketplace-und-updates) samt `.sha256` |
 | `/v1/protokoll`, `/v1/arbeitsordner` | gleich; ohne Weg zur KI kein Arbeitsordner und kein eigener Text im Protokoll |
 | `/v1/werkzeug` | gleich |
 | `/v1/dialog/…`, `/v1/freigabe` mit `ab` | gleich; ohne `ab` gilt `mittel` |

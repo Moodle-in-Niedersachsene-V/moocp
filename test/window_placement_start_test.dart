@@ -8,6 +8,7 @@ import 'package:flutter/scheduler.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:moocp/einrichtung.dart';
 import 'package:moocp/app_fenster.dart';
 import 'package:moocp/arbeitsordner.dart';
 import 'package:moocp/einstellungen.dart';
@@ -57,7 +58,10 @@ class _FakeWindow implements Window {
 }
 
 class _UnsavedSettings extends Einstellungen {
-  _UnsavedSettings({super.profile});
+  /// The federal state is answered, so no query page opens over the app.
+  _UnsavedSettings({super.profile}) {
+    schoolSelection = const SchoolSelection('andere', {'andere'});
+  }
 
   @override
   Future<void> speichern() async {}

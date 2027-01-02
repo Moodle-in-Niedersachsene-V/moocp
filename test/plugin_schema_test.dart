@@ -28,12 +28,31 @@ void main() {
     }
   });
 
+  test('a regional skill names a federal state or school types, in the schema and in the parser', () {
+    final entry = (properties['regionalSkills']! as Map)['items'] as Map;
+    expect(entry['required'], ['name']);
+    final fields = [for (final rule in entry['anyOf'] as List) ((rule as Map)['required'] as List).single];
+    expect(fields, ['federalState', 'schoolTypes']);
+    const values = {'federalState': 'niedersachsen', 'schoolTypes': ['bbs']};
+    Map<String, Object?> plugin(Map<String, Object?> region) => {
+          ...skillExample,
+          'regionalSkills': [
+            {'name': 'merkblatt-a', ...region},
+          ],
+        };
+    for (final field in fields) {
+      expect(() => PluginBeschreibung.ausJson(plugin({'$field': values[field]})), returnsNormally, reason: '$field');
+    }
+    expect(() => PluginBeschreibung.ausJson(plugin({})), throwsA(isA<PluginFehler>()));
+  });
+
   test('without program the schema and the parser demand a skill and refuse process fields', () {
     final then = schema['then']! as Map<String, Object?>;
     final forbidden = (then['properties']! as Map<String, Object?>).keys.toSet();
     expect(forbidden, {'tools', 'actions', 'additionalAddresses', 'arguments', 'developmentPort'});
     expect([for (final rule in then['anyOf']! as List) ((rule as Map)['required'] as List).single], [
       'skills',
+      'regionalSkills',
       'optionalSkills',
     ]);
     for (final field in forbidden) {
@@ -42,6 +61,7 @@ void main() {
     }
     final noSkill = {...skillExample}
       ..remove('skills')
+      ..remove('regionalSkills')
       ..remove('optionalSkills');
     expect(() => PluginBeschreibung.ausJson(noSkill), throwsA(isA<PluginFehler>()));
   });

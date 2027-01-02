@@ -113,7 +113,10 @@ class _MerkKanal extends UnixKanal {
 }
 
 class _EinstellungenOhneDatei extends Einstellungen {
-  _EinstellungenOhneDatei({super.profile, super.plugins});
+  /// The federal state is answered, so no query page opens over the app.
+  _EinstellungenOhneDatei({super.profile, super.plugins}) {
+    schoolSelection = const SchoolSelection('andere', {'andere'});
+  }
   int gespeichert = 0;
 
   @override
@@ -1068,7 +1071,7 @@ void main() {
             umgebung: env,
             profile: const [Einrichtungsprofil('Moodle Test', 'moodle-test')],
             skills: const [],
-            wahlSkills: const {},
+            selection: null,
             gefunden: [codex],
           );
       final stand = await pruefen();
@@ -1098,18 +1101,13 @@ void main() {
     });
   });
 
-  // Die wählbaren Skills im Dialog: Haken nur für sie, mit ihrer Beschreibung;
-  // „Installieren" richtet nur das Gewählte ein und entfernt das Abgewählte.
-  group('Der Dialog „KI-Werkzeuge einrichten": wählbare Skills', () {
+  group('Der Dialog „KI-Werkzeuge einrichten": Skills', () {
     late Directory heim;
     late EinrichtungsUmgebung env;
     late CodexCli codex;
     late _EinstellungenOhneDatei einstellungen;
     final moodle = SkillPaket('moodle', {'SKILL.md': utf8.encode('Kurs')}, herkunft: SkillHerkunft.app);
-    final lernsituation =
-        SkillPaket('lernsituation', {'SKILL.md': utf8.encode('Lernsituation')}, herkunft: SkillHerkunft.app);
     Directory skillOrdner(String name) => Directory(p.join(codex.skillOrdner.path, name));
-    final haken = find.widgetWithText(CheckboxListTile, 'Skill lernsituation');
 
     // Codex mit Verbindung und dem festen Skill moodle: Es fehlt nichts außer dem, was gewählt wird.
     Future<void> aufbauen(WidgetTester tester) async {
@@ -1128,26 +1126,6 @@ void main() {
       einstellungen = _EinstellungenOhneDatei();
     }
 
-    // Wie die App prüft: die gespeicherte Wahl, solange es eine gibt.
-    Future<Einrichtungsstand> pruefen() => einrichtungPruefen(
-          umgebung: env,
-          skills: [moodle, lernsituation],
-          wahlSkills: appWahlSkills,
-          gewaehlt: einstellungen.wahlSkills ?? const {},
-          gefunden: [codex],
-        );
-
-    Future<void> zeigen(WidgetTester tester) async {
-      await tester.pumpWidget(MaterialApp(
-        home: EinrichtungDialog(
-          stand: await pruefen(),
-          pruefen: pruefen,
-          einstellungen: einstellungen,
-          protokoll: Protokoll(),
-        ),
-      ));
-    }
-
     /// Wartet, bis der Dialog [ziel] zeigt: Haken und „Aktualisieren“ lesen und
     /// schreiben echte Dateien, und erst danach steht die neue Zeile da.
     Future<void> abwarten(WidgetTester tester, Finder ziel) async {
@@ -1155,45 +1133,10 @@ void main() {
       await tester.pumpAndSettle();
     }
 
-    testWidgets('Wählen speichert die Wahl, „Installieren" richtet ihn ein; Abwählen und „Installieren" entfernt ihn',
-        (tester) async {
-      await aufbauen(tester);
-      await zeigen(tester);
-      await _zumZweitenSchritt(tester);
-
-      await tester.tap(haken);
-      await abwarten(tester, find.text('nicht installiert: lernsituation'));
-      expect(einstellungen.wahlSkills, {'lernsituation'});
-      expect(einstellungen.gespeichert, 1);
-      expect(find.text('Skills (moodle, lernsituation)'), findsOneWidget);
-      expect(find.text('nicht installiert: lernsituation'), findsOneWidget);
-
-      await tester.tap(find.text('Aktualisieren'));
-      await abwarten(tester, find.text('erledigt – installiert: lernsituation'));
-      expect(File(p.join(skillOrdner('lernsituation').path, 'SKILL.md')).existsSync(), isTrue);
-      expect(find.text('erledigt – installiert: lernsituation'), findsOneWidget, reason: 'die Zeile sagt, was geschehen ist');
-      expect(find.text('Eingerichtet. Im KI-Werkzeug eine neue Sitzung starten, damit die Änderungen wirken.'),
-          findsOneWidget);
-
-      await tester.tap(haken);
-      await abwarten(tester, find.text('werden entfernt: lernsituation'));
-      expect(einstellungen.wahlSkills, isEmpty);
-      expect(einstellungen.gespeichert, 2);
-      expect(find.text('werden entfernt: lernsituation'), findsOneWidget);
-
-      await tester.tap(find.text('Aktualisieren'));
-      await abwarten(tester, find.text('erledigt – entfernt: lernsituation'));
-      expect(skillOrdner('lernsituation').existsSync(), isFalse);
-      expect(find.text('erledigt – entfernt: lernsituation'), findsOneWidget);
-      expect(File(p.join(skillOrdner('moodle').path, 'SKILL.md')).existsSync(), isTrue, reason: 'der feste bleibt');
-    });
-
-    testWidgets('Skills eines Plugins: wählbar mit Plugin und Beschreibung, Verwaistes wird entfernt, '
-        'ein unbrauchbares Paket nur genannt', (tester) async {
+    testWidgets('Skills of a plugin are installed without a tick, orphaned ones removed, '
+        'an unusable package only named', (tester) async {
       await aufbauen(tester);
       final pflicht = SkillPaket('beispiel', {'SKILL.md': utf8.encode('Beispiel')},
-          herkunft: SkillHerkunft.plugin, plugin: 'Beispiel');
-      final wahl = SkillPaket('beispiel-vorlage', {'SKILL.md': utf8.encode('Vorlage')},
           herkunft: SkillHerkunft.plugin, plugin: 'Beispiel');
       expect(skillInstallieren(SkillPaket('alt-skill', {'SKILL.md': utf8.encode('Alt')}, herkunft: SkillHerkunft.plugin),
           skillOrdner('alt-skill')), isEmpty);
@@ -1201,9 +1144,8 @@ void main() {
           'Der Ordner skills/beispiel-fehlt fehlt im Plugin-Ordner.';
       Future<Einrichtungsstand> mitPlugin() => einrichtungPruefen(
             umgebung: env,
-            skills: [moodle, lernsituation, pflicht, wahl],
-            wahlSkills: {...appWahlSkills, 'beispiel-vorlage': 'Eine Vorlage zum Ausprobieren.'},
-            gewaehlt: einstellungen.wahlSkills ?? const {},
+            skills: [moodle, pflicht],
+            selection: einstellungen.schoolSelection,
             verwaist: const {'alt-skill'},
             // In Codex hat moocp ihn installiert; nur dort wird er entfernt.
             pluginSkills: const {'codex/alt-skill'},
@@ -1220,17 +1162,12 @@ void main() {
       ));
 
       await _zumZweitenSchritt(tester);
-      final pluginHaken = find.widgetWithText(CheckboxListTile, 'Skill beispiel-vorlage (Plugin „Beispiel“)');
-      expect(pluginHaken, findsOneWidget);
-      expect(find.text('Eine Vorlage zum Ausprobieren.'), findsOneWidget);
-      expect(tester.widget<CheckboxListTile>(pluginHaken).value, isFalse);
       expect(find.text(fehler), findsOneWidget);
       expect(find.text('nicht installiert: beispiel; werden entfernt: alt-skill'), findsOneWidget);
 
       await tester.tap(find.text('Aktualisieren'));
       await abwarten(tester, find.text(_eingerichtetText));
       expect(File(p.join(skillOrdner('beispiel').path, 'SKILL.md')).existsSync(), isTrue);
-      expect(skillOrdner('beispiel-vorlage').existsSync(), isFalse);
       expect(skillOrdner('alt-skill').existsSync(), isFalse);
       expect(find.text('Verbindung und Skills sind aktuell.'), findsNothing);
       expect(find.text('Eingerichtet. Im KI-Werkzeug eine neue Sitzung starten, damit die Änderungen wirken.'),

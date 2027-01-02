@@ -412,7 +412,10 @@ extension _PluginsBereichAnsicht on _PluginsBereichState {
     final theme = Theme.of(context);
     final markt = widget.marketplace;
     final text = b.kurzbeschreibung ?? angebot?.beschreibung.kurzbeschreibung;
-    final skills = [...b.skills, ...b.wahlSkills.keys];
+    final skills = [
+      ...b.skills,
+      for (final r in b.regionalSkills) '${r.name} (nur ${r.region.description})',
+    ];
     return [
       if (text != null) Padding(padding: const EdgeInsets.only(top: 12), child: Text(text)),
       if (angebot != null && markt != null && angebot.beschreibung.bild != null)

@@ -14,20 +14,6 @@ const skillAssets = 'skills/dist/';
 /// Der Name des MCP-Eintrags des Standardprofils in jedem KI-Werkzeug.
 const mcpName = 'moodle';
 
-/// Skills der App, die die Lehrkraft im Dialog „KI-Werkzeuge einrichten"
-/// wählt, mit dem Satz, der dort dabeisteht. Alle anderen Skills der App sind
-/// immer dabei. lernsituation ist für berufsbildende Schulen gebaut; anderswo
-/// stünde er nur im Weg, denn seine Beschreibung zieht bei jedem
-/// „Arbeitsblatt".
-///
-/// Die Einrichtung liest diese Liste nicht selbst, sondern bekommt die
-/// wählbaren Skills als Daten (`wahlSkills`) von ihrem Aufrufer (main.dart);
-/// so muss sie nicht wissen, woher ein Skill kommt.
-const appWahlSkills = {
-  'lernsituation': 'Für berufsbildende Schulen: Lernsituationen mit SchuCu-Tabelle, Ablaufplan, Arbeits- '
-      'und Informationsblättern entwerfen.',
-};
-
 String? umgebungsWert(Map<String, String> umgebung, String name) {
   final w = umgebung[name];
   return w == null || w.trim().isEmpty ? null : w;

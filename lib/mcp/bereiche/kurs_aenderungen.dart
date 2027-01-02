@@ -289,7 +289,7 @@ void kursAenderungenRegistrieren(
     'lernsituation_pruefen',
     titel: 'Lernsituation prüfen',
     beschreibung:
-        'Prüft die Form einer Lernsituation nach den Vorlagen des Skills lernsituation -- '
+        'Prüft die Form einer Lernsituation nach den Vorlagen des Skills bbs-niedersachsen -- '
         'nicht, ob sie gut ist. Mit entwurf den Entwurf im Arbeitsordner (Ordner mit '
         'lernsituation.json), mit abschnitt_id den Stand in Moodle, wie kurs_uebersicht, '
         'aktivitaet_lesen und buch_lesen ihn in den Arbeitsordner gelegt haben. Geprüft werden: '

@@ -46,6 +46,8 @@ Status: gilt (2026-12-16), ab Schnittstellenversion 2; der Anmeldebrowser ist no
 
 **Keine Abwärtskompatibilität.** Die App mit Schnittstellenversion 2 startet keine Plugins der Version 1; der Dialog „Plugin bleibt aus“ (E35) sagt es. Es gibt eine Ankündigung und einen Leitfaden zum Umbau. Version 2 bietet alles, was Version 1 Plugins bietet.
 
+**Wann die Version steigt.** Ändert sich gegenüber dem letzten stabilen Release etwas, auf das sich ein Plugin verlassen kann, steigt die Zahl um eins, auch bei einem neuen freiwilligen Feld und höchstens einmal je stabilem Release. Denn unbekannte Felder überliest die App: Ohne neue Zahl fehlte auf einem älteren moocp etwas, und niemand erführe den Grund. Kommt nur etwas dazu, bietet die App die vorige Version weiter an (`angeboteneSchnittstellen`). Nightlys zählen nicht als Maßstab, sonst stiege die Zahl mit jeder kleinen Änderung dazwischen. Maßgeblich ist der Stand, aus dem das stabile Release gebaut wird (E39); was darin fehlt, gehört zur nächsten Zahl. Ein neuer Wert in `federalState` oder `schoolTypes` und Änderungen an den eingebauten Werkzeugen erhöhen sie nicht: Ein unbekannter Wert passt nur nirgends, und die Werkzeuge ändern sich in fast jeder Version. Die Regel für Autoren steht in der [Schnittstelle](../plugins/schnittstelle-v2.md#wann-die-version-steigt).
+
 **Nicht Teil dieser Version.** Vorlagen von Plugins für Interaktive Elemente (E22) haben ein eigenes Issue.
 
 

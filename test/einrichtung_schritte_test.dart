@@ -1,6 +1,6 @@
 // „KI-Werkzeuge einrichten“ in zwei Schritten: alle Instanzprofile in
-// einem Durchgang, Teilfehler je Profil, abgewählte wählbare Skills aus
-// allen KI-Werkzeugen, Schrittwechsel ohne Scrollen.
+// einem Durchgang, Teilfehler je Profil, Wechsel der Schulform in allen
+// KI-Werkzeugen, Schrittwechsel ohne Scrollen.
 library;
 
 import 'dart:convert';
@@ -39,7 +39,7 @@ class _CodexScheitert extends CodexCli {
 }
 
 final _moodle = SkillPaket('moodle', {'SKILL.md': utf8.encode('Kurs')}, herkunft: SkillHerkunft.app);
-final _ls = SkillPaket('lernsituation', {'SKILL.md': utf8.encode('Lernsituation')}, herkunft: SkillHerkunft.app);
+final _bbs = SkillPaket('bbs-niedersachsen', {'SKILL.md': utf8.encode('Lernsituation')}, herkunft: SkillHerkunft.app);
 
 const _eingerichtetText = 'Eingerichtet. Im KI-Werkzeug eine neue Sitzung starten, damit die Änderungen wirken.';
 
@@ -75,13 +75,12 @@ void main() {
   Directory skill(KiWerkzeug w, String name) => Directory(p.join(w.skillOrdner.path, name));
 
   Future<Einrichtungsstand> pruefen(List<KiWerkzeug> werkzeuge,
-          {List<Einrichtungsprofil> profile = _profile, Set<String> gewaehlt = const {}, Set<String> abgewaehlt = const {}}) =>
+          {List<Einrichtungsprofil> profile = _profile, SchoolSelection? selection, Set<String> abgewaehlt = const {}}) =>
       einrichtungPruefen(
         umgebung: env,
         profile: profile,
-        skills: [_moodle, _ls],
-        wahlSkills: appWahlSkills,
-        gewaehlt: gewaehlt,
+        skills: [_moodle, _bbs],
+        selection: selection,
         abgewaehlt: abgewaehlt,
         gefunden: werkzeuge,
       );
@@ -194,13 +193,14 @@ void main() {
     expect(beimProfil, findsOneWidget, reason: 'und beim Werkzeug im ersten Schritt');
   });
 
-  testWidgets('ein abgewählter wählbarer Skill verschwindet aus allen KI-Werkzeugen', (tester) async {
+  testWidgets('another school type removes the skill that no longer fits, and lernsituation, from all AI tools',
+      (tester) async {
     await groesse(tester);
     final codex = CodexCli(env);
     final ag = Antigravity(env);
     final claude = ClaudeCode(env);
     final e = _Speicher()
-      ..wahlSkills = {'lernsituation'}
+      ..schoolSelection = const SchoolSelection('niedersachsen', {'bbs'})
       ..werkzeugeAbgewaehlt = {'claude'};
     await tester.runAsync(() async {
       for (final w in <KiWerkzeug>[codex, ag]) {
@@ -209,24 +209,34 @@ void main() {
         }
       }
       for (final w in <KiWerkzeug>[codex, ag, claude]) {
-        skillInstallieren(_ls, skill(w, 'lernsituation'));
+        skillInstallieren(_bbs, skill(w, 'bbs-niedersachsen'));
       }
+      File(p.join(skill(codex, 'lernsituation').path, 'SKILL.md'))
+        ..createSync(recursive: true)
+        ..writeAsStringSync('---\nname: lernsituation\ndescription: "Handlungsorientierte Lernsituationen für '
+            'berufsbildende Schulen entwerfen und ausarbeiten."\n---\n');
       skillInstallieren(_moodle, skill(codex, 'moodle'));
       skillInstallieren(_moodle, skill(ag, 'moodle'));
     });
-    await zeigen(tester, (e) => pruefen([codex, ag, claude], gewaehlt: e.wahlSkills ?? const {},
+    await zeigen(tester, (e) => pruefen([codex, ag, claude], selection: e.schoolSelection,
         abgewaehlt: e.werkzeugeAbgewaehlt), speicher: e);
     expect(find.byKey(const Key('einrichtung-zurueck')), findsOneWidget,
         reason: 'es fehlt nur etwas an den Skills: Beginn im zweiten Schritt');
-    await tester.tap(find.widgetWithText(CheckboxListTile, 'Skill lernsituation'));
-    await bisGefunden(tester, find.textContaining('werden entfernt: lernsituation'));
+    await tester.tap(find.byKey(const Key('schulauswahl-aendern')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(CheckboxListTile, 'Berufsbildende Schulen'));
+    await tester.tap(find.widgetWithText(CheckboxListTile, 'Gymnasium'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('schulauswahl-weiter')));
+    await bisGefunden(tester, find.textContaining('werden entfernt: bbs-niedersachsen'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Aktualisieren'));
     await bisGefunden(tester, find.text(_eingerichtetText));
     await tester.pumpAndSettle();
     for (final w in <KiWerkzeug>[codex, ag, claude]) {
-      expect(skill(w, 'lernsituation').existsSync(), isFalse, reason: w.name);
+      expect(skill(w, 'bbs-niedersachsen').existsSync(), isFalse, reason: w.name);
     }
+    expect(skill(codex, 'lernsituation').existsSync(), isFalse);
     expect(skill(codex, 'moodle').existsSync(), isTrue);
   });
 

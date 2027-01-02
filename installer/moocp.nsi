@@ -351,7 +351,7 @@ Section "Uninstall"
   ${EndIf}
   IntOp $2 $0 & 2
   ${If} $2 <> 0
-    StrCpy $1 "$1$\n$\n• Dateien der Skills. Das KI-Werkzeug beenden und unter %USERPROFILE%\.claude\skills, %USERPROFILE%\.codex\skills, %USERPROFILE%\.lmstudio\skills und %USERPROFILE%\.gemini\config\skills die Ordner moodle, moodle-fragen und lernsituation und die Skills der Plugins löschen, soweit vorhanden."
+    StrCpy $1 "$1$\n$\n• Dateien der Skills. Das KI-Werkzeug beenden und unter %USERPROFILE%\.claude\skills, %USERPROFILE%\.codex\skills, %USERPROFILE%\.lmstudio\skills und %USERPROFILE%\.gemini\config\skills die Ordner moodle, moodle-fragen, die auf -niedersachsen endenden, lernsituation und die Skills der Plugins löschen, soweit vorhanden."
   ${EndIf}
   ${If} $1 != ""
     MessageBox MB_OK|MB_ICONEXCLAMATION "Nicht alles ließ sich entfernen:$1" /SD IDOK

@@ -40,6 +40,8 @@ import 'print_preparation_section.dart';
 import 'profil.dart';
 import 'protokoll.dart';
 import 'sperren_dialog.dart';
+import 'teacher_memory.dart';
+import 'teacher_memory_section.dart';
 import 'ueber.dart';
 import 'update/selbst_update.dart';
 import 'update/update.dart';
@@ -74,6 +76,7 @@ enum SettingsCategory {
   plugins('Plugins', Icons.extension_outlined),
   locks('Offene Sperren', Icons.lock_outline),
   updates('Updates', Icons.system_update_alt),
+  teacherMemory('Was sich die KI merkt', Icons.bookmark_outline),
   printPreparation('Druckaufbereitung', Icons.print_outlined),
   instances('Moodle-Instanzen', Icons.dns_outlined),
   about('Über moocp', Icons.info_outline);
@@ -168,6 +171,7 @@ class EinstellungenDialog extends StatefulWidget {
     this.printClipboard = const Zwischenablage(mitHtml: false),
     this.loadPrintTemplate = _templateFromBundle,
     this.loadPrintFonts = installedFonts,
+    this.teacherMemory,
     super.key,
   });
 
@@ -261,6 +265,9 @@ class EinstellungenDialog extends StatefulWidget {
   final Future<String> Function(String asset) loadPrintTemplate;
   final Future<List<String>> Function() loadPrintFonts;
 
+  /// For „Was sich die KI merkt“ (E54); without it the store of the app.
+  final TeacherMemoryStore? teacherMemory;
+
   @override
   State<EinstellungenDialog> createState() => _EinstellungenDialogState();
 }
@@ -303,6 +310,9 @@ class _EinstellungenDialogState extends State<EinstellungenDialog> {
   Future<void>? _pruefung;
   bool _schliesst = false;
 
+  /// Federal state and school types when the settings opened.
+  SchoolSelection? _selectionBefore;
+
   /// The open locks, counted once and after each lift rather than at every
   /// build: counting reads the folder of write records.
   late int _sperrenZahl = _sperrenZaehlen();
@@ -314,6 +324,15 @@ class _EinstellungenDialogState extends State<EinstellungenDialog> {
 
   ValueListenable<PrintPreparationState?> get _printState =>
       widget.printPreparation?.state ?? _noPrintState;
+
+  /// „Was sich die KI merkt“; kept here so unsaved text survives a change of
+  /// category.
+  late final _memory = TeacherMemoryForm(widget.teacherMemory ?? TeacherMemoryStore.standard())
+    ..addListener(_memoryChanged);
+
+  void _memoryChanged() {
+    if (mounted) setState(() {});
+  }
 
   /// Unter „Plugins“ wird gesucht, geladen oder installiert: wie bei [_sucht].
   bool _pluginsBeschaeftigt = false;
@@ -354,6 +373,7 @@ class _EinstellungenDialogState extends State<EinstellungenDialog> {
   @override
   void initState() {
     super.initState();
+    _selectionBefore = widget.einstellungen.schoolSelection;
     widget.laufendePlugins?.aenderungen.addListener(_pluginsGeaendert);
     // The summary and badge of „Druckaufbereitung“ follow the check.
     _printState.addListener(_printStateChanged);
@@ -365,6 +385,7 @@ class _EinstellungenDialogState extends State<EinstellungenDialog> {
     widget.laufendePlugins?.aenderungen.removeListener(_pluginsGeaendert);
     _printState.removeListener(_printStateChanged);
     _printInput.dispose();
+    _memory.dispose();
     _pluginSuche.dispose();
     super.dispose();
   }
@@ -418,17 +439,62 @@ class _EinstellungenDialogState extends State<EinstellungenDialog> {
     unawaited(_schliessen(EinstellungenErgebnis.fertig));
   }
 
+  /// Asks what to do with details typed under „Was sich die KI merkt“ and not
+  /// saved. False keeps the settings open: the teacher goes on writing, or
+  /// saving failed and the page says why.
+  Future<bool> _typedDetailsSettled() async {
+    final save = await showDialog<bool>(
+      context: context,
+      builder: (c) => AlertDialog(
+        title: const Text('Angaben speichern?'),
+        content: const SizedBox(
+          width: 420,
+          child: Text('Unter „Was sich die KI merkt“ haben Sie etwas geändert und noch nicht gespeichert.'),
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(c), child: const Text('Weiter bearbeiten')),
+          TextButton(
+            key: const Key('memory-close-discard'),
+            onPressed: () => Navigator.pop(c, false),
+            child: const Text('Nicht speichern'),
+          ),
+          FilledButton(
+            key: const Key('memory-close-save'),
+            onPressed: () => Navigator.pop(c, true),
+            child: const Text('Speichern'),
+          ),
+        ],
+      ),
+    );
+    if (!mounted) return false;
+    if (save == false) return true;
+    if (save == true) {
+      _memory.run(widget.protokoll, _memory.save);
+      if (_memory.error == null) return true;
+    }
+    _waehlen(SettingsCategory.teacherMemory);
+    return false;
+  }
+
   /// Closes the settings. A check still running in „KI-Werkzeuge“ is awaited
   /// first: if it finds no tool set up, the app must not go on without one
   /// (E13), so every result that does not quit the app becomes [EinstellungenErgebnis.einrichten].
   Future<void> _schliessen(EinstellungenErgebnis ergebnis) async {
     if (_schliesst) return;
     _schliesst = true;
+    if (_memory.dirty && !await _typedDetailsSettled()) {
+      _schliesst = false;
+      return;
+    }
     final laufend = _pruefung;
     if (laufend != null) await laufend;
     if (!mounted) return;
     final e = _einrichtung;
-    final ohneWerkzeug = _einrichtungGeprueft && e != null && !e.bereit;
+    // A new federal state or school type with skills still to install or remove
+    // is finished in the setup dialog too (E53).
+    final ohneWerkzeug = _einrichtungGeprueft &&
+        e != null &&
+        (!e.bereit || (widget.einstellungen.schoolSelection != _selectionBefore && e.brauchtEinrichtung));
     Navigator.pop(
       context,
       ohneWerkzeug && ergebnis != EinstellungenErgebnis.beenden && ergebnis != EinstellungenErgebnis.restart
@@ -539,7 +605,7 @@ class _EinstellungenDialogState extends State<EinstellungenDialog> {
           vollflaeche: true,
         ),
       if (widget.einrichtungPruefen != null)
-        _Kategorie(SettingsCategory.aiTools, zusammenfassung: 'Verbindung und Skills', inhalt: _kiWerkzeuge),
+        _Kategorie(SettingsCategory.aiTools, zusammenfassung: 'Verbindung, Skills, Schulform', inhalt: _kiWerkzeuge),
       if (moodle != null)
         _Kategorie(
           SettingsCategory.locks,
@@ -553,6 +619,16 @@ class _EinstellungenDialogState extends State<EinstellungenDialog> {
             ? 'Diese Version sucht nicht'
             : '${e.updateKanal.text} · ${e.updateZuletzt == null ? 'noch nicht gesucht' : 'zuletzt am ${e.updateZuletzt}'}',
         inhalt: _updates,
+      ),
+      _Kategorie(
+        SettingsCategory.teacherMemory,
+        zusammenfassung: switch (_memory.memory.consent) {
+          _ when _memory.damaged != null => 'Nicht lesbar',
+          MemoryConsent.ja => 'Eingeschaltet',
+          MemoryConsent.nein => 'Ausgeschaltet',
+          MemoryConsent.ungefragt => 'Noch nicht entschieden',
+        },
+        inhalt: (_) => TeacherMemorySection(form: _memory, log: widget.protokoll),
       ),
       _Kategorie(
         SettingsCategory.printPreparation,

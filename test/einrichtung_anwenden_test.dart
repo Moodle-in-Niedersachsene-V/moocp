@@ -17,7 +17,7 @@ const _profile = [
 ];
 
 final _moodleSkill = SkillPaket('moodle', {'SKILL.md': utf8.encode('Kurs v2')}, herkunft: SkillHerkunft.app);
-final _lsSkill = SkillPaket('lernsituation', {'SKILL.md': utf8.encode('Lernsituation')}, herkunft: SkillHerkunft.app);
+final _bbsSkill = SkillPaket('bbs-niedersachsen', {'SKILL.md': utf8.encode('Lernsituation')}, herkunft: SkillHerkunft.app);
 
 /// Codex-Attrappe, bei der das Eintragen eines einzelnen Profils scheitert.
 class _CodexTeilfehler extends CodexCli {
@@ -58,11 +58,11 @@ void main() {
     final ag = Antigravity(umgebung);
     Directory(ag.heim.path).createSync(recursive: true);
 
-    // Vorzustand in Codex: moodle-Skill veraltet, lernsituation installiert (aber abgewählt).
+    // Vorzustand in Codex: moodle-Skill veraltet, ein nicht zur Schulform passender Skill installiert.
     File(p.join(skillDir(codex, 'moodle').path, 'SKILL.md'))
       ..createSync(recursive: true)
       ..writeAsStringSync('Kurs v1');
-    skillInstallieren(_lsSkill, skillDir(codex, 'lernsituation'));
+    skillInstallieren(_bbsSkill, skillDir(codex, 'bbs-niedersachsen'));
 
     var pruefungen = 0;
     Future<Einrichtungsstand> pruefen() {
@@ -70,9 +70,8 @@ void main() {
       return einrichtungPruefen(
         umgebung: umgebung,
         profile: _profile,
-        skills: [_moodleSkill, _lsSkill],
-        wahlSkills: appWahlSkills,
-        gewaehlt: const {},
+        skills: [_moodleSkill, _bbsSkill],
+        selection: null,
         gefunden: [codex, ag],
       );
     }
@@ -95,9 +94,9 @@ void main() {
     ]);
     expect(codexDiff.skills!.erfolgreich, isTrue);
     expect(codexDiff.skills!.aktualisiert, ['moodle']);
-    expect(codexDiff.skills!.entfernt, ['lernsituation']);
+    expect(codexDiff.skills!.entfernt, ['bbs-niedersachsen']);
     expect(codexDiff.skills!.installiert, isEmpty);
-    expect(codexDiff.skills!.text, 'erledigt – aktualisiert: moodle; entfernt: lernsituation');
+    expect(codexDiff.skills!.text, 'erledigt – aktualisiert: moodle; entfernt: bbs-niedersachsen');
 
     final agDiff = ergebnis.werkzeug('antigravity')!;
     expect(agDiff.erfolgreich, isTrue);
@@ -115,7 +114,7 @@ void main() {
           umgebung: umgebung,
           profile: _profile,
           skills: [_moodleSkill],
-          wahlSkills: appWahlSkills,
+          selection: null,
           gefunden: [codex, ag],
         );
 
@@ -166,7 +165,7 @@ void main() {
           umgebung: u,
           profile: const [Einrichtungsprofil('Moodle', 'moodle')],
           skills: [_moodleSkill],
-          wahlSkills: appWahlSkills,
+          selection: null,
           gefunden: [claude],
         );
 
@@ -190,7 +189,7 @@ void main() {
       umgebung: umgebung,
       profile: const [Einrichtungsprofil('Moodle', 'moodle')],
       skills: [_moodleSkill],
-      wahlSkills: appWahlSkills,
+      selection: null,
       gefunden: [codex],
     );
 
@@ -215,7 +214,7 @@ void main() {
           umgebung: umgebung,
           profile: const [Einrichtungsprofil('Moodle', 'moodle')],
           skills: [_moodleSkill],
-          wahlSkills: appWahlSkills,
+          selection: null,
           abgewaehlt: const {'codex'},
           gefunden: [codex],
         );

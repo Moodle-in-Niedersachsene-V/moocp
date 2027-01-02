@@ -5,8 +5,10 @@
 Für Plugin-Entwickler. Wer ein Plugin von Version 1 umbaut, liest zuerst den [Umbau-Leitfaden](umbau-v1-v2.md). Fachwörter: [GLOSSARY.md](../../GLOSSARY.md). Die Entscheidungen dahinter: [E42](../adr/0042-plugin-schnittstelle-version-2.md).
 
 - [Grundsatz](#grundsatz)
+- [Wann die Version steigt](#wann-die-version-steigt)
 - [Was unverändert bleibt](#was-unverändert-bleibt)
 - [Beschreibungsdatei](#beschreibungsdatei)
+  - [Wann ein Skill installiert wird](#wann-ein-skill-installiert-wird): immer, nach Bundesland, nach Schulform oder nach beidem
 - [Verbindung und Nachrichten](#verbindung-und-nachrichten)
 - [Plugin-Sitzung](#plugin-sitzung)
 - [Aktionen](#aktionen)
@@ -33,6 +35,17 @@ Ein Plugin bleibt ein eigenes Programm neben der App, in jeder Sprache, oder bri
 
 Version 3 ist nicht abwärtskompatibel: Die Felder der `plugin.json` heißen englisch, und ein Plugin für eine frühere Version läuft nicht. Umzubenennen ist: `kurzname` → `shortName`, `schnittstelle` → `apiVersion`, `programm` → `program`, `herkunft` → `publisher`, `werkzeuge` → `tools`, `aktionen` → `actions`, `kennung` → `id`, `fuerKi` → `forAi`, `zeitgrenze` → `timeout`, `updateQuellen` → `updateSources`, `zusatzadressen` → `additionalAddresses`, `muster` → `pattern`, `art` → `access`, `grund` → `reason`, `wahlSkills` → `optionalSkills`, `entwicklungsPort` → `developmentPort`. Werte bleiben, wie sie sind, ebenso die Nachrichten zwischen Plugin und moocp.
 
+## Wann die Version steigt
+
+`apiVersion` sagt moocp, ob ein Plugin passt. Maßstab ist das letzte stabile Release von moocp ([E42](../adr/0042-plugin-schnittstelle-version-2.md)):
+
+- Ändert sich etwas, auf das sich ein Plugin verlassen kann, auch ein neues freiwilliges Feld der `plugin.json`, steigt die Zahl um eins, höchstens einmal je stabilem Release. Bis dahin gehören alle Änderungen zur selben neuen Zahl; eine Nightly kann sie schon nennen und noch nicht alles davon können. Maßgeblich ist der Stand, aus dem das stabile Release gebaut wird; was darin fehlt, gehört zur nächsten Zahl.
+- Keine neue Zahl brauchen ein weiteres Bundesland oder eine weitere Schulform (ein älteres moocp installiert den Skill dann nicht) und Änderungen an den eingebauten Werkzeugen von moocp, die ein Plugin aufruft; sie ändern sich mit moocp.
+- Kommt nur etwas dazu, bietet moocp die vorige Version weiter an, und Plugins dafür laufen unverändert. Fällt etwas weg oder ändert es seine Bedeutung, kann die vorige Version entfallen.
+- Ein Plugin nennt die kleinste Version, die alles enthält, was es braucht. Ein Feld aus einer späteren Version überliest ein älteres moocp ohne Hinweis; die passende Zahl sorgt dafür, dass die Lehrkraft stattdessen vom nötigen Update erfährt.
+
+Version 3 erscheint mit moocp 0.16.0.
+
 ## Was unverändert bleibt
 
 Wo diese Datei nichts anderes sagt, gilt die Beschreibung in der README, Teil 4, „Plugins“, mit denselben Regeln für:
@@ -40,7 +53,7 @@ Wo diese Datei nichts anderes sagt, gilt die Beschreibung in der README, Teil 4,
 - Plugin-Ordner, Prüfsumme und Zustimmung je Instanzprofil;
 - Start mit `--port`, Schlüssel in `MOOCP_PLUGIN_SCHLUESSEL`, MCP über Streamable HTTP unter `/mcp`, `moocp/profil` und `moocp/aufruf` in `_meta`, Ende der Standardeingabe;
 - Werkzeugnamen und Werkzeugliste, nur Text an die KI;
-- Skills (`skills`, `optionalSkills`);
+- Skills (`skills`, `regionalSkills`, veraltet `optionalSkills`);
 - Adressmuster und gesperrte Bereiche;
 - Entwicklungs-Plugin (`--plugin-entwicklung`, `developmentPort`) und Testbetrieb.
 
@@ -63,9 +76,11 @@ Die formalen Regeln stehen auch als JSON Schema in [plugin.schema.json](plugin.s
 | `publisher` | ja | Wer das Plugin herausgibt, höchstens 100 Zeichen; ungeprüft. |
 | `updateSources` | nein | GitHub-Repositorys `Besitzer/Name` in fester Reihenfolge. |
 | `additionalAddresses` | nein | Liste von `{ "pattern", "access": "lesen" \| "schreiben", "reason" }`. |
-| `skills`, `optionalSkills` | nein | Skills des Plugins. |
+| `skills` | nein | Skills des Plugins, die immer installiert werden; die Alternativen stehen unter [Wann ein Skill installiert wird](#wann-ein-skill-installiert-wird). |
+| `regionalSkills` | nein | Liste von `{ "name", "federalState", "schoolTypes": [...] }`: Skills, die nur installiert werden, wenn sie zur Lehrkraft passen. `federalState` oder `schoolTypes` darf fehlen und ist dann egal; stehen beide da, müssen das Bundesland und mindestens eine Schulform passen ([Beispiele](#wann-ein-skill-installiert-wird)). |
+| `optionalSkills` | nein | Veraltet; die Namen gelten wie `skills`. |
 | `developmentPort` | nein | Fester Port für die Entwicklung. |
-| `scriptTemplates` | nein | Feste Skripte mit Platzhaltern, die die KI in Aktivitäten setzen kann ([E51](../adr/0051-skript-vorlagen-von-plugins.md); Regeln in der README, „Skript-Vorlagen“). Ein älteres moocp überliest das Feld. |
+| `scriptTemplates` | nein | Feste Skripte mit Platzhaltern, die die KI in Aktivitäten setzen kann ([E51](../adr/0051-skript-vorlagen-von-plugins.md); Regeln in der README, „Skript-Vorlagen“). |
 | `tools` | nein | `true`, wenn das Plugin Werkzeuge für die KI meldet. Vorgabe `false`: dann [ohne Weg zur KI](#plugins-ohne-weg-zur-ki), sofern keine Aktion außer `fenster` `forAi` hat. |
 | `actions` | nein | Liste [benannter Aktionen](#aktionen). |
 
@@ -89,6 +104,32 @@ Die formalen Regeln stehen auch als JSON Schema in [plugin.schema.json](plugin.s
   ]
 }
 ```
+
+### Wann ein Skill installiert wird
+
+Jeder Skill hat seine eigene Regel; moocp prüft die eigenen Skills genauso ([E53](../adr/0053-skills-nach-bundesland-und-schulform.md)).
+
+```json
+"skills": ["beispiel"],
+"regionalSkills": [
+  { "name": "beispiel-ni", "federalState": "niedersachsen" },
+  { "name": "beispiel-gym", "schoolTypes": ["gymnasium", "gesamtschule"] },
+  { "name": "beispiel-bbs-ni", "federalState": "niedersachsen", "schoolTypes": ["bbs"] }
+]
+```
+
+| Der Skill kommt … | Feld | im Beispiel |
+|---|---|---|
+| immer | `skills` | `beispiel` |
+| nach Bundesland | `regionalSkills` mit `federalState` | `beispiel-ni` |
+| nach Schulform (eine passende genügt) | `regionalSkills` mit `schoolTypes` | `beispiel-gym` |
+| nach Bundesland und Schulform | `regionalSkills` mit beidem | `beispiel-bbs-ni` |
+
+Jeder Name ist der Kurzname des Plugins (`shortName`, hier `beispiel`) oder beginnt mit ihm und einem Bindestrich, und der Skill liegt unter `skills/<name>/` mit `SKILL.md`. Einen falschen Namen oder fehlenden Ordner meldet moocp nur bei Skills, die zur eingestellten Auswahl passen: Zum Testen Bundesland und Schulform in den Einstellungen unter „KI-Werkzeuge“ umstellen.
+
+Mögliche Werte sind für `federalState` zurzeit `niedersachsen`, für `schoolTypes` `grundschule`, `hauptschule`, `realschule`, `oberschule`, `gymnasium`, `gesamtschule` und `bbs`. Ein anderer Wert ist erlaubt, passt aber erst, wenn moocp ihn zur Auswahl stellt.
+
+Wer „Meine Schulform fehlt“ oder „Mein Bundesland fehlt“ angibt, bekommt Skills, die diese Angabe offen lassen. Jeder Name steht nur einmal da: Gilt ein Skill für mehrere Kombinationen, die ein Eintrag nicht fasst, gehört er unter mehreren Namen ins Plugin.
 
 ## Verbindung und Nachrichten
 
@@ -302,7 +343,7 @@ Die Zustimmung nennt die Herkunft: Marketplace, Datei oder eigener Installer. �
 
 Ein Plugin ohne `program` bringt nur Skills mit: moocp startet nichts, und es gibt keinen Weg zur KI außer den Skills. Vorlage: [`example/example-skill-plugin/`](../../example/example-skill-plugin/).
 
-1. `plugin.json` mit `name`, `shortName`, `version`, `apiVersion: 3`, `publisher` und mindestens einem Eintrag in `skills` oder `optionalSkills`; wahlweise `description`, `image`, `updateSources`. `tools`, `actions`, `additionalAddresses`, `arguments` und `developmentPort` gibt es ohne `program` nicht; moocp lädt das Plugin dann nicht.
+1. `plugin.json` mit `name`, `shortName`, `version`, `apiVersion: 3`, `publisher` und mindestens einem Eintrag in `skills` oder `regionalSkills` ([welches Feld wofür](#wann-ein-skill-installiert-wird)); wahlweise `description`, `image`, `updateSources`. `tools`, `actions`, `additionalAddresses`, `arguments` und `developmentPort` gibt es ohne `program` nicht; moocp lädt das Plugin dann nicht.
 2. Je Skill ein Ordner `skills/<name>/` mit `SKILL.md`. Der Name ist der Kurzname oder beginnt mit `<kurzname>-`.
 3. `paket.sh` (macOS, Linux) oder `paket.ps1` (Windows) aus der Vorlage baut `<kurzname>_<version>.moocp`, die `.sha256` und `plugin.json`.
 4. Die drei Dateien an ein GitHub-Release hängen; Tag `v<version>`.
@@ -313,7 +354,7 @@ Nach der Zustimmung bietet moocp an, die Skills in den KI-Werkzeugen einzurichte
 
 Vorlage: [`example/example-plugin/`](../../example/example-plugin/).
 
-1. `plugin.json` mit den Pflichtfeldern und `program`; wahlweise `arguments`, `tools`, `actions`, `additionalAddresses`, Skills.
+1. `plugin.json` mit den Pflichtfeldern und `program`; wahlweise `arguments`, `tools`, `actions`, `additionalAddresses`, Skills ([immer, nach Bundesland oder nach Schulform](#wann-ein-skill-installiert-wird)).
 2. Das Programm spricht die Schnittstelle dieser Datei: Start mit `--port`, Schlüssel aus der Umgebung, MCP unter `/mcp`.
 3. Je System ein Plugin-Ordner und daraus ein Archiv `<kurzname>_<system>_<arch>_<version>.moocp` (läuft das Programm überall, genügt ein Archiv `<kurzname>_<version>.moocp`); `paket.sh` und `paket.ps1` der Vorlage zeigen es. Braucht das Programm eine Laufzeit (etwa Node oder Python), nennt `program` sie im Plugin-Ordner und `arguments` das Skript.
 4. Archive, `.sha256` und `plugin.json` an ein GitHub-Release hängen; Tag `v<version>`.

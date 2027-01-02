@@ -79,6 +79,8 @@ const _eingebaut = [
   'claude_schreiben',
   'kurs_filter',
   'filter_setzen',
+  'lehrkraft_lesen',
+  'lehrkraft_merken',
   'gruppierungen_lesen',
   'gruppierung_anlegen',
   'voraussetzungen_lesen',

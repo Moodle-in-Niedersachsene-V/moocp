@@ -37,6 +37,8 @@ class Pruefung {
   final zitiert = <String>{};
   final befunde = <(String, String)>[];
   final hinweise = <String>[];
+  // Open statements: (file of the check form, place in it).
+  final offen = <(String, String)>{};
 
   void befund(String datei, String text) {
     // Derselbe Verweis kann auf einem Blatt mehrmals stehen; ein Befund genügt.
@@ -86,13 +88,47 @@ class Pruefung {
       zeile.where((c) => c.isNotEmpty).every((c) => _trenner.hasMatch(c));
 
   // ---- Handreichung ---------------------------------------------------------
+  // Question and the word that still identifies it when a page words it
+  // differently. The questions are the table in references/didaktik.md.
   static const checkliste = [
-    'realistische Handlungssituation', 'konkrete Problemstellung',
-    'mehrere Lösungswege', 'Entscheidungen', 'Phasen der vollständigen Handlung',
-    'Handlungsergebnis', 'Personalkompetenzen', 'selbstständig',
-    'kooperative', 'Reflexionsphase', 'Dienen die Inhalte', 'Rahmen',
-    'schulische Entscheidungen',
+    ('Gibt es eine realistische Handlungssituation?', 'realistische Handlungssituation'),
+    ('Gibt es eine konkrete Problemstellung?', 'konkrete Problemstellung'),
+    ('Gibt es mehrere Lösungswege?', 'mehrere Lösungswege'),
+    ('Müssen Entscheidungen getroffen werden?', 'Entscheidungen getroffen'),
+    ('Werden alle Phasen der vollständigen Handlung durchlaufen?', 'vollständigen Handlung'),
+    ('Entsteht ein Handlungsergebnis?', 'Handlungsergebnis'),
+    ('Werden Fach- und Personalkompetenzen gefördert?', 'Personalkompetenz'),
+    ('Arbeiten die Lernenden selbstständig?', 'selbstständig'),
+    ('Gibt es kooperative Lernanteile?', 'kooperative'),
+    ('Gibt es eine Reflexionsphase?', 'Reflexionsphase'),
+    ('Dienen die Inhalte der Handlung?', 'Dienen die Inhalte'),
+    ('Benennt die Handlungssituation den Rahmen?', 'Rahmen'),
+    ('Sind schulische Entscheidungen berücksichtigt?', 'schulische Entscheidungen'),
   ];
+
+  static final _keinWortzeichen = pyRe(r'[^a-zäöüß0-9]+');
+
+  static String _vergleichstext(String s) => pyStrip(s.toLowerCase().replaceAll(_keinWortzeichen, ' '));
+
+  /// The template questions that no row asks, each row counting once: first
+  /// those worded like the template, then by their key word.
+  static List<String> _fehlendeFragen(List<String> zeilen) {
+    final uebrig = [for (final z in zeilen) _vergleichstext(z)];
+    final offene = [
+      for (final (frage, wort) in checkliste)
+        if (!uebrig.remove(_vergleichstext(frage))) (frage, wort),
+    ];
+    final fehlt = <String>[];
+    for (final (frage, wort) in offene) {
+      final i = uebrig.indexWhere((z) => z.contains(_vergleichstext(wort)));
+      if (i < 0) {
+        fehlt.add(frage);
+      } else {
+        uebrig.removeAt(i);
+      }
+    }
+    return fehlt;
+  }
 
   static final _materialKennung = pyRe('(?:Lösung\\s+zur?\\s+)?$pruefBlatt|Handlungssituation');
   static final _schritt = pyRe(r'^###\s+Schritt\s+\d+', multiLine: true);
@@ -222,13 +258,13 @@ class Pruefung {
     }
 
     // Checkliste
-    var gefunden = 0;
+    final fragen = <String>[];
     for (final tab in tabs) {
       final kopf = tab[0].join(' ').toLowerCase();
       if (kopf.contains('frage') && kopf.contains('ja/nein')) {
         for (final z in tab.skip(1)) {
           if (istTrenner(z) || z.length < 2) continue;
-          gefunden++;
+          fragen.add(z[0]);
           final antwort = pyStrip(z[1]).toLowerCase();
           if (antwort != 'ja' && antwort != 'nein') {
             befund(name, 'Checkliste: "${pyKurz(z[0], 50)}" ohne Ja/Nein');
@@ -239,8 +275,12 @@ class Pruefung {
         }
       }
     }
-    if (gefunden < checkliste.length) {
-      befund(name, 'Checkliste: $gefunden von ${checkliste.length} Fragen gefunden');
+    final fehlt = [for (final f in _fehlendeFragen(fragen)) '„$f"'].join(', ');
+    if (fragen.length < checkliste.length) {
+      befund(name, 'Checkliste: ${fragen.length} von ${checkliste.length} Fragen gefunden; es fehlt: $fehlt');
+    } else if (fehlt.isNotEmpty) {
+      // Enough rows, only worded differently: an existing page stays valid.
+      hinweis('Checkliste: anders formuliert als in der Vorlage oder nicht dabei: $fehlt');
     }
 
     // Phasen genannt?
@@ -299,8 +339,20 @@ class Pruefung {
   static final _markdownLink = pyRe(r'\[[^\]]+\]\(');
   static final _platzhalterTag = pyRe(r'<[^>]+>');
   static final _punkte = pyRe(r'\.\.\.|…');
-  static final _minuten = pyRe(r'(\d+)\s*min');
-  static final _stunden = pyRe(r'(\d+)\s*UStd');
+  static const _dezimal = r'([1-9]\d{0,2}(?:\.\d{3})+(?:,\d+)?|\d+(?:[,.]\d+)?)';
+  static final _tausender = RegExp(r'^[1-9]\d{0,2}(?:\.\d{3})+(?:,\d+)?$');
+  static final _minuten = pyRe('$_dezimal\\s*min');
+  static final _stunden = pyRe('$_dezimal\\s*UStd');
+  static final _stundenUndMinuten = pyRe('$_dezimal\\s*UStd\\s*\\(\\s*(?:ca\\.\\s*)?$_dezimal\\s*min');
+
+  /// A number with a decimal comma or point; points before groups of three
+  /// digits separate thousands („1.080“). Null beyond anything a lesson plan
+  /// can hold.
+  static double? _wert(String s) {
+    final ohneTausender = _tausender.hasMatch(s) ? s.replaceAll('.', '') : s;
+    final w = double.tryParse(ohneTausender.replaceAll(',', '.'));
+    return w != null && w < 1e9 ? w : null;
+  }
   static final _legende = pyRe(r'\b([A-Z]):');
   static final _bereich = pyRe(r'[^\s,;]+');
 
@@ -424,9 +476,19 @@ class Pruefung {
     final mm = _minuten.firstMatch(w);
     final us = _stunden.firstMatch(w);
     if (mm != null) {
-      richt = pruefZahl(mm[1]!);
+      richt = _wert(mm[1]!)?.round();
     } else if (us != null) {
-      richt = pruefZahl(us[1]!) * pruefUstd;
+      final ustd = _wert(us[1]!);
+      if (ustd != null) richt = (ustd * pruefUstd).round();
+    }
+    final beide = _stundenUndMinuten.firstMatch(w);
+    if (beide != null) {
+      final ustd = _wert(beide[1]!), minuten = _wert(beide[2]!);
+      // Half minutes may be rounded either way.
+      if (ustd != null && minuten != null && (ustd * pruefUstd - minuten).abs() >= 1) {
+        final soll = '${ustd * pruefUstd}'.replaceFirst(RegExp(r'\.0$'), '').replaceFirst('.', ',');
+        befund(name, 'Zeitrichtwert: ${beide[1]} UStd sind $soll min, nicht ${beide[2]} min');
+      }
     }
     if (richt == null) {
       befund(name, 'Zeitrichtwert nicht lesbar (erwartet "n UStd" oder "n min")');
@@ -721,6 +783,41 @@ class Pruefung {
     }
   }
 
+  // ---- Open statements ------------------------------------------------------
+
+  // Both wordings are valid: pages in courses still carry the older one.
+  static final _offeneAngabe = pyRe(r'(?:vom\s+Nutzer|von\s+der\s+Lehrkraft)\s+zu\s+ergänzen');
+  static final _ueberschrift = pyRe(r'^#{2,}\s+(.+)$', multiLine: true);
+
+  /// Notes where something is still left for the teacher to fill in. A note,
+  /// not a finding: leaving it open is right when nothing was supplied.
+  void offeneAngaben(List<String> dateien) {
+    for (final d in dateien) {
+      if (!d.endsWith('.md')) continue;
+      final t = lies(d);
+      if (d == pruefSchucu) {
+        _offeneZellen(t);
+        continue;
+      }
+      final koepfe = _ueberschrift.allMatches(t).toList();
+      for (final m in _offeneAngabe.allMatches(t)) {
+        final davor = koepfe.where((k) => k.start <= m.start);
+        offen.add((d, davor.isEmpty ? 'am Anfang' : 'unter „${textNorm(davor.last[1]!)}"'));
+      }
+    }
+  }
+
+  void _offeneZellen(String seite) {
+    for (final tabelle in findeAlle(pruefTabelleRe, seite)) {
+      final (zeilen, _) = pruefLiesTabelle(tabelle);
+      var titel = '';
+      for (final c in zeilen.expand((z) => z)) {
+        if (c.klasse == 'lshead' || c.klasse == 'lssubhead') titel = _rechtsOhne(c.text, ':');
+        if (_offeneAngabe.hasMatch('${c.text} ${c.span}')) offen.add((pruefSchucu, 'Zeile „$titel"'));
+      }
+    }
+  }
+
   // ---- Querschnitt ----------------------------------------------------------
   static const _html = {'ul', '/ul', 'li', '/li', 'br', 'br/', 'br /'};
   static final _spitz = pyRe(r'<([^>\n]+)>');
@@ -782,6 +879,9 @@ class Pruefung {
   int ausgabe(String was, [String Function(String)? anzeige]) {
     for (final h in hinweise) {
       aus.writeln('  $h');
+    }
+    for (final (datei, stelle) in offen) {
+      aus.writeln('  offene Angabe: ${anzeige?.call(datei) ?? datei}, $stelle');
     }
     if (befunde.isEmpty) {
       aus.writeln(
@@ -907,6 +1007,8 @@ class Pruefung {
         '-- in Anführungszeichen steht dort nur der Name einer weiteren Aktivität',
       );
     }
+
+    offeneAngaben(dateien);
 
     // Kein Name aus dem Entwurf im Text: In Moodle gibt es nur Aktivitäten,
     // und ein Blatt heißt dort nach seiner Kennung.

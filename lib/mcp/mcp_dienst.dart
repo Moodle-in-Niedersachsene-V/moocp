@@ -45,6 +45,7 @@ import 'bereiche/letter_steps.dart';
 import 'bereiche/sicherung_wiederherstellung.dart';
 import 'bereiche/status_lesen.dart';
 import 'bereiche/submission_block.dart';
+import 'bereiche/teacher_memory.dart';
 import 'bereiche/tests.dart';
 import 'bereiche/uebertragen.dart';
 import 'werkzeug_aufrufe.dart';
@@ -59,6 +60,7 @@ import '../moodle/sicherung.dart';
 import '../moodle/script_template.dart';
 import 'bereiche/scripts.dart';
 import '../print_preparation/state.dart' show PrintPreparationState;
+import '../teacher_memory.dart';
 import '../protokoll.dart';
 import 'mcp_dienst/sitzung.dart';
 
@@ -87,7 +89,12 @@ class McpDienst implements AufrufKontext {
     this.angebotsFrist = const Duration(seconds: 4),
     this.scriptOffers,
     this.printPreparationState,
+    this.teacherMemory,
   });
+
+  /// What moocp remembers about the teacher (E54), one for all profiles;
+  /// without it the store of the app.
+  final TeacherMemoryStore? teacherMemory;
 
   /// Current state of the print preparation on this instance (E44), for `status`.
   final PrintPreparationState? Function()? printPreparationState;
@@ -885,6 +892,11 @@ class McpDienst implements AufrufKontext {
     fragenRegistrieren(bereich, notizen: () => _notizen, nachweis: _nachweis, vorgaenge: vorgaenge);
 
     konventionenRegistrieren(bereich);
+    teacherMemoryRegistrieren(
+      bereich,
+      store: () => teacherMemory ?? TeacherMemoryStore.standard(),
+      selection: () => einstellungen.schoolSelection,
+    );
     gruppierungenRegistrieren(bereich);
     voraussetzungenRegistrieren(bereich);
     registerLetterSteps(bereich);

@@ -26,9 +26,13 @@
     }
   ],
   "skills": ["beispiel"],
-  "optionalSkills": {
-    "beispiel-vorlage": "Vorlage für einen wählbaren Skill eines Plugins; zeigt, wie ein Skill mit Haken aussieht."
-  },
+  "regionalSkills": [
+    {
+      "name": "beispiel-vorlage",
+      "federalState": "niedersachsen",
+      "schoolTypes": ["bbs"]
+    }
+  ],
   "actions": [
     {
       "id": "fenster",

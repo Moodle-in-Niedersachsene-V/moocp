@@ -14,7 +14,7 @@ Neuen Code direkt im Text (`<script>`, `on…`, `javascript:`, `srcdoc`), neue R
 
 **Lernpakete (SCORM) dagegen fallen unter diese Regeln:** Ihr Code läuft im Player auf Moodles Herkunft. Beim Anlegen und Austauschen kommt ein Paket nur mit Codeausnahme (E43) in die Aktivität; die App prüft seinen Inhalt nicht. Dasselbe gilt für ein Paket in einer fremden Sicherungsdatei, also einer, die moocp nicht selbst heruntergeladen und geprüft hat: Ohne Codeausnahme bricht das Wiederherstellen ab, mit ihr fragt die Codewarnung. Eine eigene Sicherung, etwa beim Übertragen zwischen eigenen Kursen, wird wegen eines Pakets weder abgelehnt noch gewarnt: Es steht schon in Moodle, die Lehrkraft kennt es.
 
-Die KI schlägt sie vor, wo sie an einer Stelle mehr bringen als Text und Bild. Der Skill beschreibt die Möglichkeit offen, ohne Katalog von Arten, im Gleichanteil `einsatz.md`, den `moodle` und `lernsituation` ohnehin laden; das Wissen zum Bauen steht in `references/elemente.md`. Messungen, Policy und ihre Grenzen: Kopfkommentar von `elemente.dart`.
+Die KI schlägt sie vor, wo sie an einer Stelle mehr bringen als Text und Bild. Der Skill beschreibt die Möglichkeit offen, ohne Katalog von Arten, im Gleichanteil `einsatz.md`, den `moodle` und `bbs-niedersachsen` ohnehin laden; das Wissen zum Bauen steht in `references/elemente.md`. Messungen, Policy und ihre Grenzen: Kopfkommentar von `elemente.dart`.
 
 ## Verworfen
 

@@ -1,0 +1,33 @@
+# Legt jedes Jahr am 1. August ein Issue an, in dem die amtlichen Quellen der Skills je
+# Schulform zum Abhaken stehen (#916, E53). Von Hand startbar; ein zweiter Lauf im selben
+# Jahr legt nichts an.
+#
+# GitHub schaltet zeitgesteuerte Workflows ab, wenn sich im Repository 60 Tage nichts tut.
+name: Quellenprüfung
+
+on:
+  schedule:
+    - cron: '0 6 1 8 *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  issues: write
+
+jobs:
+  issue:
+    name: Issue zur jährlichen Prüfung
+    # Ein Fork braucht das Issue nicht.
+    if: github.repository == 'Moodle-in-Niedersachsene-V/moocp'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.12'
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: python tool/ci_quellenpruefung.py create --repo "$GITHUB_REPOSITORY"

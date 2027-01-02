@@ -63,7 +63,7 @@ bestehen** (Notfallbetrieb ohne Netz, Blätter auf Papier):
    Protokollrelative Adressen sind auf Papier unvollständig und in manchen
    Umgebungen tot.
 3. **Das Bild liegt bei dir, nicht auf dem fremden Server** — als Datei in
-   Moodle, im Entwurf einer Lernsituation vorher in `dateien/` des Blatts. Der Skill holt nichts aus dem Netz; der Nutzer lädt die
+   Moodle, in einem Entwurf vorher in `dateien/` des Blatts. Der Skill holt nichts aus dem Netz; der Nutzer lädt die
    Datei herunter und nennt sie dir. Der Verweis auf die Dateiseite um das
    Bild herum bleibt — er ist Teil der Angabe.
 

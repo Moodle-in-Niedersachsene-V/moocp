@@ -34,7 +34,11 @@ class _EinstellungenOhneDatei extends Einstellungen {
 }
 
 /// Die Skills der App, wie die Einrichtung sie kennt.
-const _appNamen = {'moodle', 'moodle-fragen', 'lernsituation'};
+const _appNamen = {'moodle', 'moodle-fragen', 'bbs-niedersachsen'};
+
+/// The example plugin's `beispiel-vorlage` is for vocational schools.
+const _fits = SchoolSelection('niedersachsen', {'bbs'});
+const _other = SchoolSelection('niedersachsen', {'gymnasium'});
 
 void _kopieren(Directory von, Directory nach) {
   nach.createSync(recursive: true);
@@ -56,7 +60,10 @@ void main() {
   late CodexCli codex;
   late LmStudio lm;
 
+  late SchoolSelection selection;
+
   setUp(() {
+    selection = _other;
     tmp = Directory.systemTemp.createTempSync('moocp_plugin_skills_');
     pluginsOrdner = Directory(p.join(tmp.path, 'plugins'))..createSync();
     einstellungen = _EinstellungenOhneDatei();
@@ -102,14 +109,12 @@ void main() {
 
   /// Die Prüfung, wie die App sie beim Start macht (main.dart,
   /// _einrichtungsstand), danach das Merken der Plugin-Skills.
-  Future<Einrichtungsstand> pruefenMitSkills(PluginSkills ps, {Set<String>? gewaehlt, Set<String> abgewaehlt = const {}}) async {
-    final wahl = {...appWahlSkills, ...ps.wahlSkills};
+  Future<Einrichtungsstand> pruefenMitSkills(PluginSkills ps, {Set<String> abgewaehlt = const {}}) async {
     final stand = await einrichtungPruefen(
       umgebung: umgebung,
       skills: ps.pakete,
-      wahlSkills: wahl,
+      selection: selection,
       abgewaehlt: abgewaehlt,
-      gewaehlt: gewaehlt ?? gewaehltVorgabe(umgebung, wahl.keys),
       verwaist: verwaisteSkills(skillNamen(einstellungen.pluginSkillOrdner), ps, _appNamen),
       pluginSkills: einstellungen.pluginSkillOrdner,
       fremd: einstellungen.fremdeSkillOrdner,
@@ -125,8 +130,11 @@ void main() {
     return stand;
   }
 
-  Future<Einrichtungsstand> pruefen(Plugins? plugins, {Set<String>? gewaehlt, Set<String> abgewaehlt = const {}}) async =>
-      pruefenMitSkills(await pluginSkillsLesen(plugins, appNamen: _appNamen), gewaehlt: gewaehlt, abgewaehlt: abgewaehlt);
+  Future<PluginSkills> lesen(Plugins? plugins, {EntwicklungsSkills? entwicklung, Set<String> appNamen = _appNamen}) =>
+      pluginSkillsLesen(plugins, appNamen: appNamen, selection: selection, entwicklung: entwicklung);
+
+  Future<Einrichtungsstand> pruefen(Plugins? plugins, {Set<String> abgewaehlt = const {}}) async =>
+      pruefenMitSkills(await lesen(plugins), abgewaehlt: abgewaehlt);
 
   /// Tut, was „Installieren" im Dialog mit den Skills tut.
   void installieren(Einrichtungsstand s) {
@@ -143,9 +151,9 @@ void main() {
   test('Live-Abgleich aktualisiert gewählte eigene Plugin-Skills und lässt fremde Ordner und Abwahl bestehen', () async {
     beispielAnlegen();
     final plugins = await entschieden(zugestimmt: true);
-    final erster = await pruefen(plugins, gewaehlt: const {});
+    final erster = await pruefen(plugins);
     installieren(erster);
-    await pruefen(plugins, gewaehlt: const {});
+    await pruefen(plugins);
     final fremd = File(p.join(skillOrdner(lm, 'beispiel').path, 'SKILL.md'));
     fremd.writeAsStringSync('Eigene Anleitung');
     einstellungen.fremdeSkillOrdner = {fremderOrdner(lm.id, 'beispiel')};
@@ -153,7 +161,7 @@ void main() {
     final neu = await Plugins.laden(einstellungen, Protokoll(), pluginsOrdner);
     await neu.entscheiden(neu.eintraege.single, zugestimmt: true, profile: {'standard'});
     final ok = await ausgewaehltePluginSkillsSynchronisieren(
-      pruefen: () => pruefen(neu, gewaehlt: const {}),
+      pruefen: () => pruefen(neu),
       gemerkt: einstellungen.pluginSkillOrdner,
     );
     expect(ok, isFalse, reason: 'Der fremde Ordner wird als offener Konflikt gemeldet.');
@@ -163,54 +171,60 @@ void main() {
   });
 
   group('Lesen aus dem Plugin-Ordner', () {
-    test('das Beispiel-Plugin bringt einen Skill, der immer dabei ist, und einen wählbaren', () async {
+    test('the example plugin: one general skill and one for a state and school type, read only when it fits', () async {
       final manifest =
           PluginBeschreibung.ausText(File(p.join(_beispiel,'plugin.json')).readAsStringSync());
       expect(manifest.skills, ['beispiel']);
-      expect(manifest.wahlSkills.keys, ['beispiel-vorlage']);
-      for (final n in [...manifest.skills, ...manifest.wahlSkills.keys]) {
+      expect(manifest.regionalSkills.map((r) => r.name), ['beispiel-vorlage']);
+      for (final n in manifest.allSkillNames) {
         expect(File(p.join(_beispiel,'skills', n, 'SKILL.md')).existsSync(), isTrue, reason: n);
       }
 
       beispielAnlegen();
-      final ps = await pluginSkillsLesen(await entschieden(zugestimmt: true), appNamen: _appNamen);
+      final plugins = await entschieden(zugestimmt: true);
+      var ps = await lesen(plugins);
+      expect(ps.pakete.map((x) => x.name), ['beispiel']);
+      expect(ps.namen, {'beispiel'}, reason: 'a skill that does not fit counts as orphaned');
+
+      selection = _fits;
+      ps = await lesen(plugins);
       expect(ps.fehler, isEmpty);
       expect(ps.pakete.map((x) => x.name), ['beispiel', 'beispiel-vorlage']);
       expect(ps.pakete.every((x) => x.herkunft == SkillHerkunft.plugin && x.plugin == 'Beispiel'), isTrue);
       expect(ps.pakete.last.dateien.keys, unorderedEquals(['SKILL.md', 'references/hinweis.md']));
-      expect(ps.wahlSkills.keys, ['beispiel-vorlage']);
       expect(ps.namen, {'beispiel', 'beispiel-vorlage'});
     });
 
     test('nur mit Zustimmung zum jetzigen Stand: abgelehnt oder offen gibt es keine Skills', () async {
       beispielAnlegen();
-      expect((await pluginSkillsLesen(await laden(), appNamen: _appNamen)).pakete, isEmpty, reason: 'offen');
-      final ps = await pluginSkillsLesen(await entschieden(zugestimmt: false), appNamen: _appNamen);
+      expect((await lesen(await laden())).pakete, isEmpty, reason: 'offen');
+      final ps = await lesen(await entschieden(zugestimmt: false));
       expect(ps.pakete, isEmpty);
       expect(ps.namen, isEmpty);
-      expect((await pluginSkillsLesen(null, appNamen: _appNamen)).pakete, isEmpty, reason: 'ohne Plugins');
+      expect((await lesen(null)).pakete, isEmpty, reason: 'ohne Plugins');
     });
 
     test('nur, solange es in mindestens einem Instanzprofil eingeschaltet ist', () async {
+      selection = _fits;
       beispielAnlegen();
       final plugins = await laden();
       final e = plugins.eintraege.single;
       await plugins.entscheiden(e, zugestimmt: true, profile: {'standard', 'a1b2c3d4'});
       await plugins.profilSchalten(e, 'standard', false);
-      expect((await pluginSkillsLesen(plugins, appNamen: _appNamen)).pakete, hasLength(2), reason: 'noch in einem');
+      expect((await lesen(plugins)).pakete, hasLength(2), reason: 'noch in einem');
 
       await plugins.profilSchalten(e, 'a1b2c3d4', false);
-      final ps = await pluginSkillsLesen(plugins, appNamen: _appNamen);
+      final ps = await lesen(plugins);
       expect(ps.pakete, isEmpty);
       expect(ps.namen, isEmpty, reason: 'gemerkte Skills sind dann verwaist');
-      expect(ps.wahlSkills, isEmpty);
     });
 
     test('nach der Zustimmung geändert: kein Skill, und der Grund nennt das Plugin', () async {
+      selection = _fits;
       final ordner = beispielAnlegen();
       final plugins = await entschieden(zugestimmt: true);
       File(p.join(ordner.path, 'skills', 'beispiel', 'SKILL.md')).writeAsStringSync('ausgetauscht');
-      final ps = await pluginSkillsLesen(plugins, appNamen: _appNamen);
+      final ps = await lesen(plugins);
       expect(ps.pakete, isEmpty);
       expect(ps.fehler.single, allOf(contains('„Beispiel“'), contains('geändert')));
       expect(ps.namen, {'beispiel', 'beispiel-vorlage'}, reason: 'nicht verwaist, nur gerade nicht lesbar');
@@ -239,9 +253,8 @@ void main() {
         ..parent.createSync(recursive: true)
         ..writeAsStringSync('außerhalb');
 
-      final ps = await pluginSkillsLesen(await entschieden(zugestimmt: true), appNamen: {'moodle-fragen', 'lernsituation'});
+      final ps = await lesen(await entschieden(zugestimmt: true), appNamen: {'moodle-fragen', 'bbs-niedersachsen'});
       expect(ps.pakete.map((x) => x.name), ['moodle', 'moodle-ok']);
-      expect(ps.wahlSkills, isEmpty);
       final fehler = ps.fehler.join('\n');
       expect(ps.fehler, hasLength(5));
       expect(ps.fehler.every((f) => f.startsWith('Plugin „Beispiel“: ')), isTrue);
@@ -274,53 +287,44 @@ void main() {
   });
 
   group('Installieren und Entfernen in jedem KI-Werkzeug', () {
-    test('der Pflicht-Skill wird installiert und gemerkt, der wählbare nur mit Haken', () async {
+    test('a skill for a state and school type is installed when it fits and removed when it no longer does', () async {
       beispielAnlegen();
       final plugins = await entschieden(zugestimmt: true);
       var s = await pruefen(plugins);
-      expect(s.gewollt.map((x) => x.name), ['beispiel'], reason: 'wählbar und nicht installiert: aus');
-      expect(s.wahlSkills['beispiel-vorlage'], contains('Vorlage'));
-      expect(s.brauchtEtwas, isTrue);
+      expect(s.gewollt.map((x) => x.name), ['beispiel']);
       expect(einstellungen.pluginSkillOrdner, isEmpty, reason: 'noch nichts installiert');
-
       installieren(s);
-      s = await pruefen(plugins);
-      for (final w in [codex, lm]) {
-        expect(File(p.join(skillOrdner(w, 'beispiel').path, 'SKILL.md')).existsSync(), isTrue);
-        expect(skillOrdner(w, 'beispiel-vorlage').existsSync(), isFalse);
-      }
+      await pruefen(plugins);
       expect(einstellungen.pluginSkillOrdner, inBeiden({'beispiel'}));
 
-      // Mit Haken: installiert, gemerkt; die Vorgabe sieht ihn danach als gewählt.
-      s = await pruefen(plugins, gewaehlt: {'beispiel-vorlage'});
+      selection = _fits;
+      s = await pruefen(plugins);
       expect(s.gewollt.map((x) => x.name), ['beispiel', 'beispiel-vorlage']);
       installieren(s);
-      s = await pruefen(plugins, gewaehlt: {'beispiel-vorlage'});
-      // Die Verbindung ist hier nicht eingetragen; bei den Skills ist nichts mehr zu tun.
-      expect(s.werkzeuge.every((w) => w.skills.every((x) => w.stand[x.name]!.aktuell) && w.entfernen.isEmpty), isTrue);
+      await pruefen(plugins);
       expect(File(p.join(skillOrdner(codex, 'beispiel-vorlage').path, 'references', 'hinweis.md')).existsSync(), isTrue);
       expect(einstellungen.pluginSkillOrdner, inBeiden({'beispiel', 'beispiel-vorlage'}));
-      expect(gewaehltVorgabe(umgebung, ['beispiel-vorlage']), {'beispiel-vorlage'});
 
-      // Haken weg: entfernt, und vergessen, sobald er nirgends mehr steht.
-      s = await pruefen(plugins, gewaehlt: {});
+      selection = _other;
+      s = await pruefen(plugins);
       expect(s.werkzeuge.map((w) => w.entfernen), [
         {'beispiel-vorlage'},
         {'beispiel-vorlage'},
       ]);
       installieren(s);
-      await pruefen(plugins, gewaehlt: {});
+      await pruefen(plugins);
       expect(skillOrdner(codex, 'beispiel-vorlage').existsSync(), isFalse);
       expect(einstellungen.pluginSkillOrdner, inBeiden({'beispiel'}));
     });
 
     for (final fall in ['abgelehnt', 'entfernt', 'in allen Profilen ausgeschaltet']) {
       test('Plugin $fall: seine Skills kommen in jedem Werkzeug zum Entfernen, auch im abgewählten', () async {
+        selection = _fits;
         final ordner = beispielAnlegen();
         var plugins = await entschieden(zugestimmt: true);
-        var s = await pruefen(plugins, gewaehlt: {'beispiel-vorlage'});
+        var s = await pruefen(plugins);
         installieren(s);
-        await pruefen(plugins, gewaehlt: {'beispiel-vorlage'});
+        await pruefen(plugins);
         expect(einstellungen.pluginSkillOrdner, inBeiden({'beispiel', 'beispiel-vorlage'}));
         // Ein fremder Ordner, den die App nicht installiert hat, bleibt.
         File(p.join(skillOrdner(codex, 'beispiel-fremd').path, 'SKILL.md'))
@@ -335,7 +339,7 @@ void main() {
           ordner.deleteSync(recursive: true);
           plugins = await laden();
         }
-        s = await pruefen(plugins, gewaehlt: {'beispiel-vorlage'}, abgewaehlt: {'lmstudio'});
+        s = await pruefen(plugins, abgewaehlt: {'lmstudio'});
         expect(s.skills, isEmpty);
         expect(s.werkzeuge.map((w) => w.entfernen), [
           {'beispiel', 'beispiel-vorlage'},
@@ -343,7 +347,7 @@ void main() {
         ]);
         expect(s.brauchtEtwas, isTrue);
         installieren(s);
-        s = await pruefen(plugins, gewaehlt: {'beispiel-vorlage'}, abgewaehlt: {'lmstudio'});
+        s = await pruefen(plugins, abgewaehlt: {'lmstudio'});
         expect(s.werkzeuge.every((w) => w.entfernen.isEmpty), isTrue);
         expect(einstellungen.pluginSkillOrdner, isEmpty, reason: 'nirgends mehr installiert: vergessen');
         expect(File(p.join(skillOrdner(codex, 'beispiel-fremd').path, 'SKILL.md')).existsSync(), isTrue);
@@ -385,11 +389,11 @@ void main() {
       final fremd = File(p.join(skillOrdner(codex, 'beispiel').path, 'SKILL.md'))
         ..parent.createSync(recursive: true)
         ..writeAsStringSync('von jemand anderem');
-      final ps = await pluginSkillsLesen(plugins, appNamen: _appNamen);
+      final ps = await lesen(plugins);
       Future<Einrichtungsstand> mit(Set<String> gesehen) => einrichtungPruefen(
         umgebung: umgebung,
           skills: ps.pakete,
-        wahlSkills: {...appWahlSkills, ...ps.wahlSkills},
+        selection: selection,
         gesehen: gesehen,
         gefunden: [codex, lm],
       );
@@ -483,19 +487,16 @@ void main() {
       return (ordner: ordner.path, beschreibung: PluginBeschreibung.ausText(text2));
     }
 
-    Future<Einrichtungsstand> pruefenMit(Plugins? plugins, EntwicklungsSkills? entwicklung,
-        {Set<String> gewaehlt = const {}}) async =>
-        pruefenMitSkills(
-          await pluginSkillsLesen(plugins, appNamen: _appNamen, entwicklung: entwicklung),
-          gewaehlt: gewaehlt,
-        );
+    Future<Einrichtungsstand> pruefenMit(Plugins? plugins, EntwicklungsSkills? entwicklung) async =>
+        pruefenMitSkills(await lesen(plugins, entwicklung: entwicklung));
 
     test('installiert und gemerkt; ohne Parameter verwaist, außer ein installiertes Plugin bringt ihn mit', () async {
+      selection = _fits;
       final entwicklung = entwicklungAnlegen();
-      var s = await pruefenMit(null, entwicklung, gewaehlt: {'beispiel-vorlage'});
+      var s = await pruefenMit(null, entwicklung);
       expect(s.gewollt.map((x) => x.name), ['beispiel', 'beispiel-vorlage']);
       installieren(s);
-      await pruefenMit(null, entwicklung, gewaehlt: {'beispiel-vorlage'});
+      await pruefenMit(null, entwicklung);
       expect(einstellungen.pluginSkillOrdner, inBeiden({'beispiel', 'beispiel-vorlage'}));
       expect(File(p.join(skillOrdner(codex, 'beispiel').path, 'SKILL.md')).readAsStringSync(),
           'beispiel aus der Entwicklung');
@@ -504,12 +505,12 @@ void main() {
       // beispiel-vorlage mit, aber nur beispiel als Pflicht: Nichts ist verwaist.
       beispielAnlegen();
       final plugins = await entschieden(zugestimmt: true);
-      s = await pruefenMit(plugins, null, gewaehlt: {'beispiel-vorlage'});
+      s = await pruefenMit(plugins, null);
       expect(s.werkzeuge.every((w) => w.entfernen.isEmpty), isTrue);
       expect(s.werkzeuge.first.stand['beispiel']!.aktuell, isFalse, reason: 'Inhalt des installierten Plugins');
 
       // Ohne installiertes Plugin und ohne Parameter: beide verwaist.
-      s = await pruefenMit(null, null, gewaehlt: {'beispiel-vorlage'});
+      s = await pruefenMit(null, null);
       expect(s.werkzeuge.map((w) => w.entfernen), [
         {'beispiel', 'beispiel-vorlage'},
         {'beispiel', 'beispiel-vorlage'},

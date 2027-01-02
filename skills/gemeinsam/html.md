@@ -1,6 +1,6 @@
 /* Gemeinsamer Block: die HTML-Regeln, ausführlich, samt den gemessenen
  * Bootstrap-Klassen. build.py setzt ihn in references/html.md von moodle,
- * moodle-fragen und lernsituation; die Kurzfassung (html-kurz.md) steht im
+ * moodle-fragen und bbs-niedersachsen; die Kurzfassung (html-kurz.md) steht im
  * SKILL.md. Dieselben Regeln prüfen die App beim Lesen
  * (lib/moodle/auswertung.dart) und lernsituation_pruefen am Entwurf einer
  * Lernsituation (lib/moodle/lernsituation_pruefung.dart, HtmlRegeln); die Grenze für Rahmenlinien steht in allen drei --
@@ -9,9 +9,9 @@
  */
 # HTML schreiben
 
-Alles, was in Moodle steht, ist HTML: Textseite, Textfeld, Aufgabe, Buchkapitel, Beschreibung eines Abschnitts, Fragetext, Feedback und Erwartungshorizont — und die Blätter einer Lernsituation schon im Entwurf. Für alles gelten dieselben Regeln. Was ein Skill zusätzlich braucht, steht bei ihm: die Stellen einer Frage, an denen gar kein HTML stehen darf, die Druckaufbereitung mancher Instanzen, die festen Formen der Blätter einer Lernsituation.
+Alles, was in Moodle steht, ist HTML: Textseite, Textfeld, Aufgabe, Buchkapitel, Beschreibung eines Abschnitts, Fragetext, Feedback und Erwartungshorizont — auch schon im Entwurf. Für alles gelten dieselben Regeln. Was ein Skill zusätzlich braucht, steht bei ihm: die Stellen einer Frage, an denen gar kein HTML stehen darf, die Druckaufbereitung mancher Instanzen, die festen Formen mancher Blätter.
 
-Die Regeln sind keine Geschmacksfrage. Die App prüft die meisten beim Lesen jeder Aktivität und nennt Verstöße unter „Befunde"; `lernsituation_pruefen` prüft sie bei einer Lernsituation schon am Entwurf, bevor etwas in Moodle steht. Wo hier „gemessen" steht, ist es auf der Testinstanz ausprobiert: Probeknoten in eine Seite gehängt, die berechneten Stile ausgelesen, eine erfundene Klasse als Kontrolle; „wirkt nicht" heißt, es sieht aus wie ohne Klasse.
+Die Regeln sind keine Geschmacksfrage. Die App prüft die meisten beim Lesen jeder Aktivität und nennt Verstöße unter „Befunde". Wo hier „gemessen" steht, ist es auf der Testinstanz ausprobiert: Probeknoten in eine Seite gehängt, die berechneten Stile ausgelesen, eine erfundene Klasse als Kontrolle; „wirkt nicht" heißt, es sieht aus wie ohne Klasse.
 
 ## Bedeutung, nicht Aussehen
 
@@ -31,7 +31,7 @@ Eine Klasse kommt dazu, wenn sie Bedeutung trägt, die das Theme von sich aus ni
 
 Das Theme setzt das Aussehen global. Jedes Inline-Style hebelt es für diesen einen Inhalt aus, und ein `style="color:#003366"` überlebt keinen Theme-Wechsel.
 
-**Zwei Ausnahmen.** Die **SchuCu-Tabelle einer Lernsituation** (`<table class="lernsituation">`, Skill `lernsituation`) folgt einer fein abgestimmten Vorlage mit `style`-Angaben und `&nbsp;` in den Abstandszellen; sie wird Zeichen für Zeichen übernommen, und nichts daran wird „aufgeräumt" — auch nicht beim Ändern der Seite. Und **Rahmenlinien an Tabellenelementen**, wo die Linie die Aussage trägt und die Randklassen nicht reichen — eng umgrenzt, unten unter „Wenn die Linien die Aussage tragen".
+**Zwei Ausnahmen.** Eine **Tabelle mit der Klasse `lernsituation`** (`<table class="lernsituation">`) folgt einer fein abgestimmten Vorlage mit `style`-Angaben und `&nbsp;` in den Abstandszellen; sie wird Zeichen für Zeichen übernommen, und nichts daran wird „aufgeräumt" — keine Klasse getauscht, kein `style` entfernt, kein Umbau in `table table-bordered`, auch nicht beim Ändern der Seite und samt den Absätzen direkt darunter. Und **Rahmenlinien an Tabellenelementen**, wo die Linie die Aussage trägt und die Randklassen nicht reichen — eng umgrenzt, unten unter „Wenn die Linien die Aussage tragen".
 
 Ein **interaktives Element** ist keine Ausnahme davon, sondern ein eigenes Dokument in seinem Rahmen: Dort trägt ein `<style>`-Block die Anordnung, Farben und Schriften kommen auch dort vom Theme, außer in einer Zeichnung nach dem Hausstil (Skill `moodle`, `references/elemente.md`). Für die Seite, in der es steht, gilt alles hier.
 
@@ -134,7 +134,7 @@ Drei Dinge daran sind nicht verhandelbar, jedes hat ohne sich einen sichtbaren F
 - **`border-0` zuerst an jeder Zelle, die Linien bekommt**, dann die Seiten (`border-top`, `border-bottom`, `border-start`, `border-end`). Jede Zelle hat hier an allen vier Seiten die Linienart „durchgezogen", nur mit Breite 0; `border-2` allein macht daraus einen grauen Kasten um die Zelle.
 - **`border-dark`.** Ohne Farbklasse ist die Linie das helle Grau des Themes und sieht aus wie ein Versehen.
 
-**Was Klassen nicht können, darf `style`** — etwa den Doppelstrich unter einer Summe. Das ist die einzige Stelle neben der SchuCu-Tabelle, an der `style` erlaubt ist, und auch hier eng: nur an Tabellenelementen (`table`, `thead`, `tbody`, `tfoot`, `tr`, `th`, `td`, `col`, `colgroup`), nur Rahmenlinien (`border`, `border-top`/`-right`/`-bottom`/`-left` und deren `-width` und `-style`), nur Stärke und Art, **keine Farbe** — ohne Farbangabe folgt die Linie der Textfarbe, am Bildschirm wie im Druck. Breite, Höhe, Schrift, Hintergrund und Ausrichtung gehören auch an einer Tabelle nicht in `style`.
+**Was Klassen nicht können, darf `style`** — etwa den Doppelstrich unter einer Summe. Das ist die einzige Stelle neben der Tabelle mit der Klasse `lernsituation`, an der `style` erlaubt ist, und auch hier eng: nur an Tabellenelementen (`table`, `thead`, `tbody`, `tfoot`, `tr`, `th`, `td`, `col`, `colgroup`), nur Rahmenlinien (`border`, `border-top`/`-right`/`-bottom`/`-left` und deren `-width` und `-style`), nur Stärke und Art, **keine Farbe** — ohne Farbangabe folgt die Linie der Textfarbe, am Bildschirm wie im Druck. Breite, Höhe, Schrift, Hintergrund und Ausrichtung gehören auch an einer Tabelle nicht in `style`.
 
 ```html
 <table class="table table-borderless border-0">
@@ -228,7 +228,7 @@ Richtungsneutrale Klassen wie `p-3` und `mb-3` heißen in beiden Fassungen gleic
 
 ## Formeln
 
-Mathematische Ausdrücke stehen als LaTeX im HTML, und Moodles Filter MathJax setzt sie im Browser, am Bildschirm wie im Druck. Ob ein Kurs das tut, zeigt `kurs_filter(kurs)`. Ruf es einmal je Kurs auf, bevor die erste Formel geschrieben wird, bei einer Lernsituation also schon vor dem Entwurf. Nur bei „Formeln: JA" schreibst du LaTeX; sonst sähen die Lernenden den Quelltext. Ist MathJax dort aus, nennt die Antwort, wo die Lehrkraft ihn einschaltet; frag sie, ob er eingeschaltet werden soll, bevor du Formeln schreibst — selbst oder mit `filter_setzen` (Formel in einer Aktivität: nur für sie, mit `cmid`; auf der Kursseite, in Textfeld oder Abschnittstext: im Kurs), nie stillschweigend. Steht die Formel in einer Aktivität, prüfe auch sie (`kurs_filter` mit `cmid`). Ist er für die ganze Instanz abgeschaltet, ist das eine Lücke, die du meldest.
+Mathematische Ausdrücke stehen als LaTeX im HTML, und Moodles Filter MathJax setzt sie im Browser, am Bildschirm wie im Druck. Ob ein Kurs das tut, zeigt `kurs_filter(kurs)`. Ruf es einmal je Kurs auf, bevor die erste Formel geschrieben wird, bei einem Entwurf also schon vor ihm. Nur bei „Formeln: JA" schreibst du LaTeX; sonst sähen die Lernenden den Quelltext. Ist MathJax dort aus, nennt die Antwort, wo die Lehrkraft ihn einschaltet; frag sie, ob er eingeschaltet werden soll, bevor du Formeln schreibst — selbst oder mit `filter_setzen` (Formel in einer Aktivität: nur für sie, mit `cmid`; auf der Kursseite, in Textfeld oder Abschnittstext: im Kurs), nie stillschweigend. Steht die Formel in einer Aktivität, prüfe auch sie (`kurs_filter` mit `cmid`). Ist er für die ganze Instanz abgeschaltet, ist das eine Lücke, die du meldest.
 
 LaTeX kannst du, und MathJax setzt den Mathematik-Teil davon. Auf der Testinstanz gemessen (01.10.2026): Brüche, Wurzeln, Indizes, `\text{…}` mit Umlauten, `aligned`, `pmatrix`, Summen, Integrale, Grenzwerte und Chemie mit `\ce{…}`. Ganze Dokumente, Pakete, `tabular` und TikZ gibt es nicht; Tabellen bleiben HTML-Tabellen, Zeichnungen SVG. Was hier steht, betrifft das HTML um die Formel:
 
@@ -250,7 +250,7 @@ LaTeX kannst du, und MathJax setzt den Mathematik-Teil davon. Auf der Testinstan
 
 Ein Link ist im Ausdruck nur so viel wert wie sein sichtbarer Text — Kursinhalte werden gedruckt, und im Notfallbetrieb ohne Netz bleibt nur das Papier.
 
-- **Der Linktext sagt, wohin der Link führt.** „Hier", „Link", „mehr", „Video" sagen auf Papier nichts und am Bildschirm wenig. Führt der Link auf eine Seite oder Aktivität, ist ihr Name der Text, genau wie er dort steht; innerhalb einer Lernsituation genügt die Kennung davor („Infoblatt 1").
+- **Der Linktext sagt, wohin der Link führt.** „Hier", „Link", „mehr", „Video" sagen auf Papier nichts und am Bildschirm wenig. Führt der Link auf eine Seite oder Aktivität, ist ihr Name der Text, genau wie er dort steht; innerhalb einer @@EINHEIT@@ genügt die Kennung davor („Infoblatt 1").
 - **Wo die Adresse zählt** — Quellenangaben, Fundstellen, alles, was man gedruckt nachschlagen soll —, steht sie ausgeschrieben als Linktext oder in Klammern hinter dem Titel: „Erklärvideo VLAN-Tagging (https://…)". Lange Adressen trotzdem ganz, notfalls in einer eigenen Zeile. Keine Kurzlinks: Die sind in ein paar Jahren tot, und niemand sieht mehr, wohin sie führten.
 - **Zu jedem Link nach außen ein Halbsatz, wofür** er gebraucht wird und wie lange das dauert („8 min, bis 3:40 reicht").
 - **Immer `https://`.** Keine protokollrelativen Adressen (`//…`), die gedruckt unvollständig sind, und kein `http://`.
@@ -269,7 +269,7 @@ Wo geantwortet wird und wie groß der Platz ist, gehört als Vorschlag in den Pl
 ## Was nicht hineingehört
 
 - `<font>`, `<center>`, `<b>`, `<i>`, `<u>` — für Betonung `<strong>` und `<em>`, sonst nichts;
-- `style`-Attribute, außer an der SchuCu-Tabelle und für Rahmenlinien an Tabellenelementen;
+- `style`-Attribute, außer an der Tabelle mit der Klasse `lernsituation` und für Rahmenlinien an Tabellenelementen;
 - feste Pixelbreiten, `width` und `height` an Bildern;
 - `&nbsp;`-Ketten zum Einrücken und leere Absätze als Abstand — einrücken tut eine Liste, Abstand setzt das Theme;
 - aus Word oder einem Umwandler übernommenes HTML: `class="MsoNormal"`, `<span>`-Hüllen, `style` an jedem Absatz. Die Vorlage liefert Text und Struktur; das HTML wird neu geschrieben;

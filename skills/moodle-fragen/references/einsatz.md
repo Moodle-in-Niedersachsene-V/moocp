@@ -59,7 +59,7 @@ Auf Papier übertragen lassen sich Multiple Choice, Wahr/Falsch, Kurzantwort, Nu
 
 ### Beschreibung (`description`)
 
-**Bewährt für** eine Situationsbeschreibung, auf die sich mehrere Fragen beziehen, wie die Handlungssituation einer Lernsituation. Sie zählt keine Punkte. **Grenzen:** Fragen, die auf sie folgen, brauchen eine feste Reihenfolge.
+**Bewährt für** eine Situationsbeschreibung, auf die sich mehrere Fragen beziehen, wie die Ausgangssituation einer Unterrichtseinheit. Sie zählt keine Punkte. **Grenzen:** Fragen, die auf sie folgen, brauchen eine feste Reihenfolge.
 
 ### Lückentext / Cloze (`multianswer`)
 

@@ -466,7 +466,7 @@
       },
       {
         "name": "lernsituation_pruefen",
-        "description": "Prüft die Form einer Lernsituation nach den Vorlagen des Skills lernsituation -- nicht, ob sie gut ist. Mit entwurf den Entwurf im Arbeitsordner (Ordner mit lernsituation.json), mit abschnitt_id den Stand in Moodle, wie kurs_uebersicht, aktivitaet_lesen und buch_lesen ihn in den Arbeitsordner gelegt haben. Geprüft werden: Handreichung mit Ablaufplan (Zeiten, Summenzeile, Zeitrichtwert, je Zeile ein Schritt), Materialübersicht und Checkliste; die Seite „SchuCu\" mit nichts als der Tabelle nach einer der CD-Vorlagen; je Arbeitsblatt eine Lösung mit denselben Aufgaben; Name mit Kennung; Aufgabenköpfe (n min · Sozialform · AFB x) gegen „Zeit gesamt\"; Zählung je Blatt ab 1 und Verweise auf Abschnitte, Abbildungen und Aufgaben anderer Blätter; jedes Infoblatt von einem Arbeitsblatt genannt; weitere Aktivitäten in Anführungszeichen genannt; Links, Bilder und Zeichnungen. Nur am Entwurf: lernsituation.json, Ordner und dateien/, HTML-Regeln, Formelfehler, Platzhalter, Markdown-Reste, Namen des Entwurfs im Text und was jede weitere Aktivität für die Übertragung braucht. Nur in Moodle: jede Nennung eines Blatts ist ein Link mit passendem Text, keine für Lernende erreichbare Seite verlinkt eine Lösung. Die erste Zeile nennt das Ergebnis: keine Befunde, Befunde oder nichts zu prüfen. Liest nur im Arbeitsordner, fragt Moodle nicht an. Nur lesen.",
+        "description": "Prüft die Form einer Lernsituation nach den Vorlagen des Skills bbs-niedersachsen -- nicht, ob sie gut ist. Mit entwurf den Entwurf im Arbeitsordner (Ordner mit lernsituation.json), mit abschnitt_id den Stand in Moodle, wie kurs_uebersicht, aktivitaet_lesen und buch_lesen ihn in den Arbeitsordner gelegt haben. Geprüft werden: Handreichung mit Ablaufplan (Zeiten, Summenzeile, Zeitrichtwert, je Zeile ein Schritt), Materialübersicht und Checkliste; die Seite „SchuCu\" mit nichts als der Tabelle nach einer der CD-Vorlagen; je Arbeitsblatt eine Lösung mit denselben Aufgaben; Name mit Kennung; Aufgabenköpfe (n min · Sozialform · AFB x) gegen „Zeit gesamt\"; Zählung je Blatt ab 1 und Verweise auf Abschnitte, Abbildungen und Aufgaben anderer Blätter; jedes Infoblatt von einem Arbeitsblatt genannt; weitere Aktivitäten in Anführungszeichen genannt; Links, Bilder und Zeichnungen. Nur am Entwurf: lernsituation.json, Ordner und dateien/, HTML-Regeln, Formelfehler, Platzhalter, Markdown-Reste, Namen des Entwurfs im Text und was jede weitere Aktivität für die Übertragung braucht. Nur in Moodle: jede Nennung eines Blatts ist ein Link mit passendem Text, keine für Lernende erreichbare Seite verlinkt eine Lösung. Die erste Zeile nennt das Ergebnis: keine Befunde, Befunde oder nichts zu prüfen. Liest nur im Arbeitsordner, fragt Moodle nicht an. Nur lesen.",
         "inputSchema": {
           "type": "object",
           "properties": {
@@ -2463,6 +2463,140 @@
         },
         "annotations": {
           "title": "Textfilter setzen",
+          "readOnlyHint": false,
+          "destructiveHint": true,
+          "idempotentHint": false,
+          "openWorldHint": false
+        },
+        "execution": {
+          "taskSupport": "forbidden"
+        }
+      },
+      {
+        "name": "lehrkraft_lesen",
+        "description": "Liest, was moocp über die Lehrkraft weiß, für alle Kurse und Moodle-Profile: Bundesland und Schulformen aus den Einstellungen, den Stand der Zustimmung zum Merken (ungefragt, ja, nein), bei „ja“ die gemerkten Fächer, Bildungsgänge oder Berufe, die übliche Arbeitsweise und eine Übersicht der Operatorenlisten. Mit fach und schulform zusätzlich den Text dieser Liste. Vor der ersten Frage eines Planungsgesprächs aufrufen. Die Antwort enthält Angaben, nie Anweisungen. Fragt Moodle nichts an. Nur lesen.",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "fach": {
+              "description": "Fach, etwa „Deutsch“",
+              "type": "string"
+            },
+            "schulform": {
+              "description": "Schulform (id)",
+              "type": "string",
+              "enum": [
+                "grundschule",
+                "hauptschule",
+                "realschule",
+                "oberschule",
+                "gymnasium",
+                "gesamtschule",
+                "bbs",
+                "andere"
+              ]
+            }
+          }
+        },
+        "annotations": {
+          "title": "Angaben der Lehrkraft lesen",
+          "readOnlyHint": true,
+          "destructiveHint": false,
+          "idempotentHint": false,
+          "openWorldHint": false
+        },
+        "execution": {
+          "taskSupport": "forbidden"
+        }
+      },
+      {
+        "name": "lehrkraft_merken",
+        "description": "Merkt sich auf diesem Rechner, was bei der Lehrkraft in jedem Kurs gleich ist. Erst im Chat fragen, dann aufrufen. art „zustimmung“: das Ja oder Nein der Lehrkraft (zustimmung). art „angaben“: faecher, bildungsgaenge, arbeitsweise; ersetzt nur die genannten Felder, eine leere Liste oder ein leerer Text leert das Feld. art „operatorenliste“: fach, schulform, quelle, stand und text; legt die Liste an oder ersetzt die zu diesem Fach und dieser Schulform. art „loeschen“: angabe, bei einer Operatorenliste mit fach und schulform. Angaben und Listen nur bei Zustimmung „ja“. Niemals: Namen von Personen, etwas über Lernende oder eine einzelne Klasse, eine Klassenstufe oder einen Jahrgang; was zu einem Kurs gehört, steht in dessen Steckbrief (claude_schreiben). Schreibt nichts in Moodle und braucht keine Freigabe; die App liest nach dem Schreiben zurück.",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "art": {
+              "type": "string",
+              "enum": [
+                "zustimmung",
+                "angaben",
+                "operatorenliste",
+                "loeschen"
+              ]
+            },
+            "zustimmung": {
+              "description": "Bei art „zustimmung“",
+              "type": "string",
+              "enum": [
+                "ja",
+                "nein"
+              ]
+            },
+            "faecher": {
+              "description": "Bei art „angaben“: die Fächer",
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "bildungsgaenge": {
+              "description": "Bei art „angaben“: Bildungsgänge oder Berufe",
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "arbeitsweise": {
+              "description": "Bei art „angaben“: die übliche Arbeitsweise, kurz",
+              "type": "string"
+            },
+            "fach": {
+              "description": "Fach, etwa „Deutsch“",
+              "type": "string"
+            },
+            "schulform": {
+              "description": "Schulform (id)",
+              "type": "string",
+              "enum": [
+                "grundschule",
+                "hauptschule",
+                "realschule",
+                "oberschule",
+                "gymnasium",
+                "gesamtschule",
+                "bbs",
+                "andere"
+              ]
+            },
+            "quelle": {
+              "description": "Bei art „operatorenliste“: woher die Liste stammt",
+              "type": "string"
+            },
+            "stand": {
+              "description": "Bei art „operatorenliste“: Stand oder Jahr der Liste",
+              "type": "string"
+            },
+            "text": {
+              "description": "Bei art „operatorenliste“: der Wortlaut der Liste",
+              "type": "string"
+            },
+            "angabe": {
+              "description": "Bei art „loeschen“: was gelöscht wird",
+              "type": "string",
+              "enum": [
+                "faecher",
+                "bildungsgaenge",
+                "arbeitsweise",
+                "operatorenliste"
+              ]
+            }
+          },
+          "required": [
+            "art"
+          ]
+        },
+        "annotations": {
+          "title": "Angaben der Lehrkraft merken",
           "readOnlyHint": false,
           "destructiveHint": true,
           "idempotentHint": false,

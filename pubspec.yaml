@@ -126,8 +126,8 @@ flutter:
     - skills/moodle-fragen/fragetypen/
     # Die CD-Vorlagen der SchuCu-Tabelle für das Werkzeug lernsituation_pruefen
     # (lib/moodle/lernsituation_pruefung.dart); der Skill ist ihre einzige Quelle.
-    - skills/lernsituation/references/schucu-berufsschule.html
-    - skills/lernsituation/references/schucu-bg.html
+    - skills/bbs-niedersachsen/references/schucu-berufsschule.html
+    - skills/bbs-niedersachsen/references/schucu-bg.html
     # Die Vorlagen der Druckaufbereitung (E44), erzeugt mit
     # tool/print_preparation_build.dart aus assets/druckaufbereitung/quelle/.
     - assets/druckaufbereitung/druckaufbereitung.js

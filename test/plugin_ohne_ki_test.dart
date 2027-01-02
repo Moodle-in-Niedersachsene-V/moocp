@@ -786,7 +786,7 @@ void main() {
       expect(eintrag.beschreibung!.hatWegZurKi, isFalse);
       await plugins.entscheiden(eintrag, zugestimmt: true, profile: {'p1'});
 
-      final skills = await pluginSkillsLesen(plugins, appNamen: const {'moodle'});
+      final skills = await pluginSkillsLesen(plugins, appNamen: const {'moodle'}, selection: null);
       expect(skills.fehler, isEmpty);
       expect(skills.pakete.map((s) => s.name), ['ohneki-anleitung']);
     });

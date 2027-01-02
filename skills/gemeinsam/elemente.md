@@ -1,4 +1,4 @@
-/* Gemeinsamer Block der Skills moodle und lernsituation: wie ein interaktives
+/* Gemeinsamer Block der Skills moodle und bbs-niedersachsen: wie ein interaktives
  * Element gebaut wird. build.py setzt ihn in references/elemente.md beider
  * Skills. Wofür sich eins anbietet, steht in einsatz.md. Was die App erzwingt
  * (Rahmen, Kopf, Prüfungen) und warum, steht in lib/moodle/elemente.dart;

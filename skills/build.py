@@ -5,8 +5,8 @@
 
 Installiert werden die Pakete von der App: Sie bringt skills/dist/ als Assets
 mit, vergleicht beim Start mit ~/.claude/skills/ und bietet die Installation an
-(lib/einrichtung.dart); welche der wählbaren Skills dazugehören, entscheidet
-die Lehrkraft dort. So gehören App und Skills immer zur selben Version.
+(lib/einrichtung.dart); welche Skills einer Schulform dazugehören, hängt an
+Bundesland und Schulform (E53). So gehören App und Skills immer zur selben Version.
 skills/dist/ ist Bauergebnis und nicht versioniert.
 
 Ablauf je Skill:
@@ -42,6 +42,14 @@ DIST = os.path.join(HIER, 'dist')
 
 # Welcher Skill trägt welche Blöcke. Ein Block mit Platzhalter je Medium
 # (@@QUELLENBEISPIELE@@) wird aus einer Datei gefüllt, statt ihn abzuschreiben.
+#
+# @@EINHEIT@@ ist das Wort der Schulform für das, was geplant wird; beide Wörter
+# sind weiblich und bilden den Plural mit -en, damit die Sätze drumherum passen.
+# @@ZUSTIMMUNG@@ ist der feste Wortlaut, mit dem die KI fragt, ob sie Angaben
+# der Lehrkraft merken darf; er steht in planungsablauf.md und operatoren.md.
+PLANUNG = {'@@EINHEIT@@': 'Unterrichtseinheit',
+           '@@ZUSTIMMUNG@@': ('datei', 'zustimmung.md')}
+
 SKILLS = [
     {
         'name': 'moodle',
@@ -49,16 +57,17 @@ SKILLS = [
                     'luecken.md', 'protokoll.md', 'bildschirmfoto.md', 'urheberrecht-kurz.md', 'urheberrecht.md',
                     'datenschutzbefund.md', 'skillfehler.md', 'html-kurz.md', 'html.md', 'zeichnungen.md', 'bruecke.md',
                     'einsatz.md', 'elemente.md', 'planungsgespraech.md', 'planungsablauf.md'],
-        'ersetzungen': {'@@NAME@@': 'moodle',
+        'ersetzungen': {'@@NAME@@': 'moodle', **PLANUNG,
                         '@@QUELLENBEISPIELE@@': ('datei', 'urheberrecht-beispiele-html.md')},
     },
     {
         'name': 'moodle-fragen',
         # Fragen werden nicht gedruckt; die Brücke betrifft Kurs und Blätter.
+        # Kein Planungsgespräch: Unterricht plant moodle oder der Skill der Schulform.
         'bloecke': ['zugang.md', 'kurshinweise.md', 'konventionen-vorschlagen.md', 'aktueller-kurs.md', 'erfundene-namen.md', 'angebot.md', 'plan.md', 'textfilter.md', 'ueberarbeiten.md',
                     'luecken.md', 'protokoll.md', 'bildschirmfoto.md', 'urheberrecht-kurz.md', 'urheberrecht.md',
-                    'datenschutzbefund.md', 'skillfehler.md', 'html-kurz.md', 'html.md', 'zeichnungen.md'],
-        'ersetzungen': {'@@NAME@@': 'moodle-fragen',
+                    'datenschutzbefund.md', 'skillfehler.md', 'html-kurz.md', 'html.md', 'zeichnungen.md', 'operatoren.md'],
+        'ersetzungen': {'@@NAME@@': 'moodle-fragen', **PLANUNG,
                         '@@QUELLENBEISPIELE@@': ('datei', 'urheberrecht-beispiele-html.md')},
     },
     {
@@ -71,14 +80,23 @@ SKILLS = [
         # weil „Das Neue steht allein" schon für seinen Entwurf gilt, und die
         # Lücken, damit auch hier eine fehlende Funktion als Befund zum
         # Nachrüsten ankommt.
-        # Wählbar (lib/einrichtung.dart): gebaut für berufsbildende Schulen.
-        'name': 'lernsituation',
+        # Was nur berufsbildende Schulen betrifft, steht hier und nicht in moodle.
+        'name': 'bbs-niedersachsen',
         'bloecke': ['zugang.md', 'bruecke.md', 'kurshinweise.md', 'konventionen-vorschlagen.md', 'erfundene-namen.md', 'angebot.md', 'plan.md', 'textfilter.md', 'ueberarbeiten.md',
                     'html-kurz.md', 'html.md', 'zeichnungen.md', 'urheberrecht-kurz.md', 'urheberrecht.md', 'luecken.md', 'skillfehler.md',
-                    'einsatz.md', 'elemente.md', 'planungsgespraech.md', 'planungsablauf.md'],
-        'ersetzungen': {'@@NAME@@': 'lernsituation',
+                    'einsatz.md', 'elemente.md', 'planungsgespraech.md', 'planungsablauf.md', 'operatoren.md'],
+        'ersetzungen': {'@@NAME@@': 'bbs-niedersachsen', **PLANUNG, '@@EINHEIT@@': 'Lernsituation',
                         '@@QUELLENBEISPIELE@@': ('datei', 'urheberrecht-beispiele-lernsituation.md')},
     },
+    # Je Schulform in Niedersachsen ein eigener, kleiner Skill (#916, E53): nur
+    # die Planung. Alles in Moodle macht der Skill moodle, der immer dabei ist.
+    # Bewusst keine gemeinsamen Regeltexte: Die amtlichen Vorgaben sind je
+    # Schulform getrennt und können auseinanderlaufen.
+    *[{
+        'name': f'{form}-niedersachsen',
+        'bloecke': ['planungsgespraech.md', 'planungsablauf.md', 'operatoren.md'],
+        'ersetzungen': {'@@NAME@@': f'{form}-niedersachsen', **PLANUNG},
+    } for form in ('grundschule', 'hauptschule', 'realschule', 'oberschule', 'gymnasium', 'gesamtschule')],
 ]
 
 MARKER_AUF = re.compile(r'<!-- <<< gemeinsam/(\S+) - von build.py erzeugt')

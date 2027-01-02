@@ -3,6 +3,7 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:moocp/freigabe.dart';
+import 'package:moocp/moodle/forum.dart';
 import 'package:moocp/moodle/moodle_zugang.dart';
 
 import 'hilfen/moodle_doppel.dart';
@@ -250,9 +251,11 @@ void main() {
     ]) {
       expect(allowed(args), isFalse, reason: '$args');
     }
-    final read = await stand.zugang.dienst('mod_forum_get_discussion_posts_by_userid', {'userid': own, 'cmid': 101});
+    final read = await readOwnForumPosts(stand.zugang, 101);
+    expect(read, isNotNull);
     expect('$read', isNot(contains('DO NOT DISCLOSE')));
-    expect((read as List).first.keys, unorderedEquals(['id', 'parentid', 'discussionid', 'subject', 'message', 'messageformat']));
+    expect(read!.map((p) => p.id), containsAll([40, 41]));
+    expect(read.map((p) => p.id), isNot(contains(19)));
   });
 
   test('declining a visible forum write sends nothing', () async {

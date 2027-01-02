@@ -156,14 +156,32 @@ class CourseBadgeClient {
     return (badges: [...badges.values], filtered: filtered);
   }
 
+  static final _warningCodePattern = RegExp(r'^[a-z0-9_]{1,64}$');
+
+  static List<String> _projectSwitchWarnings(String service, Object? raw) {
+    final warnings = raw is Map ? raw['warnings'] : null;
+    if (warnings is! List) throw MoodleFehler('$service: unerwartete Antwort.');
+    return [
+      for (final w in warnings)
+        if (w is Map)
+          w['warningcode'] is String && _warningCodePattern.hasMatch(w['warningcode'] as String)
+              ? w['warningcode'] as String
+              : 'unbekannt',
+    ];
+  }
+
   /// Switches the course badge on or off (#589, Moodle's services of the
   /// overview, 4.5 and newer). Returns the codes of Moodle's warnings (empty if
   /// switched), never the number of awards.
-  Future<List<String>> switchBadge(CourseBadge b, {required bool enable}) async => await _moodle.dienstAls(
-        _CourseBadgeCaller(_moodle, badge: b.id),
-        enable ? 'core_badges_enable_badges' : 'core_badges_disable_badges',
-        {'badgeids': [b.id]},
-      ) as List<String>;
+  Future<List<String>> switchBadge(CourseBadge b, {required bool enable}) {
+    final service = enable ? 'core_badges_enable_badges' : 'core_badges_disable_badges';
+    return _moodle.dienstAlsProjiziert(
+      _CourseBadgeCaller(_moodle, badge: b.id),
+      service,
+      {'badgeids': [b.id]},
+      projizieren: (raw) => _projectSwitchWarnings(service, raw),
+    );
+  }
 
   /// Archives the course badge (#590): it is no longer issued, awards stay.
   /// Follows no redirect.

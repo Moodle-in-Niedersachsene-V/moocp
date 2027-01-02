@@ -47,18 +47,6 @@ const Set<String> mootimeterWriteServices = {
   mootimeterQuizStoreVisualizationService,
 };
 
-/// Services that report errors via an in-payload integer `code` (200 = ok,
-/// 403/500 = error without Moodle's standard `error: true` flag).
-const Set<String> mootimeterCodeServices = {
-  mootimeterPagesListService,
-  mootimeterPageParamsService,
-  mootimeterStoreSettingService,
-  mootimeterStorePageDetailsService,
-  mootimeterQuizStoreOptionTextService,
-  mootimeterQuizStoreOptionCorrectService,
-  mootimeterQuizStoreVisualizationService,
-};
-
 bool _onlyKeys(Map a, Set<String> keys) =>
     a.length == keys.length && a.keys.every(keys.contains);
 

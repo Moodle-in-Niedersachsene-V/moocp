@@ -18,6 +18,7 @@
 // Bewertungsübersicht mit allen Namen.
 
 import 'positivliste/attendance.dart' show attendanceRoute;
+import 'positivliste/glossar.dart' show isGlossaryExport;
 import 'positivliste/ratingallocate.dart' show ratingallocateRoute;
 
 final _attendanceRule = RegExp(r'/mod/attendance/');
@@ -70,6 +71,12 @@ final RegExp _badgeRule = RegExp(r'/badges/');
 /// #862). Only the dedicated gallery caller ([sperrregelFuerBildergalerie]) may
 /// pass it, and only for a gallery whose `comments=0` was freshly verified.
 final RegExp _lightboxGalleryViewRule = RegExp(r'/mod/lightboxgallery/view\.php');
+
+/// The rule for files of glossary entries and the XML export. It stands alone
+/// because the export -- and only it -- is open to the one caller bound to a
+/// glossary ([sperrregelFuerGlossarExport], #554). Single entries and their
+/// attachments stay blocked for everyone.
+final RegExp _glossaryFilesRule = RegExp(r'^/pluginfile\.php/\d+/mod_glossary/(attachment|entry|export)/');
 
 /// The overview of a course's badges (type=2), with the page number of the
 /// report. The front page course (id 1) is left out: its badges are not course
@@ -248,7 +255,7 @@ final List<RegExp> _gesperrt = [
   RegExp(r'^/pluginfile\.php/\d+/mod_workshop/(submission_|overallfeedback_)'),
   RegExp(r'^/pluginfile\.php/\d+/mod_data/content/'), // Datenbankeinträge
   RegExp(r'^/pluginfile\.php/\d+/mod_lesson/essay_'), // Freitextantworten
-  RegExp(r'^/pluginfile\.php/\d+/mod_glossary/(attachment|entry|export)/'), // Glossary entries and XML export
+  _glossaryFilesRule, // Glossary entries and XML export
   RegExp(r'^/pluginfile\.php/\d+/blog/(attachment|post)/'), // Blog posts and attachments
   RegExp(r'^/pluginfile\.php/\d+/mod_journal/(entry|feedback)/'), // Journal entries and feedback
   RegExp(r'^/pluginfile\.php/\d+/mod_board/(images|files)/'), // Board note images and files (intro and background stay open)
@@ -333,6 +340,12 @@ String? sperrregelFuerKursbadge(Uri uri,
 String? sperrregelFuerBildergalerie(Uri uri, {required int cmid}) =>
     _sperrregel(uri, namenssperre: false, galleryCmid: cmid);
 
+/// The rule that blocks [uri] for the one caller that exports a glossary (#554,
+/// E29): like [sperrregel], except that the glossary rule lets through the XML
+/// export of exactly the glossary with the module context [context].
+String? sperrregelFuerGlossarExport(Uri uri, {required int context}) =>
+    _sperrregel(uri, namenssperre: false, glossaryExport: isGlossaryExport(uri, context));
+
 /// Nur die Themenverwaltung für den gebundenen Aufrufer (E3).
 String? sperrregelFuerVerteilung(Uri uri, {required int cmid, int? choice}) =>
     _sperrregel(uri, namenssperre: false, ratingallocate: ratingallocateRoute(uri, cmid, choice) != null);
@@ -362,7 +375,8 @@ String? _sperrregel(Uri uri,
     BadgeRemoval? removal,
     int? galleryCmid,
     bool ratingallocate = false,
-    bool attendance = false}) {
+    bool attendance = false,
+    bool glossaryExport = false}) {
   final u = uri.hasQuery ? '${uri.path}?${uri.query}' : uri.path;
   final einrichtung = _bewertungsschema.any((r) => r.hasMatch(u)) || _letterSteps.hasMatch(u);
   final sicherung = _sicherungDatei.hasMatch(u);
@@ -384,6 +398,7 @@ String? _sperrregel(Uri uri,
     if (badge && identical(r, _badgeRule)) continue;
     if (ratingallocate && identical(r, _ratingallocateRule)) continue;
     if (attendance && identical(r, _attendanceRule)) continue;
+    if (glossaryExport && identical(r, _glossaryFilesRule)) continue;
     if (galleryView && identical(r, _lightboxGalleryViewRule)) continue;
     if (gruppe && identical(r, _ueberschreibungsRegel)) continue;
     if (einrichtung && identical(r, _notenRegel)) continue;

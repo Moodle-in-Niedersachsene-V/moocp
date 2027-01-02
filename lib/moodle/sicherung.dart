@@ -75,11 +75,12 @@ List<DoppelstartEintrag> doppelstartEintraege(Iterable<Vorgang> alle) => [
 /// Ein Dateiname, den es in [ordner] noch nicht gibt, auch nicht als Teil einer
 /// laufenden Übertragung. Nie überschreiben: aus `x.mbz` wird `x-2.mbz`.
 Future<String> freierName(String ordner, String basis) async {
-  final stamm = basis.endsWith('.mbz') ? basis.substring(0, basis.length - 4) : basis;
+  final endung = p.extension(basis);
+  final stamm = p.basenameWithoutExtension(basis);
   var name = basis;
   var n = 2;
   while (await File(p.join(ordner, name)).exists() || await File(p.join(ordner, '$name.teil')).exists()) {
-    name = '$stamm-$n.mbz';
+    name = '$stamm-$n$endung';
     n++;
   }
   return name;
@@ -748,7 +749,7 @@ String _zeile(Vorgang v) {
   }
   final verified = v.stand == SicherungStand.fertig ? ' · verified: ${v.verified}' : '';
   final hinweis = v.text.isEmpty ? '' : '\n${v.text}';
-  final wer = v.auswahl ?? 'cmid ${v.cmid}';
+  final wer = v.glossaryExport ? 'Glossar-Export cmid ${v.cmid}' : v.auswahl ?? 'cmid ${v.cmid}';
   final folge = _offen(v) ? '\nFolgeaufruf: sicherung_status ${v.id}' : '';
   final inMoodle = v.dateiname != null && !_offen(v) ? '\nName der Datei in Moodle: ${v.dateiname}' : '';
   return '${v.id} · Kurs ${v.kurs} · $wer · ${v.stand.text} · ${v.datei}$verified$hinweis$inMoodle$folge';

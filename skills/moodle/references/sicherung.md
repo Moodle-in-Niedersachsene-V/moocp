@@ -8,6 +8,7 @@ Mit diesen Werkzeugen sicherst du Teile eines Kurses oder den ganzen Kurs als Si
 | Aktivitäten, Abschnitte oder den ganzen Kurs sichern | `sichern_auswahl` |
 | eine Sicherungsdatei zurückspielen | `wiederherstellen_datei` |
 | eine Auswahl in mehrere Kurse derselben Instanz bringen | `uebertragen` |
+| die Einträge eines Glossars als Datei mitnehmen | `glossar_exportieren` |
 | den Stand eines laufenden Vorgangs abfragen | `sicherung_status`, `wiederherstellung_status` |
 | fehlende oder abweichende Anhänge nach dem Wiederherstellen ergänzen | `anhaenge_reparieren` |
 | die Datei einer eigenen Sicherung in Moodle wieder löschen | `sicherung_loeschen` |
@@ -25,6 +26,15 @@ Eine Sicherung (`sichern_aktivitaet`) umfasst eine einzelne Aktivität, ohne Dat
 Mehrere Teile in einer Datei sichert `sichern_auswahl`: ausgewählte Aktivitäten, ganze Abschnitte oder den ganzen Kurs, auch nur mit den genannten Teilen, ebenfalls ohne Daten von Lernenden. Die Freigabe zeigt, was genau mitgeht; die Lehrkraft sieht dort auch, welche Inhalte fehlen: was Lernende füllen, und bei Glossar, Datenbank, Wiki und Forum alle Einträge, Seiten und Beiträge, auch ihre eigenen. Das sag ihr auch selbst, bevor sie zustimmt. Eine Aktivität kommt nur mit, wenn ihr Abschnitt mitgeht; dieser Abschnitt ist dann ein Rahmen, und die Freigabe nennt ihn. Ob Moodle den Rahmen ohne seine übrigen Aktivitäten hält und wie Moodle den Kurs bei einer Auswahl benennt, prüft die Lehrkraft vor dem Einsatz.
 
 Kursbadges kommen nur bei einer Sicherung des ganzen Kurses (`ganzer_kurs`) mit, wo Moodle sie dafür anbietet, nicht bei einzelnen Aktivitäten oder einer Auswahl; die Freigabe sagt, ob sie dabei sind. Sag im Plan, dass Kursbadges mitkommen oder nicht. Beim Wiederherstellen einer Kurssicherung mit Kursbadges meldet die Antwort „Kursbadges nicht geprüft“: Schau mit `kursbadges_lesen` im Zielkurs nach, wenn die Lehrkraft sie braucht. Verleihungen von Hand entfernt die App nach dem Herunterladen aus ihrer eigenen Sicherung. Meldet die Antwort, dass das nicht gelang, sag es der Lehrkraft: Die Datei ist dann unverändert und kann Nummern der beteiligten Personen enthalten. Eine fremde Sicherung mit solchen Verleihungen nimmt die App an. Lies Verleihungen nie aus einer Datei, weil es Daten zu Personen sind.
+
+## Glossar-Einträge mitnehmen
+
+Eine Sicherung bringt das Glossar leer mit. Braucht die Lehrkraft auch die Einträge, biete `glossar_exportieren` an: Es legt sie als Moodle-XML in den Sicherungsordner. Die Lehrkraft importiert die Datei selbst in Moodle, im Zielglossar über „Einträge importieren“; die App spielt sie nicht ein.
+
+- Es ist für reine Unterrichtsvorlagen. Stammt ein Eintrag laut Moodle nicht von einer Lehrkraft oder steht darin oder im Namen des Glossars der Name einer Person aus dem Kurs, entsteht keine Datei. Ein Treffer kann ein gewöhnliches Wort sein („klein“, wenn jemand Klein heißt, oder „von“ bei einem Namen mit „von“). Rate deshalb zu einem Kurs ohne Lernende als Quelle.
+- Die Antwort nennt Zahlen und Fundstellen wie „Eintrag 5“, gezählt in der Reihenfolge von Moodles Export. Gib sie so weiter. Frag nicht nach den Begriffen und rate nicht, wessen Name gemeint ist.
+- Sag der Lehrkraft auch nach `verified: true`, was die App nicht prüft: Bilder und Anhänge auf Namen, und wer einen Text wirklich geschrieben hat. Die Beschreibung des Glossars ist nicht in der Datei, sie kommt mit der Sicherung.
+- Ohne Änderung am Glossar führt ein zweiter Aufruf zum selben Ergebnis; wiederhole ihn nicht.
 
 ## Die Datei in Moodle wieder löschen
 

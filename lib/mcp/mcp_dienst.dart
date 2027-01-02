@@ -895,7 +895,7 @@ class McpDienst implements AufrufKontext {
     aktivitaetsinhalteRegistrieren(bereich);
     registerSubmissionBlockTool(bereich);
     registerForumTools(bereich);
-    registerGlossaryTools(bereich);
+    registerGlossaryTools(bereich, vorgaenge);
 
     testsRegistrieren(bereich);
 

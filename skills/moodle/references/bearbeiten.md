@@ -475,7 +475,7 @@ Beiträge schreibt nicht `aendern`, sondern `forum_thema_anlegen` und `forum_ant
 
 ### Glossar (`glossary`)
 
-Die App legt das Glossar an, stellt es ein und spielt Begriffe ein. Einträge und Kommentare liest sie nie; vorhandene Einträge ändert oder löscht sie nicht.
+Die App legt das Glossar an, stellt es ein und spielt Begriffe ein. Vorhandene Einträge und Kommentare bekommst du nie zu sehen; Einträge ändert oder löscht die App nicht. Die Einträge einer Unterrichtsvorlage legt `glossar_exportieren` als Datei ab ([Sichern](sicherung.md), „Glossar-Einträge mitnehmen“).
 
 **Einträge:** `glossar_einspielen` mit `cmid`, `name` und `eintraege`, je `{"begriff": "…", "erklaerung": "<p>…</p>", "synonyme": […], "kategorien": […], "anhaenge": […]}` (nur `begriff` und `erklaerung` sind Pflicht; die Erklärung ist HTML oder reiner Text). Bilder stehen als `@@PLUGINFILE@@/<name>` in der Erklärung und liegen wie Anhänge in `<ordner>/dateien/`; `ordner` nennt den Ordner im Arbeitsordner. Die App baut die Importdatei selbst, liefere keine XML. Kein Code, keine interaktiven Elemente. Ein neues Glossar entsteht vorher mit `aktivitaet_anlegen`.
 

@@ -559,7 +559,7 @@ void main() {
       expect(result.antwort, contains('Anonymmodus weicht ab'));
     });
 
-    test('checks in-payload error code 500 without leaking stacktrace', () async {
+    test('checks in-payload error code 500 and 403 without leaking stacktrace or unknown fields', () async {
       final server = _MootimeterDouble();
       server.pages.add(
         _FakePage(
@@ -578,6 +578,13 @@ void main() {
       final readError = await stand.ohneFreigabe('mootimeter_lesen', {'cmid': _cmid});
       expect(readError, contains('Fehlercode 500'));
       expect(readError, isNot(contains('SECRET_STACKTRACE')));
+      expect(stand.protokoll.eintraege.map((e) => e.text).join('\n'), isNot(contains('SECRET_STACKTRACE')));
+
+      server.failNextCode = 403;
+      final forbiddenError = await stand.ohneFreigabe('mootimeter_lesen', {'cmid': _cmid});
+      expect(forbiddenError, contains('403'));
+      expect(forbiddenError, isNot(contains('SECRET_STACKTRACE')));
+      expect(stand.protokoll.eintraege.map((e) => e.text).join('\n'), isNot(contains('SECRET_STACKTRACE')));
     });
 
     test('creates hidden anonymous wordcloud page and rejects poll-only options (#871)', () async {

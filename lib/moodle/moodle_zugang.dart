@@ -684,10 +684,30 @@ class MoodleZugang implements PositivStand {
     await sesskey();
   }
 
+  /// Ruft einen Moodle-AJAX-Dienst auf (lib/ajax/service.php) und projiziert
+  /// die Antwort noch an der Transportgrenze auf das Zielmodell [T] (#919).
+  Future<T> dienstProjiziert<T>(
+    String name,
+    Map<String, Object?> args, {
+    required T Function(Object? roh) projizieren,
+    Future<void>? abbruch,
+  }) =>
+      _dienst.aufrufenProjiziert(name, args, projizieren: projizieren, abbruch: abbruch);
+
+  /// Wie [dienstProjiziert], für [aufrufer] (z. B. Kursbadge-Schaltdienste).
+  Future<T> dienstAlsProjiziert<T>(
+    Aufrufer aufrufer,
+    String name,
+    Map<String, Object?> args, {
+    required T Function(Object? roh) projizieren,
+    Future<void>? abbruch,
+  }) =>
+      _dienst.aufrufenProjiziert(name, args, projizieren: projizieren, abbruch: abbruch, aufrufer: aufrufer);
+
   /// Ruft einen Moodle-AJAX-Dienst auf (lib/ajax/service.php) und gibt das
-  /// Ergebnis zurück. Nur Dienste aus [dienste]. Bei abgelaufener Sitzung
-  /// einmal neu anmelden und wiederholen, außer mit `wiederanmelden: false`
-  /// (der Wächter der SSO-Sitzung will den Ablauf erfahren, nicht warten).
+  /// Ergebnis zurück. Nur Dienste aus [dienste]. Vorübergehender unprojizierter
+  /// Aufruf (Expand-Phase, #919), bis alle Aufrufer auf [dienstProjiziert]
+  /// umgestellt sind.
   Future<Object?> dienst(String name, Map<String, Object?> args, {Future<void>? abbruch}) =>
       _dienst.aufrufen(name, args, abbruch: abbruch);
 

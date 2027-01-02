@@ -4,9 +4,7 @@
 import 'dart:convert';
 
 import '../moodle_antwort.dart';
-import '../mootimeter_filter.dart';
 import '../positivliste/dienste.dart' as moodle_dienste;
-import '../positivliste/kursbadges.dart';
 import 'sitzung.dart';
 import 'transport.dart';
 
@@ -28,11 +26,38 @@ class MoodleDienst {
   final void Function(String grund) ssoAbgelaufenMelden;
   final Aufrufer Function() werkzeuge;
 
-  /// The only fields of a post that leave [aufrufen].
-  static const _postFields = ['id', 'discussionid', 'parentid', 'subject', 'message', 'messageformat'];
-
-  static Map<String, Object?> _postOnly(Map<Object?, Object?> post) =>
-      {for (final key in _postFields) key: post[key]};
+  /// Positivliste bekannter Moodle-Fehlercodes, die eine AJAX-Fehlerantwort
+  /// nach außen nennen darf. Unbekannte Codes und rohe Server-Meldungstexte
+  /// werden verworfen, damit keine Personendaten oder Stacktraces die
+  /// Transportschicht verlassen (A1, #919).
+  static const _bekannteFehlercodes = <String>{
+    'servicerequireslogin',
+    'requireloginerror',
+    'invalidsesskey',
+    'invalidtoken',
+    'nopermissions',
+    'requirecapability',
+    'accessexception',
+    'webserviceaccessdenied',
+    'coursecontextnotvalid',
+    'invalidparameter',
+    'missingparam',
+    'invalidrecord',
+    'invalidcourseid',
+    'invalidmoduleid',
+    'filenotfound',
+    'nopostforum',
+    'invalidparentpostid',
+    'reorderdependency',
+    'reordermismatch',
+    'reorderpagebreakfirst',
+    'cannotfindcate',
+    'cannoteditafterattempts',
+    'codingerror',
+    'dmlreadexception',
+    'dmlwriteexception',
+    'generalexceptionmessage',
+  };
 
   // The requests that find out what the instance offers (E47) run beside the
   // teacher's work. None of them logs in again, ends the session or repeats:
@@ -81,12 +106,15 @@ class MoodleDienst {
   Future<Object?> contentItems(int course) =>
       _probeService('core_course_get_course_content_items', {'courseid': course});
 
-  /// Ruft einen Moodle-AJAX-Dienst über `lib/ajax/service.php` auf, filtert
-  /// datenschutzrelevante Antworten (eigene Forumsbeiträge, Badge-Warnungen)
-  /// und wiederholt bei abgelaufener Passwort-Sitzung genau einmal.
-  Future<Object?> aufrufen(
+  /// Ruft einen Moodle-AJAX-Dienst über `lib/ajax/service.php` auf, projiziert
+  /// die Rohdaten noch innerhalb der Transportschicht über [projizieren] auf
+  /// das Zielmodell [T] und begrenzt Fehlerantworten zentral auf Dienstname,
+  /// HTTP-Status und bekannte Fehlercodes. Bei abgelaufener Passwort-Sitzung
+  /// wiederholt der Aufruf genau einmal.
+  Future<T> aufrufenProjiziert<T>(
     String name,
     Map<String, Object?> args, {
+    required T Function(Object? roh) projizieren,
     Future<void>? abbruch,
     bool wiederanmelden = true,
     Aufrufer? aufrufer,
@@ -139,47 +167,10 @@ class MoodleDienst {
           ? j
           : null;
       if (fehler == null && eintrag != null && eintrag['error'] != true) {
-        if (name == 'mod_forum_add_discussion_post') {
-          // The write response exports only the newly created post, including
-          // author metadata. Keep only the fields needed for its verdict.
-          final data = eintrag['data'];
-          final post = data is Map ? data['post'] : null;
-          return <String, Object?>{
-            'postid': data is Map ? data['postid'] : null,
-            if (post is Map) 'post': _postOnly(post),
-          };
-        }
-        if (name == moodle_dienste.ownPostsService) {
-          // Keep the own posts only, before anything else sees the answer.
-          final data = eintrag['data'];
-          final discussions = data is Map ? data['discussions'] : null;
-          if (discussions is! List) throw MoodleFehler('$name: unerwartete Antwort.');
-          final own = <Map<String, Object?>>[];
-          for (final discussion in discussions) {
-            final posts = discussion is Map ? discussion['posts'] : null;
-            final mine = posts is Map ? posts['userposts'] : null;
-            if (mine is! List) throw MoodleFehler('$name: unerwartete Antwort.');
-            own.addAll([for (final post in mine) if (post is Map) _postOnly(post)]);
-          }
-          return own;
-        }
-        if (badgeServices.contains(name)) {
-          // The answer names the number of awards (and messages with numbers):
-          // only the codes of the warnings leave this method.
-          final data = eintrag['data'];
-          final warnings = data is Map ? data['warnings'] : null;
-          if (warnings is! List) throw MoodleFehler('$name: unerwartete Antwort.');
-          return <String>[
-            for (final w in warnings)
-              if (w is Map) '${w['warningcode']}',
-          ];
-        }
-        final filteredMootimeter =
-            filterMootimeterServiceResponse(name, eintrag['data']);
-        if (filteredMootimeter != null) return filteredMootimeter;
-        return eintrag['data'];
+        return projizieren(eintrag['data']);
       }
-      final code = fehler?['errorcode'] is String ? fehler!['errorcode'] as String : null;
+      final rohCode = fehler?['errorcode'];
+      final code = rohCode is String && _bekannteFehlercodes.contains(rohCode) ? rohCode : null;
       if (versuch == 0 &&
           const {
             'servicerequireslogin',
@@ -200,21 +191,31 @@ class MoodleDienst {
       final zugang = const {'requireloginerror', 'nopermissions', 'requirecapability'}.contains(code)
           ? ' Moodle verweigert dem in moocp angemeldeten Konto den Zugriff. $kontoHinweis'
           : '';
-      if (name == 'mod_forum_add_discussion_post') {
-        // An exception can contain names or server-side content. Also an error
-        // after insertion is possible: leave the outcome unknown (E37).
-        throw MoodleFehler('Moodle hat die Forumsantwort nicht bestätigt (HTTP ${r.status}).', dienstFehlercode: code);
-      }
-      if (badgeServices.contains(name)) {
-        // The text of an exception can carry server-side content.
-        throw MoodleFehler(
-          'Moodle hat das Schalten des Badges nicht bestätigt (HTTP ${r.status}'
-          '${code == null ? '' : ', Fehlercode $code'}).$zugang',
-          dienstFehlercode: code,
-        );
-      }
-      throw MoodleFehler('$name abgelehnt: ${fehler?['message'] ?? r.text}$zugang', dienstFehlercode: code);
+      // Zentrale Fehler-Positivliste (#919): Keine rohen Server-Meldungstexte,
+      // Debug-Ausgaben oder Antwortkörper verlassen die Transportschicht.
+      throw MoodleFehler(
+        '$name fehlgeschlagen (HTTP ${r.status}${code == null ? '' : ', Fehlercode $code'}).$zugang',
+        dienstFehlercode: code,
+      );
     }
     throw MoodleFehler('$name: Sitzung nicht wiederherzustellen.');
   }
+
+  /// Vorübergehender unprojizierter Aufruf (Expand-Phase, #919), bis alle
+  /// übrigen Aufrufer auf [aufrufenProjiziert] umgestellt sind.
+  Future<Object?> aufrufen(
+    String name,
+    Map<String, Object?> args, {
+    Future<void>? abbruch,
+    bool wiederanmelden = true,
+    Aufrufer? aufrufer,
+  }) =>
+      aufrufenProjiziert<Object?>(
+        name,
+        args,
+        abbruch: abbruch,
+        wiederanmelden: wiederanmelden,
+        aufrufer: aufrufer,
+        projizieren: (data) => data,
+      );
 }

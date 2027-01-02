@@ -19,23 +19,78 @@ const _unread = [
   'Gespeicherter Inhalt einschließlich Sprungmarken, Darstellung und Mailversand',
 ];
 
-typedef _OwnPost = ({int id, bool isReply, String subject, String message});
+typedef OwnForumPost = ({int id, bool isReply, String subject, String message});
+
+List<OwnForumPost> _projectOwnPosts(Object? raw) {
+  final discussions = raw is Map ? raw['discussions'] : null;
+  if (discussions is! List) {
+    throw MoodleFehler('mod_forum_get_discussion_posts_by_userid: unerwartete Antwort.');
+  }
+  final own = <OwnForumPost>[];
+  for (final discussion in discussions) {
+    final posts = discussion is Map ? discussion['posts'] : null;
+    final mine = posts is Map ? posts['userposts'] : null;
+    if (mine is! List) {
+      throw MoodleFehler('mod_forum_get_discussion_posts_by_userid: unerwartete Antwort.');
+    }
+    for (final post in mine) {
+      if (post is! Map) continue;
+      final id = post['id'];
+      final subject = post['subject'];
+      final message = post['message'];
+      if (id is! int || subject is! String || message is! String) {
+        throw const FormatException();
+      }
+      own.add((
+        id: id,
+        isReply: (post['parentid'] ?? 0) != 0,
+        subject: subject,
+        message: message,
+      ));
+    }
+  }
+  return own;
+}
+
+typedef _ForumReplyResponse = ({
+  int? postId,
+  ({
+    int? id,
+    int? parentId,
+    int? discussionId,
+    String? subject,
+    String? message,
+    int? messageFormat,
+  })? post,
+});
+
+_ForumReplyResponse _projectForumReply(Object? raw) {
+  final map = raw is Map ? raw : null;
+  final postMap = map?['post'] is Map ? map!['post'] as Map : null;
+  return (
+    postId: map?['postid'] is int ? map!['postid'] as int : null,
+    post: postMap == null
+        ? null
+        : (
+            id: postMap['id'] is int ? postMap['id'] as int : null,
+            parentId: postMap['parentid'] is int ? postMap['parentid'] as int : null,
+            discussionId: postMap['discussionid'] is int ? postMap['discussionid'] as int : null,
+            subject: postMap['subject'] is String ? postMap['subject'] as String : null,
+            message: postMap['message'] is String ? postMap['message'] as String : null,
+            messageFormat: postMap['messageformat'] is int ? postMap['messageformat'] as int : null,
+          ),
+  );
+}
 
 /// The own posts of the forum [cmid], or null if they cannot be read. A failed
 /// read never fails the write: the verdict is then "nicht geprüft".
-Future<List<_OwnPost>?> _ownPosts(MoodleZugang moodle, int cmid) async {
+Future<List<OwnForumPost>?> readOwnForumPosts(MoodleZugang moodle, int cmid) async {
   try {
-    final data = await moodle.dienst('mod_forum_get_discussion_posts_by_userid', {
-      'userid': moodle.eigeneId,
-      'cmid': cmid,
-    });
-    return [
-      for (final post in data as List)
-        if (post case {'id': final int id, 'subject': final String subject, 'message': final String message})
-          (id: id, isReply: (post['parentid'] ?? 0) != 0, subject: subject, message: message)
-        else
-          throw const FormatException(),
-    ];
+    return await moodle.dienstProjiziert(
+      'mod_forum_get_discussion_posts_by_userid',
+      {'userid': moodle.eigeneId, 'cmid': cmid},
+      projizieren: _projectOwnPosts,
+    );
   } catch (_) {
     return null;
   }
@@ -195,7 +250,7 @@ Future<String> createForumTopic(
           setze(fields, 'timestart[enabled]', '0');
           setze(fields, 'timeend[enabled]', '0');
           setze(fields, 'submitbutton', '1');
-          before = (await _ownPosts(moodle, cmid))?.map((p) => p.id).toSet();
+          before = (await readOwnForumPosts(moodle, cmid))?.map((p) => p.id).toSet();
           return () async {
             final response = await moodle.senden('/mod/forum/post.php', fields);
             if (response.status == 403) {
@@ -243,9 +298,9 @@ Future<String> createForumTopic(
           );
         }
         final known = before;
-        final posts = known == null ? null : await _ownPosts(moodle, cmid);
+        final posts = known == null ? null : await readOwnForumPosts(moodle, cmid);
         final created = [
-          for (final post in posts ?? const <_OwnPost>[])
+          for (final post in posts ?? const <OwnForumPost>[])
             if (known != null && !known.contains(post.id) && !post.isReply && forumSubject(post.subject) == forumSubject(subject))
               post,
         ];
@@ -345,15 +400,19 @@ Future<String> replyToForumPost(
           // Resolve the session key before beginning the durable E37 operation.
           await moodle.sesskey();
           return () async {
-            final Object? data;
+            final _ForumReplyResponse reply;
             try {
-              data = await moodle.dienst('mod_forum_add_discussion_post', {
-                'postid': parent,
-                'subject': subject,
-                'message': content,
-                'messageformat': 1,
-                'options': <Object?>[],
-              });
+              reply = await moodle.dienstProjiziert(
+                'mod_forum_add_discussion_post',
+                {
+                  'postid': parent,
+                  'subject': subject,
+                  'message': content,
+                  'messageformat': 1,
+                  'options': <Object?>[],
+                },
+                projizieren: _projectForumReply,
+              );
             } on MoodleFehler catch (error) {
               final reason = switch (error.dienstFehlercode) {
                 'nopostforum' => 'Im Zielthema darf nicht geantwortet werden.',
@@ -366,22 +425,22 @@ Future<String> replyToForumPost(
                 'Moodle hat die Forumsantwort vor dem Speichern abgelehnt: $reason',
               );
             }
-            final post = data is Map ? data['post'] : null;
-            final id = data is Map ? data['postid'] : null;
-            if (id is! int ||
+            final post = reply.post;
+            final id = reply.postId;
+            if (id == null ||
                 id <= 0 ||
-                post is! Map ||
-                post['id'] != id ||
-                post['parentid'] != parent ||
-                post['discussionid'] != discussion) {
+                post == null ||
+                post.id != id ||
+                post.parentId != parent ||
+                post.discussionId != discussion) {
               throw MoodleFehler(
                 'Moodle hat die Forumsantwort nicht eindeutig dem Zielbeitrag zugeordnet. Nicht wiederholen.',
               );
             }
             created = id;
-            final storedSubject = post['subject'];
-            final message = post['message'];
-            if (storedSubject is! String || message is! String) {
+            final storedSubject = post.subject;
+            final message = post.message;
+            if (storedSubject == null || message == null) {
               differences = ['Inhalt fehlt in der Schreibantwort'];
               return;
             }
@@ -391,7 +450,7 @@ Future<String> replyToForumPost(
               subject: storedSubject,
               html: message,
             );
-            differences = post['messageformat'] == 1 ? found : [...?found, 'Textformat'];
+            differences = post.messageFormat == 1 ? found : [...?found, 'Textformat'];
           };
         }),
       ],

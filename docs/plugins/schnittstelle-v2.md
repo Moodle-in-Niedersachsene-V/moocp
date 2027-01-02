@@ -39,7 +39,8 @@ Version 3 ist nicht abwärtskompatibel: Die Felder der `plugin.json` heißen eng
 
 `apiVersion` sagt moocp, ob ein Plugin passt. Maßstab ist das letzte stabile Release von moocp ([E42](../adr/0042-plugin-schnittstelle-version-2.md)):
 
-- Ändert sich etwas, auf das sich ein Plugin verlassen kann, auch ein neues freiwilliges Feld der `plugin.json`, steigt die Zahl um eins, höchstens einmal je stabilem Release. Bis dahin gehören alle Änderungen zur selben neuen Zahl; eine Nightly kann sie schon nennen und noch nicht alles davon können.
+- Ändert sich etwas, auf das sich ein Plugin verlassen kann, auch ein neues freiwilliges Feld der `plugin.json`, steigt die Zahl um eins, höchstens einmal je stabilem Release. Bis dahin gehören alle Änderungen zur selben neuen Zahl; eine Nightly kann sie schon nennen und noch nicht alles davon können. Maßgeblich ist der Stand, aus dem das stabile Release gebaut wird; was darin fehlt, gehört zur nächsten Zahl.
+- Keine neue Zahl brauchen ein weiteres Bundesland oder eine weitere Schulform (ein älteres moocp installiert den Skill dann nicht) und Änderungen an den eingebauten Werkzeugen von moocp, die ein Plugin aufruft; sie ändern sich mit moocp.
 - Kommt nur etwas dazu, bietet moocp die vorige Version weiter an, und Plugins dafür laufen unverändert. Fällt etwas weg oder ändert es seine Bedeutung, kann die vorige Version entfallen.
 - Ein Plugin nennt die kleinste Version, die alles enthält, was es braucht. Ein Feld aus einer späteren Version überliest ein älteres moocp ohne Hinweis; die passende Zahl sorgt dafür, dass die Lehrkraft stattdessen vom nötigen Update erfährt.
 
@@ -79,7 +80,7 @@ Die formalen Regeln stehen auch als JSON Schema in [plugin.schema.json](plugin.s
 | `regionalSkills` | nein | Liste von `{ "name", "federalState", "schoolTypes": [...] }`: Skills, die nur installiert werden, wenn sie zur Lehrkraft passen. `federalState` oder `schoolTypes` darf fehlen und ist dann egal; stehen beide da, müssen das Bundesland und mindestens eine Schulform passen ([Beispiele](#wann-ein-skill-installiert-wird)). |
 | `optionalSkills` | nein | Veraltet; die Namen gelten wie `skills`. |
 | `developmentPort` | nein | Fester Port für die Entwicklung. |
-| `scriptTemplates` | nein | Feste Skripte mit Platzhaltern, die die KI in Aktivitäten setzen kann ([E51](../adr/0051-skript-vorlagen-von-plugins.md); Regeln in der README, „Skript-Vorlagen“). Ein älteres moocp überliest das Feld. |
+| `scriptTemplates` | nein | Feste Skripte mit Platzhaltern, die die KI in Aktivitäten setzen kann ([E51](../adr/0051-skript-vorlagen-von-plugins.md); Regeln in der README, „Skript-Vorlagen“). |
 | `tools` | nein | `true`, wenn das Plugin Werkzeuge für die KI meldet. Vorgabe `false`: dann [ohne Weg zur KI](#plugins-ohne-weg-zur-ki), sofern keine Aktion außer `fenster` `forAi` hat. |
 | `actions` | nein | Liste [benannter Aktionen](#aktionen). |
 
@@ -123,6 +124,8 @@ Jeder Skill hat seine eigene Regel; moocp prüft die eigenen Skills genauso ([E5
 | nach Bundesland | `regionalSkills` mit `federalState` | `beispiel-ni` |
 | nach Schulform (eine passende genügt) | `regionalSkills` mit `schoolTypes` | `beispiel-gym` |
 | nach Bundesland und Schulform | `regionalSkills` mit beidem | `beispiel-bbs-ni` |
+
+Jeder Name ist der Kurzname des Plugins (`shortName`, hier `beispiel`) oder beginnt mit ihm und einem Bindestrich, und der Skill liegt unter `skills/<name>/` mit `SKILL.md`. Einen falschen Namen oder fehlenden Ordner meldet moocp nur bei Skills, die zur eingestellten Auswahl passen: Zum Testen Bundesland und Schulform in den Einstellungen unter „KI-Werkzeuge“ umstellen.
 
 Mögliche Werte sind für `federalState` zurzeit `niedersachsen`, für `schoolTypes` `grundschule`, `hauptschule`, `realschule`, `oberschule`, `gymnasium`, `gesamtschule` und `bbs`. Ein anderer Wert ist erlaubt, passt aber erst, wenn moocp ihn zur Auswahl stellt.
 

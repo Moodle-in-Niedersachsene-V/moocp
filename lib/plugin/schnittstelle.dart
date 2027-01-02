@@ -17,6 +17,10 @@ const int schnittstellenVersion = 3;
 /// Alle Versionen, die diese App bietet. Heute genau eine; bietet eine spätere
 /// App eine neue Version und die alte noch eine Weile weiter, kommt sie hier
 /// dazu, und alles andere fragt nur diese Menge.
+///
+/// With a second version, `apiVersion` in docs/plugins/plugin.schema.json needs
+/// an `enum` of all of them instead of `const`, and the table in
+/// docs/plugins/schnittstelle-v2.md names them. When the number rises: E42.
 const Set<int> angeboteneSchnittstellen = {schnittstellenVersion};
 
 enum SchnittstellenUrteil {

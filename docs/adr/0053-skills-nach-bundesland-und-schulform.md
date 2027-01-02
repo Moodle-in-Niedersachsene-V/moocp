@@ -12,7 +12,7 @@ Welche Skills zu einer Lehrkraft gehören, folgt aus ihrem Bundesland und ihren 
 
 **Der Skill `lernsituation` heißt `bbs-niedersachsen`.** Wer ihn installiert oder gewählt hatte, hat auf der Abfrageseite Niedersachsen und Berufsbildende Schulen angekreuzt. Die Einrichtung und die Deinstallation entfernen den alten Ordner, aber nur, wenn seine `SKILL.md` noch den Namen und den Anfang der Beschreibung trägt, mit dem moocp ihn ausgeliefert hat: Über die eigenen Skills führt die App kein Verzeichnis, und eine eigene Anleitung der Lehrkraft kann so heißen (E35).
 
-**Plugins** nennen solche Skills unter `regionalSkills`; fehlen Land und Schulformen, ist es ein Fehler, denn was immer dabei ist, steht in `skills`. Jeder Name steht nur einmal da; ein unbekanntes Land oder eine unbekannte Schulform ist kein Fehler, der Skill passt dann nirgends. Ein nicht passender Skill zählt wie einer, den das Plugin nicht nennt, und wird wie ein verwaister entfernt. `optionalSkills` ist veraltet und gilt wie `skills`; die Version der Plugin-Schnittstelle bleibt.
+**Plugins** nennen solche Skills unter `regionalSkills`; fehlen Land und Schulformen, ist es ein Fehler, denn was immer dabei ist, steht in `skills`. Jeder Name steht nur einmal da; ein unbekanntes Land oder eine unbekannte Schulform ist kein Fehler, der Skill passt dann nirgends. Ein nicht passender Skill zählt wie einer, den das Plugin nicht nennt, und wird wie ein verwaister entfernt. `optionalSkills` ist veraltet und gilt wie `skills`. `regionalSkills` gehört zu Version 3 der Plugin-Schnittstelle ([E42](0042-plugin-schnittstelle-version-2.md)).
 
 ## Verworfen
 
